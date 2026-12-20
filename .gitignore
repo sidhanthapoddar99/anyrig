@@ -1,0 +1,9 @@
+# rust
+/target/
+
+# env files and local overrides
+.env
+.env.*
+!/.env.template
+
+.DS_Store
