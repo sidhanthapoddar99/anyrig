@@ -1,1 +1,215 @@
+//! The loop, with a screen and numbers made for the test.
 
+use std::{
+    io,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc::Sender,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use anyrig_inventory::view::Snapshot;
+use anyrig_types::cause::Refusal;
+use crossterm::event::KeyCode::{self, Char};
+use jiff::{Timestamp, tz::TimeZone};
+use serde_json::Value;
+
+use super::{Links, Mail, Source, deal_with, turn};
+use crate::{
+    app::{App, Terminal, msg::Msg},
+    terminal::Screen,
+    testing::samples,
+    theme::Depth,
+};
+
+/// Reading takes this long, and every change is written down.
+#[derive(Default)]
+struct Numbers {
+    slow: Duration,
+    reads: AtomicUsize,
+    changes: Mutex<Vec<String>>,
+}
+
+impl Source for Numbers {
+    fn read(&self) -> Result<Snapshot, Refusal> {
+        thread::sleep(self.slow);
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let mut snapshot = samples::full();
+        snapshot.read_at = Timestamp::now();
+        Ok(snapshot)
+    }
+
+    fn change(&self, key: &str, new: &Value) -> Result<(), Refusal> {
+        let line = format!("{key} {new}");
+        self.changes.lock().expect("a list").push(line);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Drawn {
+    pages: Vec<String>,
+    taken_again: usize,
+}
+
+impl Screen for Drawn {
+    fn draw(&mut self, app: &App) -> io::Result<()> {
+        self.pages.push(app.page().id.to_owned());
+        Ok(())
+    }
+
+    fn pause(&mut self) -> io::Result<()> {
+        self.take_again()
+    }
+
+    fn take_again(&mut self) -> io::Result<()> {
+        self.taken_again += 1;
+        Ok(())
+    }
+
+    fn mouse(&mut self, _: bool) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn app() -> App {
+    let terminal = Terminal {
+        depth: Depth::Full,
+        ground: None,
+        size: (120, 40),
+    };
+    App::new(terminal, TimeZone::UTC, Timestamp::now(), (0, 0))
+}
+
+fn key(code: KeyCode) -> Mail {
+    Mail::Said(Msg::Key(code.into()))
+}
+
+fn press(mail: &Sender<Mail>, keys: &str) {
+    for c in keys.chars() {
+        mail.send(key(Char(c))).expect("a screen");
+    }
+}
+
+/// Runs the loop until `keys`, sent from the start, end it.
+fn run(numbers: &Arc<Numbers>, keys: &str) -> Drawn {
+    let (mut links, mail, inbox) = Links::with(numbers.clone()).expect("threads");
+    let (mut app, mut screen) = (app(), Drawn::default());
+    press(&mail, keys);
+    turn(&mut app, &mut screen, &mut links, &inbox).expect("a good end");
+    screen
+}
+
+#[test]
+fn a_slow_read_never_holds_up_a_key() {
+    let numbers = Arc::new(Numbers {
+        slow: Duration::from_secs(5),
+        ..Numbers::default()
+    });
+    let began = Instant::now();
+    run(&numbers, "2q");
+    assert!(began.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn keys_come_before_the_numbers_that_wait_with_them() {
+    let (mut links, ..) = Links::with(Arc::new(Numbers::default())).expect("threads");
+    let (mut app, mut screen) = (app(), Drawn::default());
+    let mails = vec![
+        Mail::Said(Msg::Read(Ok(Box::new(samples::full())))),
+        key(Char('2')),
+        key(Char('q')),
+    ];
+    let ended = deal_with(mails, &mut app, &mut screen, &mut links).expect("no failure");
+    assert!(ended);
+    assert!(app.snapshot.is_none(), "the numbers came before the key");
+    assert_eq!(app.section().id, "servers");
+}
+
+#[test]
+fn many_keys_at_once_are_drawn_once() {
+    let (mut links, mail, inbox) = Links::with(Arc::new(Numbers {
+        slow: Duration::from_secs(5),
+        ..Numbers::default()
+    }))
+    .expect("threads");
+    let (mut app, mut screen) = (app(), Drawn::default());
+    press(&mail, "23456789");
+    let later = mail.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        press(&later, "q");
+    });
+    turn(&mut app, &mut screen, &mut links, &inbox).expect("a good end");
+    // Once for all the keys, and at most once more because a second passed.
+    assert!(screen.pages.len() <= 2, "{:?}", screen.pages);
+}
+
+#[test]
+fn an_idle_screen_is_drawn_about_once_a_second() {
+    let (mut links, mail, inbox) = Links::with(Arc::new(Numbers {
+        slow: Duration::from_secs(9),
+        ..Numbers::default()
+    }))
+    .expect("threads");
+    let (mut app, mut screen) = (app(), Drawn::default());
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(2500));
+        press(&mail, "q");
+    });
+    turn(&mut app, &mut screen, &mut links, &inbox).expect("a good end");
+    assert!(
+        (2..=4).contains(&screen.pages.len()),
+        "{}",
+        screen.pages.len()
+    );
+}
+
+#[test]
+fn numbers_that_nobody_takes_do_not_pile_up() {
+    let numbers = Arc::new(Numbers::default());
+    let (links, _mail, inbox) = Links::with(numbers.clone()).expect("threads");
+    let end = Instant::now() + Duration::from_secs(20);
+    while numbers.reads.load(Ordering::SeqCst) < 5 && Instant::now() < end {
+        links.read_now();
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(numbers.reads.load(Ordering::SeqCst) >= 5);
+    assert_eq!(inbox.try_iter().count(), 1);
+    assert!(links.numbers().is_some());
+    assert!(links.numbers().is_none());
+}
+
+#[test]
+fn a_change_reaches_the_config_and_its_answer_the_screen() {
+    let numbers = Arc::new(Numbers::default());
+    let (mut links, _mail, inbox) = Links::with(numbers.clone()).expect("threads");
+    links.change("tui.mouse", Value::Bool(false));
+    let (mut app, mut screen) = (app(), Drawn::default());
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let mail = inbox
+            .recv_timeout(Duration::from_secs(20))
+            .expect("an answer");
+        let is_the_answer = matches!(mail, Mail::Said(Msg::Changed(Ok(Ok(_)))));
+        deal_with(vec![mail], &mut app, &mut screen, &mut links).expect("no failure");
+        if is_the_answer {
+            break;
+        }
+        assert!(Instant::now() < end);
+    }
+    let changes = numbers.changes.lock().expect("a list").clone();
+    assert_eq!(changes, ["tui.mouse false"]);
+}
+
+#[test]
+fn every_mode_is_taken_again_when_the_program_goes_on() {
+    let (mut links, ..) = Links::with(Arc::new(Numbers::default())).expect("threads");
+    let (mut app, mut screen) = (app(), Drawn::default());
+    deal_with(vec![Mail::GoOn], &mut app, &mut screen, &mut links).expect("no failure");
+    assert_eq!((screen.taken_again, screen.pages.len()), (1, 1));
+    assert!(deal_with(vec![Mail::End], &mut app, &mut screen, &mut links).expect("no failure"));
+}

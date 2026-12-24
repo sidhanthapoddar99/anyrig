@@ -1,5 +1,6 @@
 //! What the tests of the screen share: a snapshot with everything in it, and a stage to press keys on.
 
+pub(crate) mod pty;
 pub(crate) mod samples;
 mod screens;
 pub(crate) mod stage;
