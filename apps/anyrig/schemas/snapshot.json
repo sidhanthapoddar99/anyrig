@@ -764,7 +764,6 @@
       "properties": {
         "default": true,
         "group": {
-          "description": "The heading it stands under.",
           "type": "string"
         },
         "key": {
@@ -779,6 +778,10 @@
           ],
           "format": "uint",
           "minimum": 0
+        },
+        "page": {
+          "description": "The page of the settings it stands on, by its ID in the page list, and the heading there.",
+          "type": "string"
         },
         "title": {
           "type": "string"
@@ -871,6 +874,7 @@
         "key",
         "title",
         "what",
+        "page",
         "group",
         "value",
         "default"

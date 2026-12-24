@@ -162,6 +162,16 @@ async fn every_answer_under_api_has_the_envelope() {
     assert!(body.contains(r#""id":"overview""#), "{body}");
 }
 
+#[test]
+fn every_setting_stands_on_a_page_that_exists() {
+    let rig = Rig::new();
+    let settings = rig.app.inventory.read().expect("a snapshot").settings;
+    for one in settings.fields {
+        let address = format!("settings/{}", one.field.page);
+        assert!(anyrig_pages::find(&address).is_some(), "{address}");
+    }
+}
+
 #[tokio::test]
 async fn says_its_version_in_the_envelope() {
     let (status, body) = ask("127.0.0.1:8460", "/api/version").await;
