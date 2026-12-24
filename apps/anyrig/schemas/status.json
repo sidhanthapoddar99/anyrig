@@ -167,6 +167,41 @@
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
     },
+    "Problem": {
+      "description": "Something that needs a person, and what to do about it.",
+      "type": "object",
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "server": {
+          "description": "The server it is about, when it is one of `servers`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cause",
+        "message",
+        "fix"
+      ]
+    },
+    "RecordId": {
+      "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
+      "type": "string"
+    },
     "Refusal": {
       "description": "A refusal: its cause, one sentence, and what to do about it.",
       "type": "object",
@@ -208,7 +243,7 @@
           "description": "What needs a person. Empty when all is well.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Refusal"
+            "$ref": "#/$defs/Problem"
           }
         },
         "version": {

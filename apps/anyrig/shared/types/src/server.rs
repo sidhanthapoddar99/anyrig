@@ -1,10 +1,14 @@
 //! A rented server, as every provider and every record describes it.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::money::Usd;
+
+/// How long a server may take for a step, such as shutting down after its end. Every step gives up sooner,
+/// so a server that takes longer has nobody at work on it.
+pub const LATE: SignedDuration = SignedDuration::from_mins(10);
 
 /// Where a server stands. A crash can stop anyrig between any two of these, so each one says what the
 /// next command has to check.

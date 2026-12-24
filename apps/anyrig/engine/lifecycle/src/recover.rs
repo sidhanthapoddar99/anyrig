@@ -1,19 +1,14 @@
 //! Cleaning up after a program that stopped halfway. It runs before anything new is started.
 
+use crate::{Lifecycle, not_a_server};
 use anyrig_base::lock::Lock;
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::ServerState,
+    server::{LATE, ServerState},
 };
-use jiff::SignedDuration;
-
-use crate::{Lifecycle, not_a_server};
-
-/// How long after its end a server may still be shutting down.
-const LATE: SignedDuration = SignedDuration::from_mins(10);
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -9,6 +9,9 @@ use serde_json::json;
 
 use super::*;
 
+mod limits;
+mod problems;
+
 /// Half past midnight on the 2nd in Kolkata, and still the 1st in UTC.
 const NOW: &str = "2026-12-01T19:00:00Z";
 
@@ -113,6 +116,37 @@ impl Rig {
         id
     }
 
+    /// A server that a stopped anyrig left in this state at `changed`, with a reservation of eight dollars.
+    fn server_in(&self, state: ServerState, started: Option<&str>, changed: &str) -> RecordId {
+        let id = self.write(
+            "stuck",
+            changed,
+            Body::Server(Server {
+                state,
+                provider_id: Some("i-1".to_owned()),
+                parts: Vec::new(),
+                region: "us-east-1".to_owned(),
+                server_type: "c7a.4xlarge".to_owned(),
+                capacity: Capacity::OnDemand,
+                price_per_hour: usd("2"),
+                reserved_end: at("2026-12-01T22:00:00Z"),
+                proved_end: None,
+                started_at: started.map(at),
+                gone_at: (state == ServerState::Gone).then(|| at(changed)),
+            }),
+        );
+        self.write(
+            "stuck",
+            changed,
+            Body::Reservation(Reservation {
+                server: id.clone(),
+                amount: usd("8"),
+                spent: (state == ServerState::Gone).then_some(Usd::ZERO),
+            }),
+        );
+        id
+    }
+
     fn read(&self) -> Snapshot {
         self.inventory.read().expect("a snapshot")
     }
@@ -156,7 +190,6 @@ fn a_cost_is_split_at_midnight_and_adds_up() {
     assert_eq!(spending.month, usd("4"));
     assert_eq!(spending.per_hour, usd("2"));
     assert_eq!(spending.still_reserved, usd("4"));
-    assert_eq!(spending.cap_day, Some(usd("5")));
     assert_eq!(spending.by_account[0].name, "main");
     assert_eq!(spending.by_account[0].seconds, 7200);
     assert_eq!(snapshot.accounts[0].today, usd("1"));
@@ -250,7 +283,7 @@ fn a_wrong_config_is_a_problem_and_hides_no_server() {
         None,
     );
     let snapshot = rig.read();
-    assert_eq!(snapshot.problems[0].cause, Cause::Config);
+    assert_eq!(snapshot.problems[0].refusal.cause, Cause::Config);
     assert_eq!(snapshot.servers.len(), 1);
     assert_eq!(snapshot.servers[0].account, None);
 }

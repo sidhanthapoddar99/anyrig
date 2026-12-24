@@ -1,6 +1,5 @@
 //! What the servers cost, spread over the days they ran.
 
-use anyrig_config::Caps;
 use anyrig_types::{
     cause::Refusal,
     money::Usd,
@@ -9,7 +8,10 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
 
-use crate::view::{Day, ServerView, Share, Spending};
+use crate::{
+    limits::still_reserved,
+    view::{Day, ServerView, Share, Spending},
+};
 
 const DAYS: i64 = 30;
 
@@ -143,7 +145,6 @@ pub(crate) fn sum(amounts: impl Iterator<Item = Usd>) -> Result<Usd, Refusal> {
 pub(crate) fn add_up(
     costs: &[(ServerView, Option<Cost>)],
     calendar: &Calendar,
-    caps: &Caps,
     damaged: bool,
 ) -> Result<Spending, Refusal> {
     let known = || {
@@ -193,7 +194,6 @@ pub(crate) fn add_up(
         out.sort_by(|a, b| b.cost.cmp(&a.cost).then_with(|| a.name.cmp(&b.name)));
         Ok(out)
     };
-    let open = || costs.iter().filter(|(server, _)| server.open);
     Ok(Spending {
         zone: calendar
             .zone
@@ -202,14 +202,11 @@ pub(crate) fn add_up(
             .to_owned(),
         today: sum(known().map(|(_, cost)| cost.between(calendar.today, calendar.end)))?,
         month: sum(known().map(|(_, cost)| cost.between(calendar.month, calendar.end)))?,
-        per_hour: sum(open().map(|(server, _)| server.price_per_hour))?,
-        still_reserved: sum(open().filter_map(|(server, cost)| {
-            let spent = cost.as_ref().map_or(0, |cost| cost.amount.micros());
-            let reserved = server.most_it_can_cost?.micros();
-            Some(Usd::from_micros(reserved.saturating_sub(spent)))
-        }))?,
-        cap_day: caps.day,
-        cap_month: caps.month,
+        per_hour: sum(costs
+            .iter()
+            .filter(|(server, _)| server.open)
+            .map(|(server, _)| server.price_per_hour))?,
+        still_reserved: still_reserved(costs.iter())?,
         days,
         by_account: shares(|server| {
             server
