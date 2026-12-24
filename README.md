@@ -1,4 +1,8 @@
-# anyrig
+<p align="center">
+  <img src="assets/logo.svg" width="200" alt="An octopus reaching out with all its arms, the anyrig logo">
+</p>
+
+<h1 align="center">anyrig</h1>
 
 Compute from anywhere, in one tool. anyrig starts machines on AWS, Google Cloud, Azure, Akash, Vast.ai, Google Colab and your own servers over ssh. It runs work on them, moves files to and from them, tracks what they cost, and makes sure nothing bills past its limit.
 
