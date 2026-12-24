@@ -24,8 +24,8 @@ anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-provider-contract", "
 anyrig-caps = ["anyrig-types", "anyrig-config", "anyrig-store"]
 # It reads what the faces show, and asks no provider.
 anyrig-inventory = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps"]
-# It keeps a record of each command that it runs on a server. The contract says where a server answers and
-# which keys a start takes. Its tests reach the fake provider's servers over real ssh.
+# It keeps a record of each command that it runs on a server and of each copy. The contract says where a
+# server answers and which keys a start takes. Its tests reach the fake provider's servers over real ssh.
 anyrig-access = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-fake"]
 # It takes the config from its caller, for the caps and the account's name. The fake is for tests only: the
 # crash tests start, extend and end servers on it. One test holds a start against what the faces show.

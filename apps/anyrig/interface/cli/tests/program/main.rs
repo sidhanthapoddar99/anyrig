@@ -2,6 +2,7 @@
 //! an empty folder of releases of its own, so none reaches the real ones or the network.
 
 mod computer;
+mod copies;
 mod life;
 mod lost;
 mod own_ssh;

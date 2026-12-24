@@ -29,7 +29,8 @@ pub(crate) struct Exec {
     /// The server, by its name or its ID
     #[arg(value_name = "SERVER", value_parser = given::word)]
     server: String,
-    /// The folder on the server to run it in. The default is the user's home there
+    /// The folder on the server to run it in. The default is the folder of the last push. A path without / or
+    /// ~ in front begins there too
     #[arg(long, value_name = "DIR")]
     cwd: Option<OsString>,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
@@ -47,7 +48,7 @@ pub(crate) struct Executed {
     pub(crate) server_name: String,
     /// The program and its arguments. What is no text is written with a sign in its place.
     pub(crate) command: Vec<String>,
-    /// The folder on the server that was asked for.
+    /// The folder on the server that it ran in. Nothing for the user's home there.
     pub(crate) folder: Option<String>,
     /// The command's own code. One that a signal ended has 128 and the signal's number.
     pub(crate) exit_code: u8,

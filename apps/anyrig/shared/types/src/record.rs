@@ -55,7 +55,7 @@ pub enum Body {
 pub struct Run {
     pub server: RecordId,
     pub command: Vec<String>,
-    /// The folder on the server that was named for it. Without one it ran in the user's home there.
+    /// The folder on the server that it ran in. Nothing for the user's home there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
     /// When it ended, or when anyrig lost sight of it.
@@ -79,9 +79,27 @@ pub struct Copy {
     pub direction: Direction,
     pub from: String,
     pub to: String,
+    /// How many files were copied. Links count too, and folders do not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<u64>,
     pub bytes: Option<u64>,
+    /// How it ended. Nothing while it goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<CopyOutcome>,
+    /// When it ended, or when anyrig lost sight of it.
     #[schemars(with = "Option<String>")]
     pub ended_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum CopyOutcome {
+    /// All of it arrived and is in its place.
+    Whole,
+    /// It broke off, and nothing of it is used.
+    BrokenOff,
+    /// Nobody here saw how it ended.
+    NotKnown,
 }
 
 /// Money set aside for a server, from before the provider is asked until the server is gone.

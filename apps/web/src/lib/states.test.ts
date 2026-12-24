@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import type { Limit, Run, Server } from "./api";
+import type { Copy, Limit, Run, Server } from "./api";
 import { ServiceError } from "./api";
+import { copySays } from "./copy-state";
 import { capText, leftText, shortly, spent, taken, takenText } from "./limits";
 import { commandLine, runSays } from "./run-state";
 import { serverSays } from "./server-state";
@@ -35,6 +36,19 @@ test("a command says how it went, and never guesses", () => {
   expect(run(before, null, true)).toBe("Not known");
   expect(run(before, 0, false)).toBe("Done");
   expect(run(before, 101, false)).toBe("Failed");
+});
+
+const copy = (ended_at: string | null, outcome: Copy["outcome"], open: boolean) =>
+  copySays({ ended_at, outcome } as Copy, open).is;
+
+test("a copy says whether it is whole, and never guesses", () => {
+  expect(copy(null, null, true)).toBe("Going on");
+  expect(copy(null, null, false)).toBe("Not known");
+  expect(copy(before, "whole", false)).toBe("Whole");
+  expect(copy(before, "broken-off", true)).toBe("Broke off");
+  expect(copy(before, "not-known", true)).toBe("Not known");
+  // One from before copies had an outcome.
+  expect(copy(before, null, true)).toBe("Not known");
 });
 
 test("writes a command so that it can be run again", () => {

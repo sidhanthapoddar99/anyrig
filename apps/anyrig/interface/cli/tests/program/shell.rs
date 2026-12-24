@@ -1,5 +1,7 @@
 //! `anyrig ssh` in a real terminal.
 
+use std::fs;
+
 use anyrig_fake::PROMPT;
 use anyrig_types::cause::Cause;
 use jiff::SignedDuration;
@@ -41,6 +43,40 @@ fn a_shell_opens_and_its_code_is_the_programs() {
         pty.write(&format!("exit {its}\n"));
         assert_eq!(code(&mut pty), Some(its));
     }
+}
+
+/// It opens where the last push is. When nobody knows what is there, it opens in the home and says so.
+#[test]
+fn a_shell_opens_in_the_folder_of_the_last_push() {
+    let computer = Computer::ready();
+    computer.up("demo", &["--yes"]);
+    let app = computer.dir.path().join("user/it's an app");
+    fs::create_dir(&app).expect("made");
+    fs::write(app.join("a"), "one").expect("written");
+    let words = ["push", "demo", app.to_str().expect("text")];
+    computer.result(&words);
+    let ends = |mut pty: Pty| {
+        pty.write("exit\n");
+        assert_eq!(code(&mut pty), Some(0));
+        pty.text()
+    };
+    let pty = open(&computer);
+    pty.write("echo \"in=$PWD=\"; [ -t 0 ] && echo has-$((1+1))-ends\n");
+    pty.wait_for("/work/it's an app=", 0);
+    pty.wait_for("has-2-ends", 0);
+    let said = ends(pty);
+    assert!(!said.contains("opens in the home"), "{said}");
+
+    drop(computer.until("push.sending", &words));
+    let said = ends(open(&computer));
+    assert!(said.contains("the shell opens in the home there"), "{said}");
+    computer.result(&words);
+    fs::remove_dir_all(computer.doors.as_ref().expect("doors").home().join("work")).expect("gone");
+    let said = ends(open(&computer));
+    assert!(
+        said.contains("the folder of the last push is gone there"),
+        "{said}"
+    );
 }
 
 #[test]

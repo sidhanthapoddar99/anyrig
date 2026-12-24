@@ -6,6 +6,8 @@ pub(crate) mod exec;
 pub(crate) mod extend;
 pub(crate) mod history;
 pub(crate) mod ps;
+pub(crate) mod pull;
+pub(crate) mod push;
 pub(crate) mod serve;
 pub(crate) mod ssh;
 pub(crate) mod status;

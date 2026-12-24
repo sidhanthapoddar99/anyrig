@@ -57,10 +57,13 @@ const copy = z.object({
   id: z.string(),
   server: z.string(),
   server_name: maybe(z.string()),
+  project: maybe(z.string()),
   direction: z.enum(["push", "pull"]),
   from: z.string(),
   to: z.string(),
+  files: maybe(z.number().nonnegative()),
   bytes: maybe(z.number().nonnegative()),
+  outcome: maybe(z.enum(["whole", "broken-off", "not-known"])),
   started_at: time,
   ended_at: maybe(time),
 });

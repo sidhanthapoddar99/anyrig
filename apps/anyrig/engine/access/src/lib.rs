@@ -13,6 +13,7 @@
 //!   sends, never by a guess from `ssh`'s own code.
 
 mod connection;
+mod copy;
 mod host;
 mod keys;
 mod marks;
@@ -20,6 +21,7 @@ mod run;
 mod script;
 mod session;
 mod shell;
+mod step;
 mod tools;
 
 use std::{path::PathBuf, time::Duration};
@@ -28,6 +30,9 @@ use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
 
+pub use copy::{
+    Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
+};
 pub use host::Host;
 pub use run::{Ends, Ran, Wanted};
 pub use tools::check as check_tools;

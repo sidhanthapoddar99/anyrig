@@ -56,6 +56,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 signal-hook = "0.3.18"   # not 0.4, because crossterm uses this one and the program needs only one copy
+tar = { version = "0.4.47", default-features = false }   # without `xattr`, which no copy uses
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }

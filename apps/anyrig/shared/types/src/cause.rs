@@ -100,6 +100,12 @@ causes! {
     NoFolder = 44, "no-folder";
     /// The server is gone, and its key could not be deleted here.
     KeyLeft = 45, "key-left";
+    /// The copy broke off, so nothing of it is used. No command runs in its folder until a whole one is there.
+    CopyBroken = 46, "copy-broken";
+    /// What was there before would be lost, and no copy of anyrig put it there.
+    InTheWay = 47, "in-the-way";
+    /// The server sent files that could have reached out of their folder, so none of them was kept.
+    UnsafeCopy = 48, "unsafe-copy";
     /// The update could not be found, checked or installed.
     Update = 50, "update";
 }

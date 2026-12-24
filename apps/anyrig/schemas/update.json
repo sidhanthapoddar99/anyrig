@@ -207,6 +207,21 @@
           "const": "key-left"
         },
         {
+          "description": "The copy broke off, so nothing of it is used. No command runs in its folder until a whole one is there.",
+          "type": "string",
+          "const": "copy-broken"
+        },
+        {
+          "description": "What was there before would be lost, and no copy of anyrig put it there.",
+          "type": "string",
+          "const": "in-the-way"
+        },
+        {
+          "description": "The server sent files that could have reached out of their folder, so none of them was kept.",
+          "type": "string",
+          "const": "unsafe-copy"
+        },
+        {
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"

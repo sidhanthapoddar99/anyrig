@@ -12,7 +12,7 @@ use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
     money::Usd,
-    record::{Body, Copy, Direction, RECORD_VERSION, Record, Reservation, Run},
+    record::{Body, Copy, CopyOutcome, Direction, RECORD_VERSION, Record, Reservation, Run},
     server::{Account, Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -298,7 +298,9 @@ impl Samples<'_> {
             direction: Direction::Push,
             from: format!("~/projects/{name}"),
             to: format!("~/{name}"),
+            files: Some(1284),
             bytes: Some(48_213_991),
+            outcome: Some(CopyOutcome::Whole),
             ended_at: Some(at(times.started + 3)),
         };
         put(times.started + 2, name, Body::Copy(copied))?;

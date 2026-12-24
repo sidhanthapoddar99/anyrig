@@ -1,13 +1,15 @@
 //! A shell on the server, in the person's own terminal.
 
-use std::time::Duration;
+use std::{io::IsTerminal, time::Duration};
 
 use anyrig_types::cause::{Cause, Refusal};
 use tokio::time::sleep;
 
 use crate::{
-    Host,
+    Access, Host,
+    copy::Stands,
     keys::NAME,
+    script,
     tools::{SSH, not_started},
 };
 
@@ -15,14 +17,24 @@ use crate::{
 const LOOK: Duration = Duration::from_secs(1);
 
 impl Host<'_> {
-    /// Opens a shell and gives the code that it ends with. `look` is called every second meanwhile.
-    pub async fn shell(&self, mut look: impl FnMut()) -> Result<u8, Refusal> {
+    /// Opens a shell in this folder, or in the home there, and gives the code that it ends with. `look` is
+    /// called every second meanwhile.
+    pub async fn shell(&self, stands: &Stands, mut look: impl FnMut()) -> Result<u8, Refusal> {
         self.end()?;
         let access = self.access();
         access.connect().await?;
         let mut command = access.ssh();
         let log = "shell.log";
-        command.args(["-E", log, NAME]);
+        command.args(["-E", log]);
+        if let Stands::In(folder) = stands {
+            // Only a login without a command gets a terminal by itself.
+            if std::io::stdin().is_terminal() {
+                command.arg("-t");
+            }
+            Access::remote(&mut command, &script::shell_in(folder));
+        } else {
+            command.arg(NAME);
+        }
         let mut child = command.spawn().map_err(|e| not_started(SSH, &e))?;
         let status = loop {
             tokio::select! {

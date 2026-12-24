@@ -17,11 +17,19 @@ const LONGEST: usize = 120 * 1024;
 /// The variable by which everything that a command started is found again.
 const VARIABLE: &str = "ANYRIG_RUN";
 
+/// How every script begins: the way it prints its marks, which is where the command prints its errors. What
+/// the shell itself would say there about a command that was killed is hidden.
+fn head(secret: &str) -> String {
+    format!("exec 3>&2 2>/dev/null; m() {{ printf '\\000{secret} %s\\000' \"$1\" >&3; }}\n")
+}
+
+/// Says which process it is and waits for the word to begin.
+const WAIT: &str = "m \"at $$\"; read -r go && [ \"$go\" = go ] || exit 1\n";
+
 /// The script for one command. It says which process it is, waits for the word to begin, runs the command
 /// and says how that ended.
 ///
-/// - It prints its marks where the command prints its errors, and hides what the shell itself would say
-///   there about a command that was killed.
+/// - It says so and ends while a push moves files. The `busy` folders are where that would show.
 /// - It ends with the command's code too, for when nobody reads its marks any more.
 /// - `exec` finds the program itself and no word of the shell, such as `test`, `exit` or `kill`.
 pub(crate) fn run(
@@ -29,19 +37,24 @@ pub(crate) fn run(
     run: &RecordId,
     command: &[OsString],
     folder: Option<&OsStr>,
+    busy: &[String],
 ) -> Result<String, Refusal> {
     let mut script = Vec::new();
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
-    add(&format!(
-        "exec 3>&2 2>/dev/null; m() {{ printf '\\000{secret} %s\\000' \"$1\" >&3; }}\n"
-    ));
+    add(&head(secret));
+    for one in busy {
+        add(&format!(
+            "[ -d {}/placing ] && {{ m moving; exit 1; }}\n",
+            word(one)
+        ));
+    }
     if let Some(folder) = folder {
         add("cd -- ");
         script.extend(place(folder));
         script.extend_from_slice(b" || { m no-folder; exit 1; }\n");
     }
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
-    add("m \"at $$\"; read -r go && [ \"$go\" = go ] || exit 1\n");
+    add(WAIT);
     add(&format!("printf '\\000{secret} out\\000'\n"));
     add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
     for word in command {
@@ -59,6 +72,29 @@ pub(crate) fn run(
         "The command is too long to be sent to the server in one piece",
         "Put it into a file on the server, and run that",
     ))
+}
+
+/// The script for a step of anyrig's own. It speaks with the same marks as a command, and it begins at most
+/// once too.
+pub(crate) fn step(secret: &str, body: &str) -> String {
+    let head = head(secret);
+    remote(
+        format!(
+            "{head}{WAIT}printf '\\000{secret} out\\000'\n(LC_ALL=C; export LC_ALL\n{body}\n) 2>&3 3>&-\n\
+             c=$?; trap '' PIPE; m \"code $c\"; exit $c"
+        )
+        .as_bytes(),
+    )
+}
+
+/// The word for a person's shell that opens in this folder. It reads the same files as after a login.
+pub(crate) fn shell_in(folder: &str) -> String {
+    let there = word(folder);
+    let gone =
+        "anyrig: the folder of the last push is gone there, so the shell opens in the home there";
+    let script =
+        format!("cd -- {there} 2>/dev/null || echo '{gone}' >&2; exec \"${{SHELL:-sh}}\" -l");
+    remote(script.as_bytes())
 }
 
 /// The word that a script waits for before it begins.
@@ -119,7 +155,7 @@ echo ${{l:-{ALL_GONE}}}"#
 
 /// The folder as a word for the shell. Without a slash in front it is one in the user's home, where a login
 /// begins, and `~` means that home too.
-fn place(folder: &OsStr) -> Vec<u8> {
+pub(crate) fn place(folder: &OsStr) -> Vec<u8> {
     let bytes = folder.as_bytes();
     let (before, rest) = match bytes {
         b"~" => (&b"\"$HOME\""[..], &b""[..]),
@@ -131,8 +167,13 @@ fn place(folder: &OsStr) -> Vec<u8> {
     [before, &quoted(rest)].concat()
 }
 
+/// The same for a text.
+pub(crate) fn word(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
 /// A word that the shell reads as exactly these bytes.
-fn quoted(word: &[u8]) -> Vec<u8> {
+pub(crate) fn quoted(word: &[u8]) -> Vec<u8> {
     let mut out = vec![b'\''];
     for byte in word {
         match byte {
@@ -206,7 +247,7 @@ mod tests {
         let file = dir.path().join("made");
         let command = [OsString::from("touch"), file.clone().into()];
         let id = RecordId::from_parts(1, [1; 10]);
-        let line = run("abc", &id, &command, None).expect("a script");
+        let line = run("abc", &id, &command, None, &[]).expect("a script");
         for (input, runs) in [(&b""[..], false), (b"g", false), (b"\n", false), (GO, true)] {
             let said = dir.path().join("input");
             fs::write(&said, input).expect("written");
@@ -264,8 +305,8 @@ mod tests {
     fn a_command_that_no_request_can_carry_is_refused() {
         let id = RecordId::from_parts(1, [1; 10]);
         let long = |count: usize| [OsString::from("a".repeat(count))];
-        run("5ec", &id, &long(100_000), None).expect("it fits");
-        let refusal = run("5ec", &id, &long(130_000), None).expect_err("too long");
+        run("5ec", &id, &long(100_000), None, &[]).expect("it fits");
+        let refusal = run("5ec", &id, &long(130_000), None, &[]).expect_err("too long");
         assert_eq!(refusal.cause, Cause::Usage);
     }
 }

@@ -7,7 +7,7 @@ use anyrig_inventory::view::{CopyView, Problem, RunView, ServerView, Snapshot};
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
-    record::Direction,
+    record::{CopyOutcome, Direction},
     words::{Times, bytes, cost, span},
 };
 use jiff::{Timestamp, tz::TimeZone};
@@ -170,10 +170,20 @@ impl Past {
                 Direction::Push => format!("to {server}"),
                 Direction::Pull => format!("from {server}"),
             };
+            let ended = match (one.outcome, one.ended_at) {
+                (Some(CopyOutcome::Whole), _) => "whole",
+                (Some(CopyOutcome::BrokenOff), _) => "broke off",
+                (Some(CopyOutcome::NotKnown), _) | (None, Some(_)) => "not known",
+                (None, None) => "",
+            };
+            let known = |number: Option<String>| number.unwrap_or_else(|| "not known".to_owned());
             [
                 self.when(one.started_at),
                 way,
-                one.bytes.map_or_else(|| "not known".to_owned(), bytes),
+                self.ran(one.started_at, one.ended_at),
+                ended.to_owned(),
+                known(one.files.map(|files| files.to_string())),
+                known(one.bytes.map(bytes)),
                 one.from.clone(),
                 one.to.clone(),
             ]
@@ -181,6 +191,9 @@ impl Past {
         let columns = [
             ("Started", false),
             ("Copied", false),
+            ("Took", true),
+            ("Ended", false),
+            ("Files", true),
             ("Size", true),
             ("From", false),
             ("To", false),

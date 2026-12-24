@@ -2,6 +2,7 @@
 //! user, with keys and a config that live in the test's own folder.
 
 mod connections;
+mod copies;
 mod refusals;
 mod rig;
 mod runs;

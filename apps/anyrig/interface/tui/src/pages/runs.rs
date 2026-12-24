@@ -3,7 +3,7 @@
 use anyrig_inventory::view::{CopyView, RunView};
 use anyrig_types::{
     id::RecordId,
-    record::Direction,
+    record::{CopyOutcome, Direction},
     words::{self, clean},
 };
 use jiff::Timestamp;
@@ -129,6 +129,16 @@ const fn way(direction: Direction) -> &'static str {
     }
 }
 
+/// How a copy stands, by its sign and word.
+const fn copy_result(copy: &CopyView) -> (&'static str, Role, i128) {
+    match (copy.outcome, copy.ended_at) {
+        (Some(CopyOutcome::Whole), _) => ("✓ whole", Role::Good, 0),
+        (Some(CopyOutcome::BrokenOff), _) => ("✗ broke off", Role::Bad, 3),
+        (Some(CopyOutcome::NotKnown), _) | (None, Some(_)) => ("? not known", Role::Warn, 2),
+        (None, None) => ("● going on", Role::Info, 1),
+    }
+}
+
 fn copy_table<'a>(
     title: &'static str,
     copies: impl Iterator<Item = &'a CopyView>,
@@ -136,6 +146,7 @@ fn copy_table<'a>(
     cx: &Cx<'_>,
 ) -> Table {
     let mut columns = vec![
+        Column::new("Result", 12, 12, 0),
         Column::new("Way", 9, 9, 0),
         Column::new("From", 10, 44, 0),
         Column::new("To", 10, 44, 0),
@@ -143,10 +154,16 @@ fn copy_table<'a>(
         Column::new("Started", 18, 18, 2),
     ];
     if with_server {
-        columns.insert(1, Column::new("Server", 8, 26, 3));
+        columns.insert(2, Column::new("Server", 8, 26, 3));
     }
     let entries = copies.map(|copy| {
+        let (word, role, order) = copy_result(copy);
         let mut cells = vec![
+            Cell {
+                text: word.to_owned(),
+                role,
+                by: By::Number(order),
+            },
             Cell::words(way(copy.direction), Role::Dim),
             Cell::words(&copy.from, Role::Text),
             Cell::words(&copy.to, Role::Text),
@@ -158,7 +175,7 @@ fn copy_table<'a>(
             time_cell(copy.started_at, cx),
         ];
         if with_server {
-            cells.insert(1, server_cell(copy.server_name.as_deref()));
+            cells.insert(2, server_cell(copy.server_name.as_deref()));
         }
         Entry {
             id: copy.id.to_string(),
@@ -232,11 +249,13 @@ pub(super) fn copy_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         (None, None) => "it still goes on".to_owned(),
         (None, Some(_)) => "not known".to_owned(),
     };
+    let (word, role, _) = copy_result(copy);
     let (from, to) = match copy.direction {
         Direction::Push => ("this computer", "the server"),
         Direction::Pull => ("the server", "this computer"),
     };
     let mut items = vec![
+        Item::Fact("Result", word.to_owned(), role),
         Item::Fact(
             "From",
             format!("{} on {from}", clean(&copy.from)),
@@ -245,6 +264,9 @@ pub(super) fn copy_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         Item::Fact("To", format!("{} on {to}", clean(&copy.to)), Role::Text),
         Item::Fact("Size", size, Role::Text),
     ];
+    if let Some(files) = copy.files {
+        items.push(Item::Fact("Files", files.to_string(), Role::Text));
+    }
     let name = copy.server_name.as_deref();
     items.extend(shared(
         &copy.server,
@@ -252,6 +274,9 @@ pub(super) fn copy_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         (copy.started_at, copy.ended_at),
         cx,
     ));
+    if let Some(project) = &copy.project {
+        items.push(Item::Fact("Project", clean(project), Role::Text));
+    }
     items.push(Item::Fact("Record", copy.id.to_string(), Role::Text));
     let place = clean(&copy.from);
     Some(Details {

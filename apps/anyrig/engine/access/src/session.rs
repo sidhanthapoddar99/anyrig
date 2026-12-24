@@ -33,6 +33,8 @@ pub(crate) enum Event {
     /// The script is this process there, and waits for the word to begin.
     At(u32),
     NoFolder,
+    /// Files are being put into place in the folder, or that stopped halfway.
+    Moving,
     /// The command ended with this code.
     Code(u8),
     /// One of the two streams has ended.
@@ -90,28 +92,39 @@ enum Over {
 impl Access {
     /// Brings a script to the server, where it waits for the word to begin. Nothing of the command runs until
     /// then, so each connection that fails can be followed by the next.
-    pub(crate) async fn begin(&self, secret: &str, script: &str) -> Result<Session, Refusal> {
+    pub(crate) async fn begin(&self, secret: &str, script: &str) -> Result<Session, Failed> {
         let begin = |over, most| self.begin_over(over, most, secret, script);
         let mut is_silent = false;
         if self.is_open() {
             match begin(Over::TheOpenOne, self.limits.answer).await {
-                Err(Failed::ForGood(why)) => return Err(why),
+                Err(why @ (Failed::ForGood(_) | Failed::Moving)) => return Err(why),
                 Err(Failed::Silent) => is_silent = true,
                 Err(Failed::Broken(_)) => {}
                 Ok(session) => return Ok(session),
             }
         }
-        if is_silent {
-            self.replace().await?;
+        let connected = if is_silent {
+            self.replace().await
         } else {
-            self.connect().await?;
-        }
+            self.connect().await
+        };
+        connected.map_err(Failed::ForGood)?;
         let most = self.limits.connect + self.limits.answer;
-        begin(Over::Any, most).await.map_err(|failed| match failed {
+        begin(Over::Any, most).await
+    }
+
+    /// The refusal for a script that never waited there.
+    pub(crate) fn refusal(&self, failed: Failed) -> Refusal {
+        match failed {
             Failed::ForGood(why) => why,
             Failed::Broken(said) => self.why(&said),
             Failed::Silent => self.why("the server took the connection and then said nothing"),
-        })
+            Failed::Moving => Refusal::new(
+                Cause::Busy,
+                "Files are being put into their place there",
+                "Try again in a moment",
+            ),
+        }
     }
 
     async fn begin_over(
@@ -173,17 +186,21 @@ impl Access {
                     "The folder is not on server {}, or it cannot be entered, so nothing ran",
                     self.server
                 ),
-                "Give a folder that is there. Without a / in front it begins in the user's home there",
+                "Push the files again, or name a folder that is there with --cwd. Without / or ~ in front it \
+                 begins in the folder of the last push",
             ))),
+            Ok(Some(Event::Moving)) => Err(Failed::Moving),
             Ok(_) => Err(Failed::Broken(self.said(&name))),
         }
     }
 }
 
 /// Why no script waits on the server.
-enum Failed {
+pub(crate) enum Failed {
     /// Another connection would not change it.
     ForGood(Refusal),
+    /// Nothing ran, because files are being put into place there.
+    Moving,
     /// `ssh` ended, and said this.
     Broken(String),
     /// Nothing came in time.
@@ -203,20 +220,23 @@ impl Session {
 
     /// Gives the word. From now on the command runs, and gets `input` when there is some.
     pub(crate) fn go(&mut self, input: Option<Box<dyn Read + Send>>, out: Sink, err: Sink) {
-        let _ = self.out.send(out);
-        let _ = self.err.send(err);
-        let Some(mut to) = self.input.take() else {
-            return;
-        };
-        // Written here and not in the thread, so that it is on its way when this returns. An error says that
-        // the connection is gone, and the end of the streams says that too.
-        let is_sent = to.write_all(GO).is_ok();
-        if let Some(mut from) = input.filter(|_| is_sent) {
+        let to = self.go_and_write(out, err);
+        if let Some((mut from, mut to)) = input.zip(to) {
             thread::spawn(move || {
                 // The command need not read all of it, so an error here says nothing.
                 let _ = io::copy(&mut from, &mut to);
             });
         }
+    }
+
+    /// Gives the word, and the way to write to what runs. Its input ends when that is dropped. Nothing when the
+    /// connection is gone, and then the streams end too.
+    pub(crate) fn go_and_write(&mut self, out: Sink, err: Sink) -> Option<File> {
+        let _ = self.out.send(out);
+        let _ = self.err.send(err);
+        let mut to = self.input.take()?;
+        // Written here and not in a thread, so that it is on its way when this returns.
+        to.write_all(GO).ok().map(|()| to)
     }
 
     pub(crate) fn said(&self) -> String {
@@ -302,6 +322,7 @@ impl Event {
                 .and_then(|code| u8::try_from(code).ok())
                 .map(Self::Code),
             None if word == "no-folder" => Some(Self::NoFolder),
+            None if word == "moving" => Some(Self::Moving),
             _ => None,
         }
     }

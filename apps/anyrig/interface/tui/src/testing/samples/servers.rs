@@ -6,7 +6,7 @@ use anyrig_inventory::view::{CopyView, RunView, ServerView};
 use anyrig_types::{
     id::NodeId,
     money::Usd,
-    record::Direction,
+    record::{CopyOutcome, Direction},
     server::{Capacity, ServerState},
 };
 use jiff::SignedDuration;
@@ -193,7 +193,7 @@ pub(super) fn runs() -> Vec<RunView> {
 }
 
 pub(super) fn copies() -> Vec<CopyView> {
-    let copy = |number: u8, server: u8, name: &str, direction, bytes, ended: Option<i64>| {
+    let copy = |number: u8, server: u8, name: &str, direction, bytes: Option<u64>, outcome| {
         let (here, there) = (format!("~/projects/{name}"), format!("~/{name}"));
         let (from, to) = match direction {
             Direction::Push => (here, there),
@@ -203,12 +203,15 @@ pub(super) fn copies() -> Vec<CopyView> {
             id: record(200 + number),
             server: record(server),
             server_name: Some(name.to_owned()),
+            project: Some("loom".to_owned()),
             direction,
             from,
             to,
+            files: bytes.map(|_| 1284),
             bytes,
+            outcome,
             started_at: at(-94),
-            ended_at: ended.map(at),
+            ended_at: outcome.map(|_| at(-93)),
         }
     };
     vec![
@@ -219,8 +222,23 @@ pub(super) fn copies() -> Vec<CopyView> {
             "loom-bench",
             Direction::Push,
             Some(48_213_991),
-            Some(-93),
+            Some(CopyOutcome::Whole),
         ),
-        copy(3, 7, "fuzz-night", Direction::Pull, Some(912), Some(-93)),
+        copy(
+            3,
+            7,
+            "fuzz-night",
+            Direction::Pull,
+            None,
+            Some(CopyOutcome::BrokenOff),
+        ),
+        copy(
+            4,
+            8,
+            "ci-linux",
+            Direction::Push,
+            None,
+            Some(CopyOutcome::NotKnown),
+        ),
     ]
 }

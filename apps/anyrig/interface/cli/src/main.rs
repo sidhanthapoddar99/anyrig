@@ -3,6 +3,7 @@
 mod args;
 mod ask;
 mod commands;
+mod copying;
 mod engine;
 mod filter;
 mod find;
@@ -81,6 +82,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Ps(filter)) => told(commands::ps::run(&filter, output), output),
         Some(Command::Extend(extend)) => told(commands::extend::run(&extend, output), output),
         Some(Command::Down(down)) => told(commands::down::run(&down, output), output),
+        Some(Command::Push(push)) => told(commands::push::run(&push, output), output),
+        Some(Command::Pull(pull)) => told(commands::pull::run(&pull, output), output),
         Some(Command::History(history)) => told(commands::history::run(&history, output), output),
         Some(Command::Status) => told(commands::status::run(output), output),
         Some(Command::Config {

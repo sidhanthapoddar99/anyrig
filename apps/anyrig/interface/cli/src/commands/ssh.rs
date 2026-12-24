@@ -2,7 +2,7 @@
 
 use std::io::{self, IsTerminal};
 
-use anyrig_access::Host;
+use anyrig_access::{Host, Stands};
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -43,7 +43,24 @@ pub(crate) fn run(ssh: &Ssh, output: Output) -> Result<u8, Refusal> {
     let record = find::one(&engine, &ssh.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let mut watch = Watch::over(&host, &engine, output)?;
-    engine::run(host.shell(|| watch.look()))
+    engine::run(async {
+        let stands = match host.stands().await {
+            Ok(stands) => stands,
+            // Without a connection there is no shell either.
+            Err(why) if matches!(why.cause, Cause::NoConnection | Cause::HostKey) => {
+                return Err(why);
+            }
+            // Somebody has to be able to look at what is wrong there.
+            Err(why) => {
+                output.note(&format!(
+                    "the shell opens in the home there and not in the folder of the last push. {}",
+                    why.message
+                ));
+                Stands::InTheHome
+            }
+        };
+        host.shell(&stands, || watch.look()).await
+    })
 }
 
 /// Tells the person once that the server ends soon.

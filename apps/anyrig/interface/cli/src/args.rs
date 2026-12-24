@@ -6,7 +6,10 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::{
-    commands::{down::Down, exec::Exec, extend::Extend, history::History, ssh::Ssh, up::Up},
+    commands::{
+        down::Down, exec::Exec, extend::Extend, history::History, pull::Pull, push::Push, ssh::Ssh,
+        up::Up,
+    },
     filter::Filter,
 };
 
@@ -38,6 +41,10 @@ pub(crate) enum Command {
     Extend(Extend),
     /// End a server now, and wait until its provider says that it is gone
     Down(Down),
+    /// Copy a folder to a server. No .env file goes, and only a whole copy is used
+    Push(Push),
+    /// Copy a folder or a file from a server to a new place here
+    Pull(Pull),
     /// Open a shell on a server, until you leave it. It says when the server ends soon
     Ssh(Ssh),
     /// Run one command on a server. It prints what the command prints, and ends with its exit code

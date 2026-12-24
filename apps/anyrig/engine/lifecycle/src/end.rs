@@ -10,7 +10,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    record::{Body, Record},
+    record::{Body, CopyOutcome, Record},
     server::ServerState,
 };
 use jiff::Timestamp;
@@ -243,7 +243,7 @@ impl Lifecycle<'_> {
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked
-    /// out from the server's time when it is not given. Its commands end with it. The key goes after that and
+    /// out from the server's time when it is not given. Its commands and copies end with it. The key goes after that and
     /// the proof last: a program that stops in between leaves a proof whose record is closed, and what it
     /// belongs to is safe to remove.
     pub(crate) async fn close(
@@ -262,17 +262,23 @@ impl Lifecycle<'_> {
         server.state = ServerState::Gone;
         server.gone_at = Some(gone_at);
         record.changed_at = now;
+        // It also removes what a killed copy has left on this computer. That never keeps a server open.
+        let _ = anyrig_access::settle_copies(self.home, self.store, self.node, now);
         self.store.write(|write| {
             write.put(record)?;
             let open = write.list(true)?.sound;
-            for mut run in open.iter().cloned() {
-                if let Body::Run(its) = &mut run.body
-                    && its.server == record.id
-                {
-                    its.ended_at = Some(gone_at.max(run.created_at));
-                    run.changed_at = now;
-                    write.put(&run)?;
+            for mut work in open.iter().cloned() {
+                let ended_at = Some(gone_at.max(work.created_at));
+                match &mut work.body {
+                    Body::Run(run) if run.server == record.id => run.ended_at = ended_at,
+                    Body::Copy(copy) if copy.server == record.id => {
+                        copy.ended_at = ended_at;
+                        copy.outcome = Some(CopyOutcome::NotKnown);
+                    }
+                    _ => continue,
                 }
+                work.changed_at = now;
+                write.put(&work)?;
             }
             let Some(mut reservation) = reservation_of(open, &record.id) else {
                 return Ok(());

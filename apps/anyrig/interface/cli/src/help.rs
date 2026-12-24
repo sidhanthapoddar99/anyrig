@@ -22,8 +22,10 @@ const GROUPS: [(&str, &[Example]); 4] = [
     (
         "Work on a server",
         &[
-            ("ssh", "anyrig ssh demo"),
+            ("push", "anyrig push demo ."),
             ("exec", "anyrig exec demo -- uname -a"),
+            ("pull", "anyrig pull demo out ./out"),
+            ("ssh", "anyrig ssh demo"),
         ],
     ),
     (
@@ -63,9 +65,38 @@ the login itself.
   [caps]
   day = 10";
 
-/// What a script needs to know about the exit code of `exec`.
+/// What a person needs to know before files go to a server.
+const PUSH: &str = "\
+What goes:
+  In a git checkout, the files that git tracks or would add. A folder that git ignores goes whole when it
+  is named itself. Outside git everything goes. The .git folder never goes.
+  No .env file ever goes, in any folder: .env, .env.local, prod.env, .envrc. The usual templates do:
+  .env.template, .env.example, .env.sample. The answer names what was left out.
+  Another file with a secret, such as a key, does go, unless git ignores it. See first: --dry-run.
+
+What happens on the server:
+  The files take their place there only when all of them have arrived. Until then the last copy stays in use,
+  and commands that run already go on.
+  A file that was pushed before is written over, also when it was changed on the server. One that is gone
+  here is removed there. What a command made there stays.
+  A folder that holds something else is refused. --overwrite allows it, and removes nothing.
+  From then on, anyrig exec and anyrig ssh begin in that folder.";
+
+/// What a person needs to know before files come from a server.
+const PULL: &str = "\
+The place here has to be new, or an empty folder, and nothing is written over. It appears only when all files
+have arrived. A path without / or ~ in front begins in the folder of the last push.
+A link on the server that leads out of the folder does not come, and the answer names it. Nor does a .git
+folder, because its settings can make git run a program here. A git repository comes as one file:
+  anyrig exec demo -- git bundle create repo.bundle --all
+A server that sends a file with a way out of the folder is refused, and nothing of the copy stays.";
+
+/// What a script needs to know about `exec`.
 const CODES: &str = "\
-What is piped into anyrig goes to the command.
+It runs in the folder of the last push, and in the user's home there only when nothing was ever pushed. After
+a push that broke off it refuses, until you push again or name a folder with --cwd.
+What is piped into anyrig goes to the command. In a loop that reads a list, end the line with </dev/null, or
+the command reads the rest of the list.
 
 Exit codes:
   The command's own one, whatever it is. A command that a signal ended has 128 and the signal's number.
@@ -103,6 +134,8 @@ pub(crate) fn command() -> Command {
             );
             let more = match *name {
                 "up" => format!("\n\n{FIRST}"),
+                "push" => format!("\n\n{PUSH}"),
+                "pull" => format!("\n\n{PULL}"),
                 "exec" => format!("\n\n{CODES}"),
                 _ => String::new(),
             };

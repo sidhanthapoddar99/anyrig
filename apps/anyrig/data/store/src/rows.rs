@@ -130,8 +130,13 @@ pub(crate) fn get(connection: &Connection, id: &RecordId) -> Result<Option<Row>,
         .map_err(|e| failed("could not be read", &e))
 }
 
-pub(crate) fn list(connection: &Connection, only_open: bool) -> Result<Records, Refusal> {
-    let which = if only_open { "WHERE open = 1" } else { "" };
+/// The part of a query for every record, or only for those that may still run or bill.
+pub(crate) const fn which(only_open: bool) -> &'static str {
+    if only_open { "WHERE open = 1" } else { "" }
+}
+
+/// The rows that this part of a query takes.
+pub(crate) fn list(connection: &Connection, which: &str) -> Result<Records, Refusal> {
     let read_all = || -> rusqlite::Result<Records> {
         let mut query = connection.prepare(&format!(
             "SELECT {COLUMNS} FROM records {which} ORDER BY id"

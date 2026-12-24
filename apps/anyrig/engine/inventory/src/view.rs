@@ -8,7 +8,7 @@ use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
     money::Usd,
-    record::Direction,
+    record::{CopyOutcome, Direction},
     server::{Capacity, ServerState},
 };
 use jiff::Timestamp;
@@ -118,7 +118,7 @@ pub struct RunView {
     pub project: Option<String>,
     pub name: String,
     pub command: Vec<String>,
-    /// The folder on the server that was asked for. Without one it ran in the user's home there.
+    /// The folder on the server that it ran in. Nothing for the user's home there.
     pub folder: Option<String>,
     #[schemars(with = "String")]
     pub started_at: Timestamp,
@@ -135,10 +135,15 @@ pub struct CopyView {
     pub id: RecordId,
     pub server: RecordId,
     pub server_name: Option<String>,
+    pub project: Option<String>,
     pub direction: Direction,
     pub from: String,
     pub to: String,
+    /// How many files were copied. Links count too, and folders do not.
+    pub files: Option<u64>,
     pub bytes: Option<u64>,
+    /// How it ended. Nothing while it goes on.
+    pub outcome: Option<CopyOutcome>,
     #[schemars(with = "String")]
     pub started_at: Timestamp,
     #[schemars(with = "Option<String>")]

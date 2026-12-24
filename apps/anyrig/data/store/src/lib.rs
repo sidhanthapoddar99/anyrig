@@ -92,7 +92,12 @@ impl Store {
 
     /// Every record, or only those that may still run or bill, oldest first.
     pub fn list(&self, only_open: bool) -> Result<Records, Refusal> {
-        rows::list(&self.connection, only_open)
+        rows::list(&self.connection, rows::which(only_open))
+    }
+
+    /// Every copy to or from a server, oldest first.
+    pub fn copies(&self) -> Result<Records, Refusal> {
+        rows::list(&self.connection, "WHERE kind = 'copy'")
     }
 }
 
@@ -131,7 +136,7 @@ impl Change<'_> {
 
     /// Every record as this change sees it.
     pub fn list(&self, only_open: bool) -> Result<Records, Refusal> {
-        rows::list(&self.transaction, only_open)
+        rows::list(&self.transaction, rows::which(only_open))
     }
 
     /// Closes a record whose body cannot be read, once its server is gone. The body stays for a person to

@@ -22,8 +22,9 @@ use jiff::Timestamp;
 
 use crate::{
     Access, Host,
+    copy::{Stands, from_the_last, place},
     script::{self, ALL_GONE},
-    session::{Closed, Event, Session, Sink},
+    session::{Closed, Event, Failed, Session, Sink},
     tools,
 };
 
@@ -34,7 +35,8 @@ const NAME: usize = 60;
 pub struct Wanted<'w> {
     /// The program and its arguments. They arrive byte for byte.
     pub command: &'w [OsString],
-    /// The folder on the server. Without one it is the user's home there.
+    /// The folder on the server. Without one it is the folder of the last push, and the user's home there only
+    /// when nothing was ever pushed. One without `/` or `~` in front begins in that same folder.
     pub folder: Option<&'w OsStr>,
 }
 
@@ -93,12 +95,10 @@ impl Host<'_> {
         self.end()?;
         self.settle_runs()?;
         let mut record = self.plan(wanted)?;
-        let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
-        let secret = secret.concat();
-        let script = script::run(&secret, &record.id, wanted.command, wanted.folder)?;
         let access = self.access();
-        let mut session = tokio::select! {
-            session = access.begin(&secret, &script) => session?,
+        let begun = self.begin_run(&access, wanted, &record.id);
+        let (mut session, runs_in) = tokio::select! {
+            begun = begun => begun?,
             // Its script goes when the connection to it does, because the word to begin never comes.
             () = asked.reaches(1) => return Err(Refusal::new(
                 Cause::Stopped,
@@ -106,6 +106,9 @@ impl Host<'_> {
                 "Ask again when you need it",
             )),
         };
+        if let Body::Run(run) = &mut record.body {
+            run.folder = runs_in.map(|folder| folder.to_string_lossy().into_owned());
+        }
         let folder = self.home.run(&record.id);
         files::private_folder(&folder)?;
         let (stdout, stderr) = (self.home.stdout(&record.id), self.home.stderr(&record.id));
@@ -137,6 +140,49 @@ impl Host<'_> {
                 stderr,
                 is_whole: seen.is_whole,
             }),
+        }
+    }
+
+    /// Brings the command to the server, where it waits for the word to begin. It also gives the folder.
+    ///
+    /// A command waits while a push moves files, and only for that short step. With a folder named it runs
+    /// also when that step cannot be finished, because somebody has to be able to look.
+    async fn begin_run(
+        &self,
+        access: &Access,
+        wanted: &Wanted<'_>,
+        id: &RecordId,
+    ) -> Result<(Session, Option<OsString>), Refusal> {
+        let mut has_waited_in_vain = false;
+        loop {
+            let last = self.last_folder()?;
+            let (folder, busy) = match wanted.folder {
+                Some(folder) => (Some(from_the_last(folder, last.as_deref())), last),
+                None => match self.stands().await? {
+                    Stands::InTheHome => (None, None),
+                    Stands::In(folder) => (Some(folder.clone().into()), Some(folder)),
+                },
+            };
+            let busy = busy.filter(|_| !has_waited_in_vain);
+            let places = busy.as_deref().map(place::both_places);
+            let places = places.as_ref().map_or(&[][..], |both| &both[..]);
+            let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
+            let secret = secret.concat();
+            let script = script::run(&secret, id, wanted.command, folder.as_deref(), places)?;
+            match access.begin(&secret, &script).await {
+                Ok(session) => return Ok((session, folder)),
+                Err(Failed::Moving) => {}
+                Err(failed) => return Err(access.refusal(failed)),
+            }
+            for one in places {
+                let settled = access
+                    .settle_moving(busy.as_deref().unwrap_or_default(), one, None)
+                    .await;
+                match settled {
+                    Err(_) if wanted.folder.is_some() => has_waited_in_vain = true,
+                    settled => settled?,
+                }
+            }
         }
     }
 
@@ -172,9 +218,7 @@ impl Host<'_> {
             body: Body::Run(Run {
                 server: self.record.id.clone(),
                 command,
-                folder: wanted
-                    .folder
-                    .map(|folder| folder.to_string_lossy().into_owned()),
+                folder: None,
                 ended_at: None,
                 exit_code: None,
             }),
@@ -296,7 +340,7 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
                     seen.is_whole &= closed == Closed::Whole;
                     has_no_reader |= closed == Closed::NoReader;
                 }
-                Event::At(_) | Event::NoFolder => {}
+                Event::At(_) | Event::NoFolder | Event::Moving => {}
             },
             status = session.child.wait(), if ssh.is_none() => ssh = Some(status.ok()),
             () = asked.reaches(asks + 1) => {

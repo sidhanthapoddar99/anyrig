@@ -35,6 +35,8 @@ const CONFIG: &str = "sshd-config";
 const SILENT: &str = "silent";
 /// The home that a login finds, so that no shell reads or writes the person's own files.
 const HOME: &str = "home";
+/// Programs that a test puts in the place of the system's own. It is empty until then.
+const PROGRAMS: &str = "programs";
 /// Every command behind a door carries this with the folder of its doors, so that none of them outlives its
 /// test. A port would not do, because the next test may get the same one.
 const VARIABLE: &str = "ANYRIG_TEST_DOORS";
@@ -106,7 +108,9 @@ impl Door {
         if trouble == Some(Trouble::Silent) {
             write(SILENT, "");
         }
-        files::private_folder(&self.folder.join(HOME)).expect("a home");
+        for name in [HOME, PROGRAMS] {
+            files::private_folder(&self.folder.join(name)).expect("a folder of the server");
+        }
         // Without a file of its own, zsh asks a new person how it should be set up.
         for name in [".zshrc", ".profile"] {
             write(&format!("{HOME}/{name}"), &format!("PS1='{PROMPT}'\n"));
@@ -128,7 +132,7 @@ PermitUserRC no
 PermitUserEnvironment no
 PrintMotd no
 PrintLastLog no
-SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\"
+SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\" \"PATH={folder}/{PROGRAMS}:/usr/local/bin:/usr/bin:/bin\"
 ",
                 all.display()
             ),
@@ -177,6 +181,16 @@ impl Doors {
 
     pub(crate) fn all(&self) -> Vec<Door> {
         self.doors.clone()
+    }
+
+    /// The home of the user behind the first door.
+    pub fn home(&self) -> PathBuf {
+        self.doors[0].folder.join(HOME)
+    }
+
+    /// A program in here is found behind the first door before the system's own.
+    pub fn programs(&self) -> PathBuf {
+        self.doors[0].folder.join(PROGRAMS)
     }
 
     /// How many connections were made so far.
