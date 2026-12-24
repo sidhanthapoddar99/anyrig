@@ -142,6 +142,17 @@ fn no_color_means_no_color() {
 }
 
 #[test]
+fn a_question_mark_opens_the_help_and_leaves_it() {
+    let dir = home();
+    let pty = open(dir.path(), "servers");
+    let from = pty.now();
+    pty.write("?");
+    let from = pty.wait_for("everywhere", from);
+    pty.write("?");
+    pty.wait_for("Running", from);
+}
+
+#[test]
 fn it_follows_the_size_of_the_window() {
     let dir = home();
     let pty = open(dir.path(), "overview");
