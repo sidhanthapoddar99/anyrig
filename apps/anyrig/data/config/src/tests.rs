@@ -112,3 +112,44 @@ fn no_file_gives_the_defaults_and_an_open_file_is_refused() {
         format!("chmod 600 {}", path.display())
     );
 }
+
+#[test]
+fn two_accounts_with_one_login_are_refused_by_both_names() {
+    let two = |profile: &str| {
+        format!(
+            "[accounts.eu]\nprovider = \"aws\"\nprofile = \"work\"\nregion = \"eu-west-1\"\nday = 20\n\n\
+             [accounts.us]\nprovider = \"aws\"\nprofile = \"{profile}\"\nregion = \"us-east-1\"\nday = 5\n"
+        )
+    };
+    let refusal = parse(&two("work")).expect_err("one login twice");
+    assert_eq!(refusal.cause, Cause::Config);
+    assert_eq!(
+        refusal.message,
+        "config.toml:9: `accounts.us.profile` names the same login as `accounts.eu.profile`"
+    );
+    parse(&two("other")).expect("two logins");
+    // The same name at another provider is another login.
+    parse(&two("work").replacen("aws", "azure", 1)).expect("two providers");
+}
+
+#[test]
+fn an_amount_that_json_cannot_hold_is_refused_with_its_line() {
+    for amount in [
+        "9007199255",
+        "10000000000",
+        "\"99999999999999999999\"",
+        "1e300",
+    ] {
+        let refusal = parse(&format!("[caps]\nday = {amount}\n")).expect_err(amount);
+        assert!(
+            refusal.message.starts_with("config.toml:2: "),
+            "{refusal:?}"
+        );
+        assert!(
+            refusal.message.contains("9007199254 dollars"),
+            "{refusal:?}"
+        );
+    }
+    let most = parse("[caps]\nday = 9007199254\n").expect("the most");
+    assert!(most.caps.day.is_some_and(|day| day.micros() < 1 << 53));
+}

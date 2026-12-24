@@ -12,6 +12,8 @@ use crate::{files, lock::Lock};
 
 /// The variable that moves the home, so that a test or a second copy never shares the real one.
 pub const VARIABLE: &str = "ANYRIG_HOME";
+/// What the name of such a file begins with. The process ID follows.
+const WEB_SIGN_IN: &str = "web-sign-in-";
 
 #[derive(Clone, Debug)]
 pub struct Home {
@@ -82,9 +84,10 @@ impl Home {
         self.root.join("backups")
     }
 
-    /// What a signed-in web page sends with every request.
-    pub fn web_token(&self) -> PathBuf {
-        self.root.join("web-token")
+    /// The sign-in that a running service leaves for the program that takes its place in the same process.
+    /// It is there only for that moment.
+    pub fn web_sign_in(&self, process: u32) -> PathBuf {
+        self.root.join(format!("{WEB_SIGN_IN}{process}"))
     }
 
     /// What anyrig remembers about its own updates.
@@ -101,7 +104,6 @@ impl Home {
             "anyrig.db-wal",
             "anyrig.db-shm",
             "update.json",
-            "web-token",
         ] {
             gone(&self.root.join(name), fs::remove_file)?;
         }
@@ -111,6 +113,7 @@ impl Home {
         for (folder, start, end) in [
             (self.locks(), "", ".lock"),
             (self.backups(), "anyrig-version-", ".db"),
+            (self.root.clone(), WEB_SIGN_IN, ""),
         ] {
             for path in inside(&folder)? {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -254,6 +257,7 @@ mod tests {
             home.config(),
             home.database(),
             home.lock("setup"),
+            home.web_sign_in(4711),
             home.backups().join("anyrig-version-1.db"),
         ] {
             fs::write(path, "").expect("written");

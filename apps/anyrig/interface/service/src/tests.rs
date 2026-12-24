@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyrig_base::{clock::SystemClock, home::Home};
 use anyrig_inventory::Program;
 use axum::body::{Body, to_bytes};
@@ -16,7 +18,7 @@ impl Rig {
     fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let home = Home::at(&dir.path().join("home")).expect("a home");
-        let (sign_in, key) = SignIn::open(&home).expect("a token");
+        let (sign_in, key) = SignIn::open(None).expect("a token");
         let program = Program {
             version: "1.2.3".to_owned(),
             providers: Vec::new(),
@@ -26,12 +28,12 @@ impl Rig {
         let app = Arc::new(App {
             version: Version::of("1.2.3"),
             inventory,
-            sign_in,
+            sign_in: Arc::new(sign_in),
         });
         Self {
             _dir: dir,
             app,
-            key,
+            key: key.expect("a link"),
         }
     }
 
@@ -105,7 +107,7 @@ async fn nobody_reads_or_changes_anything_without_signing_in() {
 }
 
 #[tokio::test]
-async fn the_link_works_once_and_its_token_lasts() {
+async fn the_link_works_once() {
     let rig = Rig::new();
     let wrong = rig.post("/api/sign-in", "", r#"{"key":"wrong"}"#).await;
     assert_eq!(wrong.0, StatusCode::FORBIDDEN);
@@ -118,12 +120,55 @@ async fn the_link_works_once_and_its_token_lasts() {
     let (status, body) = rig.get("/api/snapshot", &token).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains(r#""servers":[]"#), "{body}");
-    // The same home after a restart knows the token, and gives a new key.
-    let (after, key) = SignIn::open(rig.app.inventory.home()).expect("a token");
-    assert_ne!(key, rig.key);
-    after
+}
+
+#[test]
+fn the_link_ends_after_15_minutes_and_says_so() {
+    let (sign_in, key) = SignIn::open(None).expect("a token");
+    let key = key.expect("a link");
+    let later = |minutes| Instant::now() + Duration::from_mins(minutes);
+    let refusal = sign_in.enter(&key, later(15)).expect_err("too late");
+    assert_eq!(refusal.cause, Cause::NotAllowed);
+    assert!(refusal.message.contains("15 minutes"), "{refusal:?}");
+    sign_in.enter(&key, later(14)).expect("in time");
+}
+
+#[test]
+fn a_token_ends_with_its_service_unless_it_is_handed_over() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let home = Home::at(&dir.path().join("home")).expect("a home");
+    let before = std::fs::read_dir(home.root()).expect("read").count();
+    let (sign_in, key) = SignIn::open(None).expect("a token");
+    let key = key.expect("a link");
+    let files = || std::fs::read_dir(home.root()).expect("read").count();
+    assert_eq!(files(), before, "a running service keeps it only in memory");
+
+    // Nobody used the link yet, so the next program prints one that works.
+    sign_in.hand_over(&home, 8460).expect("left");
+    let left = HandedOver::take(&home).expect("it is there");
+    assert_eq!(left.port, 8460);
+    let (next, new) = SignIn::open(Some(left)).expect("the same token");
+    let new = new.expect("a link");
+    assert_ne!(new, key);
+    let token = next.enter(&new, Instant::now()).expect("signed in");
+    sign_in
         .check(Some(&format!("Bearer {token}")))
-        .expect("still signed in");
+        .expect("it is the same token");
+
+    // Somebody is signed in, so no new link is of any use.
+    next.hand_over(&home, 8460).expect("left");
+    let (last, none) = SignIn::open(HandedOver::take(&home)).expect("the same token");
+    assert_eq!(none, None);
+    last.check(Some(&format!("Bearer {token}")))
+        .expect("the page goes on");
+
+    // It is there for one program only, and a plain start knows no older token.
+    assert!(HandedOver::take(&home).is_none());
+    assert_eq!(files(), before);
+    let (other, _) = SignIn::open(HandedOver::take(&home)).expect("a new token");
+    other
+        .check(Some(&format!("Bearer {token}")))
+        .expect_err("an old token");
 }
 
 #[tokio::test]

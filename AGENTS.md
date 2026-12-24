@@ -50,7 +50,7 @@ These bind every agent on every change.
 | Frontend shape | single frontend, `apps/web/`, built by Vite and packed into the program |
 | Backend role | one program: the command line, the terminal UI and the local service share its crates |
 | Identity planes | none; the service listens on 127.0.0.1 for the person who runs it |
-| Sign-in for the web app | `anyrig serve` prints a link with a key that works once; the page trades it for a token and sends that as a header, never as a cookie, because a browser sends a cookie of 127.0.0.1 to every port |
+| Sign-in for the web app | `anyrig serve` prints a link with a key that works once, for 15 minutes; the page trades it for a token and sends that as a header, never as a cookie, because a browser sends a cookie of 127.0.0.1 to every port. Each start makes a new token, held in memory, because an open page goes on asking the port after the service has stopped, and another user may listen there by then. Only the restart after an update hands the token and the port over |
 | Database | one SQLite file in the anyrig home; its numbered changes live beside `apps/anyrig/data/store/` |
 | Theme modes | light and dark in both screens; the web app follows the system until a person picks one, the terminal UI follows `tui.theme` |
 | Protection tier | none; nothing here faces the internet |

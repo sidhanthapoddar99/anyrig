@@ -13,6 +13,7 @@ pub const FOLDER_MODE: u32 = 0o700;
 pub const FILE_MODE: u32 = 0o600;
 /// The permission bits of the group and of everybody else.
 const OTHERS: u32 = 0o077;
+const OWNER_WRITES: u32 = 0o200;
 
 /// A refusal about a path in the home.
 pub fn refusal(path: &Path, what: &str, error: &io::Error) -> Refusal {
@@ -94,6 +95,29 @@ pub fn read_private(path: &Path) -> Result<Option<Vec<u8>>, Refusal> {
 /// Writes the whole file or nothing: the content goes to a new file beside it, reaches the disk, and
 /// takes the old file's place in one step.
 pub fn write_private(path: &Path, content: &[u8]) -> Result<(), Refusal> {
+    write_if(path, content, || Ok(true)).map(drop)
+}
+
+/// Writes a file that a person edits too, and only when it still holds `old`. False says that it holds
+/// something else by now, and then it stays as it is. A file its owner closed to writing is refused.
+pub fn replace_private(path: &Path, old: Option<&[u8]>, content: &[u8]) -> Result<bool, Refusal> {
+    if fs::symlink_metadata(path).is_ok_and(|meta| meta.mode() & OWNER_WRITES == 0) {
+        let shown = path.display();
+        return Err(Refusal::new(
+            Cause::Home,
+            format!("{shown} is closed to writing, so anyrig leaves it as it is"),
+            format!("Open it if anyrig may change it: chmod 600 {shown}"),
+        ));
+    }
+    write_if(path, content, || Ok(read_private(path)?.as_deref() == old))
+}
+
+/// Asks `may` as late as possible: the new file is on the disk, and only the rename is left.
+fn write_if(
+    path: &Path,
+    content: &[u8],
+    may: impl Fn() -> Result<bool, Refusal>,
+) -> Result<bool, Refusal> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{}.new", std::process::id()));
     let new = path.with_file_name(name);
@@ -109,16 +133,27 @@ pub fn write_private(path: &Path, content: &[u8]) -> Result<(), Refusal> {
             .mode(FILE_MODE)
             .open(&new)?;
         file.write_all(content)?;
-        file.sync_all()?;
+        file.sync_all()
+    };
+    let take_its_place = || -> io::Result<()> {
         fs::rename(&new, path)?;
         // The rename is only safe once the folder that names the file has reached the disk too.
         path.parent()
             .map_or(Ok(()), |folder| File::open(folder)?.sync_all())
     };
-    write().map_err(|e| {
+    let written = write()
+        .map_err(|e| refusal(path, "written", &e))
+        .and_then(|()| may())
+        .and_then(|may| {
+            if may {
+                take_its_place().map_err(|e| refusal(path, "written", &e))?;
+            }
+            Ok(may)
+        });
+    if !matches!(written, Ok(true)) {
         let _ = fs::remove_file(&new);
-        refusal(path, "written", &e)
-    })
+    }
+    written
 }
 
 /// Closes an existing file to everybody but its owner.

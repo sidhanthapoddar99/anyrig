@@ -1,23 +1,29 @@
 use std::{
     fs, io,
-    os::unix::{fs::MetadataExt, process::CommandExt},
-    path::{Path, PathBuf},
-    process::Command,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+    net::TcpListener,
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::{fs::MetadataExt, process::CommandExt},
     },
+    path::Path,
+    process::Command,
+    sync::Arc,
     time::Duration,
 };
 
-use anyrig_service::{App, SignIn};
+use anyrig_base::home::Home;
+use anyrig_service::{App, HandedOver, SignIn};
 use anyrig_types::{
     answer::Version,
     cause::{Cause, Refusal},
 };
 use schemars::JsonSchema;
 use serde::Serialize;
-use tokio::signal::unix::{SignalKind, signal};
+use tokio::{
+    signal::unix::{Signal, SignalKind, signal},
+    sync::oneshot,
+    time::sleep,
+};
 
 use crate::{
     VERSION,
@@ -28,21 +34,29 @@ use crate::{
 /// How often the service looks whether an update has replaced its program.
 const BETWEEN_LOOKS: Duration = Duration::from_secs(1);
 
+/// How long the answers it has begun may take once it stops. Without an end, anybody on this computer
+/// could hold the service up with half a request.
+const LAST_ANSWERS: Duration = Duration::from_secs(3);
+
 /// Where the service answers. It is said once, when the service is ready.
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct Serving {
     pub(crate) url: String,
     pub(crate) port: u16,
-    /// Signs one browser in. It works once.
-    pub(crate) link: String,
+    /// Signs one browser in. It works once, for 15 minutes. Nothing after an update when a browser was
+    /// signed in before it, because its page goes on.
+    pub(crate) link: Option<String>,
 }
 
 impl Answer for Serving {
     fn text(&self) -> String {
-        format!(
-            "anyrig is at {}. Stop it with Ctrl+C\nSign in with this link. It works once:\n{}",
-            self.url, self.link
-        )
+        let sign_in = self.link.as_ref().map_or_else(
+            || "The pages that are signed in go on".to_owned(),
+            |link| {
+                format!("Sign in with this link. It works once, for the next 15 minutes:\n{link}")
+            },
+        );
+        format!("anyrig is at {}. Stop it with Ctrl+C\n{sign_in}", self.url)
     }
 }
 
@@ -50,10 +64,35 @@ impl Answer for Serving {
 pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), Refusal> {
     // Read before anything can replace it. Afterwards the system gives no usable path for this process.
     let program = update::program()?;
-    match serve(port, page, &program, output)? {
-        None => Ok(()),
-        Some(port) => {
+    let inventory = super::inventory()?;
+    let home = inventory.home().clone();
+    let (listener, before) = port_and_sign_in(&home, port)?;
+    let port = listener.local_addr().map_err(failed)?.port();
+    let (sign_in, key) = SignIn::open(before)?;
+    let sign_in = Arc::new(sign_in);
+    let app = App {
+        version: Version::of(VERSION),
+        inventory,
+        sign_in: sign_in.clone(),
+    };
+    let url = format!("http://127.0.0.1:{port}");
+    let ready = Serving {
+        // Behind a # because a browser never sends that part to any server.
+        link: key.map(|key| format!("{}/#key={key}", page.unwrap_or(&url).trim_end_matches('/'))),
+        url,
+        port,
+    };
+    let runtime = tokio::runtime::Runtime::new().map_err(failed)?;
+    let ended = runtime.block_on(serve(&listener, app, &program, || output.answer(&ready)));
+    // Whatever still holds a connection open does not hold up the end.
+    runtime.shutdown_background();
+    match ended? {
+        End::Stopped => Ok(()),
+        End::Replaced => {
             output.note("restarting on the new version");
+            if let Err(e) = sign_in.hand_over(&home, port) {
+                output.note(&format!("open pages have to sign in again: {}", e.message));
+            }
             let mut next = Command::new(&program);
             next.args(["serve", "--port", &port.to_string()]);
             if output.json {
@@ -62,68 +101,113 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
             if let Some(page) = page {
                 next.args(["--page", page]);
             }
+            // The port goes along, so it is free at no moment.
+            next.stdin(OwnedFd::from(listener));
             // It takes this process's place, so whoever started the service still holds it.
-            Err(failed(next.exec()))
+            let e = next.exec();
+            HandedOver::forget(&home);
+            Err(failed(e))
         }
     }
 }
 
-/// Serves until it is stopped, or until its program was replaced. Then it gives the port to go on with.
-fn serve(
-    port: u16,
-    page: Option<&str>,
+/// The port, and the sign-in of the program that this one replaced. Such a program leaves both: the sign-in
+/// in a file, and the port that it still held as this one's standard input. The sign-in counts only for that
+/// very port, because on any other one the old pages ask somebody else.
+fn port_and_sign_in(home: &Home, port: u16) -> Result<(TcpListener, Option<HandedOver>), Refusal> {
+    if let Some(before) = HandedOver::take(home)
+        && before.port == port
+        && let Some(listener) = left_open(port)
+    {
+        return Ok((listener, Some(before)));
+    }
+    let listener = anyrig_service::listen(port).map_err(|e| {
+        Refusal::new(
+            Cause::Usage,
+            format!("Port {port} cannot be used: {e}"),
+            "Give another one, or leave --port out for any free one",
+        )
+    })?;
+    Ok((listener, None))
+}
+
+/// Takes the port from the standard input, and leaves nothing there: a program that anyrig starts would
+/// hold the port too.
+fn left_open(port: u16) -> Option<TcpListener> {
+    let listener = TcpListener::from(io::stdin().as_fd().try_clone_to_owned().ok()?);
+    let is_it = listener
+        .local_addr()
+        .is_ok_and(|at| at.ip().is_loopback() && at.port() == port);
+    let nothing = fs::File::open("/dev/null").ok()?;
+    rustix::stdio::dup2_stdin(nothing).ok()?;
+    is_it.then_some(listener)
+}
+
+/// Why the service ended.
+enum End {
+    Stopped,
+    /// Another file stands where its program was.
+    Replaced,
+}
+
+/// Serves until it is stopped, or until its program was replaced. `ready` says where it answers.
+async fn serve(
+    listener: &TcpListener,
+    app: App,
     program: &Path,
-    output: Output,
-) -> Result<Option<u16>, Refusal> {
-    let inventory = super::inventory()?;
-    let (sign_in, key) = SignIn::open(inventory.home())?;
-    let runtime = tokio::runtime::Runtime::new().map_err(failed)?;
-    runtime.block_on(async {
-        let listener = anyrig_service::listen(port).await.map_err(|e| {
-            Refusal::new(
-                Cause::Usage,
-                format!("Port {port} cannot be used: {e}"),
-                "Give another one, or leave --port out for any free one",
-            )
-        })?;
-        // Taken before the address is said, so whoever reads it can stop the service at once.
-        let mut end = signal(SignalKind::terminate()).map_err(failed)?;
-        let mut interrupt = signal(SignalKind::interrupt()).map_err(failed)?;
-        let was_replaced = Arc::new(AtomicBool::new(false));
-        let (seen, watched, old) = (was_replaced.clone(), program.to_owned(), file(program));
-        let stop = async move {
-            tokio::select! {
-                _ = end.recv() => {}
-                _ = interrupt.recv() => {}
-                () = replaced(watched, old) => seen.store(true, Ordering::Relaxed),
-            }
-        };
-        let port = listener.local_addr().map_err(failed)?.port();
-        let url = format!("http://127.0.0.1:{port}");
-        output.answer(&Serving {
-            // Behind a # because a browser never sends that part to any server.
-            link: format!("{}/#key={key}", page.unwrap_or(&url).trim_end_matches('/')),
-            url,
-            port,
-        })?;
-        let app = App {
-            version: Version::of(VERSION),
-            inventory,
-            sign_in,
-        };
-        anyrig_service::run(listener, app, stop)
-            .await
-            .map_err(failed)?;
-        Ok(was_replaced.load(Ordering::Relaxed).then_some(port))
-    })
+    ready: impl FnOnce() -> Result<(), Refusal>,
+) -> Result<End, Refusal> {
+    // Taken before the address is said, so whoever reads it can stop the service at once.
+    let mut asked = Asked::new().map_err(failed)?;
+    let (stop, stopped) = oneshot::channel::<()>();
+    let serving = anyrig_service::run(listener, app, async {
+        let _ = stopped.await;
+    });
+    tokio::pin!(serving);
+    let old = file(program);
+    ready()?;
+    let end = tokio::select! {
+        broken = &mut serving => return broken.map(|()| End::Stopped).map_err(failed),
+        () = asked.comes() => End::Stopped,
+        () = replaced(program, old) => End::Replaced,
+    };
+    let _ = stop.send(());
+    tokio::select! {
+        answered = &mut serving => answered.map(|()| end).map_err(failed),
+        () = sleep(LAST_ANSWERS) => Ok(end),
+        // Somebody who asks now wants it to end, and at once.
+        () = asked.comes() => Ok(End::Stopped),
+    }
+}
+
+/// The two ways to ask it to stop: Ctrl+C, and the signal that a service manager sends.
+struct Asked {
+    interrupt: Signal,
+    terminate: Signal,
+}
+
+impl Asked {
+    fn new() -> io::Result<Self> {
+        Ok(Self {
+            interrupt: signal(SignalKind::interrupt())?,
+            terminate: signal(SignalKind::terminate())?,
+        })
+    }
+
+    async fn comes(&mut self) {
+        tokio::select! {
+            _ = self.interrupt.recv() => {}
+            _ = self.terminate.recv() => {}
+        }
+    }
 }
 
 /// Done once another file stands where the program was. A missing one was uninstalled, and the service
 /// goes on until it is stopped.
-async fn replaced(program: PathBuf, old: Option<(u64, u64)>) {
+async fn replaced(program: &Path, old: Option<(u64, u64)>) {
     loop {
-        tokio::time::sleep(BETWEEN_LOOKS).await;
-        let now = file(&program);
+        sleep(BETWEEN_LOOKS).await;
+        let now = file(program);
         if now.is_some() && now != old {
             return;
         }

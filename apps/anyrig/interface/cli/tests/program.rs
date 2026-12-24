@@ -8,6 +8,9 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Output, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyrig_types::{cause::Cause, record::Record};
@@ -326,8 +329,12 @@ struct Service {
 
 impl Service {
     fn start(computer: &Computer) -> Self {
+        Self::start_at(computer, 0)
+    }
+
+    fn start_at(computer: &Computer, port: u16) -> Self {
         let mut process = computer
-            .command(&["serve", "--json"])
+            .command(&["serve", "--json", "--port", &port.to_string()])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -338,13 +345,39 @@ impl Service {
 
     /// Waits until it says where it answers.
     fn port(&mut self) -> u16 {
+        self.ready().0
+    }
+
+    /// The same, with the key of the link when there is one.
+    fn ready(&mut self) -> (u16, Option<String>) {
         let mut line = String::new();
         self.lines.read_line(&mut line).expect("a line");
         let answer: Value = serde_json::from_str(&line).expect("JSON");
-        answer["result"]["port"]
+        let port = answer["result"]["port"]
             .as_u64()
             .and_then(|port| u16::try_from(port).ok())
-            .expect("a port")
+            .expect("a port");
+        let link = answer["result"]["link"].as_str();
+        let key = link.map(|link| link.split_once("#key=").expect("a key").1.to_owned());
+        (port, key)
+    }
+
+    fn signal(&self, signal: rustix::process::Signal) {
+        let process = rustix::process::Pid::from_child(&self.process);
+        rustix::process::kill_process(process, signal).expect("told");
+    }
+
+    /// How long it takes to end. It has to end well.
+    fn ends(&mut self) -> Duration {
+        let from = Instant::now();
+        while from.elapsed() < Duration::from_secs(20) {
+            if let Some(status) = self.process.try_wait().expect("asked") {
+                assert!(status.success(), "{status}");
+                return from.elapsed();
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        panic!("it goes on");
     }
 }
 
@@ -356,15 +389,50 @@ impl Drop for Service {
 }
 
 fn get(port: u16, path: &str) -> String {
+    send(port, &format!("GET {path}"), "", "")
+}
+
+fn send(port: u16, what: &str, token: &str, body: &str) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("it answers");
     write!(
         stream,
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+        "{what} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\
+         Authorization: Bearer {token}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\n\r\n{body}",
+        body.len()
     )
     .expect("asked");
     let mut answer = String::new();
     stream.read_to_string(&mut answer).expect("an answer");
     answer
+}
+
+/// Trades the key of the link for a token.
+fn sign_in(port: u16, key: &str) -> String {
+    let body = json!({ "key": key }).to_string();
+    let answer = send(port, "POST /api/sign-in", "", &body);
+    let (_, body) = answer.split_once("\r\n\r\n").expect("a body");
+    let answer: Value = serde_json::from_str(body).expect("JSON");
+    answer["result"]["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned()
+}
+
+/// What the numbers of this person are answered with: 200 with a good token and 401 without.
+fn numbers(port: u16, token: &str) -> u16 {
+    let answer = send(port, "GET /api/snapshot", token, "");
+    let status = answer.split(' ').nth(1).and_then(|code| code.parse().ok());
+    status.expect("a status")
+}
+
+/// Opens a connection that never says all it began to say.
+fn half_a_request(port: u16) -> TcpStream {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("it answers");
+    write!(stream, "GET /api/version HTTP/1.1\r\nHost: ").expect("half asked");
+    // An answer to somebody else proves that the service has taken this one in too.
+    get(port, "/api/version");
+    stream
 }
 
 #[test]
@@ -374,9 +442,44 @@ fn serves_until_it_is_told_to_stop() {
     let port = service.port();
     assert!(get(port, "/api/version").contains(&format!(r#""version":"{VERSION}""#)));
     computer.refused(&["serve", "--port", &port.to_string()], Cause::Usage);
-    let process = rustix::process::Pid::from_child(&service.process);
-    rustix::process::kill_process(process, rustix::process::Signal::TERM).expect("asked to stop");
-    assert!(service.process.wait().expect("it ends").success());
+    service.signal(rustix::process::Signal::TERM);
+    service.ends();
+}
+
+#[test]
+fn a_token_is_worth_nothing_once_its_service_has_stopped() {
+    let computer = Computer::new();
+    let mut service = Service::start(&computer);
+    let (port, key) = service.ready();
+    let token = sign_in(port, &key.expect("a link"));
+    assert_eq!(numbers(port, &token), 200);
+    service.signal(rustix::process::Signal::TERM);
+    service.ends();
+    let mut next = Service::start_at(&computer, port);
+    assert!(next.ready().1.is_some(), "a new link");
+    assert_eq!(numbers(port, &token), 401);
+}
+
+#[test]
+fn half_a_request_holds_no_stop_up() {
+    let computer = Computer::new();
+    let mut service = Service::start(&computer);
+    let held = half_a_request(service.port());
+    service.signal(rustix::process::Signal::TERM);
+    let took = service.ends();
+    assert!(took > Duration::from_secs(2), "an answer gets some time");
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    drop(held);
+
+    // Asking again ends it at once.
+    let mut service = Service::start(&computer);
+    let held = half_a_request(service.port());
+    service.signal(rustix::process::Signal::INT);
+    thread::sleep(Duration::from_millis(300));
+    service.signal(rustix::process::Signal::INT);
+    let took = service.ends();
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    drop(held);
 }
 
 #[test]
@@ -390,6 +493,58 @@ fn a_running_service_goes_on_as_the_new_program_on_the_same_port() {
     assert!(
         service.process.try_wait().expect("asked").is_none(),
         "it is still the same process"
+    );
+}
+
+/// The two things that another user of the computer could try while an update restarts the service.
+#[test]
+fn a_restart_keeps_the_open_page_and_never_lets_go_of_the_port() {
+    let computer = Computer::new();
+    let mut service = Service::start(&computer);
+    let (port, key) = service.ready();
+    let is_over = AtomicBool::new(false);
+    let held = half_a_request(port);
+    thread::scope(|scope| {
+        let got_it = scope.spawn(|| {
+            let mut tries = 0;
+            while !is_over.load(Ordering::Relaxed) {
+                if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+                    return Err(tries);
+                }
+                tries += 1;
+            }
+            Ok(tries)
+        });
+        // Nobody used the link yet, so the new program prints another one.
+        let from = Instant::now();
+        replace(&computer.program);
+        let (same, new) = service.ready();
+        assert_eq!(same, port);
+        let took = from.elapsed();
+        assert!(
+            took < Duration::from_secs(20),
+            "{took:?} with half a request open"
+        );
+        let new = new.expect("a new link");
+        assert_ne!(Some(&new), key.as_ref());
+        let token = sign_in(port, &new);
+
+        // Now a page is open, and it goes on.
+        replace(&computer.program);
+        assert_eq!(service.ready(), (port, None));
+        assert_eq!(numbers(port, &token), 200);
+        is_over.store(true, Ordering::Relaxed);
+        let tries = got_it.join().expect("it looked");
+        assert!(tries.is_ok_and(|tries| tries > 100), "{tries:?}");
+    });
+    drop(held);
+    let left = fs::read_dir(computer.home()).expect("a home");
+    let names: Vec<_> = left.map(|one| one.expect("read").file_name()).collect();
+    assert!(
+        !names
+            .iter()
+            .any(|name| name.to_string_lossy().contains("sign-in")),
+        "{names:?}"
     );
 }
 

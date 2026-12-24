@@ -188,8 +188,11 @@
       "type": "object",
       "properties": {
         "link": {
-          "description": "Signs one browser in. It works once.",
-          "type": "string"
+          "description": "Signs one browser in. It works once, for 15 minutes. Nothing after an update when a browser was\nsigned in before it, because its page goes on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "port": {
           "type": "integer",
@@ -203,8 +206,7 @@
       },
       "required": [
         "url",
-        "port",
-        "link"
+        "port"
       ]
     }
   }

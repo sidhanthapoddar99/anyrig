@@ -4,7 +4,12 @@
 mod page;
 mod sign_in;
 
-use std::{io, net::Ipv4Addr, sync::Arc};
+use std::{
+    io,
+    net::{Ipv4Addr, TcpListener},
+    sync::Arc,
+    time::Instant,
+};
 
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_pages::{PHASES, SECTIONS, Section};
@@ -23,9 +28,7 @@ use axum::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::net::TcpListener;
-
-pub use sign_in::SignIn;
+pub use sign_in::{HandedOver, SignIn};
 
 /// The page runs only what came with it, talks only to this service, and stands in no other page.
 const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
@@ -34,7 +37,7 @@ const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-
 pub struct App {
     pub version: Version,
     pub inventory: Inventory,
-    pub sign_in: SignIn,
+    pub sign_in: Arc<SignIn>,
 }
 
 /// `GET /api/pages`: the menu, and what each page is for.
@@ -71,16 +74,21 @@ struct Change {
 }
 
 /// Takes the port, on this computer's own address only. Port 0 takes any free one.
-pub async fn listen(port: u16) -> io::Result<TcpListener> {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await
+pub fn listen(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port))
 }
 
-/// Answers until `stop` is done, and then finishes the answers it has begun.
+/// Answers until `stop` is done, and then finishes the answers it has begun, however long the other side
+/// takes. The port stays taken for as long as the caller keeps `listener`. Another user who got it while an
+/// answer is still open would be sent the token of every open page.
 pub async fn run(
-    listener: TcpListener,
+    listener: &TcpListener,
     app: App,
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> io::Result<()> {
+    let listener = listener.try_clone()?;
+    listener.set_nonblocking(true)?;
+    let listener = tokio::net::TcpListener::from_std(listener)?;
     axum::serve(listener, router(Arc::new(app)))
         .with_graceful_shutdown(stop)
         .await
@@ -136,7 +144,7 @@ fn sent<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, Refusal> {
 }
 
 async fn enter(State(app): State<Arc<App>>, body: Result<Json<Enter>, JsonRejection>) -> Response {
-    let entered = sent(body).and_then(|Enter { key }| app.sign_in.enter(&key));
+    let entered = sent(body).and_then(|Enter { key }| app.sign_in.enter(&key, Instant::now()));
     answer(entered.map(|token| Entered { token }))
 }
 

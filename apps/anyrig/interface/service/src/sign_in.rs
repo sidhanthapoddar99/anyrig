@@ -4,53 +4,117 @@
 //! `anyrig serve` prints a link with a key that works once. The page trades it for a token and sends that
 //! with every request. The token is never a cookie, because a browser sends a cookie of 127.0.0.1 to every
 //! port of this computer, also to one that another user has opened.
+//!
+//! A page that is still open goes on asking the port after the service has stopped, and another user may
+//! listen there by then. So a token is worth nothing once its service has stopped: each start makes a new
+//! one and keeps it in memory. Only the program that an update puts in this one's place gets it.
 
 use std::{
     fmt::Write,
-    sync::{Mutex, PoisonError},
+    fs,
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
 };
 
 use anyrig_base::{files, home::Home, random};
 use anyrig_types::cause::{Cause, Refusal};
+use serde::{Deserialize, Serialize};
+
+/// How long the link works. It may stay in a log or in the window of a terminal for much longer.
+const LINK_WORKS: Duration = Duration::from_mins(15);
 
 pub struct SignIn {
     token: String,
     /// The key in the link, until somebody used it.
-    once: Mutex<Option<String>>,
+    once: Mutex<Option<Key>>,
+}
+
+struct Key {
+    text: String,
+    until: Instant,
+}
+
+/// What a service leaves for the program that takes its place in the same process.
+#[derive(Serialize, Deserialize)]
+pub struct HandedOver {
+    /// The port that the pages know.
+    pub port: u16,
+    token: String,
+    /// Whether the link was used. A new one is of no use then.
+    entered: bool,
+}
+
+impl HandedOver {
+    /// Reads what this very process left before its program was replaced, and deletes it. The process ID
+    /// stays the same then, so a start in any other process finds nothing.
+    pub fn take(home: &Home) -> Option<Self> {
+        let path = home.web_sign_in(std::process::id());
+        let bytes = files::read_private(&path).ok()??;
+        fs::remove_file(&path).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Deletes it again, when no program took this one's place after all.
+    pub fn forget(home: &Home) {
+        let _ = fs::remove_file(home.web_sign_in(std::process::id()));
+    }
 }
 
 impl SignIn {
-    /// Gives the key for the link too. The token stays the same over restarts, so an open page goes on.
-    pub fn open(home: &Home) -> Result<(Self, String), Refusal> {
-        let path = home.web_token();
-        let _lock = home.setup_lock()?;
-        let token = match files::read_private(&path)? {
-            Some(bytes) if bytes.len() == 32 => bytes,
-            _ => {
-                let new = random::bytes::<32>()?;
-                files::write_private(&path, &new)?;
-                new.to_vec()
-            }
+    /// Gives the key for the link too. A page that is signed in already goes on with what was handed over,
+    /// and then there is no new key.
+    pub fn open(before: Option<HandedOver>) -> Result<(Self, Option<String>), Refusal> {
+        let (token, entered) = match before {
+            Some(before) => (before.token, before.entered),
+            None => (text(&random::bytes::<32>()?), false),
         };
-        let key = text(&random::bytes::<32>()?);
+        let key = if entered {
+            None
+        } else {
+            Some(text(&random::bytes::<32>()?))
+        };
+        let once = key.clone().map(|text| Key {
+            text,
+            until: Instant::now() + LINK_WORKS,
+        });
         let sign_in = Self {
-            token: text(&token),
-            once: Mutex::new(Some(key.clone())),
+            token,
+            once: Mutex::new(once),
         };
         Ok((sign_in, key))
     }
 
+    /// Leaves the token for the program that takes this one's place. It goes through a private file and not
+    /// through the environment, because every program that anyrig starts gets a copy of that.
+    pub fn hand_over(&self, home: &Home, port: u16) -> Result<(), Refusal> {
+        let left = HandedOver {
+            port,
+            token: self.token.clone(),
+            entered: self.once().is_none(),
+        };
+        let bytes = serde_json::to_vec(&left)
+            .map_err(|e| Refusal::internal(format!("The sign-in could not be kept: {e}")))?;
+        files::write_private(&home.web_sign_in(std::process::id()), &bytes)
+    }
+
     /// The token, for the key in the link. The key is used up with it. A wrong key leaves it as it is, or
     /// anyone could keep the person out.
-    pub(crate) fn enter(&self, key: &str) -> Result<String, Refusal> {
-        let mut once = self.once.lock().unwrap_or_else(PoisonError::into_inner);
-        if once.as_deref().is_some_and(|right| same(right, key)) {
-            *once = None;
-            return Ok(self.token.clone());
-        }
+    pub(crate) fn enter(&self, key: &str, now: Instant) -> Result<String, Refusal> {
+        let mut once = self.once();
+        let why = match &*once {
+            Some(right) if !same(&right.text, key) => "This link is an old one",
+            Some(right) if now >= right.until => {
+                "This link is too old. A link works for 15 minutes"
+            }
+            Some(_) => {
+                *once = None;
+                return Ok(self.token.clone());
+            }
+            None => "This link was used already, or it is an old one",
+        };
         Err(Refusal::new(
             Cause::NotAllowed,
-            "This link was used already, or it is an old one",
+            why,
             "Start the service again and open the link it prints: anyrig serve",
         ))
     }
@@ -66,6 +130,10 @@ impl SignIn {
             "This page is not signed in",
             "Open the link that anyrig serve prints",
         ))
+    }
+
+    fn once(&self) -> MutexGuard<'_, Option<Key>> {
+        self.once.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
