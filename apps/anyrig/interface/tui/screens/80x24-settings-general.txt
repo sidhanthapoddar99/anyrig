@@ -1,24 +1,24 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ General  How should anyrig look and behave?
 │ 1     │ General   Defaults and caps   In force   Project file ◇           1 ›
-│ 2  ●6 │ ╭ Terminal ─────────────────────────────────────────────────────────╮
-│ 3     │ │▌Colours                                                  ‹ auto › │
-│ 4     │ │ Clock                                                 ‹ 24-hour › │
-│       │ │ Mouse                                                        ● on │
-│ 5     │ ╰───────────────────────────────────────────────────────────────────╯
-│ 6     │ ╭ Updates ──────────────────────────────────────────────────────────╮
-│       │ │ Look for updates                                             ● on │
-│ 7     │ ╰───────────────────────────────────────────────────────────────────╯
-│ 8   ↑ │
-│ 9     │
+│       │ ╭ Terminal ─────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │▌Colours                                                  ‹ auto › │
+│ 3     │ │ Clock                                                 ‹ 24-hour › │
+│ 4     │ │ Mouse                                                        ● on │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Updates ──────────────────────────────────────────────────────────╮
+│ 5     │ │ Look for updates                                             ● on │
+│ 6     │ ╰───────────────────────────────────────────────────────────────────╯
 │       │
-│▌0     │
-│ H  ▲1 │ ╭ Colours ────────────────────────────────────────────── tui.theme ─╮
-│ ?     │ │ The colours of the terminal UI. Auto follows the background of    │
+│       │
+│ 7     │
+│ 8   ↑ │
+│ 9     │ ╭ Colours ────────────────────────────────────────────── tui.theme ─╮
+│       │ │ The colours of the terminal UI. Auto follows the background of    │
 │       │ │ your terminal. The web page has a switch of its own.              │
-│       │ │ Default         auto                                              │
-│       │ │ Now from        anyrig's default, because the file does not name  │
-│       │ │                 it                                                │
+│▌0     │ │ Default         auto                                              │
+│ H  ▲1 │ │ Now from        anyrig's default, because the file does not name  │
+│ ?     │ │                 it                                                │
 ╰───────╯ ╰───────────────────────────────────────────────────────────────────╯
 
  Enter change   ←→ other value   ↑↓ move   Tab next page   ? help   q quit

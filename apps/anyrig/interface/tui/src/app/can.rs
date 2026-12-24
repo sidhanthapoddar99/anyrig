@@ -45,7 +45,7 @@ impl App {
     }
 
     pub(super) fn can_find(&self) -> bool {
-        self.shown.columns > 0
+        !self.shown.main.columns.is_empty()
     }
 
     pub(super) fn is_sorted(&self) -> bool {

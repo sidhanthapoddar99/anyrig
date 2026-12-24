@@ -23,6 +23,7 @@ use crossterm::{
     },
 };
 use ratatui::{Terminal as Drawn, backend::CrosstermBackend, layout::Rect};
+use rustix::termios::{LocalModes, tcgetattr};
 
 use crate::{
     app::{App, Terminal},
@@ -91,6 +92,15 @@ fn take() -> io::Result<()> {
         .inspect_err(|_| give_back())
 }
 
+/// Whether the terminal itself gives single keys now.
+fn is_raw() -> bool {
+    tcgetattr(io::stdin()).is_ok_and(|modes| {
+        !modes
+            .local_modes
+            .intersects(LocalModes::ICANON | LocalModes::ECHO)
+    })
+}
+
 /// Everything as it was before. Nothing can be done about a terminal that does not take it.
 pub(crate) fn give_back() {
     let _ = execute!(
@@ -129,8 +139,11 @@ impl Screen for Owned {
     }
 
     fn take_again(&mut self) -> io::Result<()> {
-        // The shell may have set modes of its own meanwhile, so what was remembered is not trusted.
-        let _ = disable_raw_mode();
+        // The shell may have set modes of its own meanwhile, so what was remembered is not trusted. When
+        // the keys still come one by one they stay so, because a key in between would be written back.
+        if !is_raw() {
+            let _ = disable_raw_mode();
+        }
         take()?;
         if self.mouse {
             execute!(self.drawn.backend_mut(), EnableMouseCapture)?;

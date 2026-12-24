@@ -2,7 +2,7 @@
 ╭──────────────────────╮ Problems  What is wrong, and how do I fix it?
 │ Overview           1 │ Problems   Background service ◇   Records check ◇   Backups ◇
 │                      │ ╭ Problem 1 of 1 ────────────────────────────────────────────────────────────── cannot-tell ─╮
-│ Work                 │ │ ▲ old-crawler is past its end, and nothing says that it is gone. It may still bill         │
+│ Work                 │ │ ▲ old-crawler is past its end, and nothing says that it is gone. It may still cost money   │
 │ Servers         ●6 2 │ │ To fix it: Look for i-012b3c4d in the provider's own console, and end it there             │
 │ Runs               3 │ │                                                                                            │
 │ Storage            4 │ │▌See old-crawler                                                                 $1.64224/h │
@@ -28,12 +28,12 @@
 │                      │
 │                      │
 │                      │
-│ 24 hours      $10.48 │
+│ 24 hours $18.10 left │
 │ ━━━━━╸╍╍╍╍╍╍──────── │
 │            of $40.00 │
 │ Month       ≥ $61.14 │
 │ ━━━╸╍─────────────── │
-│           of $400.00 │
+│     spent of $400.00 │
 │ Now       $4.95032/h │
 ╰──────────────────────╯
 

@@ -3,7 +3,7 @@
 │ Overview           1 │ Cost   Limits   Real bill ◇   Credits ◇   Reports ◇   Alerts and budgets ◇
 │                      │ ╭ Today ─────────────╮ ╭ This month ────────╮ ╭ Now ───────────────╮ ╭ Set aside ────────────╮
 │ Work                 │ │ at least $8.21     │ │ at least $61.14    │ │ $4.95032/h         │ │ $11.42                │
-│ Servers         ●6 2 │ │ since midnight     │ │ since the first    │ │ every open server… │ │ and not spent yet     │
+│ Servers         ●6 2 │ │ since midnight     │ │ since the first    │ │ all open servers   │ │ and not spent yet     │
 │ Runs               3 │ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰───────────────────────╯
 │ Storage            4 │ ╭────────────────────────────────────────────────────────────────────────────────────────────╮
 │                      │ │ ▲ The cost of some server cannot be told, so these are the least it can be.                │
@@ -28,12 +28,12 @@
 │                      │ │ loom                   3      8h 20m      $40.02                                           │
 │                      │ │ atlas                  3      8h 20m      $20.12                                           │
 │                      │ │ no project             3      8h 20m       $1.00                                           │
-│ 24 hours      $10.48 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ 24 hours $18.10 left │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ ━━━━━╸╍╍╍╍╍╍──────── │
 │            of $40.00 │
 │ Month       ≥ $61.14 │
 │ ━━━╸╍─────────────── │
-│           of $400.00 │
+│     spent of $400.00 │
 │ Now       $4.95032/h │
 ╰──────────────────────╯
 

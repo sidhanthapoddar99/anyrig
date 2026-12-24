@@ -3,7 +3,9 @@
 pub(crate) mod pty;
 pub(crate) mod samples;
 mod screens;
+mod slim;
 pub(crate) mod stage;
 mod sweep;
 mod tour;
 mod using;
+mod words;

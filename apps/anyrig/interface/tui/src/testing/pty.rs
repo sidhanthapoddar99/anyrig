@@ -95,7 +95,9 @@ impl Pty {
                 None => python.env_remove(name),
             };
         }
-        let program = python.spawn().expect("python3 starts it");
+        let program = python.spawn().unwrap_or_else(|e| {
+            panic!("The terminal tests need python3, and it cannot be started: {e}. Install it, and run them again.")
+        });
         let seen = Arc::new(Seen::default());
         if reads {
             let (mut from, to) = (

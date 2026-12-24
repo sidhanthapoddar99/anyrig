@@ -77,19 +77,19 @@ impl Standing {
     pub(super) const fn means(self) -> &'static str {
         match self {
             Self::PastItsEnd => {
-                "Its end has passed, and the provider has not said that it is gone. It may still bill."
+                "Its end has passed, and the provider has not said that it is gone. It may still cost money."
             }
             Self::Asked => {
-                "The provider was asked for it, and what it answered is not known. It may run and bill."
+                "The provider was asked for it, and what it answered is not known. It may run and cost money."
             }
             Self::Starting => {
                 "The provider has it, and it has not proved yet that it ends by itself."
             }
             Self::Ending => {
-                "It is being ended. It may still bill until the provider says that it is gone."
+                "It is being ended. It may still cost money until the provider says that it is gone."
             }
             Self::Running => "It runs, and it proved that it ends by itself.",
-            Self::Gone => "The provider says that it is gone. Nothing bills any more.",
+            Self::Gone => "The provider says that it is gone.",
         }
     }
 }
@@ -161,23 +161,34 @@ fn state(server: &ServerView, cx: &Cx<'_>) -> Block {
         let ran = fmt::span(gone.duration_since(begin(server)));
         items.push(Item::Fact("Ran for", ran, Role::Text));
     } else {
-        let (proved, role) = match server.proved_end {
-            Some(end) => (whole(end), Role::Text),
-            None => ("not proved".to_owned(), Role::Warn),
-        };
-        items.push(Item::Fact("Ends by itself", proved, role));
-        let left = end(server).duration_since(cx.now);
-        let (left, role) = if left.is_positive() {
-            (fmt::span(left), Role::Text)
-        } else {
-            (
-                format!("none, it passed {} ago", fmt::span(-left)),
-                Role::Bad,
-            )
-        };
-        items.push(Item::Fact("Time left", left, role));
+        items.extend(its_end(server, cx));
     }
     Block::Boxed(Boxed::new("State", items))
+}
+
+/// When it ends. Without a proof there is only a plan, and nothing counts down to a plan.
+fn its_end(server: &ServerView, cx: &Cx<'_>) -> Vec<Item> {
+    let Some(proved) = server.proved_end else {
+        let planned = cx.times.when(server.reserved_end, cx.now);
+        let is = if server.reserved_end > cx.now {
+            "is"
+        } else {
+            "was"
+        };
+        let words = format!("not proved. The planned end {is} {planned}");
+        return vec![Item::Fact("Ends by itself", words, Role::Warn)];
+    };
+    let left = proved.duration_since(cx.now);
+    let (left, role) = if left.is_positive() {
+        (fmt::span(left), Role::Text)
+    } else {
+        let ago = fmt::span(-left);
+        (format!("none, it passed {ago} ago"), Role::Bad)
+    };
+    vec![
+        Item::Fact("Ends by itself", cx.times.whole(proved), Role::Text),
+        Item::Fact("Time left", left, role),
+    ]
 }
 
 fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
@@ -185,14 +196,21 @@ fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
     let known = |amount| (sum(amount, false), Role::Text);
     let (cost, role) = server.cost_so_far.map_or_else(unknown, known);
     let label = if server.open { "Cost so far" } else { "Cost" };
-    let mut items = vec![
-        Item::Fact(label, cost, role),
-        Item::Fact("Price", fmt::price(server.price_per_hour), Role::Text),
-    ];
-    let (most, role) = server.most_it_can_cost.map_or_else(unknown, known);
-    items.push(Item::Fact("At most", format!("{most} until its end"), role));
-    let until = cx.times.whole(server.reserved_end);
-    items.push(Item::Fact("Paid for until", until, Role::Text));
+    let mut items = vec![Item::Fact(label, cost, role)];
+    let standing = Standing::of(server, cx.now);
+    if matches!(standing, Standing::PastItsEnd | Standing::Ending) {
+        // It can cost more than was set aside for it.
+        let words = "not known yet, because the provider has not confirmed that it stopped";
+        items.push(Item::Fact("Final cost", words.to_owned(), Role::Warn));
+    }
+    let price = fmt::price(server.price_per_hour);
+    items.push(Item::Fact("Price", price, Role::Text));
+    if standing != Standing::Gone {
+        let (aside, role) = server.most_it_can_cost.map_or_else(unknown, known);
+        let until = cx.times.whole(server.reserved_end);
+        let aside = format!("{aside}, for the time until {until}");
+        items.push(Item::Fact("Money set aside", aside, role));
+    }
     items.push(Item::Fact(
         "Capacity",
         capacity(server.capacity).to_owned(),

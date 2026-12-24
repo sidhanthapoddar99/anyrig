@@ -29,6 +29,7 @@ use self::{
 use crate::{
     fmt::Times,
     pages::settings,
+    shell::layout::is_narrow,
     theme::{Depth, Ground, Role, Theme},
 };
 
@@ -91,7 +92,8 @@ impl App {
             failure: None,
             section,
             tabs,
-            in_menu: false,
+            // A slim menu shows no names, so a person who asked for no page sees them first.
+            in_menu: is_narrow(terminal.size.0) && (section, page) == (0, 0),
             levels: BTreeMap::new(),
             searching: false,
             dialog: None,

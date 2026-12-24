@@ -127,7 +127,7 @@ pub(super) fn in_force(cx: &Cx<'_>) -> View {
         Entry {
             id: format!("value:{}", setting.key),
             cells: vec![Cell::words(&setting.key, Role::Text), value, from],
-            also: String::new(),
+            also: Vec::new(),
         }
     });
     let file = clean(&cx.snapshot.settings.file);

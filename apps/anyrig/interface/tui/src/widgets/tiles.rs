@@ -6,7 +6,10 @@ use ratatui::{
 };
 
 use super::{Sheet, framed};
-use crate::theme::{Role, Theme};
+use crate::{
+    text,
+    theme::{Role, Theme},
+};
 
 /// A tile narrower than this cannot hold an amount beside its cap.
 const LEAST: usize = 22;
@@ -19,7 +22,8 @@ pub(crate) struct Tile {
 
 enum Second {
     Words(Line<'static>),
-    Bar(Parts),
+    /// And what the signs of the bar mean.
+    Bar(Parts, Line<'static>),
 }
 
 impl Tile {
@@ -31,21 +35,53 @@ impl Tile {
         }
     }
 
-    pub(crate) fn bar(title: &'static str, first: Line<'static>, parts: Parts) -> Self {
+    pub(crate) fn bar(
+        title: &'static str,
+        first: Line<'static>,
+        parts: Parts,
+        signs: Line<'static>,
+    ) -> Self {
         Self {
             title,
             first,
-            second: Second::Bar(parts),
+            second: Second::Bar(parts, signs),
         }
     }
 
-    fn lines(&self, width: usize, theme: Theme) -> Vec<Line<'static>> {
+    fn note(&self) -> &'static str {
+        match self.second {
+            Second::Bar(parts, _) => parts.warning().map_or("", |(words, _)| words),
+            Second::Words(_) => "",
+        }
+    }
+
+    /// The width at which nothing in it is cut.
+    fn needs(&self) -> usize {
         let second = match &self.second {
-            Second::Words(line) => line.clone(),
-            Second::Bar(parts) => bar(*parts, width.saturating_sub(4), theme),
+            Second::Words(line) => line.width(),
+            Second::Bar(_, signs) => signs.width(),
         };
-        let lines = vec![self.first.clone(), second];
-        framed(self.title, "", theme.style(Role::Dim), lines, width, theme)
+        let head = text::width(self.title) + text::width(self.note());
+        (self.first.width().max(second) + 4).max(head + 9)
+    }
+
+    fn lines(&self, width: usize, theme: Theme) -> Vec<Line<'static>> {
+        let mut lines = vec![self.first.clone()];
+        match &self.second {
+            Second::Words(line) => lines.push(line.clone()),
+            Second::Bar(parts, signs) => {
+                lines.push(bar(*parts, width.saturating_sub(4), theme));
+                lines.push(signs.clone());
+            }
+        }
+        framed(
+            self.title,
+            self.note(),
+            theme.style(Role::Dim),
+            lines,
+            width,
+            theme,
+        )
     }
 }
 
@@ -54,7 +90,7 @@ pub(super) fn sheet(tiles: &[Tile], width: usize, theme: Theme) -> Sheet {
         return Sheet::default();
     }
     let gaps = tiles.len() - 1;
-    let widest = tiles.iter().map(|tile| tile.first.width() + 4).max();
+    let widest = tiles.iter().map(Tile::needs).max();
     let least = widest.unwrap_or(0).max(LEAST);
     let across = if width >= tiles.len() * least + gaps {
         tiles.len()
@@ -93,14 +129,22 @@ pub(crate) struct Parts {
     pub(crate) set_aside: u16,
 }
 
+impl Parts {
+    /// What a person has to know about it, in words and in a colour. Both parts count, because neither is
+    /// there for a new server.
+    pub(crate) fn warning(self) -> Option<(&'static str, Role)> {
+        match self.used.saturating_add(self.set_aside) {
+            0..800 => None,
+            800..1000 => Some(("nearly full", Role::Warn)),
+            _ => Some(("no room left", Role::Bad)),
+        }
+    }
+}
+
 /// A thin bar. Its colour says how near the end both parts together are, and the numbers beside it say the
 /// same.
 pub(crate) fn bar(parts: Parts, width: usize, theme: Theme) -> Line<'static> {
-    let role = match parts.used.saturating_add(parts.set_aside) {
-        0..750 => Role::Bar,
-        750..1000 => Role::Warn,
-        _ => Role::Bad,
-    };
+    let role = parts.warning().map_or(Role::Bar, |(_, role)| role);
     let halves = (usize::from(parts.used.min(1000)) * width * 2).div_ceil(1000);
     let (full, half) = (halves / 2, halves % 2);
     let mut spans = vec![Span::styled(USED.repeat(full), theme.style(role))];
@@ -143,8 +187,8 @@ mod tests {
             ("━━━━━───────────────".into(), of(Role::Bar))
         );
         assert_eq!(
-            drawn(250, 500),
-            ("━━━━━╍╍╍╍╍╍╍╍╍╍─────".into(), of(Role::Warn))
+            drawn(250, 550),
+            ("━━━━━╍╍╍╍╍╍╍╍╍╍╍────".into(), of(Role::Warn))
         );
         assert_eq!(
             drawn(250, 750),

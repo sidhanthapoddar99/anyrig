@@ -33,6 +33,17 @@ pub(crate) fn at(app: &App, (x, y): (u16, u16)) -> Option<Spot> {
     all(app).into_iter().find(|spot| spot.area.contains(at))
 }
 
+/// The part of a place on the page that no open menu covers.
+pub(super) fn uncovered(app: &App, area: Rect) -> Rect {
+    let layout = app.shown.layout;
+    if !layout.is_over {
+        return area;
+    }
+    let from = area.x.max(layout.menu.right() + 1);
+    let width = area.right().saturating_sub(from);
+    Rect::new(from, area.y, width, area.height)
+}
+
 fn all(app: &App) -> Vec<Spot> {
     if app.shown.layout.is_small {
         return Vec::new();
@@ -60,13 +71,16 @@ fn all(app: &App) -> Vec<Spot> {
         on: On::Section(at),
     }));
     if let Some(area) = app.shown.layout.tabs {
-        let tabs = page::tabs_of(app, area).shown.into_iter();
+        let tabs = page::tabs_of(app, uncovered(app, area)).shown.into_iter();
         spots.extend(tabs.map(|(at, _, area)| Spot {
             area,
             on: On::Tab(at),
         }));
     }
-    spots.extend(rows(app));
+    spots.extend(rows(app).into_iter().map(|spot| Spot {
+        area: uncovered(app, spot.area),
+        ..spot
+    }));
     spots
 }
 

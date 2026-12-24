@@ -28,12 +28,12 @@
 │                      │
 │                      │
 │                      │
-│ 24 hours      $10.48 │
+│ 24 hours $18.10 left │
 │ ━━━━━╸╍╍╍╍╍╍──────── │
 │            of $40.00 │
 │ Month       ≥ $61.14 │ ╭ Account ──────────────────────────────────────────────────────────────── defaults.account ─╮
 │ ━━━╸╍─────────────── │ │ The account that pays when nobody names one.                                               │
-│           of $400.00 │ │ Default         none                                                                       │
+│     spent of $400.00 │ │ Default         none                                                                       │
 │ Now       $4.95032/h │ │ Now from        line 3 of /home/sample/.anyrig/config.toml                                 │
 ╰──────────────────────╯ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 

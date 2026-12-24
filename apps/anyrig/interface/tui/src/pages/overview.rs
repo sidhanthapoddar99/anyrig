@@ -7,7 +7,7 @@ use super::{Cx, View, runs, servers, spending};
 use crate::{
     fmt,
     theme::Role,
-    widgets::{Block, Boxed, Item, Tile},
+    widgets::{Block, Boxed, Item, SET_ASIDE, Tile, USED},
 };
 
 const LAST_RUNS: usize = 8;
@@ -68,7 +68,14 @@ fn used(title: &'static str, span: Span, cx: &Cx<'_>) -> Tile {
                 Words::styled(used, theme.bold()),
                 Words::styled(format!(" {cap}"), theme.style(Role::Dim)),
             ]);
-            Tile::bar(title, first, parts)
+            let aside = fmt::cost(limit.reserved);
+            let signs = format!("{USED} spent  {SET_ASIDE} {aside} set aside");
+            Tile::bar(
+                title,
+                first,
+                parts,
+                Line::styled(signs, theme.style(Role::Dim)),
+            )
         }
         None => Tile::words(
             title,

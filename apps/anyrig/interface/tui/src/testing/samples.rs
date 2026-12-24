@@ -217,7 +217,7 @@ pub(crate) fn full() -> Snapshot {
     snapshot.problems = vec![Problem {
         refusal: Refusal::new(
             Cause::CannotTell,
-            "old-crawler is past its end, and nothing says that it is gone. It may still bill",
+            "old-crawler is past its end, and nothing says that it is gone. It may still cost money",
             "Look for i-012b3c4d in the provider's own console, and end it there",
         ),
         server: Some(record(1)),

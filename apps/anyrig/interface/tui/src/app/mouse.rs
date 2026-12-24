@@ -2,6 +2,8 @@
 
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
+use ratatui::layout::Position;
+
 use super::{App, Dialog, What, keys::Place, msg::Effect};
 use crate::shell::spots::{self, On};
 
@@ -23,8 +25,17 @@ impl App {
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 self.mouse_at = Some(at);
-                let spot = spots::at(self, at)?;
-                Some(self.click(spot.on))
+                if let Some(spot) = spots::at(self, at) {
+                    return Some(self.click(spot.on));
+                }
+                // An empty part of the page takes the keys too, and an open menu closes.
+                let place = Position::from(at);
+                let layout = self.shown.layout;
+                let is_page = layout.body.contains(place) && !layout.menu.contains(place);
+                (is_page && self.in_menu && self.dialog.is_none()).then(|| {
+                    self.in_menu = false;
+                    Vec::new()
+                })
             }
             MouseEventKind::ScrollDown => self.wheel(at, WHEEL),
             MouseEventKind::ScrollUp => self.wheel(at, -WHEEL),
@@ -82,7 +93,10 @@ impl App {
             return None;
         }
         let layout = self.shown.layout;
-        let at = ratatui::layout::Position { x, y };
+        let at = Position { x, y };
+        if layout.menu.contains(at) {
+            return None;
+        }
         let before = self.level().map(|level| (level.top, level.side_top));
         if let Some(side) = layout.side.filter(|side| side.contains(at)) {
             let last = super::level::last_top(&self.shown.side, usize::from(side.height));

@@ -77,6 +77,11 @@ impl Boxed {
         } else {
             theme.style(Role::Text)
         };
+        let labels = self.items.iter().filter_map(|item| match item {
+            Item::Fact(label, ..) => Some(text::width(label) + 2),
+            _ => None,
+        });
+        let label_room = labels.max().unwrap_or(0).max(LABEL);
         let (mut lines, mut marks) = (Vec::new(), Vec::new());
         // All of them or none, because a box with both is hard to read.
         let is_beside = self.items.iter().all(|item| match item {
@@ -88,7 +93,7 @@ impl Boxed {
             let at = lines.len() + 1;
             match item {
                 Item::Fact(label, words, role) => {
-                    fact(label, words, *role, room, theme, &mut lines)
+                    fact((label, label_room), words, *role, room, theme, &mut lines)
                 }
                 Item::Meaning(sign, role, words) => {
                     let first = format!("{sign:<MEANING$}");
@@ -124,19 +129,20 @@ impl Boxed {
             lines: framed(&self.title, &self.note, title, lines, width, theme),
             marks,
             sticky: Vec::new(),
+            columns: Vec::new(),
         }
     }
 }
 
 fn fact(
-    label: &str,
+    (label, label_room): (&str, usize),
     words: &str,
     role: Role,
     room: usize,
     theme: Theme,
     lines: &mut Vec<Line<'static>>,
 ) {
-    let label = text::fit(Line::from(label.to_owned()), LABEL);
+    let label = text::fit(Line::from(label.to_owned()), label_room);
     let label: String = label.spans.iter().map(|s| s.content.as_ref()).collect();
     let first = Span::styled(label, theme.style(Role::Dim));
     hanging(first, words, theme.style(role), room, lines);

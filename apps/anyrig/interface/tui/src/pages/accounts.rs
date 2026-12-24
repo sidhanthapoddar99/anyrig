@@ -42,7 +42,7 @@ pub(super) fn cloud(cx: &Cx<'_>) -> View {
                 ),
                 Cell::number(fmt::cost(account.month), account.month.micros(), Role::Text),
             ],
-            also: String::new(),
+            also: Vec::new(),
         }
     });
     let table = Table::new("Cloud accounts", columns, "No account is in the file yet.")
@@ -112,7 +112,7 @@ pub(super) fn own_servers(cx: &Cx<'_>) -> View {
             },
             Cell::words(&server.description, Role::Dim),
         ],
-        also: String::new(),
+        also: Vec::new(),
     });
     let table = Table::new(
         "Own servers",

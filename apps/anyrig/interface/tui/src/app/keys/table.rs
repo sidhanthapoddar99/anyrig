@@ -118,13 +118,6 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
         .when(App::has_tabs),
         key(
             &[Page],
-            "Esc",
-            "back",
-            "one step back: the search, the opened row, the page",
-            &[(Esc, Act::Back)],
-        ),
-        key(
-            &[Page],
             "/",
             "find",
             "find rows that hold every word you type",
@@ -139,6 +132,13 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
             &[(Char('s'), Act::Sort)],
         )
         .when(App::can_find),
+        key(
+            &[Page],
+            "Esc",
+            "back",
+            "one step back: the search, the opened row, the page",
+            &[(Esc, Act::Back)],
+        ),
         key(
             &[Page],
             "S",
@@ -230,10 +230,11 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
         key(&[Choice], "Esc", "leave it", "", &[(Esc, Act::Leave)]),
         key(
             &[Question],
-            "Enter",
+            // Not Enter, because that sent the amount, and a second press would come through by accident.
+            "y",
             "yes, change it",
             "",
-            &[(Enter, Act::Keep)],
+            &[(Char('y'), Act::Keep), (Char('Y'), Act::Keep)],
         ),
         key(&[Question], "Esc", "no", "", &[(Esc, Act::Leave)]),
         key(

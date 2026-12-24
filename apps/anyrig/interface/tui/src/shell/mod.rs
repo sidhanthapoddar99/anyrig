@@ -14,7 +14,7 @@ use crate::{
     app::{App, edit::Dialog, edit::Stage, edit::What},
     shell::layout::LEAST,
     text,
-    theme::Role,
+    theme::{Role, Theme},
 };
 
 pub(crate) fn draw(app: &App, buf: &mut Buffer) {
@@ -36,9 +36,10 @@ pub(crate) fn draw(app: &App, buf: &mut Buffer) {
         return;
     }
     header::draw(app, buf);
-    menu::draw(app, buf);
     page::draw(app, buf);
     footer::draw(app, buf);
+    // It can lie over the page.
+    menu::draw(app, buf);
     let has_a_box = match &app.dialog {
         None => false,
         Some(Dialog::Notice(_)) => true,
@@ -62,6 +63,35 @@ fn put(buf: &mut Buffer, (x, y): (u16, u16), line: &Line<'_>, width: u16) {
     if area.height > 0 && area.width > 0 {
         buf.set_line(area.x, area.y, line, area.width);
     }
+}
+
+/// Takes away what was drawn there, for something that lies over it. A word that it covers in part goes
+/// as a whole, because half of an amount looks like another amount.
+fn clear(buf: &mut Buffer, area: Rect, theme: Theme) {
+    let area = area.intersection(buf.area);
+    let is_word = |buf: &Buffer, x: u16, y: u16| {
+        let mut letters = buf[(x, y)].symbol().chars();
+        letters.any(|it| it.is_alphanumeric() || it.is_ascii_graphic() || it == '…')
+    };
+    for y in area.y..area.bottom() {
+        let after: Vec<u16> = (area.right()..buf.area.right()).collect();
+        let before: Vec<u16> = (buf.area.x..area.x).rev().collect();
+        for (edge, beside) in [(area.right().saturating_sub(1), after), (area.x, before)] {
+            if !is_word(buf, edge, y) {
+                continue;
+            }
+            for x in beside {
+                if !is_word(buf, x, y) {
+                    break;
+                }
+                buf[(x, y)].set_symbol(" ");
+            }
+        }
+        for x in area.x..area.right() {
+            buf[(x, y)].reset();
+        }
+    }
+    buf.set_style(area, theme.base());
 }
 
 /// The lines of a box, below each other.

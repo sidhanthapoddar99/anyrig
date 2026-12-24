@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use super::table::{By, Entry, Table};
+use crate::text;
 
 impl Table {
     /// Keeps the rows that hold every word of `find`, and puts them in the order of one column. `sort` is
@@ -14,6 +15,7 @@ impl Table {
         if !words.is_empty() {
             self.entries.retain(|entry| holds(entry, &words));
             self.only = find.trim().to_owned();
+            self.words = words;
         }
         if let Some((column, turned)) = sort.filter(|(at, _)| *at < self.columns.len()) {
             // A stable sort, so rows that are equal keep the order the page gave them.
@@ -23,15 +25,37 @@ impl Table {
         }
         self
     }
+
+    /// Why a search found this row, when a value that cannot be seen holds one of its words.
+    pub(super) fn out_of_sight(&self, entry: &Entry, shown: &[(usize, usize)]) -> Option<String> {
+        let holds = |value: &str, word: &String| value.to_lowercase().contains(word);
+        let mut why: Vec<String> = Vec::new();
+        for word in &self.words {
+            let is_seen = shown
+                .iter()
+                .any(|(at, wide)| holds(&text::clip(&entry.cells[*at].text, *wide), word));
+            if is_seen {
+                continue;
+            }
+            let cells = self.columns.iter().zip(&entry.cells);
+            let cells = cells.map(|(column, cell)| (column.head.to_lowercase(), &cell.text));
+            let also = entry.also.iter();
+            let also = also.map(|(name, value)| ((*name).to_owned(), value));
+            let found = cells.chain(also).find(|(_, value)| holds(value, word));
+            let words = found.map(|(name, value)| format!("{name}: {}", text::clean(value)));
+            why.extend(words.filter(|words| !why.contains(words)));
+        }
+        (!why.is_empty()).then(|| why.join(" · "))
+    }
 }
 
 fn holds(entry: &Entry, words: &[String]) -> bool {
-    let mut all = entry.also.to_lowercase();
-    for cell in &entry.cells {
-        all.push('\n');
-        all.push_str(&cell.text.to_lowercase());
-    }
-    words.iter().all(|word| all.contains(word.as_str()))
+    let cells = entry.cells.iter().map(|cell| cell.text.as_str());
+    let also = entry.also.iter().map(|(_, value)| value.as_str());
+    let all: Vec<String> = cells.chain(also).map(str::to_lowercase).collect();
+    words
+        .iter()
+        .all(|word| all.iter().any(|value| value.contains(word)))
 }
 
 /// What is not known stands last, whichever way the order goes.

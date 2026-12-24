@@ -17,9 +17,9 @@
 │ Integrations       9 │ │ ←→                    change a switch or a choice at once                                  │
 │                      │ │ d                     put the selected setting back to its default                         │
 │ anyrig               │ │ ↑↓                    select a row or scroll, also j and k                                 │
-│ Settings           0 │ │ Esc                   one step back: the search, the opened row, the page                  │
-│ Health          ▲1 H │ │ /                     find rows that hold every word you type                              │
-│▌Help               ? │ │ s                     sort by the next column                                              │
+│ Settings           0 │ │ /                     find rows that hold every word you type                              │
+│ Health          ▲1 H │ │ s                     sort by the next column                                              │
+│▌Help               ? │ │ Esc                   one step back: the search, the opened row, the page                  │
 │                      │ │ S                     turn the order round                                                 │
 │                      │ │ ←                     back to the menu, or out of an opened row                            │
 │                      │ │ PgUp PgDn             move by a screen, and Home and End to the ends                       │
@@ -28,13 +28,13 @@
 │                      │ │ Enter                 keep the search and go to the rows                                   │
 │                      │ │ Esc                   end the search                                                       │
 │                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ 24 hours      $10.48 │ ╭ Signs ─────────────────────────────────────────────────────────────────────────────────────╮
+│ 24 hours $18.10 left │ ╭ Signs ─────────────────────────────────────────────────────────────────────────────────────╮
 │ ━━━━━╸╍╍╍╍╍╍──────── │ │ ● running             It runs, and it proved that it ends by itself.                       │
 │            of $40.00 │ │ ◐ no end proved       The provider has it, and it has not proved yet that it ends by       │
 │ Month       ≥ $61.14 │ │                       itself.                                                              │
 │ ━━━╸╍─────────────── │ │ ◌ asked for           The provider was asked for it, and what it answered is not known. It │
-│           of $400.00 │ │                       may run and bill.                                                    │
-│ Now       $4.95032/h │ │ ◑ ending              It is being ended. It may still bill until the provider says that it │
+│     spent of $400.00 │ │                       may run and cost money.                                              │
+│ Now       $4.95032/h │ │ ◑ ending              It is being ended. It may still cost money until the provider says   │
 ╰──────────────────────╯  ↓ 23 lines below
 
  ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   0-9 H section   r read again   ? help   q quit

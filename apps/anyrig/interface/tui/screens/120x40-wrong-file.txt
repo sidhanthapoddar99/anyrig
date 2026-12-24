@@ -28,12 +28,12 @@
 │                      │
 │                      │
 │                      │
+│                      │
+│                      │
 │ 24 hours       $0.00 │
-│                      │
-│        cap not known │
+│ spent, cap not known │
 │ Month          $0.00 │
-│                      │
-│        cap not known │
+│ spent, cap not known │
 │ Now       $4.95032/h │
 ╰──────────────────────╯
 

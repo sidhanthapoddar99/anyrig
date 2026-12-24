@@ -44,7 +44,8 @@ impl Room {
         }
     }
 
-    /// The rows from the top. A slim menu has no headings, because they would not fit.
+    /// The rows from the top. A slim menu has a blank line for each heading, so that no section moves when
+    /// it opens.
     pub(super) fn rows(self, is_slim: bool) -> Vec<Row> {
         let mut rows = Vec::new();
         let mut left = groups();
@@ -54,8 +55,12 @@ impl Room {
                     rows.push(Row::Gap);
                 }
                 left -= 1;
-                if self.has_headings && !is_slim {
-                    rows.push(Row::Heading(section.group));
+                if self.has_headings {
+                    rows.push(if is_slim {
+                        Row::Gap
+                    } else {
+                        Row::Heading(section.group)
+                    });
                 }
             }
             rows.push(Row::Section(at));
@@ -75,6 +80,7 @@ mod tests {
             let room = Room::of(height);
             let rows = room.rows(false);
             assert!(rows.len() <= height, "{height}");
+            assert_eq!(rows.len(), room.rows(true).len(), "{height}");
             assert!(room.gaps == groups || !room.has_foot, "{height}");
             assert_eq!(room.has_headings, height >= sections + groups, "{height}");
             let its = rows.iter().filter(|row| matches!(row, Row::Section(_)));

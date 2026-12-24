@@ -22,6 +22,8 @@ pub(crate) struct Table {
     /// How many rows there were before the search, what was searched, and the order.
     pub(super) all: usize,
     pub(super) only: String,
+    /// The words of the search in small letters.
+    pub(super) words: Vec<String>,
     pub(super) sorted: Option<(usize, bool)>,
     /// Whether a click on a head sorts.
     pub(super) sorts: bool,
@@ -59,8 +61,8 @@ impl Column {
 pub(crate) struct Entry {
     pub(crate) id: String,
     pub(crate) cells: Vec<Cell>,
-    /// Words that a search finds and the table does not show.
-    pub(crate) also: String,
+    /// What a search finds and the table never shows, each with its name.
+    pub(crate) also: Vec<(&'static str, String)>,
 }
 
 pub(crate) struct Cell {
@@ -117,6 +119,7 @@ impl Table {
             empty: empty.to_owned(),
             all: 0,
             only: String::new(),
+            words: Vec::new(),
             sorted: None,
             sorts: false,
             still: false,
@@ -154,6 +157,10 @@ impl Table {
                 });
             }
             lines.push(self.row(entry, &shown, gap, theme));
+            if let Some(why) = self.out_of_sight(entry, &shown) {
+                let line = format!("  └ {why}");
+                lines.push(Line::styled(line, theme.style(Role::Dim)));
+            }
         }
         if self.entries.is_empty() {
             let words = if self.all > 0 {
@@ -175,6 +182,11 @@ impl Table {
             lines: framed(&self.title, &self.says(hidden), title, lines, width, theme),
             marks,
             sticky: vec![(1, last)],
+            columns: if self.sorts {
+                shown.iter().map(|(at, _)| *at).collect()
+            } else {
+                Vec::new()
+            },
         }
     }
 

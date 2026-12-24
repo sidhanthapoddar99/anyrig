@@ -22,20 +22,25 @@ pub(crate) struct Shown {
     pub(crate) foot: Sheet,
     /// The name of the opened row.
     pub(crate) crumb: Option<String>,
-    /// How many columns the page's table sorts by.
-    pub(crate) columns: usize,
 }
 
 impl App {
     pub(super) fn settle(&mut self) {
         let mut level = std::mem::take(self.level_mut());
         self.shown = self.show(&mut level);
+        let in_sight = &self.shown.main.columns;
+        if !in_sight.is_empty() && level.sort.is_some_and(|(at, _)| !in_sight.contains(&at)) {
+            // The window got narrower. An order that nobody can see would look like none.
+            level.sort = None;
+            self.shown = self.show(&mut level);
+        }
         *self.level_mut() = level;
     }
 
     fn show(&self, level: &mut Level) -> Shown {
         let mut shape = Shape {
             tabs: self.section().pages.len() > 1,
+            in_menu: self.in_menu,
             ..Shape::default()
         };
         let mut layout = Layout::of(self.terminal.size, shape);
@@ -74,7 +79,6 @@ impl App {
             side: side.unwrap_or_default(),
             foot,
             crumb,
-            columns: view.columns,
         }
     }
 

@@ -41,8 +41,6 @@ pub(crate) struct Cx<'a> {
 #[derive(Default)]
 pub(crate) struct View {
     pub(crate) blocks: Vec<Block>,
-    /// How many columns its table sorts by. Nothing when it has no table to find and sort in.
-    pub(crate) columns: usize,
     /// Whether the details of the selected row may stand beside it.
     pub(crate) beside: bool,
 }
@@ -63,12 +61,10 @@ impl View {
 
     /// A page that is one table, with what follows it.
     fn table(table: Table, cx: &Cx<'_>, after: Vec<Block>) -> Self {
-        let columns = table.columns.len();
         let mut blocks = vec![Block::Table(table.arranged(cx.find, cx.sort))];
         blocks.extend(after);
         Self {
             blocks,
-            columns,
             beside: true,
         }
     }

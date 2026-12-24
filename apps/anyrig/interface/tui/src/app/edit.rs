@@ -2,7 +2,7 @@
 //! refusal when the value is wrong.
 
 use anyrig_config::{Field, Kind};
-use anyrig_inventory::view::{SettingView, Snapshot};
+use anyrig_inventory::view::{Limit, SettingView, Snapshot, Span};
 use anyrig_types::{cause::Refusal, money::Usd};
 use serde_json::{Value, json};
 
@@ -111,7 +111,7 @@ impl Edit {
     }
 
     /// The question to ask, when this would let anyrig spend more than it may now.
-    pub(crate) fn question(&self) -> Option<String> {
+    pub(crate) fn question(&self, limits: &[Limit]) -> Option<String> {
         if !self.field.key.starts_with("caps.") {
             return None;
         }
@@ -133,13 +133,32 @@ impl Edit {
         if amount <= old {
             return None;
         }
-        let title = self.field.title.to_lowercase();
         let from = words(self.field.kind, &self.old);
-        Some(if new.is_null() {
-            format!("Remove the cap on {title}? It is {from} now. Nothing would stop a start then.")
+        let to = words(self.field.kind, &new);
+        let span = match self.field.key {
+            "caps.day" => Span::Day,
+            "caps.month" => Span::Month,
+            _ => {
+                return Some(format!(
+                    "Raise the longest time of a server from {from} to {to}?"
+                ));
+            }
+        };
+        let covers = match span {
+            Span::Day => "the last 24 hours, for all accounts together",
+            Span::Month => "this month, for all accounts together",
+        };
+        let is_other =
+            |limit: &&Limit| limit.cap.is_some() && (limit.account.is_some() || limit.span != span);
+        let rest = if limits.iter().any(|limit| is_other(&limit)) {
+            "Other caps still apply."
         } else {
-            let to = words(self.field.kind, &new);
-            format!("Raise the cap on {title} from {from} to {to}?")
+            "There is no other cap."
+        };
+        Some(if new.is_null() {
+            format!("Remove the cap of {from} on {covers}? {rest}")
+        } else {
+            format!("Raise the cap on {covers}, from {from} to {to}? {rest}")
         })
     }
 }

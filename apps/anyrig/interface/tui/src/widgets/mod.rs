@@ -59,6 +59,8 @@ pub(crate) struct Sheet {
     pub(crate) marks: Vec<Mark>,
     /// Lines that stay at the top while the lines up to the second number go by.
     pub(crate) sticky: Vec<(usize, usize)>,
+    /// The columns in sight of the table that can be sorted. None when there is no such table.
+    pub(crate) columns: Vec<usize>,
 }
 
 impl Sheet {
@@ -77,6 +79,7 @@ impl Sheet {
             line: mark.line + by,
             ..mark
         }));
+        self.columns.extend(other.columns);
         let sticky = other.sticky.into_iter();
         self.sticky
             .extend(sticky.map(|(from, to)| (from + by, to + by)));

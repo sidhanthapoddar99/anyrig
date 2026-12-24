@@ -17,9 +17,9 @@ use crate::{
 
 pub(super) fn draw(app: &App, buf: &mut Buffer) {
     let layout = app.shown.layout;
-    title(app, buf, layout.title);
+    title(app, buf, spots::uncovered(app, layout.title));
     if let Some(area) = layout.tabs {
-        tabs(app, buf, area);
+        tabs(app, buf, spots::uncovered(app, area));
     }
     let (top, side_top) = app
         .level()

@@ -13,13 +13,13 @@ use crate::{
     widgets::{By, Cell, Column, Entry, Table},
 };
 
-const NONE_RUN: &str = "No server runs. Nothing bills.";
+const NONE_RUN: &str = "anyrig has no open server.";
 
 pub(super) fn running(cx: &Cx<'_>) -> View {
     View::table(open(cx), cx, Vec::new())
 }
 
-/// Every server that may still bill.
+/// Every server that may still cost money.
 pub(super) fn open(cx: &Cx<'_>) -> Table {
     let servers = cx.snapshot.servers.iter().filter(|server| server.open);
     let columns = vec![
@@ -46,13 +46,12 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
     );
     let seconds = i128::from(left.as_secs());
     let left = match standing {
-        Standing::Running => Cell::number(fmt::span(left), seconds, Role::Text),
+        _ if server.proved_end.is_none() => Cell::missing("not proved"),
         Standing::PastItsEnd => Cell::number("none".to_owned(), seconds, Role::Bad),
         Standing::Ending if !left.is_positive() => {
             Cell::number("none".to_owned(), seconds, Role::Warn)
         }
-        _ if server.proved_end.is_some() => Cell::number(fmt::span(left), seconds, Role::Text),
-        _ => Cell::missing("not proved"),
+        _ => Cell::number(fmt::span(left), seconds, Role::Text),
     };
     let price = server.price_per_hour;
     Entry {
@@ -122,20 +121,22 @@ fn state_cell(standing: Standing) -> Cell {
 }
 
 /// What a search finds without a column for it.
-fn also(server: &ServerView) -> String {
+fn also(server: &ServerView) -> Vec<(&'static str, String)> {
     let labels = server
         .labels
         .iter()
-        .map(|(name, value)| format!("{name}={value}"));
+        .map(|(name, value)| ("label", format!("{name}={value}")));
     [
-        server.id.to_string(),
-        server.description.clone(),
-        server.profile.clone(),
-        server.account.clone().unwrap_or_default(),
-        server.provider_id.clone().unwrap_or_default(),
+        ("description", server.description.clone()),
+        ("account", server.account.clone().unwrap_or_default()),
+        ("profile", server.profile.clone()),
+        (
+            "provider's ID",
+            server.provider_id.clone().unwrap_or_default(),
+        ),
+        ("record", server.id.to_string()),
     ]
     .into_iter()
     .chain(labels)
-    .collect::<Vec<_>>()
-    .join("\n")
+    .collect()
 }

@@ -12,7 +12,7 @@ use ratatui::{
 };
 
 use self::room::Room;
-use super::put_all;
+use super::{clear, put_all};
 use crate::{
     app::App,
     text,
@@ -60,12 +60,17 @@ pub(super) fn draw(app: &App, buf: &mut Buffer) {
         lines.resize(usize::from(inner.height) - foot.len(), Line::default());
         let padded = foot.into_iter().map(|line| {
             let mut spans = vec![Span::raw(" ")];
-            spans.extend(line.spans);
+            spans.extend(text::spans(line));
             Line::from(spans)
         });
         lines.extend(padded);
     }
     lines.resize(usize::from(inner.height), Line::default());
+    if layout.is_over {
+        // With one free column, so that the page below does not touch it.
+        let its = Rect::new(area.x, area.y, area.width + 1, area.height);
+        clear(buf, its, theme);
+    }
     put_all(buf, area, &framed(lines, width, theme));
     if app.in_menu
         && let Some((_, row)) = places(app).into_iter().find(|(at, _)| *at == app.section)
@@ -121,7 +126,7 @@ fn section(app: &App, at: usize, width: usize) -> Line<'static> {
     text::ends(left, Line::from(right), width)
 }
 
-/// Only what a person should know: servers that may bill, problems, and a newer version.
+/// Only what a person should know: servers that may cost money, problems, and a newer version.
 fn badge(app: &App, section: &str) -> Option<(String, Role)> {
     let snapshot = app.snapshot.as_ref()?;
     let (sign, count, role) = match section {

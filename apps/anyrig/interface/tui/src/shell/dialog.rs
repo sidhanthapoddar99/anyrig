@@ -1,6 +1,7 @@
 //! The box over the page: a value to type or to choose, a question, or a refusal.
 
 use anyrig_config::Kind;
+use anyrig_inventory::view::Limit;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -8,7 +9,7 @@ use ratatui::{
 };
 use serde_json::Value;
 
-use super::put_all;
+use super::{clear, put_all};
 use crate::{
     app::{
         App,
@@ -27,13 +28,7 @@ pub(super) fn draw(app: &App, buf: &mut Buffer) {
         return;
     };
     let theme = app.theme();
-    let clear = area.intersection(buf.area);
-    for y in clear.y..clear.bottom() {
-        for x in clear.x..clear.right() {
-            buf[(x, y)].reset();
-        }
-    }
-    buf.set_style(clear, theme.base());
+    clear(buf, area, theme);
     put_all(buf, area, &sheet.lines);
     if let Some(Dialog::Edit(edit)) = &app.dialog
         && let What::Pick { at, .. } = &edit.what
@@ -49,7 +44,7 @@ fn place(app: &App) -> Option<(Sheet, Option<usize>, Rect)> {
     let (title, items, list) = match app.dialog.as_ref()? {
         Dialog::Notice(refusal) => ("This was refused", refused(refusal), None),
         Dialog::Edit(edit) => {
-            let (items, list) = lines(edit, theme);
+            let (items, list) = lines(edit, app.limits(), theme);
             (edit.field.title, items, list)
         }
     };
@@ -85,12 +80,15 @@ pub(super) fn choices(app: &App) -> Vec<(usize, Rect)> {
         .collect()
 }
 
-fn lines(edit: &Edit, theme: Theme) -> (Vec<Item>, Option<usize>) {
+fn lines(edit: &Edit, limits: &[Limit], theme: Theme) -> (Vec<Item>, Option<usize>) {
     let mut items = Vec::new();
     let mut list = None;
     match (&edit.what, edit.stage) {
         (_, Stage::Asking) => {
-            items.push(Item::Words(edit.question().unwrap_or_default(), Role::Text));
+            items.push(Item::Words(
+                edit.question(limits).unwrap_or_default(),
+                Role::Text,
+            ));
         }
         (What::Text(typed), _) => {
             let (before, after) = match edit.field.kind {

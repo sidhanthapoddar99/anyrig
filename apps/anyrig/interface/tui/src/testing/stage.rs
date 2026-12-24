@@ -157,6 +157,11 @@ impl Stage {
         text
     }
 
+    pub(crate) fn selected(&self) -> String {
+        let level = self.app.level().expect("a level");
+        level.selected.clone().unwrap_or_default()
+    }
+
     pub(crate) fn has(&self, words: &str) -> bool {
         self.text().contains(words)
     }

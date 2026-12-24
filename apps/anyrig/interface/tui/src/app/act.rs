@@ -7,6 +7,7 @@ use super::{
     level::Level,
     msg::Effect,
 };
+use anyrig_inventory::view::Limit;
 use anyrig_pages::SECTIONS;
 
 impl App {
@@ -104,14 +105,14 @@ impl App {
     }
 
     fn sort(&mut self, act: Act) {
-        let columns = self.shown.columns;
+        let columns = self.shown.main.columns.clone();
+        let next = |at: usize| columns.iter().find(|column| **column > at).copied();
         let level = self.level_mut();
         level.sort = match (act, level.sort) {
             (Act::Turn, Some((at, turned))) => Some((at, !turned)),
-            (_, None) => Some((0, false)),
+            (_, None) => columns.first().map(|at| (*at, false)),
             // After the last column the page's own order comes back.
-            (_, Some((at, _))) if at + 1 < columns => Some((at + 1, false)),
-            _ => None,
+            (_, Some((at, _))) => next(at).map(|at| (at, false)),
         };
     }
 
@@ -143,9 +144,15 @@ impl App {
         Vec::new()
     }
 
+    pub(crate) fn limits(&self) -> &[Limit] {
+        self.snapshot
+            .as_ref()
+            .map_or(&[], |it| it.limits.as_slice())
+    }
+
     /// Saves it, or asks first when a cap goes up.
     fn submit(&mut self, mut edit: Edit) -> Vec<Effect> {
-        if edit.stage == Stage::Open && edit.question().is_some() {
+        if edit.stage == Stage::Open && edit.question(self.limits()).is_some() {
             edit.stage = Stage::Asking;
             edit.refusal = None;
             self.dialog = Some(Dialog::Edit(Box::new(edit)));

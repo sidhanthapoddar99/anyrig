@@ -13,7 +13,7 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
         let items = vec![
             Item::Words("✓ Nothing is wrong.".to_owned(), Role::Good),
             Item::Words(
-                "An error in the settings, a record that cannot be read, and a server that may bill while \
+                "An error in the settings, a record that cannot be read, and a server that may cost money while \
                  nothing ends it would stand here."
                     .to_owned(),
                 Role::Dim,

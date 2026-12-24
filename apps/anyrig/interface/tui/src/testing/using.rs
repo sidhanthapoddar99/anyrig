@@ -1,5 +1,6 @@
 //! What a person does, step by step, and what they see then.
 
+use anyrig_inventory::view::Span;
 use anyrig_types::cause::{Cause, Refusal};
 use crossterm::event::{
     KeyCode::{Backspace, Down, End, Enter, Esc, Left, Right, Tab},
@@ -24,16 +25,11 @@ fn change(key: &'static str, value: Value) -> Vec<Effect> {
     vec![Effect::Change { key, value }]
 }
 
-fn selected(stage: &Stage) -> String {
-    let level = stage.app.level().expect("a level");
-    level.selected.clone().unwrap_or_default()
-}
-
 /// The caps page, with the cap of a day selected.
 fn at_the_day_cap() -> Stage {
     let mut stage = open("settings/limits");
     stage.keys("jj");
-    assert_eq!(selected(&stage), "caps.day");
+    assert_eq!(stage.selected(), "caps.day");
     stage
 }
 
@@ -43,11 +39,14 @@ fn raising_a_cap_asks_once_and_lowering_it_does_not() {
     stage.key(Enter);
     assert_eq!(stage.keys("400"), []);
     assert_eq!(stage.key(Enter), []);
-    stage.shows("Raise the cap on dollars a day from $40.00 to $400.00?");
+    stage.shows("Raise the cap on the last 24 hours, for all accounts");
+    stage.shows("together, from $40.00 to $400.00? Other caps still apply.");
     // No sends nothing, and yes sends it once.
     assert_eq!(stage.key(Esc), []);
     stage.key(Enter);
-    assert_eq!(stage.key(Enter), change("caps.day", json!("400")));
+    // Enter sent the amount, so a second one by accident must not answer the question.
+    assert_eq!(stage.key(Enter), []);
+    assert_eq!(stage.keys("y"), change("caps.day", json!("400")));
     stage.shows("Saved. Dollars a day is now: $400.00");
 
     let mut stage = at_the_day_cap();
@@ -60,14 +59,25 @@ fn raising_a_cap_asks_once_and_lowering_it_does_not() {
 fn removing_a_cap_asks_too() {
     let mut stage = at_the_day_cap();
     assert_eq!(stage.keys("d"), []);
-    stage.shows("Remove the cap on dollars a day?");
-    assert_eq!(stage.key(Enter), change("caps.day", Value::Null));
+    stage.shows("Remove the cap of $40.00 on the last 24 hours, for all");
+    stage.shows("accounts together? Other caps still apply.");
+    assert_eq!(stage.key(Enter), []);
+    assert_eq!(stage.keys("y"), change("caps.day", Value::Null));
 
     let mut stage = at_the_day_cap();
     stage.key(Enter);
     stage.key(Backspace);
     assert_eq!(stage.key(Enter), []);
-    stage.shows("Remove the cap on dollars a day?");
+    stage.shows("Remove the cap of $40.00 on the last 24 hours");
+    assert_eq!(stage.key(Esc), []);
+    assert_eq!(stage.selected(), "caps.day");
+
+    let mut home = samples::full();
+    home.limits
+        .retain(|limit| limit.span == Span::Day && limit.account.is_none());
+    let mut stage = Stage::new(home, SIZE, "settings/limits");
+    stage.keys("jjd");
+    stage.shows("There is no other cap.");
 }
 
 #[test]
@@ -140,18 +150,18 @@ fn a_paste_is_text_for_an_input_and_never_keys() {
 fn the_selection_stays_on_its_server_when_the_list_changes() {
     let mut stage = open("servers");
     stage.keys("jj");
-    let before = selected(&stage);
+    let before = stage.selected();
     let mut new = samples::full();
     new.servers.remove(0);
     new.servers.reverse();
     stage.app.take(Msg::Read(Ok(Box::new(new.clone()))));
-    assert_eq!(selected(&stage), before);
+    assert_eq!(stage.selected(), before);
     // Its server is gone, so another one is selected and nothing is lost.
     new.servers
         .retain(|server| !before.contains(&server.id.to_string()));
     stage.app.take(Msg::Read(Ok(Box::new(new))));
-    assert_ne!(selected(&stage), before);
-    assert_ne!(selected(&stage), "");
+    assert_ne!(stage.selected(), before);
+    assert_ne!(stage.selected(), "");
 }
 
 /// Its state and its money stand at the top, and the first row that can be opened far below.
@@ -185,7 +195,7 @@ fn an_opened_server_that_vanishes_is_no_harm() {
     stage.app.take(Msg::Read(Ok(Box::new(new))));
     stage.text();
     stage.key(Esc);
-    stage.shows("No server");
+    stage.shows("anyrig has no open server");
 }
 
 #[test]
@@ -252,7 +262,7 @@ fn help_goes_back_to_where_the_person_was() {
 fn the_first_click_selects_and_the_second_one_opens() {
     let mut stage = open("servers");
     stage.click("loom-bench");
-    let clicked = selected(&stage);
+    let clicked = stage.selected();
     assert!(clicked.contains("0404040404") || stage.has("▌● running        loom-bench"));
     stage.click("loom-bench");
     stage.shows("Running › loom-bench");
@@ -285,12 +295,12 @@ fn a_click_on_a_head_sorts_and_a_second_one_turns_it() {
 #[test]
 fn the_wheel_moves_what_it_is_over_and_a_key_brings_the_selection_back() {
     let mut stage = Stage::new(samples::full(), (80, 22), "overview");
-    let before = selected(&stage);
+    let before = stage.selected();
     for _ in 0..4 {
         stage.mouse(MouseEventKind::ScrollDown, (40, 12));
     }
     assert!(!stage.has("old-crawler"));
-    assert_eq!(selected(&stage), before);
+    assert_eq!(stage.selected(), before);
     stage.key(Down);
     stage.shows("data-pack");
 }

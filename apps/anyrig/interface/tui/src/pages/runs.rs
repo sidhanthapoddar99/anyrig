@@ -88,7 +88,11 @@ fn run_table<'a>(
         Entry {
             id: run.id.to_string(),
             cells,
-            also: format!("{}\n{}\n{}", run.id, run.server, run.name),
+            also: vec![
+                ("name", run.name.clone()),
+                ("record", run.id.to_string()),
+                ("server's record", run.server.to_string()),
+            ],
         }
     });
     Table::new(title, columns, NO_RUNS[usize::from(with_server)]).entries(entries.collect())
@@ -157,7 +161,10 @@ fn copy_table<'a>(
         Entry {
             id: copy.id.to_string(),
             cells,
-            also: format!("{}\n{}", copy.id, copy.server),
+            also: vec![
+                ("record", copy.id.to_string()),
+                ("server's record", copy.server.to_string()),
+            ],
         }
     });
     Table::new(title, columns, NO_COPIES[usize::from(with_server)]).entries(entries.collect())

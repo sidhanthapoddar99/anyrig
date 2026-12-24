@@ -28,13 +28,13 @@
 │                      │
 │                      │
 │                      │
-│ 24 hours      $10.48 │
+│ 24 hours $18.10 left │
 │ ━━━━━╸╍╍╍╍╍╍──────── │
 │            of $40.00 │
 │ Month       ≥ $61.14 │
 │ ━━━╸╍─────────────── │
-│           of $400.00 │
+│     spent of $400.00 │
 │ Now       $4.95032/h │
 ╰──────────────────────╯
 
- Enter open   ↑↓ move   Tab next page   Esc back   / find   s sort   ← menu   PgUp PgDn a screen   ? help   q quit
+ Enter open   ↑↓ move   Tab next page   / find   s sort   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit
