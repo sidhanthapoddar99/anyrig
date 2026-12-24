@@ -70,7 +70,10 @@ fn nothing_runs(home: &Home) -> Result<(), Refusal> {
     }
     Err(Refusal::new(
         Cause::ServersRunning,
-        format!("These servers may still run and bill: {}", open.join(", ")),
+        format!(
+            "These servers may still run and cost money: {}",
+            open.join(", ")
+        ),
         "End them first",
     ))
 }

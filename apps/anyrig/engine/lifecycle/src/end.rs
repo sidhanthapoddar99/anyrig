@@ -142,7 +142,9 @@ impl Lifecycle<'_> {
         }
         Err(Refusal::new(
             Cause::CannotTell,
-            format!("The provider has not finished ending {provider_id}, so it may still bill"),
+            format!(
+                "The provider has not finished ending {provider_id}, so it may still cost money"
+            ),
             "Try again in a few minutes",
         ))
     }

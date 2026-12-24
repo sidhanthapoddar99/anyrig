@@ -1477,7 +1477,7 @@
                     },
                     {
                       "name": "When an end fails",
-                      "what": "It cannot be turned off, because the server may still bill",
+                      "what": "It cannot be turned off, because the server may still cost money",
                       "starts": [
                         "always"
                       ]

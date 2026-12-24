@@ -94,7 +94,7 @@ pub(crate) const SETTINGS: Section = Section {
                         ),
                         row(
                             "When an end fails",
-                            "It cannot be turned off, because the server may still bill",
+                            "It cannot be turned off, because the server may still cost money",
                             &["always"],
                         ),
                     ],

@@ -17,7 +17,7 @@ test("each state of a server has its word, and what is not normal says what it m
   expect(server("gone", before)).toEqual({ label: "Gone", tone: "plain", means: null });
   expect(server("wanted", null)).toMatchObject({ label: "Asked for", means: expect.stringContaining("may already bill") });
   expect(server("pending", null)).toMatchObject({ label: "End not proved", means: expect.stringContaining("not proved") });
-  expect(server("ending", before)).toMatchObject({ label: "Ending", means: expect.stringContaining("may still bill") });
+  expect(server("ending", before)).toMatchObject({ label: "Ending", means: expect.stringContaining("may still cost money") });
 });
 
 test("a server past its end never looks as if it simply runs", () => {

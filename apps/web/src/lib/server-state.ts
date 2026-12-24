@@ -30,7 +30,7 @@ export function serverSays(server: Server, now: number): ServerSays {
       return {
         label: "Ending",
         tone: "warn",
-        means: "It is being ended. It may still bill until the provider says that it is gone.",
+        means: "It is being ended. It may still cost money until the provider says that it is gone.",
       };
     case "wanted":
       return {
@@ -46,7 +46,7 @@ export function serverSays(server: Server, now: number): ServerSays {
         return {
           label: "Past its end",
           tone: "bad",
-          means: `${had} The provider has not said that it is gone, so it may still bill.`,
+          means: `${had} The provider has not said that it is gone, so it may still cost money.`,
         };
       }
       return server.state === "proved"

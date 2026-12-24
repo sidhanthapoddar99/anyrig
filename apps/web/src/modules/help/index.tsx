@@ -17,7 +17,7 @@ const STATES: [string, Tone, string][] = [
   ["Asked for", "info", "The provider was asked for it, and it is not known yet whether it exists."],
   ["End not proved", "warn", "It exists, and has not proved yet that it can end by itself."],
   ["Running", "good", "It is in use, and it ends by itself."],
-  ["Ending", "warn", "It is being ended. It may bill until the provider says that it is gone."],
+  ["Ending", "warn", "It is being ended. It may still cost money until the provider says that it is gone."],
   ["Past its end", "bad", "It had to be gone by now, and the provider has not said so."],
   ["Gone", "plain", "The provider says that it is gone."],
 ];
