@@ -8,7 +8,7 @@ export type Tone = "good" | "warn" | "bad" | "info" | "plain";
 export interface ServerSays {
   label: string;
   tone: Tone;
-  /** What it means and what to do. Nothing for a server that simply runs or is gone. */
+  /** What it means. Nothing for a server that simply runs or is gone. */
   means: string | null;
 }
 
@@ -38,7 +38,7 @@ export function serverSays(server: Server, now: number): ServerSays {
         return {
           label: "Past its end",
           tone: "bad",
-          means: `It had to end ${when(end, now)}, ${ago(end, now)}. The provider has not said that it is gone, so it may still bill. Look for it in the provider's own console.`,
+          means: `It had to end ${when(end, now)}, ${ago(end, now)}. The provider has not said that it is gone, so it may still bill.`,
         };
       }
       return server.state === "proved"
@@ -50,6 +50,3 @@ export function serverSays(server: Server, now: number): ServerSays {
           };
   }
 }
-
-/** Whether a person should look at it. */
-export const needsLook = (says: ServerSays) => says.tone === "bad" || says.tone === "warn";

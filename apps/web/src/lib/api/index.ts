@@ -7,6 +7,8 @@ export {
   changeSetting,
   type Copy,
   type Field,
+  type Limit,
+  type Problem,
   type Run,
   type Server,
   type Setting,

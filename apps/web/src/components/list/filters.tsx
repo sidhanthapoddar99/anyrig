@@ -1,8 +1,8 @@
 import { ChevronDown, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { Menu, MenuChoice, MenuChoices, MenuContent, MenuTrigger } from "./ui/menu";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Menu, MenuChoice, MenuChoices, MenuContent, MenuTrigger } from "../ui/menu";
 
 /** The row of filters above a list. `active` shows the button that takes them all away. */
 export function FilterBar({ children, active, onClear }: { children: ReactNode; active: boolean; onClear: () => void }) {

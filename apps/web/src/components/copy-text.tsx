@@ -25,7 +25,8 @@ export function CopyText({ text, what, className }: Props) {
     );
   return (
     <div className={cn("flex items-start gap-2 rounded-md border border-border-1 bg-bg-2 py-1 pr-1 pl-3 text-left", className)}>
-      <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-5">{text}</pre>
+      {/* A long line scrolls inside its box, so the keyboard has to reach it. */}
+      <pre tabIndex={0} className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-5">{text}</pre>
       <Button look="bare" shape="icon" onClick={copy} aria-label={`Copy ${what}`}>
         {done === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
       </Button>

@@ -6,8 +6,8 @@ const look = cva("w-full min-w-0 px-4 py-6 sm:px-6", {
   variants: {
     width: {
       full: "",
-      overview: "mx-auto max-w-overview sm:px-0 max-xl:sm:px-6",
-      settings: "mx-auto max-w-settings sm:px-0 max-xl:sm:px-6",
+      overview: "mx-auto max-w-overview",
+      settings: "mx-auto max-w-settings",
     },
   },
   defaultVariants: { width: "full" },

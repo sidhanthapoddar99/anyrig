@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { PageLink } from "@/components/page-link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +26,8 @@ export function NumberCard({ label, number, children, to }: NumberCardProps) {
   );
   if (!to) return <Card>{inside}</Card>;
   return (
-    <Link to={to} className="block min-w-0 rounded-card bg-bg-2 p-4 transition-colors hover:bg-bg-3">
+    <PageLink to={to} className="block min-w-0 rounded-card bg-bg-2 p-4 transition-colors hover:bg-bg-3">
       {inside}
-    </Link>
+    </PageLink>
   );
 }

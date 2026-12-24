@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -19,6 +19,8 @@ export default defineConfig(({ command, mode }) => ({
   envDir: false,
   plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
   resolve: { alias: { "@": here("./src"), "@assets": here("../../assets") } },
+  // Or vitest reads every stylesheet as an empty one, and a test looks into tokens.css.
+  test: { css: true },
   server: command === "serve" && mode !== "test" ? {
     host: "127.0.0.1",
     port: port("WEB_APP_PORT"),

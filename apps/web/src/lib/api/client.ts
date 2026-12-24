@@ -4,6 +4,9 @@
 import { z } from "zod";
 import { forgetToken, token } from "./session";
 
+// zod would compile its checks into code while the page runs, and the service allows no such code.
+z.config({ jitless: true });
+
 /** The one envelope this page understands. */
 const SCHEMA = 1;
 
@@ -35,19 +38,19 @@ export class ServiceError extends Error {
 /** Any error as something a person can read. */
 export function asServiceError(error: unknown): ServiceError {
   if (error instanceof ServiceError) return error;
-  return new ServiceError("internal", "Something went wrong on this page.", "Reload the page.");
+  return new ServiceError("internal", "Something went wrong on this page", "Reload the page");
 }
 
 export const signedOut = () =>
-  new ServiceError("signed-out", "This page is not signed in.", "Open the link that anyrig serve prints.");
+  new ServiceError("signed-out", "This page is not signed in", "Open the link that anyrig serve prints");
 
-const noAnswer = () => new ServiceError("no-answer", "The anyrig service does not answer.", "Start it with: anyrig serve");
+const noAnswer = () => new ServiceError("no-answer", "The anyrig service does not answer", "Start it with: anyrig serve");
 
 const unreadable = () =>
   new ServiceError(
     "unreadable-answer",
-    "The anyrig service gave an answer this page cannot read.",
-    "Reload the page. If it stays, update anyrig.",
+    "The anyrig service gave an answer this page cannot read",
+    "Reload the page. If it stays, update anyrig",
   );
 
 type Path = `/api/${string}`;
@@ -95,13 +98,13 @@ async function read<T>(response: Response, result: z.ZodType<T>): Promise<T> {
   if (answer === undefined && response.status >= 500) throw noAnswer();
   const spoken = z.object({ schema: z.number() }).safeParse(answer);
   if (spoken.success && spoken.data.schema > SCHEMA) {
-    throw new ServiceError("newer-schema", "The anyrig service is newer than this page.", "Reload the page.");
+    throw new ServiceError("newer-schema", "The anyrig service is newer than this page", "Reload the page");
   }
   if (spoken.success && spoken.data.schema < SCHEMA) {
     throw new ServiceError(
       "older-schema",
-      "The anyrig service is older than this page.",
-      "Stop the service, start it again with anyrig serve, and open the link it prints.",
+      "The anyrig service is older than this page",
+      "Stop the service, start it again with anyrig serve, and open the link it prints",
     );
   }
   const refused = failure.safeParse(answer);

@@ -3,8 +3,12 @@
 const MICROS = 1_000_000;
 
 /** What something cost, in cents. A part of a cent counts as a whole one, so it never looks too cheap. */
-export function money(micros: number): string {
-  const cents = Math.ceil(micros / (MICROS / 100));
+export const money = (micros: number) => inCents(Math.ceil(micros / (MICROS / 100)));
+
+/** What is left of a cap, in cents. It is rounded down, or it would promise money that is not there. */
+export const moneyLeft = (micros: number) => inCents(Math.floor(micros / (MICROS / 100)));
+
+function inCents(cents: number): string {
   return `$${Math.floor(cents / 100).toLocaleString("en")}.${String(cents % 100).padStart(2, "0")}`;
 }
 

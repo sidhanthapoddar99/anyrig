@@ -82,8 +82,12 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 
 ## Styling
 
-- `src/styles/tokens.css` holds every raw colour and size. Components use utilities such as `text-fg-2`. No hex, no raw px and no `var(--…)` in a component, because the tokens could not change it later.
-- Type sizes: `text-sm` for content, `text-base` and `text-xl` for headings, `text-xs` for meta. Hierarchy comes from size and colour.
+- `src/styles/tokens.css` holds every raw colour and size. Components use utilities such as `text-fg-2`. No hex, no raw px and no `var(--…)` in a component, because the tokens could not change it later. A test holds every text colour to WCAG AA on every ground it stands on.
+- Sizes are those of the Claude console: a header of 48 px, a sidebar of 256 px, rows of 36 px, buttons and inputs of 28 px, pages of 968 px and settings of 768 px. Black and white carry the look. Colour is only for a state, always beside a word, and there is one colour for charts.
+- Type sizes: `text-sm` for content, `text-xs` for meta, `text-title` for a page's name, `text-heading` for a part of it, `text-number` for the number in a card. The last three bring their own weight, so no component sets one but to take it away from a table's head.
+- `public/theme.js` sets the theme before the first paint. It is a file of its own, because the service allows no script inside the HTML. It allows no code made at run time either, so look at a new library once on the real service: the dev server sends no such policy.
+- An address of a page goes through `components/page-link.tsx`, because the menu comes from the service and no type knows it. A test looks up every address in the source.
+- What config.toml holds is not known while it cannot be read. A page then says "not known" and never "none".
 - The logo comes from `assets/`, black on light and white on dark.
 - After a change a person can see, look at it in light and in dark.
 

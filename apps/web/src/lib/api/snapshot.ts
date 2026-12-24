@@ -68,11 +68,20 @@ const spending = z.object({
   month: usd,
   per_hour: usd,
   still_reserved: usd,
-  cap_day: maybe(usd),
-  cap_month: maybe(usd),
   days: z.array(z.object({ date: z.string(), cost: usd })),
   by_account: z.array(share),
   by_project: z.array(share),
+  at_least: z.boolean(),
+});
+
+/** One cap that can be set. The day is the last 24 hours and not since midnight, unlike `spending.today`. */
+const limit = z.object({
+  account: maybe(z.string()),
+  span: z.enum(["day", "month"]),
+  cap: maybe(usd),
+  used: usd,
+  reserved: usd,
+  left: maybe(usd),
   at_least: z.boolean(),
 });
 
@@ -82,8 +91,6 @@ const account = z.object({
   profile: z.string(),
   region: maybe(z.string()),
   default: z.boolean(),
-  cap_day: maybe(usd),
-  cap_month: maybe(usd),
   today: usd,
   month: usd,
   open_servers: z.number(),
@@ -125,21 +132,24 @@ export const snapshot = z.object({
   runs: z.array(run),
   copies: z.array(copy),
   spending,
+  limits: z.array(limit),
   providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean() })),
   accounts: z.array(account),
   own_servers: z.array(
     z.object({ name: z.string(), ssh: z.string(), description: z.string(), price_per_hour: maybe(usd) }),
   ),
   settings: z.object({ file: z.string(), fields: z.array(field), in_force: z.array(setting) }),
-  problems: z.array(refusal),
+  problems: z.array(refusal.extend({ server: maybe(z.string()) })),
 });
 
 export type Snapshot = z.infer<typeof snapshot>;
+export type Problem = Snapshot["problems"][number];
 export type Server = z.infer<typeof server>;
 export type Run = z.infer<typeof run>;
 export type Copy = z.infer<typeof copy>;
 export type Spending = z.infer<typeof spending>;
 export type Share = z.infer<typeof share>;
+export type Limit = z.infer<typeof limit>;
 export type Account = z.infer<typeof account>;
 export type Field = z.infer<typeof field>;
 export type Setting = z.infer<typeof setting>;

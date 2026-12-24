@@ -1,6 +1,7 @@
 import { cva } from "class-variance-authority";
+import { PageLink } from "@/components/page-link";
 import type { ReactNode } from "react";
-import type { Refusal } from "@/lib/api";
+import type { Problem as ProblemData } from "@/lib/api";
 import type { Tone } from "@/lib/server-state";
 import { TONE_ICON } from "./badge";
 
@@ -36,9 +37,20 @@ export function Callout({ tone, title, children }: Props) {
   );
 }
 
-/** What is wrong, and how to fix it. */
-export const Problem = ({ problem }: { problem: Pick<Refusal, "message" | "fix"> }) => (
+interface ProblemProps {
+  problem: ProblemData;
+  /** True on the page of the server it is about, which needs no way to itself. */
+  here?: boolean;
+}
+
+/** What is wrong and how to fix it, with the way to the server it is about. */
+export const Problem = ({ problem, here = false }: ProblemProps) => (
   <Callout tone="bad" title={problem.message}>
-    {problem.fix}
+    <p>{problem.fix}</p>
+    {problem.server && !here && (
+      <PageLink to={`/server/${problem.server}`} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
+        See the server
+      </PageLink>
+    )}
   </Callout>
 );
