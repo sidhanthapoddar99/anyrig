@@ -234,7 +234,7 @@
           "$ref": "#/$defs/NodeId"
         },
         "open_servers": {
-          "description": "Servers whose end the provider has not confirmed yet. Each may still bill.",
+          "description": "Servers whose end the provider has not confirmed yet, and those whose record cannot be read. Each may\nstill bill.",
           "type": "integer",
           "format": "uint",
           "minimum": 0

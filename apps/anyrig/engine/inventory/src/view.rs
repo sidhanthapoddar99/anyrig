@@ -24,6 +24,9 @@ pub struct Snapshot {
     /// Those that may still bill come first, the one that ends soonest on top. Then the past ones, newest
     /// first.
     pub servers: Vec<ServerView>,
+    /// How many may still bill. It counts those too whose record cannot be read, and they are not in
+    /// `servers`.
+    pub open_servers: usize,
     /// Newest first.
     pub runs: Vec<RunView>,
     /// Newest first.
@@ -99,6 +102,9 @@ pub struct ServerView {
     pub cost_so_far: Option<Usd>,
     /// What is reserved for it until its end.
     pub most_it_can_cost: Option<Usd>,
+    /// The part of it that is still set aside, because it is not spent yet. Nothing for a server that is
+    /// gone. Nothing for an open one means that it cannot be told.
+    pub still_reserved: Option<Usd>,
     /// The computer that asked for it, and whether that is this one.
     pub requester: NodeId,
     pub mine: bool,
@@ -152,6 +158,9 @@ pub struct Spending {
     pub by_project: Vec<Share>,
     /// True when the cost of some server cannot be told. The sums are then the least it can be.
     pub at_least: bool,
+    /// True when an open server, or what is set aside for one, cannot be read. `per_hour` and
+    /// `still_reserved` are then the least they can be.
+    pub open_at_least: bool,
 }
 
 /// One cap that a person can set, and how much of it is taken.
@@ -167,7 +176,8 @@ pub struct Limit {
     pub reserved: Usd,
     /// What a new server may still cost. Nothing without a cap, and nothing when `at_least` is true.
     pub left: Option<Usd>,
-    /// True when some cost in it cannot be told. `used` is then the least it can be.
+    /// True when more may be taken of it than anyrig can tell. `used` and `reserved` are then the least they
+    /// can be.
     pub at_least: bool,
 }
 
@@ -217,6 +227,7 @@ pub struct AccountView {
     pub default: bool,
     pub today: Usd,
     pub month: Usd,
+    /// Those too whose record cannot be read.
     pub open_servers: usize,
 }
 

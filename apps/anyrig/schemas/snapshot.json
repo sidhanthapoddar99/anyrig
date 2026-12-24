@@ -53,6 +53,7 @@
           "type": "string"
         },
         "open_servers": {
+          "description": "Those too whose record cannot be read.",
           "type": "integer",
           "format": "uint",
           "minimum": 0
@@ -351,7 +352,7 @@
           ]
         },
         "at_least": {
-          "description": "True when some cost in it cannot be told. `used` is then the least it can be.",
+          "description": "True when more may be taken of it than anyrig can tell. `used` and `reserved` are then the least they\ncan be.",
           "type": "boolean"
         },
         "cap": {
@@ -708,6 +709,17 @@
         },
         "state": {
           "$ref": "#/$defs/ServerState"
+        },
+        "still_reserved": {
+          "description": "The part of it that is still set aside, because it is not spent yet. Nothing for a server that is\ngone. Nothing for an open one means that it cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -963,6 +975,12 @@
             "$ref": "#/$defs/Limit"
           }
         },
+        "open_servers": {
+          "description": "How many may still bill. It counts those too whose record cannot be read, and they are not in\n`servers`.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
         "own_servers": {
           "type": "array",
           "items": {
@@ -1010,6 +1028,7 @@
         "read_at",
         "computer",
         "servers",
+        "open_servers",
         "runs",
         "copies",
         "spending",
@@ -1067,6 +1086,10 @@
         "month": {
           "$ref": "#/$defs/Usd"
         },
+        "open_at_least": {
+          "description": "True when an open server, or what is set aside for one, cannot be read. `per_hour` and\n`still_reserved` are then the least they can be.",
+          "type": "boolean"
+        },
         "per_hour": {
           "description": "Every server that may still bill, together, per hour.",
           "$ref": "#/$defs/Usd"
@@ -1091,7 +1114,8 @@
         "days",
         "by_account",
         "by_project",
-        "at_least"
+        "at_least",
+        "open_at_least"
       ]
     },
     "Usd": {

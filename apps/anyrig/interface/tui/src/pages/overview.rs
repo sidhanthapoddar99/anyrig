@@ -20,7 +20,10 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
         attention(cx),
     ])];
     let snapshot = cx.snapshot;
+    // A record that cannot be read proves that something has run here.
     let is_new = snapshot.servers.is_empty()
+        && snapshot.open_servers == 0
+        && !snapshot.spending.at_least
         && snapshot.accounts.is_empty()
         && snapshot.own_servers.is_empty();
     if is_new && super::config_error(cx).is_none() {
@@ -36,17 +39,16 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
 }
 
 fn running(cx: &Cx<'_>) -> Tile {
-    let open = cx.snapshot.servers.iter().filter(|it| it.open).count();
+    let open = cx.snapshot.open_servers;
     let (words, role) = if open == 0 {
         ("○ none".to_owned(), Role::Dim)
     } else {
         (format!("● {}", fmt::count(open, "server")), Role::Good)
     };
-    let price = fmt::price(cx.snapshot.spending.per_hour);
     let second = if open == 0 {
         "no open server".to_owned()
     } else {
-        price
+        super::per_hour(cx)
     };
     Tile::words(
         "Running",
@@ -68,8 +70,9 @@ fn used(title: &'static str, span: Span, cx: &Cx<'_>) -> Tile {
                 Words::styled(used, theme.bold()),
                 Words::styled(format!(" {cap}"), theme.style(Role::Dim)),
             ]);
+            let sign = if limit.at_least { "≥ " } else { "" };
             let aside = fmt::cost(limit.reserved);
-            let signs = format!("{USED} spent  {SET_ASIDE} {aside} set aside");
+            let signs = format!("{USED} spent  {SET_ASIDE} {sign}{aside} set aside");
             Tile::bar(
                 title,
                 first,

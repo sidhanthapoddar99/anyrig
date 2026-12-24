@@ -206,7 +206,7 @@ fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
     let price = fmt::price(server.price_per_hour);
     items.push(Item::Fact("Price", price, Role::Text));
     if standing != Standing::Gone {
-        let (aside, role) = server.most_it_can_cost.map_or_else(unknown, known);
+        let (aside, role) = server.still_reserved.map_or_else(unknown, known);
         let until = cx.times.whole(server.reserved_end);
         let aside = format!("{aside}, for the time until {until}");
         items.push(Item::Fact("Money set aside", aside, role));

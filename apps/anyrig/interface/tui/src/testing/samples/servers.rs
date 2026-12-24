@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use anyrig_inventory::view::{CopyView, RunView, ServerView};
 use anyrig_types::{
     id::NodeId,
+    money::Usd,
     record::Direction,
     server::{Capacity, ServerState},
 };
@@ -92,6 +93,8 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         _ => ("google-cloud", "n2-standard-8", "europe-west4", "0.4278"),
     };
     let ran = SignedDuration::from_mins(gone.unwrap_or(0) - started);
+    let cost = usd(price).per_hour_for(ran).filter(|_| !is_asked);
+    let most = usd(price).per_hour_for(SignedDuration::from_mins(end - started));
     ServerView {
         id: record(number),
         name: name.to_owned(),
@@ -118,12 +121,12 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         proved_end: (!is_new).then(|| at(end)),
         reserved_end: at(end),
         gone_at: gone.map(at),
-        cost_so_far: if is_asked {
-            None
-        } else {
-            usd(price).per_hour_for(ran)
-        },
-        most_it_can_cost: usd(price).per_hour_for(SignedDuration::from_mins(end - started)),
+        cost_so_far: cost,
+        most_it_can_cost: most,
+        still_reserved: most.filter(|_| gone.is_none()).map(|most| {
+            let spent = cost.map_or(0, Usd::micros);
+            Usd::from_micros(most.micros().saturating_sub(spent))
+        }),
         requester: NodeId::from_key_hash(&[7; 32]),
         mine: true,
     }

@@ -60,7 +60,7 @@ function EndAndCost({ server }: { server: Server }) {
       not proved, planned for <Moment at={at} />
     </>
   );
-  const aside = server.most_it_can_cost === null ? NOT_KNOWN : money(server.most_it_can_cost);
+  const aside = server.still_reserved === null ? NOT_KNOWN : money(server.still_reserved);
   return (
     <Facts
       facts={[
@@ -71,9 +71,11 @@ function EndAndCost({ server }: { server: Server }) {
         ["Price per hour", price(server.price_per_hour)],
         [
           "Money set aside",
-          <span key="aside">
-            {aside}, for the time until <Moment at={server.reserved_end} />
-          </span>,
+          server.open ? (
+            <span key="aside">
+              {aside}, for the time until <Moment at={server.reserved_end} />
+            </span>
+          ) : null,
         ],
       ]}
     />

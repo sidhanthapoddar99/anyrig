@@ -123,7 +123,10 @@ fn deal_with(
         let msg = match mail {
             Mail::Said(msg) => msg,
             Mail::Numbers => match links.numbers() {
-                Some(read) => Msg::Read(read),
+                Some(read) => {
+                    app.take(Msg::Zone(TimeZone::system()));
+                    Msg::Read(read)
+                }
                 None => continue,
             },
             Mail::GoOn => {

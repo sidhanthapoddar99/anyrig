@@ -18,7 +18,7 @@
 │                      │                                                                                                          │ Final cost       not known yet, because the provider has not      │
 │ anyrig               │                                                                                                          │                  confirmed that it stopped                        │
 │ Settings           0 │                                                                                                          │ Price            $0.4278/h                                        │
-│ Health          ▲1 H │                                                                                                          │ Money set aside  $1.72, for the time until Fri 25 Dec 2026, 14:04 │
+│ Health          ▲1 H │                                                                                                          │ Money set aside  $0.00, for the time until Fri 25 Dec 2026, 14:04 │
 │ Help               ? │                                                                                                          │ Capacity         on demand                                        │
 │                      │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
 │                      │                                                                                                          ╭ Machine ──────────────────────────────────────────────────────────╮

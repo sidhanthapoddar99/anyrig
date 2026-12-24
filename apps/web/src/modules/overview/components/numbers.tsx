@@ -4,23 +4,23 @@ import { Meter, MeterKey } from "@/components/meter";
 import type { Limit } from "@/lib/api";
 import { useConfigProblems } from "@/lib/hooks/use-config-problems";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
-import { leftText, limitOf, SPAN, spent } from "@/lib/limits";
-import { money, price } from "@/lib/money";
+import { hourly, leftText, limitOf, SPAN, spent } from "@/lib/limits";
+import { price } from "@/lib/money";
 
 /** The four numbers of the first page. */
 export function Numbers() {
-  const { servers, spending, limits } = useSnapshot();
+  const { open_servers, spending, limits } = useSnapshot();
   const known = useConfigProblems().length === 0;
   const day = limitOf(limits, null, "day");
   const month = limitOf(limits, null, "month");
   return (
     <div className="grid gap-3 @xs:grid-cols-2 @2xl:grid-cols-4">
-      <NumberCard label="Open servers" number={String(servers.filter((server) => server.open).length)} to="/servers/running">
-        {price(spending.per_hour)} an hour together
+      <NumberCard label="Open servers" number={String(open_servers)} to="/servers/running">
+        {hourly(spending)} an hour together
       </NumberCard>
       {day && <CapCard limit={day} known={known} />}
       {month && <CapCard limit={month} known={known} />}
-      <NumberCard label="Set aside" number={money(spending.still_reserved)} to="/spending/limits">
+      <NumberCard label="Set aside" number={spent(spending.still_reserved, spending.open_at_least)} to="/spending/limits">
         What the open servers can still cost until they end
       </NumberCard>
     </div>
@@ -39,7 +39,7 @@ const CapCard = ({ limit, known }: { limit: Limit; known: boolean }) => (
           <MeterKey limit={limit} part="used" />
           Spent
         </Line>
-        <Line amount={money(limit.reserved)}>
+        <Line amount={spent(limit.reserved, limit.at_least)}>
           <MeterKey limit={limit} part="reserved" />
           Set aside
         </Line>

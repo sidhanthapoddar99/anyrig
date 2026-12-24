@@ -22,7 +22,7 @@ pub(super) fn cost(cx: &Cx<'_>) -> View {
     let tile = |title, amount, words| tile_of(title, sum(amount, spending.at_least), words, theme);
     let per_hour = Tile::words(
         "Now",
-        Line::styled(fmt::price(spending.per_hour), theme.bold()),
+        Line::styled(super::per_hour(cx), theme.bold()),
         Line::styled("all open servers", theme.style(Role::Dim)),
     );
     let tiles = vec![
@@ -31,7 +31,7 @@ pub(super) fn cost(cx: &Cx<'_>) -> View {
         per_hour,
         tile_of(
             "Set aside",
-            fmt::cost(spending.still_reserved),
+            sum(spending.still_reserved, spending.open_at_least),
             "and not spent yet",
             theme,
         ),
@@ -165,7 +165,7 @@ pub(super) fn whose(limits: &[&Limit], theme: Theme) -> Block {
         ));
         items.push(Item::Fact(
             "Set aside",
-            format!("{SET_ASIDE} {}", fmt::cost(limit.reserved)),
+            format!("{SET_ASIDE} {}", sum(limit.reserved, limit.at_least)),
             Role::Text,
         ));
         if limit.cap.is_some() {

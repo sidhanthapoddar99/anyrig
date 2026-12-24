@@ -45,6 +45,22 @@ fn a_server_past_its_end_is_a_problem_once_it_had_time_to_shut_down() {
 }
 
 #[test]
+fn a_server_is_late_by_the_end_it_proved_and_not_by_the_one_it_should_have_got() {
+    let rig = Rig::new("");
+    let id = rig.server("late", "2026-12-01T12:00:00Z", "2026-12-01T23:00:00Z", None);
+    assert!(rig.read().problems.is_empty());
+    // An extend that failed leaves the two apart.
+    rig.damage(
+        &id,
+        "body = json_set(body, '$.body.proved_end', '2026-12-01T16:00:00Z')",
+    );
+    let problems = rig.read().problems;
+    assert_eq!(problems.len(), 1);
+    let message = &problems[0].refusal.message;
+    assert!(message.contains("past its end"), "{message}");
+}
+
+#[test]
 fn a_server_that_is_gone_is_no_problem() {
     let rig = Rig::new("");
     rig.server_in(ServerState::Gone, Some(LONG_AGO), LONG_AGO);

@@ -11,7 +11,7 @@
 │▌Spending           5 │ │ This month      cap $400.00                                                                │
 │ Catalog            6 │ │ ━━━━━━━━━╸╍╍────────────────────────────────────────────────                               │
 │                      │ │ Spent           ━ at least $61.14                                                          │
-│ Connect              │ │ Set aside       ╍ $11.42                                                                   │
+│ Connect              │ │ Set aside       ╍ at least $11.42                                                          │
 │ Accounts           7 │ │ Left            cannot be told, because the cost of some server is not known               │
 │ Nodes            ↑ 8 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Integrations       9 │ ╭ Account main ──────────────────────────────────────────────────────────────────────────────╮

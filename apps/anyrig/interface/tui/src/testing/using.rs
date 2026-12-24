@@ -192,6 +192,7 @@ fn an_opened_server_that_vanishes_is_no_harm() {
     stage.key(Enter);
     let mut new = samples::full();
     new.servers.clear();
+    new.open_servers = 0;
     stage.app.take(Msg::Read(Ok(Box::new(new))));
     stage.text();
     stage.key(Esc);
@@ -349,4 +350,14 @@ fn planned_pages_say_so_and_take_no_change() {
     for key in [Enter, Right, Down, Tab] {
         assert_eq!(stage.key(key), []);
     }
+}
+
+#[test]
+fn times_follow_the_computer_to_another_zone() {
+    let mut stage = open("servers");
+    stage.key(Enter);
+    let before = stage.text();
+    let zone = jiff::tz::TimeZone::fixed(jiff::tz::offset(5));
+    stage.app.take(Msg::Zone(zone));
+    assert_ne!(stage.text(), before);
 }

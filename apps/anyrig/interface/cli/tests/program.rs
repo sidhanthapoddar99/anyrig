@@ -225,6 +225,14 @@ fn a_config_error_names_its_line_and_never_hides_an_open_server() {
     let status = computer.result(&["status"]);
     assert_eq!(status["open_servers"], 1, "a damaged record still counts");
     assert_eq!(status["problems"][1]["cause"], "record-damaged");
+
+    // A command is no server, so its record counts as none.
+    computer.database(|database| {
+        database
+            .execute("UPDATE records SET kind = 'run' WHERE id = ?1", [&id])
+            .expect("changed");
+    });
+    assert_eq!(computer.result(&["status"])["open_servers"], 0);
 }
 
 #[test]

@@ -14,6 +14,7 @@ use crate::{
 };
 
 const NONE_RUN: &str = "anyrig has no open server.";
+const NONE_READABLE: &str = "No open server can be read. Press H to see what to do.";
 
 pub(super) fn running(cx: &Cx<'_>) -> View {
     View::table(open(cx), cx, Vec::new())
@@ -34,8 +35,16 @@ pub(super) fn open(cx: &Cx<'_>) -> Table {
         Column::new("Cost", 12, 24, 0).right(),
         Column::new("Per hour", 12, 24, 3).right(),
     ];
-    Table::new("Running", columns, NONE_RUN)
-        .entries(servers.map(|server| open_entry(server, cx)).collect())
+    let entries: Vec<_> = servers.map(|server| open_entry(server, cx)).collect();
+    let hidden = cx.snapshot.open_servers.saturating_sub(entries.len());
+    let (none, note) = if hidden == 0 {
+        (NONE_RUN, String::new())
+    } else {
+        (NONE_READABLE, format!("{hidden} more cannot be read"))
+    };
+    Table::new("Running", columns, none)
+        .entries(entries)
+        .note(note)
 }
 
 fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {

@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::*;
 
+mod damaged;
 mod limits;
 mod problems;
 
@@ -147,6 +148,25 @@ impl Rig {
         id
     }
 
+    /// Damages a record the way a broken disk or another version can, which the store itself never does.
+    fn damage(&self, id: &RecordId, to: &str) {
+        let sql = format!("UPDATE records SET {to} WHERE id = ?1");
+        let changed = rusqlite::Connection::open(self.inventory.home().database())
+            .and_then(|database| database.execute(&sql, [id.as_str()]))
+            .expect("damaged");
+        assert_eq!(changed, 1);
+    }
+
+    /// The record of what is set aside for this server.
+    fn reservation(&self, server: &RecordId) -> RecordId {
+        let records = Store::open(self.inventory.home()).and_then(|store| store.list(false));
+        let mut records = records.expect("read").sound.into_iter();
+        records
+            .find(|one| matches!(&one.body, Body::Reservation(its) if its.server == *server))
+            .expect("a reservation")
+            .id
+    }
+
     fn read(&self) -> Snapshot {
         self.inventory.read().expect("a snapshot")
     }
@@ -226,6 +246,39 @@ fn a_server_past_its_end_goes_on_costing_until_it_is_gone() {
 }
 
 #[test]
+fn a_server_says_what_is_still_set_aside_for_it() {
+    let rig = Rig::new("");
+    let gone = Some(("2026-12-01T17:00:00Z", "2"));
+    rig.server("gone", "2026-12-01T16:00:00Z", "2026-12-01T20:00:00Z", gone);
+    // One hour of four, and six hours of four.
+    rig.server("new", "2026-12-01T18:00:00Z", "2026-12-01T22:00:00Z", None);
+    rig.server("late", "2026-12-01T13:00:00Z", "2026-12-01T17:00:00Z", None);
+    let snapshot = rig.read();
+    let aside = |name: &str| {
+        let mut servers = snapshot.servers.iter();
+        let server = servers.find(|one| one.name == name).expect("it is there");
+        server.still_reserved
+    };
+    assert_eq!(aside("gone"), None);
+    assert_eq!(aside("new"), Some(usd("6")));
+    assert_eq!(aside("late"), Some(Usd::ZERO));
+    assert_eq!(snapshot.spending.still_reserved, usd("6"));
+}
+
+#[test]
+fn a_day_begins_where_the_computer_is_now() {
+    let mut rig = Rig::new("");
+    let moved = std::sync::atomic::AtomicBool::new(false);
+    rig.inventory.zone = Box::new(move || {
+        let is_first = !moved.swap(true, std::sync::atomic::Ordering::Relaxed);
+        TimeZone::get(if is_first { "Asia/Kolkata" } else { "UTC" }).expect("a zone")
+    });
+    let today = || rig.read().spending.days.pop().expect("30 days").date;
+    assert_eq!(today(), "2026-12-02");
+    assert_eq!(today(), "2026-12-01");
+}
+
+#[test]
 fn what_ends_soonest_is_on_top_and_past_ones_follow() {
     let rig = Rig::new("");
     rig.server(
@@ -286,6 +339,22 @@ fn a_wrong_config_is_a_problem_and_hides_no_server() {
     assert_eq!(snapshot.problems[0].refusal.cause, Cause::Config);
     assert_eq!(snapshot.servers.len(), 1);
     assert_eq!(snapshot.servers[0].account, None);
+}
+
+#[test]
+fn a_config_that_must_not_be_read_is_a_problem_with_the_config() {
+    use std::{fs, os::unix};
+    let rig = Rig::new(CONFIG);
+    let file = rig.inventory.home().config();
+    fs::set_permissions(&file, unix::fs::PermissionsExt::from_mode(0o644)).expect("changed");
+    let problem = rig.read().problems.remove(0).refusal;
+    assert_eq!(problem.cause, Cause::Config);
+    assert!(problem.fix.contains("chmod"), "{problem:?}");
+
+    let elsewhere = file.with_extension("elsewhere");
+    fs::rename(&file, &elsewhere).expect("moved");
+    unix::fs::symlink(&elsewhere, &file).expect("a link");
+    assert_eq!(rig.read().problems[0].refusal.cause, Cause::Config);
 }
 
 #[test]

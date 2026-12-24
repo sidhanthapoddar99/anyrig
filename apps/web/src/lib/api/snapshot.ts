@@ -32,6 +32,8 @@ const server = z.object({
   gone_at: maybe(time),
   cost_so_far: maybe(usd),
   most_it_can_cost: maybe(usd),
+  /** What is set aside and not spent yet. Null for a server that is gone, and "not known" for an open one. */
+  still_reserved: maybe(usd),
   requester: z.string(),
   mine: z.boolean(),
 });
@@ -72,6 +74,8 @@ const spending = z.object({
   by_account: z.array(share),
   by_project: z.array(share),
   at_least: z.boolean(),
+  /** The same for `per_hour` and `still_reserved`. */
+  open_at_least: z.boolean(),
 });
 
 /** One cap that can be set. The day is the last 24 hours and not since midnight, unlike `spending.today`. */
@@ -131,6 +135,8 @@ export const snapshot = z.object({
     home: z.string(),
   }),
   servers: z.array(server),
+  /** More than `servers` holds when the record of one cannot be read. */
+  open_servers: z.number(),
   runs: z.array(run),
   copies: z.array(copy),
   spending,

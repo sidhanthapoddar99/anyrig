@@ -1,0 +1,161 @@
+use super::*;
+use crate::view::Limit;
+
+/// Within every sum and every cap.
+const TODAY: &str = "2026-12-01T19:00:00Z";
+/// Within the 30 days that are shown, and before both caps.
+const LAST_WEEK: &str = "2026-11-24T10:00:00Z";
+const LONG_AGO: &str = "2026-10-01T10:00:00Z";
+
+fn gone(rig: &Rig, at: &str) -> RecordId {
+    rig.server("past", at, at, Some((at, "3")))
+}
+
+fn cannot_tell(limits: &[Limit]) -> Vec<bool> {
+    let all: Vec<_> = limits.iter().map(|limit| limit.at_least).collect();
+    for limit in limits {
+        assert!(!limit.at_least || limit.left.is_none(), "{limit:?}");
+    }
+    all
+}
+
+#[test]
+fn a_past_server_that_cannot_be_read_leaves_no_cap_whole_and_says_so() {
+    for of_its_reservation in [false, true] {
+        let rig = Rig::new(CONFIG);
+        let id = gone(&rig, TODAY);
+        let id = if of_its_reservation {
+            rig.reservation(&id)
+        } else {
+            id
+        };
+        assert_eq!(cannot_tell(&rig.read().limits), [false; 4]);
+        rig.damage(&id, "body = '{}'");
+        let snapshot = rig.read();
+        assert_eq!(cannot_tell(&snapshot.limits), [true; 4]);
+        assert!(snapshot.spending.at_least && !snapshot.spending.open_at_least);
+        assert_eq!(snapshot.open_servers, 0);
+        assert_eq!(snapshot.problems.len(), 1);
+        let refusal = &snapshot.problems[0].refusal;
+        assert_eq!(refusal.cause, Cause::RecordDamaged);
+        assert!(refusal.message.contains("what it cost is not known"));
+    }
+}
+
+#[test]
+fn a_damaged_record_counts_only_as_long_as_its_time_does() {
+    let rig = Rig::new(CONFIG);
+    let id = gone(&rig, LAST_WEEK);
+    rig.damage(&id, "body = '{}'");
+    let snapshot = rig.read();
+    assert_eq!(cannot_tell(&snapshot.limits), [false; 4]);
+    assert!(snapshot.spending.at_least);
+    assert_eq!(snapshot.problems.len(), 1);
+
+    let rig = Rig::new(CONFIG);
+    let id = gone(&rig, LONG_AGO);
+    rig.damage(&id, "body = '{}'");
+    rig.damage(&rig.reservation(&id), "body = '{}'");
+    let snapshot = rig.read();
+    assert!(!snapshot.spending.at_least && snapshot.problems.is_empty());
+}
+
+#[test]
+fn a_time_that_cannot_be_read_never_looks_old() {
+    let rig = Rig::new(CONFIG);
+    rig.damage(
+        &gone(&rig, LONG_AGO),
+        "body = '{}', changed_at = -9223372036854775808",
+    );
+    assert_eq!(cannot_tell(&rig.read().limits), [true; 4]);
+}
+
+#[test]
+fn a_command_that_cannot_be_read_costs_nothing() {
+    let rig = Rig::new(CONFIG);
+    let server = gone(&rig, TODAY);
+    let run = rig.write(
+        "tests",
+        TODAY,
+        Body::Run(Run {
+            server,
+            command: vec!["true".to_owned()],
+            ended_at: Some(at(TODAY)),
+            exit_code: Some(0),
+        }),
+    );
+    rig.damage(&run, "body = '{}'");
+    let snapshot = rig.read();
+    assert_eq!(cannot_tell(&snapshot.limits), [false; 4]);
+    assert!(!snapshot.spending.at_least && snapshot.problems.is_empty());
+}
+
+#[test]
+fn records_of_a_newer_anyrig_are_one_problem_that_an_update_solves() {
+    let rig = Rig::new(CONFIG);
+    for body in [
+        "json_set(body, '$.version', 2)",
+        "'{\"version\":2,\"kind\":\"bucket\"}'",
+    ] {
+        rig.damage(&gone(&rig, TODAY), &format!("body = {body}"));
+    }
+    let snapshot = rig.read();
+    assert_eq!(cannot_tell(&snapshot.limits), [true; 4]);
+    assert_eq!(snapshot.problems.len(), 1);
+    let refusal = &snapshot.problems[0].refusal;
+    assert!(refusal.message.starts_with("2 records"), "{refusal:?}");
+    assert!(refusal.fix.contains("anyrig update"), "{refusal:?}");
+}
+
+#[test]
+fn an_open_server_that_cannot_be_read_still_counts() {
+    let rig = Rig::new(CONFIG);
+    let id = rig.server(
+        "build",
+        "2026-12-01T18:00:00Z",
+        "2026-12-01T22:00:00Z",
+        None,
+    );
+    rig.damage(&id, "body = 'x', changed_at = 1000");
+    let snapshot = rig.read();
+    assert!(snapshot.servers.is_empty());
+    assert_eq!(snapshot.open_servers, 1);
+    assert_eq!(snapshot.accounts[0].open_servers, 1);
+    assert!(snapshot.spending.open_at_least && snapshot.spending.at_least);
+    assert_eq!(cannot_tell(&snapshot.limits), [true; 4]);
+    let refusal = &snapshot.problems[0].refusal;
+    assert!(refusal.message.contains("i-1 at aws"), "{refusal:?}");
+    assert!(refusal.fix.contains("i-1"), "{refusal:?}");
+
+    // It was ended from what was left of its record. What it cost is still missing.
+    Store::open(rig.inventory.home())
+        .and_then(|store| store.write(|write| write.close_damaged(&id, at(NOW))))
+        .expect("closed");
+    let snapshot = rig.read();
+    assert_eq!(snapshot.open_servers, 0);
+    assert!(!snapshot.spending.open_at_least);
+    assert_eq!(cannot_tell(&snapshot.limits), [true; 4]);
+}
+
+#[test]
+fn one_bad_letter_hides_no_other_server() {
+    for column in ["body", "profile", "account_id", "owner", "provider_id"] {
+        let rig = Rig::new(CONFIG);
+        let id = gone(&rig, TODAY);
+        rig.server(
+            "build",
+            "2026-12-01T18:00:00Z",
+            "2026-12-01T22:00:00Z",
+            None,
+        );
+        rig.damage(
+            &id,
+            &format!("body = 'x', {column} = CAST(x'41FF42' AS TEXT)")
+                .replace("body = 'x', body", "body"),
+        );
+        let snapshot = rig.read();
+        assert_eq!(snapshot.servers.len(), 1, "{column}");
+        assert_eq!(snapshot.open_servers, 1);
+        assert!(snapshot.spending.at_least);
+    }
+}

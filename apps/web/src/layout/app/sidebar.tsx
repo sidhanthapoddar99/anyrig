@@ -10,13 +10,13 @@ import { SubMenu } from "./sub-menu";
 /** The menu. A section with several pages opens a menu of its own, with a way back. */
 export function Sidebar({ onLeave }: { onLeave?: () => void }) {
   const { sections: menu } = useMenu();
-  const { servers, problems } = useSnapshot();
+  const { servers, open_servers, problems } = useSnapshot();
   const address = useRouterState({ select: (state) => state.location.pathname });
   const here = placeOf(menu, address, (id) => servers.some((server) => server.id === id && !server.open));
   // Where the person went back to the main menu. Any other section opens its own menu again.
   const [left, setLeft] = useState<string | null>(null);
   const badges: Record<string, number> = {
-    servers: servers.filter((server) => server.open).length,
+    servers: open_servers,
     health: problems.length,
   };
   const inside = here && here.section.pages.length > 1 && left !== here.section.id;

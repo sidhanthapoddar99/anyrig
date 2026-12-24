@@ -1,5 +1,6 @@
 //! What the servers cost, spread over the days they ran.
 
+use anyrig_store::Damaged;
 use anyrig_types::{
     cause::Refusal,
     money::Usd,
@@ -9,7 +10,9 @@ use anyrig_types::{
 use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
 
 use crate::{
+    damaged::hides_a_cost,
     limits::still_reserved,
+    problems::is_late,
     view::{Day, ServerView, Share, Spending},
 };
 
@@ -36,8 +39,10 @@ impl Cost {
         let amount = if server.state == ServerState::Gone {
             reservation?.spent?
         } else if server.started_at.is_none() {
-            // The provider may have been asked. What it started, and when, is not known.
-            return (server.state == ServerState::Wanted).then_some(Self {
+            // The provider may have been asked. What it started, and when, is not known. A start that is
+            // still at work has cost nothing worth counting.
+            let is_starting = server.state == ServerState::Wanted && !is_late(record, now);
+            return is_starting.then_some(Self {
                 amount: Usd::ZERO,
                 from,
                 to: from,
@@ -75,6 +80,11 @@ impl Cost {
         )
     }
 
+    /// All of it from then on. A clock that was set back can leave a cost in the future, and it counts too.
+    pub(crate) fn since(&self, from: Timestamp) -> Usd {
+        self.between(from, Timestamp::MAX)
+    }
+
     fn seconds_between(&self, from: Timestamp, to: Timestamp) -> u64 {
         let time = self
             .to
@@ -98,6 +108,8 @@ pub(crate) struct Calendar {
     pub(crate) today: Timestamp,
     pub(crate) month: Timestamp,
     pub(crate) end: Timestamp,
+    /// The earliest moment that any of these sums counts from.
+    pub(crate) oldest: Timestamp,
 }
 
 impl Calendar {
@@ -120,7 +132,9 @@ impl Calendar {
             .collect::<Result<Vec<_>, _>>()
             .map_err(wrong)?;
         let end = days.last().map_or(now, ZonedDateTime::timestamp);
+        let first = days.first().map_or(now, ZonedDateTime::timestamp);
         Ok(Self {
+            oldest: first.min(month.timestamp()),
             zone,
             days,
             today: today.timestamp(),
@@ -145,7 +159,7 @@ pub(crate) fn sum(amounts: impl Iterator<Item = Usd>) -> Result<Usd, Refusal> {
 pub(crate) fn add_up(
     costs: &[(ServerView, Option<Cost>)],
     calendar: &Calendar,
-    damaged: bool,
+    damaged: &[Damaged],
 ) -> Result<Spending, Refusal> {
     let known = || {
         costs
@@ -215,6 +229,13 @@ pub(crate) fn add_up(
                 .unwrap_or_else(|| format!("{} {}", server.provider, server.profile))
         })?,
         by_project: shares(|server| server.project.clone().unwrap_or_default())?,
-        at_least: damaged || costs.iter().any(|(_, cost)| cost.is_none()),
+        at_least: hides_a_cost(damaged, calendar.oldest)
+            || costs.iter().any(|(server, cost)| {
+                cost.is_none() && server.gone_at.is_none_or(|gone| gone >= calendar.oldest)
+            }),
+        open_at_least: damaged.iter().any(|one| one.open && one.may_hold_a_cost())
+            || costs
+                .iter()
+                .any(|(server, _)| server.open && server.still_reserved.is_none()),
     })
 }

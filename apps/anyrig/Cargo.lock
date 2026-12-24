@@ -135,6 +135,7 @@ dependencies = [
  "anyrig-types",
  "async-trait",
  "jiff",
+ "rusqlite",
  "rustix",
  "schemars",
  "serde",

@@ -1,6 +1,7 @@
 //! What there is: servers, runs, cost, accounts, settings and problems, read from the home for every face
 //! of anyrig. It asks no provider and changes no record.
 
+mod damaged;
 mod limits;
 mod problems;
 mod spending;
@@ -10,18 +11,20 @@ use std::collections::BTreeMap;
 
 use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{Config, FIELDS};
-use anyrig_store::Store;
+use anyrig_store::{Damaged, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    money::Usd,
     record::{Body, Record, Reservation},
+    server::Account,
 };
 use jiff::tz::TimeZone;
 use serde_json::Value;
 
 use crate::{
     limits::limits,
-    problems::{damaged, stuck},
+    problems::stuck,
     spending::{Calendar, Cost, add_up, sum},
     view::{
         AccountView, Computer, CopyView, OwnServerView, Problem, ProviderView, RunView, ServerView,
@@ -43,17 +46,24 @@ pub struct Inventory {
     home: Home,
     program: Program,
     clock: Box<dyn Clock>,
-    zone: TimeZone,
+    zone: Box<dyn Fn() -> TimeZone + Send + Sync>,
 }
 
 impl Inventory {
-    /// `zone` says when a day begins.
-    pub fn new(home: Home, program: Program, clock: Box<dyn Clock>, zone: TimeZone) -> Self {
+    /// `zone` says when a day begins. Without one it is the system's, asked for at each look, because a
+    /// laptop can move to another zone while the service runs.
+    pub fn new(
+        home: Home,
+        program: Program,
+        clock: Box<dyn Clock>,
+        zone: impl Into<Option<TimeZone>>,
+    ) -> Self {
+        let zone = zone.into();
         Self {
             home,
             program,
             clock,
-            zone,
+            zone: Box::new(move || zone.clone().unwrap_or_else(TimeZone::system)),
         }
     }
 
@@ -75,7 +85,10 @@ impl Inventory {
         let mut problems: Vec<Problem> = Vec::new();
         let config =
             Config::read(&self.home.config(), &self.provider_names()).unwrap_or_else(|e| {
-                problems.push(e.into());
+                // One cause, whatever is wrong with the file, because it says that the defaults here are
+                // not what the person has set.
+                let cause = Cause::Config;
+                problems.push(Refusal { cause, ..e }.into());
                 Config::default()
             });
         if let Some(warning) = node.warning {
@@ -89,9 +102,9 @@ impl Inventory {
             );
         }
         problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
-        problems.extend(damaged(&records));
+        let calendar = Calendar::at(now, (self.zone)())?;
+        problems.extend(damaged::problems(&records.damaged, calendar.oldest));
 
-        let calendar = Calendar::at(now, self.zone.clone())?;
         let reservations = reservations(&records.sound);
         let mut costs: Vec<_> = records
             .sound
@@ -103,6 +116,10 @@ impl Inventory {
                 let mut view = server_view(record, reservation, &config)?;
                 view.mine = record.requester == node.id;
                 view.cost_so_far = cost.as_ref().map(|cost| cost.amount);
+                view.still_reserved = view.most_it_can_cost.filter(|_| view.open).map(|all| {
+                    let spent = view.cost_so_far.map_or(0, Usd::micros);
+                    Usd::from_micros(all.micros().saturating_sub(spent))
+                });
                 Some((view, cost))
             })
             .collect();
@@ -114,7 +131,7 @@ impl Inventory {
             .iter()
             .map(|(server, _)| (server.id.clone(), server.name.clone()))
             .collect();
-        let has_damaged = records.damaged.iter().any(|one| one.open);
+        let damaged = &records.damaged;
         Ok(Snapshot {
             read_at: now,
             computer: Computer {
@@ -131,12 +148,14 @@ impl Inventory {
             },
             runs: runs(&records.sound, &names),
             copies: copies(&records.sound, &names),
-            spending: add_up(&costs, &calendar, has_damaged)?,
-            limits: limits(&costs, &calendar, &config, now, has_damaged)?,
+            spending: add_up(&costs, &calendar, damaged)?,
+            limits: limits(&costs, &calendar, &config, now, damaged)?,
             providers: self.program.providers.clone(),
-            accounts: accounts(&config, &costs, &calendar)?,
+            accounts: accounts(&config, &costs, &calendar, damaged)?,
             own_servers: own_servers(&config),
             settings: self.settings(&config),
+            open_servers: costs.iter().filter(|(server, _)| server.open).count()
+                + damaged::open_servers(damaged).count(),
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
         })
@@ -188,6 +207,13 @@ fn reservations(records: &[Record]) -> BTreeMap<&RecordId, &Reservation> {
         .collect()
 }
 
+/// The name in the config of the account that this one is.
+fn name_of<'a>(account: &Account, config: &'a Config) -> Option<&'a String> {
+    let mut all = config.accounts.iter();
+    all.find(|(_, one)| one.provider == account.provider && one.profile == account.profile)
+        .map(|(name, _)| name)
+}
+
 fn server_view(
     record: &Record,
     reservation: Option<&Reservation>,
@@ -202,11 +228,7 @@ fn server_view(
         project: record.project.clone(),
         labels: record.labels.clone(),
         provider: account.provider.clone(),
-        account: config
-            .accounts
-            .iter()
-            .find(|(_, one)| one.provider == account.provider && one.profile == account.profile)
-            .map(|(name, _)| name.clone()),
+        account: name_of(account, config).cloned(),
         profile: account.profile.clone(),
         account_id: account.account_id.clone(),
         region: server.region.clone(),
@@ -223,6 +245,7 @@ fn server_view(
         gone_at: server.gone_at,
         cost_so_far: None,
         most_it_can_cost: reservation.map(|one| one.amount),
+        still_reserved: None,
         requester: record.requester.clone(),
         mine: false,
     })
@@ -276,6 +299,7 @@ fn accounts(
     config: &Config,
     costs: &[(ServerView, Option<Cost>)],
     calendar: &Calendar,
+    damaged: &[Damaged],
 ) -> Result<Vec<AccountView>, Refusal> {
     config
         .accounts
@@ -299,7 +323,10 @@ fn accounts(
                 default: config.defaults.account.as_ref() == Some(name),
                 today: since(calendar.today)?,
                 month: since(calendar.month)?,
-                open_servers: its().filter(|(server, _)| server.open).count(),
+                open_servers: its().filter(|(server, _)| server.open).count()
+                    + damaged::open_servers(damaged)
+                        .filter(|one| name_of(&one.account, config) == Some(name))
+                        .count(),
             })
         })
         .collect()

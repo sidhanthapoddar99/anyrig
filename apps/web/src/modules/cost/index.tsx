@@ -4,8 +4,8 @@ import { type Column, DataTable } from "@/components/list/data-table";
 import { Page, Part } from "@/components/page";
 import type { Share, Spending } from "@/lib/api";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
-import { spent } from "@/lib/limits";
-import { money, price } from "@/lib/money";
+import { hourly, spent } from "@/lib/limits";
+import { money } from "@/lib/money";
 import type { PageProps } from "@/lib/page-props";
 import { dayName, length } from "@/lib/time";
 
@@ -26,7 +26,7 @@ export function Cost({ page }: PageProps) {
         <NumberCard label="This month" number={spent(spending.month, spending.at_least)}>
           Since the first of the month
         </NumberCard>
-        <NumberCard label="Per hour now" number={price(spending.per_hour)}>
+        <NumberCard label="Per hour now" number={hourly(spending)}>
           All open servers together
         </NumberCard>
       </div>
