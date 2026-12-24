@@ -22,6 +22,8 @@ These bind every agent on every change.
 - The crates sit in groups directly under `apps/anyrig/`: `shared/`, `data/`, `providers/`, `engine/` and `interface/`. A group is a plain folder, never a crate, because a `providers` crate would pull every cloud library into the engine.
 - `apps/anyrig/dependencies.toml` lists which crate may use which, and `ctl check` fails on any other edge. To add an edge, change that file in the same change and say why.
 - Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.
+- Both screens show only what `engine/inventory/` works out, and never add up a cost themselves, because two sums would show two numbers for one thing.
+- A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
 - Only tests use `providers/fake/`. It never ships in a release.
 - Code that spends money or ends a server marks each step with `steps::reached("…")`, and a test kills the program at each one, because a crash there can leave a server nobody finds. Only tests turn the `step-points` feature on.
@@ -48,9 +50,9 @@ These bind every agent on every change.
 | Frontend shape | single frontend, `apps/web/`, built by Vite and packed into the program |
 | Backend role | one program: the command line, the terminal UI and the local service share its crates |
 | Identity planes | none; the service listens on 127.0.0.1 for the person who runs it |
-| Sign-in for the web app | none while it only shows the version; it must have one before it can start or end a server |
+| Sign-in for the web app | `anyrig serve` prints a link with a key that works once; the page trades it for a token and sends that as a header, never as a cookie, because a browser sends a cookie of 127.0.0.1 to every port |
 | Database | one SQLite file in the anyrig home; its numbered changes live beside `apps/anyrig/data/store/` |
-| Theme modes | light and dark, by the system setting |
+| Theme modes | light and dark in both screens; the web app follows the system until a person picks one, the terminal UI follows `tui.theme` |
 | Protection tier | none; nothing here faces the internet |
 | Checks beyond lint, types, tests and `ctl check` | none |
 | Optional pieces added | none |
@@ -62,8 +64,8 @@ These bind every agent on every change.
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
 - `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
 - `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `fake/` is for tests.
-- `apps/anyrig/engine/`: what anyrig does with servers, and its own update.
-- `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `service/` is the local API and serves the web app.
+- `apps/anyrig/engine/`: what anyrig does with servers, what there is to see (`inventory/`), and its own update.
+- `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
 
 ## Tripwires
@@ -108,6 +110,7 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 `ctl --help` lists every verb, and `ctl <verb> --help` explains one. The list is not copied here, because a copy drifts.
 
 - `ctl dev` runs the service and the web app with reload. `ctl build` writes the one program to `bin/anyrig`.
+- `ANYRIG_HOME=data/dev-home cargo run --manifest-path apps/anyrig/Cargo.toml -p anyrig-inventory --example samples` fills an empty development home with invented servers and costs, so the screens have something to show.
 - `ctl check` proves the layout, the crate rules and this brief. It runs no test.
 - A plain `cargo build` works without the web app and shows a placeholder page. A release build stops when `apps/web/dist/` is missing.
 - Leave `CARGO_INCREMENTAL` on, and never share one `CARGO_TARGET_DIR` between checkouts, because they would rebuild each other's crates.

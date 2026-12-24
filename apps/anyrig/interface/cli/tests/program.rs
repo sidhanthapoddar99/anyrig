@@ -242,8 +242,19 @@ fn shows_each_setting_and_where_it_came_from() {
     assert_eq!(find("caps.day")["line"], 2);
     assert_eq!(
         find("update.look"),
-        json!({"key": "update.look", "value": true, "line": null})
+        json!({"key": "update.look", "value": true, "line": null, "money": false})
     );
+    assert_eq!(find("caps.day")["money"], true);
+    let text = computer.command(&["config", "show"]).output().expect("run");
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(text.contains("$5.00  (line 2)"), "{text}");
+}
+
+#[test]
+fn the_terminal_ui_needs_a_terminal_and_a_page_that_exists() {
+    let computer = Computer::new();
+    computer.refused(&[], Cause::Usage);
+    computer.refused(&["tui", "nothing"], Cause::Usage);
 }
 
 #[test]

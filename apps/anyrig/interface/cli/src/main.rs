@@ -7,7 +7,11 @@ mod output;
 #[cfg(test)]
 mod schemas;
 
-use std::{env, process::ExitCode};
+use std::{
+    env,
+    io::{self, IsTerminal},
+    process::ExitCode,
+};
 
 use anyrig_types::cause::{Cause, Refusal};
 use clap::{Parser, error::ErrorKind};
@@ -48,11 +52,15 @@ fn run(args: Args, output: Output) -> Result<(), Refusal> {
         return commands::version::run(output);
     }
     match args.command {
-        None => Err(Refusal::new(
-            Cause::Usage,
-            "No command was given",
-            "See them all: anyrig --help",
-        )),
+        None if output.json || !io::stdin().is_terminal() || !io::stdout().is_terminal() => {
+            Err(Refusal::new(
+                Cause::Usage,
+                "No command was given, and the terminal UI needs a terminal",
+                "See every command: anyrig --help",
+            ))
+        }
+        None => commands::tui::run("overview"),
+        Some(Command::Tui { page }) => commands::tui::run(&page),
         Some(Command::Status) => {
             commands::status::run(output)?;
             look::after_a_command(output);
@@ -65,7 +73,7 @@ fn run(args: Args, output: Output) -> Result<(), Refusal> {
             look::after_a_command(output);
             Ok(())
         }
-        Some(Command::Serve { port }) => commands::serve::run(port, output),
+        Some(Command::Serve { port, page }) => commands::serve::run(port, page.as_deref(), output),
         Some(Command::Update { pin, unpin }) => {
             commands::update::run(pin.as_deref(), unpin, output)
         }

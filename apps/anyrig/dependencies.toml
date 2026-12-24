@@ -21,5 +21,9 @@ anyrig-providers = ["anyrig-types", "anyrig-provider-contract", "anyrig-fake"]
 # The fake is for tests only: the crash tests start, extend and end servers on it.
 anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-update = []
-anyrig-service = ["anyrig-types"]
+# It reads what the faces show, and asks no provider.
+anyrig-inventory = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store"]
+anyrig-pages = []
+anyrig-tui = ["anyrig-types", "anyrig-inventory", "anyrig-pages"]
+anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-inventory", "anyrig-pages"]
 anyrig = ["*"]

@@ -199,11 +199,16 @@
           "format": "uint",
           "minimum": 0
         },
+        "money": {
+          "description": "Whether the value is an amount of money, in millionths of a US dollar.",
+          "type": "boolean"
+        },
         "value": true
       },
       "required": [
         "key",
-        "value"
+        "value",
+        "money"
       ]
     },
     "Settings": {

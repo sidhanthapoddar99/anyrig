@@ -32,11 +32,20 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+    /// Open the terminal UI. The same as anyrig with no command
+    Tui {
+        /// The page to open, such as servers, spending/limits or settings
+        #[arg(default_value = "overview", hide_default_value = true)]
+        page: String,
+    },
     /// Open the web page on this computer, until you stop it with Ctrl+C
     Serve {
         /// The port to answer on. Any free one when left out
         #[arg(long, default_value_t = 0, hide_default_value = true)]
         port: u16,
+        /// Where the page is, when another program serves it, such as the web app's own dev server
+        #[arg(long, value_name = "ADDRESS", hide = true)]
+        page: Option<String>,
     },
     /// Bring anyrig to the newest release
     Update {

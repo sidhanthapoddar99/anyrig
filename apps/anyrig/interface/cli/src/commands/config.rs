@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use anyrig_base::home::Home;
 use anyrig_config::{Config, Setting};
-use anyrig_types::cause::Refusal;
+use anyrig_types::{cause::Refusal, money::Usd};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -25,10 +25,17 @@ impl Answer for Settings {
             .map(|setting| setting.key.len())
             .max()
             .unwrap_or_default();
-        for Setting { key, value, line } in &self.settings {
-            let value = match value {
-                serde_json::Value::Null => "not set".to_owned(),
-                value => value.to_string(),
+        for Setting {
+            key,
+            value,
+            line,
+            money,
+        } in &self.settings
+        {
+            let value = match (value, value.as_u64()) {
+                (serde_json::Value::Null, _) => "not set".to_owned(),
+                (_, Some(amount)) if *money => Usd::from_micros(amount).to_string(),
+                _ => value.to_string(),
             };
             let from = line.map_or_else(|| "default".to_owned(), |line| format!("line {line}"));
             let _ = writeln!(text, "{key:width$}  {value}  ({from})");

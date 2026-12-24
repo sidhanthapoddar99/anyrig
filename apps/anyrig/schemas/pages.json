@@ -1,0 +1,458 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Envelope",
+  "description": "Every `--json` answer is one of these: `result` when `ok`, `error` when not.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Refusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pages"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema",
+    "ok"
+  ],
+  "$defs": {
+    "Cause": {
+      "description": "One reason, with a stable name and an exit code of its own.",
+      "oneOf": [
+        {
+          "description": "anyrig itself failed. Please report it.",
+          "type": "string",
+          "const": "internal"
+        },
+        {
+          "description": "The command or one of its options is wrong.",
+          "type": "string",
+          "const": "usage"
+        },
+        {
+          "description": "The home folder is not safe to use, or cannot be used.",
+          "type": "string",
+          "const": "home"
+        },
+        {
+          "description": "The config file has an error, or holds something it must not.",
+          "type": "string",
+          "const": "config"
+        },
+        {
+          "description": "The database could not be read or written.",
+          "type": "string",
+          "const": "database"
+        },
+        {
+          "description": "The database was written by a newer anyrig.",
+          "type": "string",
+          "const": "database-newer"
+        },
+        {
+          "description": "A record cannot be read, so nothing that spends money may start.",
+          "type": "string",
+          "const": "record-damaged"
+        },
+        {
+          "description": "No record or server has that name or ID.",
+          "type": "string",
+          "const": "not-found"
+        },
+        {
+          "description": "Another anyrig is changing the same thing.",
+          "type": "string",
+          "const": "busy"
+        },
+        {
+          "description": "A rented server still runs.",
+          "type": "string",
+          "const": "servers-running"
+        },
+        {
+          "description": "The step would cost more than the limit that was given.",
+          "type": "string",
+          "const": "cap-reached"
+        },
+        {
+          "description": "The server did not prove that it ends by itself, so it was ended.",
+          "type": "string",
+          "const": "end-not-proved"
+        },
+        {
+          "description": "This anyrig cannot prove that it started that server.",
+          "type": "string",
+          "const": "not-ours"
+        },
+        {
+          "description": "The provider has none of that type free right now.",
+          "type": "string",
+          "const": "no-capacity"
+        },
+        {
+          "description": "The account's quota is too small for it.",
+          "type": "string",
+          "const": "quota-full"
+        },
+        {
+          "description": "The provider's own tool or login is missing.",
+          "type": "string",
+          "const": "no-login"
+        },
+        {
+          "description": "The provider's login has expired.",
+          "type": "string",
+          "const": "login-expired"
+        },
+        {
+          "description": "The account may not do that.",
+          "type": "string",
+          "const": "not-allowed"
+        },
+        {
+          "description": "The provider does not have that type in that region.",
+          "type": "string",
+          "const": "wrong-region"
+        },
+        {
+          "description": "The provider asked anyrig to slow down.",
+          "type": "string",
+          "const": "rate-limited"
+        },
+        {
+          "description": "The provider did not answer.",
+          "type": "string",
+          "const": "unreachable"
+        },
+        {
+          "description": "The provider's answer does not say what happened. Something may be running.",
+          "type": "string",
+          "const": "cannot-tell"
+        },
+        {
+          "description": "The provider cannot do that.",
+          "type": "string",
+          "const": "unsupported"
+        },
+        {
+          "description": "The update could not be found, checked or installed.",
+          "type": "string",
+          "const": "update"
+        }
+      ]
+    },
+    "Page": {
+      "description": "One page of a section.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The second part of the address, such as `running`.",
+          "type": "string"
+        },
+        "question": {
+          "description": "The question the page answers. It stands beside the title.",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "question",
+        "state"
+      ]
+    },
+    "Pages": {
+      "description": "`GET /api/pages`: the menu, and what each page is for.",
+      "type": "object",
+      "properties": {
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Section"
+          }
+        }
+      },
+      "required": [
+        "sections"
+      ]
+    },
+    "Part": {
+      "description": "One box of a planned page.",
+      "oneOf": [
+        {
+          "description": "A list, by the names of its columns.",
+          "type": "object",
+          "properties": {
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "table"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "columns"
+          ]
+        },
+        {
+          "description": "Settings, each with the value it will start with.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "settings"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Row"
+              }
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "rows"
+          ]
+        },
+        {
+          "description": "Settings with one switch per column, such as \"direct\" and \"indirect\".",
+          "type": "object",
+          "properties": {
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "switches"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Row"
+              }
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "columns",
+            "rows"
+          ]
+        },
+        {
+          "description": "Facts that fit no table.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "points"
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "points"
+          ]
+        }
+      ]
+    },
+    "Plan": {
+      "description": "What a page that is not built yet will hold.",
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        },
+        "phase": {
+          "description": "The phase of the work that builds it, from 1.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "says": {
+          "description": "Two or three plain sentences: what a person will be able to do here.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "phase",
+        "says",
+        "parts"
+      ]
+    },
+    "Refusal": {
+      "description": "A refusal: its cause, one sentence, and what to do about it.",
+      "type": "object",
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cause",
+        "message",
+        "fix"
+      ]
+    },
+    "Row": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "starts": {
+          "description": "The value it will start with, one for each column of a table of switches.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "what": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "what",
+        "starts"
+      ]
+    },
+    "Section": {
+      "description": "One entry of the main menu.",
+      "type": "object",
+      "properties": {
+        "group": {
+          "description": "The heading it stands under. Empty for those at the top.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The first part of the address, such as `servers`.",
+          "type": "string"
+        },
+        "key": {
+          "description": "The key that opens it in the terminal.",
+          "type": "string",
+          "maxLength": 1,
+          "minLength": 1
+        },
+        "pages": {
+          "description": "Never empty. The first one opens with the section.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Page"
+          }
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "group",
+        "key",
+        "pages"
+      ]
+    },
+    "State": {
+      "oneOf": [
+        {
+          "description": "It works.",
+          "type": "object",
+          "properties": {
+            "is": {
+              "type": "string",
+              "const": "ready"
+            }
+          },
+          "required": [
+            "is"
+          ]
+        },
+        {
+          "description": "It is planned.",
+          "type": "object",
+          "properties": {
+            "is": {
+              "type": "string",
+              "const": "planned"
+            }
+          },
+          "$ref": "#/$defs/Plan",
+          "required": [
+            "is"
+          ]
+        }
+      ]
+    }
+  }
+}

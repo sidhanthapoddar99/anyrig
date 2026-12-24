@@ -1,0 +1,215 @@
+//! What every face shows. The command line, the terminal UI and the web app draw from these and work out
+//! no cost of their own, so they never show two numbers for one thing.
+
+use std::collections::BTreeMap;
+
+use anyrig_config::{Field, Setting};
+use anyrig_types::{
+    cause::Refusal,
+    id::{NodeId, RecordId},
+    money::Usd,
+    record::Direction,
+    server::{Capacity, ServerState},
+};
+use jiff::Timestamp;
+use schemars::JsonSchema;
+use serde::Serialize;
+
+/// Everything, read at one moment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Snapshot {
+    #[schemars(with = "String")]
+    pub read_at: Timestamp,
+    pub computer: Computer,
+    /// Those that may still bill come first, the one that ends soonest on top. Then the past ones, newest
+    /// first.
+    pub servers: Vec<ServerView>,
+    /// Newest first.
+    pub runs: Vec<RunView>,
+    /// Newest first.
+    pub copies: Vec<CopyView>,
+    pub spending: Spending,
+    pub providers: Vec<ProviderView>,
+    pub accounts: Vec<AccountView>,
+    pub own_servers: Vec<OwnServerView>,
+    pub settings: Settings,
+    /// What needs a person. Empty when all is well.
+    pub problems: Vec<Refusal>,
+}
+
+/// This computer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Computer {
+    /// Made from its public key, so it stays the same when the name or the address changes.
+    pub id: NodeId,
+    pub name: String,
+    /// Such as `linux` and `x86_64`.
+    pub system: String,
+    pub processor: String,
+    pub version: String,
+    /// A newer release that the last look found.
+    pub newer: Option<String>,
+    pub home: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ServerView {
+    pub id: RecordId,
+    pub name: String,
+    pub description: String,
+    pub project: Option<String>,
+    pub labels: BTreeMap<String, String>,
+    pub provider: String,
+    /// The account's name in the config, and nothing when it stands there no more.
+    pub account: Option<String>,
+    pub profile: String,
+    pub account_id: String,
+    pub region: String,
+    pub server_type: String,
+    pub capacity: Capacity,
+    pub state: ServerState,
+    /// True until the provider says that it is gone. It may still bill.
+    pub open: bool,
+    pub provider_id: Option<String>,
+    pub price_per_hour: Usd,
+    #[schemars(with = "String")]
+    pub created_at: Timestamp,
+    #[schemars(with = "Option<String>")]
+    pub started_at: Option<Timestamp>,
+    /// When it ends by itself, as the server or its provider was read back to hold.
+    #[schemars(with = "Option<String>")]
+    pub proved_end: Option<Timestamp>,
+    /// The latest end that money is reserved for.
+    #[schemars(with = "String")]
+    pub reserved_end: Timestamp,
+    #[schemars(with = "Option<String>")]
+    pub gone_at: Option<Timestamp>,
+    /// anyrig's own count, never too low. Nothing when it cannot be told.
+    pub cost_so_far: Option<Usd>,
+    /// What is reserved for it until its end.
+    pub most_it_can_cost: Option<Usd>,
+    /// The computer that asked for it, and whether that is this one.
+    pub requester: NodeId,
+    pub mine: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct RunView {
+    pub id: RecordId,
+    pub server: RecordId,
+    pub server_name: Option<String>,
+    pub project: Option<String>,
+    pub name: String,
+    pub command: Vec<String>,
+    #[schemars(with = "String")]
+    pub started_at: Timestamp,
+    #[schemars(with = "Option<String>")]
+    pub ended_at: Option<Timestamp>,
+    pub exit_code: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CopyView {
+    pub id: RecordId,
+    pub server: RecordId,
+    pub server_name: Option<String>,
+    pub direction: Direction,
+    pub from: String,
+    pub to: String,
+    pub bytes: Option<u64>,
+    #[schemars(with = "String")]
+    pub started_at: Timestamp,
+    #[schemars(with = "Option<String>")]
+    pub ended_at: Option<Timestamp>,
+}
+
+/// What it cost. A day and a month begin at midnight in this computer's time zone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Spending {
+    pub zone: String,
+    pub today: Usd,
+    pub month: Usd,
+    /// Every server that may still bill, together, per hour.
+    pub per_hour: Usd,
+    /// Set aside for the open servers and not spent yet.
+    pub still_reserved: Usd,
+    pub cap_day: Option<Usd>,
+    pub cap_month: Option<Usd>,
+    /// The last 30 days, oldest first, today last.
+    pub days: Vec<Day>,
+    /// This month, the most expensive first.
+    pub by_account: Vec<Share>,
+    pub by_project: Vec<Share>,
+    /// True when the cost of some server cannot be told. The sums are then the least it can be.
+    pub at_least: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Day {
+    /// Such as `2026-12-25`.
+    pub date: String,
+    pub cost: Usd,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Share {
+    /// Empty for what has no project.
+    pub name: String,
+    pub servers: usize,
+    pub seconds: u64,
+    pub cost: Usd,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ProviderView {
+    /// The word in the config, such as `aws`.
+    pub name: String,
+    pub title: String,
+    /// Whether this version of anyrig can use it.
+    pub built: bool,
+}
+
+/// An account in the config.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct AccountView {
+    pub name: String,
+    pub provider: String,
+    pub profile: String,
+    pub region: Option<String>,
+    /// Whether it pays when nobody names one.
+    pub default: bool,
+    pub cap_day: Option<Usd>,
+    pub cap_month: Option<Usd>,
+    pub today: Usd,
+    pub month: Usd,
+    pub open_servers: usize,
+}
+
+/// One of the person's own servers. anyrig never starts or ends it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct OwnServerView {
+    pub name: String,
+    pub ssh: String,
+    pub description: String,
+    pub price_per_hour: Option<Usd>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Settings {
+    /// The file a person edits. It need not exist.
+    pub file: String,
+    /// Those that a screen can change.
+    pub fields: Vec<SettingView>,
+    /// Every value that counts now, accounts and own servers included.
+    pub in_force: Vec<Setting>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct SettingView {
+    #[serde(flatten)]
+    pub field: Field,
+    pub value: serde_json::Value,
+    pub default: serde_json::Value,
+    /// The line in the file, or nothing when it is anyrig's default.
+    pub line: Option<usize>,
+}

@@ -58,12 +58,15 @@ version = "0.0.0"
 dependencies = [
  "anyrig-base",
  "anyrig-config",
+ "anyrig-inventory",
  "anyrig-providers",
  "anyrig-service",
  "anyrig-store",
+ "anyrig-tui",
  "anyrig-types",
  "anyrig-update",
  "clap",
+ "jiff",
  "rusqlite",
  "rustix",
  "schemars",
@@ -100,6 +103,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -116,6 +120,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyrig-inventory"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-store",
+ "anyrig-types",
+ "async-trait",
+ "jiff",
+ "rustix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "anyrig-lifecycle"
 version = "0.0.0"
 dependencies = [
@@ -129,6 +150,14 @@ dependencies = [
  "rusqlite",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "anyrig-pages"
+version = "0.0.0"
+dependencies = [
+ "schemars",
+ "serde",
 ]
 
 [[package]]
@@ -153,10 +182,17 @@ dependencies = [
 name = "anyrig-service"
 version = "0.0.0"
 dependencies = [
+ "anyrig-base",
+ "anyrig-inventory",
+ "anyrig-pages",
  "anyrig-types",
  "axum",
+ "jiff",
  "rust-embed",
+ "schemars",
  "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
  "tower",
 ]
@@ -171,6 +207,15 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "anyrig-tui"
+version = "0.0.0"
+dependencies = [
+ "anyrig-inventory",
+ "anyrig-pages",
+ "anyrig-types",
 ]
 
 [[package]]
@@ -1252,6 +1297,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml_edit"
+version = "0.25.22+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
+dependencies = [
+ "indexmap",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
 name = "toml_parser"
 version = "1.1.7+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1383,6 +1441,9 @@ name = "winnow"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "zeroize"

@@ -3,6 +3,8 @@
 
 use std::{env, fs, path::Path};
 
+use anyrig_inventory::view::Snapshot;
+use anyrig_service::{Entered, Pages};
 use anyrig_types::answer::{Envelope, Version};
 use schemars::{Schema, schema_for};
 
@@ -13,13 +15,16 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 6] = [
+    let all: [(&str, Schema); 9] = [
         ("version", schema_for!(Envelope<Version>)),
         ("status", schema_for!(Envelope<Status>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
         ("update", schema_for!(Envelope<Updated>)),
         ("uninstall", schema_for!(Envelope<Uninstalled>)),
+        ("pages", schema_for!(Envelope<Pages>)),
+        ("snapshot", schema_for!(Envelope<Snapshot>)),
+        ("sign-in", schema_for!(Envelope<Entered>)),
     ];
     for (name, schema) in &all {
         let path = folder.join(format!("{name}.json"));

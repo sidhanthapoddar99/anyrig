@@ -19,6 +19,19 @@ pub const NAMES: &[&str] = &[
     anyrig_fake::NAME,
 ];
 
+/// What people call a provider.
+pub fn title(name: &str) -> &str {
+    match name {
+        "aws" => "Amazon Web Services",
+        "google-cloud" => "Google Cloud",
+        "azure" => "Microsoft Azure",
+        "akash" => "Akash Network",
+        "vast-ai" => "Vast.ai",
+        "google-colab" => "Google Colab",
+        other => other,
+    }
+}
+
 /// Opens the provider `name`. `home` is where the fake one keeps its cloud; a real one keeps nothing
 /// there.
 #[cfg_attr(not(feature = "fake"), allow(unused_variables))]

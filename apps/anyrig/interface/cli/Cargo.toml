@@ -9,12 +9,15 @@ publish.workspace = true
 [dependencies]
 anyrig-base.workspace = true
 anyrig-config.workspace = true
+anyrig-inventory.workspace = true
 anyrig-providers.workspace = true
 anyrig-service.workspace = true
 anyrig-store.workspace = true
+anyrig-tui.workspace = true
 anyrig-types.workspace = true
 anyrig-update.workspace = true
 clap.workspace = true
+jiff.workspace = true
 schemars.workspace = true
 semver.workspace = true
 serde.workspace = true

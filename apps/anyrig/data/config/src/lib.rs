@@ -4,6 +4,8 @@
 //! that is not there, and anything that looks like a login is refused, because logins stay in each
 //! provider's own config.
 
+mod edit;
+mod fields;
 mod place;
 mod secret;
 
@@ -17,6 +19,8 @@ use anyrig_types::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
+pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
+
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
 const DEFAULT_HOURS: u32 = 4;
 const MOST_HOURS: u32 = 24;
@@ -28,6 +32,7 @@ pub struct Config {
     pub defaults: Defaults,
     pub caps: Caps,
     pub update: Update,
+    pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
     pub servers: BTreeMap<String, OwnServer>,
     /// The line of each value in the file, by its full key.
@@ -89,6 +94,27 @@ impl Default for Update {
     }
 }
 
+/// How the terminal UI looks and behaves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Tui {
+    /// One of `THEMES`.
+    pub theme: String,
+    /// One of `CLOCKS`.
+    pub clock: String,
+    pub mouse: bool,
+}
+
+impl Default for Tui {
+    fn default() -> Self {
+        Self {
+            theme: THEMES[0].to_owned(),
+            clock: CLOCKS[0].to_owned(),
+            mouse: true,
+        }
+    }
+}
+
 /// One account at a provider. It points at the provider's own login and never holds it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -123,7 +149,12 @@ pub struct Setting {
     pub value: serde_json::Value,
     /// The line in `config.toml`, or nothing when it is anyrig's default.
     pub line: Option<usize>,
+    /// Whether the value is an amount of money, in millionths of a US dollar.
+    pub money: bool,
 }
+
+/// The names of the values that hold money, in every table of the file.
+const MONEY: [&str; 3] = ["day", "month", "usd_per_hour"];
 
 /// Reads an amount of dollars exactly as it was written: `20`, `0.35` or `"0.35"`.
 fn dollars<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Usd>, D::Error> {
@@ -156,18 +187,10 @@ impl Config {
     /// Reads the file, or gives the defaults when there is none. `providers` are the names an account may
     /// use.
     pub fn read(path: &Path, providers: &[&str]) -> Result<Self, Refusal> {
-        let Some(bytes) = files::read_private(path)? else {
-            return Ok(Self::default());
-        };
-        let text = String::from_utf8(bytes).map_err(|_| {
-            error(
-                path,
-                None,
-                "it is not text in UTF-8",
-                "Save it again as UTF-8",
-            )
-        })?;
-        Self::parse(&text, path, providers)
+        match text_of(path)? {
+            None => Ok(Self::default()),
+            Some(text) => Self::parse(&text, path, providers),
+        }
     }
 
     fn parse(text: &str, path: &Path, providers: &[&str]) -> Result<Self, Refusal> {
@@ -229,6 +252,15 @@ impl Config {
                 format!("Add a table [accounts.{name}], or name another"),
             );
         }
+        for (key, word, words) in [
+            ("tui.theme", &self.tui.theme, THEMES),
+            ("tui.clock", &self.tui.clock, CLOCKS),
+        ] {
+            if !words.contains(&word.as_str()) {
+                let fix = format!("Use one of: {}", words.join(", "));
+                return wrong(key, format!("is {word}"), fix);
+            }
+        }
         for (key, hours) in [
             ("defaults.hours", self.defaults.hours),
             ("caps.hours", self.caps.hours),
@@ -277,6 +309,9 @@ impl Config {
                     key: key.to_owned(),
                     value,
                     line: lines.get(key).copied(),
+                    money: key
+                        .rsplit_once('.')
+                        .is_some_and(|(_, name)| MONEY.contains(&name)),
                 }),
             }
         }
@@ -285,6 +320,21 @@ impl Config {
         walk("", all, &self.lines, &mut out);
         out
     }
+}
+
+/// The file's text, and nothing when there is no file.
+fn text_of(path: &Path) -> Result<Option<String>, Refusal> {
+    let Some(bytes) = files::read_private(path)? else {
+        return Ok(None);
+    };
+    String::from_utf8(bytes).map(Some).map_err(|_| {
+        error(
+            path,
+            None,
+            "it is not text in UTF-8",
+            "Save it again as UTF-8",
+        )
+    })
 }
 
 fn error(path: &Path, line: Option<usize>, what: &str, fix: &str) -> Refusal {

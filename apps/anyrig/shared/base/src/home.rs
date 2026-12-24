@@ -82,6 +82,11 @@ impl Home {
         self.root.join("backups")
     }
 
+    /// What a signed-in web page sends with every request.
+    pub fn web_token(&self) -> PathBuf {
+        self.root.join("web-token")
+    }
+
     /// What anyrig remembers about its own updates.
     pub fn update_state(&self) -> PathBuf {
         self.root.join("update.json")
@@ -96,6 +101,7 @@ impl Home {
             "anyrig.db-wal",
             "anyrig.db-shm",
             "update.json",
+            "web-token",
         ] {
             gone(&self.root.join(name), fs::remove_file)?;
         }

@@ -187,6 +187,10 @@
       "description": "Where the service answers. It is said once, when the service is ready.",
       "type": "object",
       "properties": {
+        "link": {
+          "description": "Signs one browser in. It works once.",
+          "type": "string"
+        },
         "port": {
           "type": "integer",
           "format": "uint16",
@@ -199,7 +203,8 @@
       },
       "required": [
         "url",
-        "port"
+        "port",
+        "link"
       ]
     }
   }

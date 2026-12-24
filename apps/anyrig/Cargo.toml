@@ -26,10 +26,13 @@ cognitive_complexity = "deny"
 anyrig-base = { path = "shared/base" }
 anyrig-config = { path = "data/config" }
 anyrig-fake = { path = "providers/fake" }
+anyrig-inventory = { path = "engine/inventory" }
+anyrig-pages = { path = "interface/pages" }
 anyrig-provider-contract = { path = "providers/contract" }
 anyrig-providers = { path = "providers/all" }
 anyrig-service = { path = "interface/service" }
 anyrig-store = { path = "data/store" }
+anyrig-tui = { path = "interface/tui" }
 anyrig-types = { path = "shared/types" }
 anyrig-update = { path = "engine/update" }
 
@@ -41,7 +44,7 @@ getrandom = "0.4.4"
 jiff = { version = "1.1.1", features = ["serde"] }
 rusqlite = { version = "0.44.0", features = ["backup", "bundled"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
-rustix = { version = "1.1.7", features = ["fs", "process"] }
+rustix = { version = "1.1.7", features = ["fs", "process", "system"] }
 schemars = "1.2.3"
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -51,6 +54,7 @@ tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
 toml = "1.2.3"
+toml_edit = "0.25.22"
 tower = { version = "0.5.3", features = ["util"] }
 
 # Line numbers for this workspace's own crates, so a panic names its file and line, and no debug info

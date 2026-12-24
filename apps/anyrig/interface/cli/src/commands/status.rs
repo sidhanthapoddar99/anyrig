@@ -1,8 +1,5 @@
 use std::fmt::Write;
 
-use anyrig_base::{home::Home, node::Node};
-use anyrig_config::Config;
-use anyrig_store::Store;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::NodeId,
@@ -10,10 +7,7 @@ use anyrig_types::{
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::{
-    VERSION,
-    output::{Answer, Output},
-};
+use crate::output::{Answer, Output};
 
 /// This computer's anyrig.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -45,41 +39,19 @@ impl Answer for Status {
     }
 }
 
-/// An error in the config or in one record is part of the answer and does not stop it, because a person
-/// must still see that a server is open.
 pub(crate) fn run(output: Output) -> Result<(), Refusal> {
-    let home = Home::open()?;
-    let node = Node::load(&home)?;
-    let records = Store::open(&home)?.list(true)?;
-    let mut problems: Vec<_> = Config::read(&home.config(), anyrig_providers::NAMES)
-        .err()
-        .into_iter()
-        .collect();
-    if let Some(warning) = node.warning {
-        problems.push(Refusal::new(
-            Cause::Home,
-            warning,
-            "Set ANYRIG_HOME to a new folder on this computer",
-        ));
-    }
-    for damaged in &records.damaged {
-        problems.push(Refusal::new(
-            Cause::RecordDamaged,
-            format!("Record {} cannot be read: {}", damaged.id, damaged.why),
-            "Look for its server in the provider's own console, and end it there",
-        ));
-    }
+    let now = super::inventory()?.read()?;
+    // Each record that cannot be read counts, because what it was cannot be told.
+    let damaged = now
+        .problems
+        .iter()
+        .filter(|problem| problem.cause == Cause::RecordDamaged)
+        .count();
     output.answer(&Status {
-        version: VERSION.to_owned(),
-        home: home.root().display().to_string(),
-        node: node.id,
-        // Each damaged record counts, because what it was cannot be told.
-        open_servers: records
-            .sound
-            .iter()
-            .filter(|record| record.server().is_some())
-            .count()
-            + records.damaged.len(),
-        problems,
+        version: now.computer.version,
+        home: now.computer.home,
+        node: now.computer.id,
+        open_servers: now.servers.iter().filter(|server| server.open).count() + damaged,
+        problems: now.problems,
     })
 }

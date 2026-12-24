@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use anyrig_service::{App, SignIn};
 use anyrig_types::{
     answer::Version,
     cause::{Cause, Refusal},
@@ -32,18 +33,24 @@ const BETWEEN_LOOKS: Duration = Duration::from_secs(1);
 pub(crate) struct Serving {
     pub(crate) url: String,
     pub(crate) port: u16,
+    /// Signs one browser in. It works once.
+    pub(crate) link: String,
 }
 
 impl Answer for Serving {
     fn text(&self) -> String {
-        format!("anyrig is at {}. Stop it with Ctrl+C", self.url)
+        format!(
+            "anyrig is at {}. Stop it with Ctrl+C\nSign in with this link. It works once:\n{}",
+            self.url, self.link
+        )
     }
 }
 
-pub(crate) fn run(port: u16, output: Output) -> Result<(), Refusal> {
+/// `page` is where the web app is, when it is not the service itself that serves it.
+pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), Refusal> {
     // Read before anything can replace it. Afterwards the system gives no usable path for this process.
     let program = update::program()?;
-    match serve(port, &program, output)? {
+    match serve(port, page, &program, output)? {
         None => Ok(()),
         Some(port) => {
             output.note("restarting on the new version");
@@ -52,6 +59,9 @@ pub(crate) fn run(port: u16, output: Output) -> Result<(), Refusal> {
             if output.json {
                 next.arg("--json");
             }
+            if let Some(page) = page {
+                next.args(["--page", page]);
+            }
             // It takes this process's place, so whoever started the service still holds it.
             Err(failed(next.exec()))
         }
@@ -59,7 +69,14 @@ pub(crate) fn run(port: u16, output: Output) -> Result<(), Refusal> {
 }
 
 /// Serves until it is stopped, or until its program was replaced. Then it gives the port to go on with.
-fn serve(port: u16, program: &Path, output: Output) -> Result<Option<u16>, Refusal> {
+fn serve(
+    port: u16,
+    page: Option<&str>,
+    program: &Path,
+    output: Output,
+) -> Result<Option<u16>, Refusal> {
+    let inventory = super::inventory()?;
+    let (sign_in, key) = SignIn::open(inventory.home())?;
     let runtime = tokio::runtime::Runtime::new().map_err(failed)?;
     runtime.block_on(async {
         let listener = anyrig_service::listen(port).await.map_err(|e| {
@@ -82,11 +99,19 @@ fn serve(port: u16, program: &Path, output: Output) -> Result<Option<u16>, Refus
             }
         };
         let port = listener.local_addr().map_err(failed)?.port();
+        let url = format!("http://127.0.0.1:{port}");
         output.answer(&Serving {
-            url: format!("http://127.0.0.1:{port}"),
+            // Behind a # because a browser never sends that part to any server.
+            link: format!("{}/#key={key}", page.unwrap_or(&url).trim_end_matches('/')),
+            url,
             port,
         })?;
-        anyrig_service::run(listener, Version::of(VERSION), stop)
+        let app = App {
+            version: Version::of(VERSION),
+            inventory,
+            sign_in,
+        };
+        anyrig_service::run(listener, app, stop)
             .await
             .map_err(failed)?;
         Ok(was_replaced.load(Ordering::Relaxed).then_some(port))

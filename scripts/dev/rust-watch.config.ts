@@ -5,6 +5,7 @@ export default {
   paths: ['shared', 'data', 'providers', 'engine', 'interface', 'Cargo.toml', 'Cargo.lock', 'VERSION']
     .map(path => `apps/anyrig/${path}`),
   commands: [['cargo', 'run', '--manifest-path', 'apps/anyrig/Cargo.toml', '-p', 'anyrig', '--',
-    'serve', '--port', process.env.API_PORT ?? '']],
+    'serve', '--port', process.env.API_PORT ?? '',
+    '--page', `http://127.0.0.1:${process.env.WEB_APP_PORT ?? ''}`]],
   debounceMs: 500,
 };
