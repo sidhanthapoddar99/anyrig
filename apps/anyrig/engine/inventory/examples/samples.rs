@@ -138,6 +138,8 @@ struct Times {
     started: i64,
     end: i64,
     gone: Option<i64>,
+    /// The last thing that happened to its record.
+    changed: i64,
     state: ServerState,
 }
 
@@ -179,6 +181,7 @@ impl Samples<'_> {
                     started,
                     end: started + hours * 60,
                     gone: Some(started + ran),
+                    changed: started + ran,
                     state: ServerState::Gone,
                 };
                 let (machine, work) = (self.pick(6) as usize, self.pick(6) as usize);
@@ -200,6 +203,12 @@ impl Samples<'_> {
                 started,
                 end,
                 gone: None,
+                // The one that is ending takes too long, so the screens have a problem to show.
+                changed: if state == ServerState::Ending {
+                    -14
+                } else {
+                    started
+                },
                 state,
             };
             self.server(now, machine, work, &times)?;
@@ -267,7 +276,7 @@ impl Samples<'_> {
                 account: account.clone(),
                 labels: BTreeMap::from([("purpose".to_owned(), "sample".to_owned())]),
                 created_at,
-                changed_at: created_at,
+                changed_at: at(minutes.max(times.changed)),
                 body,
             })?;
             Ok(id)

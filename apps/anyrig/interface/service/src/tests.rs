@@ -138,7 +138,7 @@ async fn a_change_answers_with_what_counts_now() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.contains(r#""cap_day":7500000"#), "{body}");
+    assert!(body.contains(r#""span":"day","cap":7500000"#), "{body}");
     for wrong in [r#"{"key":"caps.day","value":"-1"}"#, "{", r#"{"key":1}"#] {
         let (status, body) = rig.post("/api/settings", &token, wrong).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");

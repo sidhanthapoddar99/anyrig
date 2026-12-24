@@ -107,7 +107,7 @@ pub const FIELDS: &[Field] = &[
         "Caps",
         "caps.day",
         "Dollars a day",
-        "The most you spend in a day, over all accounts and projects. A start that could pass it is refused.",
+        "The most you spend in any 24 hours, over all accounts and projects. A start that could pass it is refused.",
         Kind::Dollars,
     ),
     field(

@@ -1,6 +1,8 @@
 //! What there is: servers, runs, cost, accounts, settings and problems, read from the home for every face
 //! of anyrig. It asks no provider and changes no record.
 
+mod limits;
+mod problems;
 mod spending;
 pub mod view;
 
@@ -8,7 +10,7 @@ use std::collections::BTreeMap;
 
 use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{Config, FIELDS};
-use anyrig_store::{Records, Store};
+use anyrig_store::Store;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -18,9 +20,11 @@ use jiff::tz::TimeZone;
 use serde_json::Value;
 
 use crate::{
+    limits::limits,
+    problems::{damaged, stuck},
     spending::{Calendar, Cost, add_up, sum},
     view::{
-        AccountView, Computer, CopyView, OwnServerView, ProviderView, RunView, ServerView,
+        AccountView, Computer, CopyView, OwnServerView, Problem, ProviderView, RunView, ServerView,
         SettingView, Settings, Snapshot,
     },
 };
@@ -68,19 +72,23 @@ impl Inventory {
         let now = self.clock.now();
         let node = Node::load(&self.home)?;
         let records = Store::open(&self.home)?.list(false)?;
-        let mut problems = Vec::new();
+        let mut problems: Vec<Problem> = Vec::new();
         let config =
             Config::read(&self.home.config(), &self.provider_names()).unwrap_or_else(|e| {
-                problems.push(e);
+                problems.push(e.into());
                 Config::default()
             });
         if let Some(warning) = node.warning {
-            problems.push(Refusal::new(
-                Cause::Home,
-                warning,
-                "Set ANYRIG_HOME to a new folder on this computer",
-            ));
+            problems.push(
+                Refusal::new(
+                    Cause::Home,
+                    warning,
+                    "Set ANYRIG_HOME to a new folder on this computer",
+                )
+                .into(),
+            );
         }
+        problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
         problems.extend(damaged(&records));
 
         let calendar = Calendar::at(now, self.zone.clone())?;
@@ -123,7 +131,8 @@ impl Inventory {
             },
             runs: runs(&records.sound, &names),
             copies: copies(&records.sound, &names),
-            spending: add_up(&costs, &calendar, &config.caps, has_damaged)?,
+            spending: add_up(&costs, &calendar, has_damaged)?,
+            limits: limits(&costs, &calendar, &config, now, has_damaged)?,
             providers: self.program.providers.clone(),
             accounts: accounts(&config, &costs, &calendar)?,
             own_servers: own_servers(&config),
@@ -166,16 +175,6 @@ impl Inventory {
             in_force,
         }
     }
-}
-
-fn damaged(records: &Records) -> impl Iterator<Item = Refusal> {
-    records.damaged.iter().filter(|one| one.open).map(|one| {
-        Refusal::new(
-            Cause::RecordDamaged,
-            format!("Record {} cannot be read: {}", one.id, one.why),
-            "Look for its server in the provider's own console, and end it there",
-        )
-    })
 }
 
 /// The reservation of each server, by the server's record.
@@ -298,8 +297,6 @@ fn accounts(
                 profile: account.profile.clone(),
                 region: account.region.clone(),
                 default: config.defaults.account.as_ref() == Some(name),
-                cap_day: account.day,
-                cap_month: account.month,
                 today: since(calendar.today)?,
                 month: since(calendar.month)?,
                 open_servers: its().filter(|(server, _)| server.open).count(),

@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use anyrig_inventory::view::Problem;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::NodeId,
@@ -19,7 +20,7 @@ pub(crate) struct Status {
     /// Servers whose end the provider has not confirmed yet. Each may still bill.
     pub(crate) open_servers: usize,
     /// What needs a person. Empty when all is well.
-    pub(crate) problems: Vec<Refusal>,
+    pub(crate) problems: Vec<Problem>,
 }
 
 impl Answer for Status {
@@ -32,7 +33,7 @@ impl Answer for Status {
             let _ = write!(
                 text,
                 "\nProblem: {}\nTo fix it: {}\n",
-                problem.message, problem.fix
+                problem.refusal.message, problem.refusal.fix
             );
         }
         text
@@ -45,7 +46,7 @@ pub(crate) fn run(output: Output) -> Result<(), Refusal> {
     let damaged = now
         .problems
         .iter()
-        .filter(|problem| problem.cause == Cause::RecordDamaged)
+        .filter(|problem| problem.refusal.cause == Cause::RecordDamaged)
         .count();
     output.answer(&Status {
         version: now.computer.version,
