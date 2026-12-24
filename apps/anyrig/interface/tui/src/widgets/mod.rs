@@ -90,8 +90,10 @@ impl Sheet {
         other.grow(height);
         let by = self.lines.first().map_or(0, Line::width) + 1;
         for (line, right) in self.lines.iter_mut().zip(other.lines) {
-            line.spans.push(Span::raw(" "));
-            line.spans.extend(right.spans);
+            let mut spans = text::spans(std::mem::take(line));
+            spans.push(Span::raw(" "));
+            spans.extend(text::spans(right));
+            *line = Line::from(spans);
         }
         self.marks.extend(other.marks.into_iter().map(|mark| Mark {
             x: mark.x + by,

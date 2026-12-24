@@ -260,7 +260,8 @@ impl App {
         if self.section().id != "settings" {
             return None;
         }
-        self.setting(self.level()?.selected.as_deref()?)
+        let height = usize::from(self.shown.layout.body.height);
+        self.setting(self.level()?.seen(&self.shown.main, height)?)
     }
 
     pub(crate) fn theme(&self) -> Theme {

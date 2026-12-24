@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::{samples, stage::Stage};
 use crate::{
     app::msg::{Effect, Msg},
-    theme::{Depth, Ground},
+    theme::{Depth, Ground, Role},
 };
 
 const SIZE: (u16, u16) = (120, 40);
@@ -154,6 +154,28 @@ fn the_selection_stays_on_its_server_when_the_list_changes() {
     assert_ne!(selected(&stage), "");
 }
 
+/// Its state and its money stand at the top, and the first row that can be opened far below.
+#[test]
+fn an_opened_server_begins_at_its_top_and_is_read_down_to_its_runs() {
+    let mut stage = Stage::new(samples::full(), (80, 24), "servers");
+    stage.key(Down);
+    stage.key(Enter);
+    stage.shows("◑ ending");
+    stage.shows("Time left");
+    assert!(
+        !stage.has("Enter open"),
+        "nothing that can be opened is in sight"
+    );
+    let mut steps = 0;
+    while !stage.has("▌✓ done") {
+        assert_eq!(stage.key(Down), []);
+        steps += 1;
+        assert!(steps < 60, "{}", stage.text());
+    }
+    stage.shows("Enter open");
+    assert!(steps > 5, "it jumped over what stands between");
+}
+
 #[test]
 fn an_opened_server_that_vanishes_is_no_harm() {
     let mut stage = open("servers");
@@ -286,6 +308,26 @@ fn the_end_of_every_page_can_be_reached() {
             "{}",
             stage.text()
         );
+    }
+}
+
+/// The colours of what a person must see first. Text alone would not show that one got lost.
+#[test]
+fn what_is_good_or_bad_has_its_colour_everywhere() {
+    let stage = Stage::new(samples::full(), (200, 60), "overview");
+    let buffer = stage.buffer();
+    let theme = stage.app.theme();
+    for (words, role) in [
+        ("● 6 servers", Role::Good),
+        ("▲ 1 problem", Role::Bad),
+        ("▲ past its end", Role::Bad),
+        ("◑ ending", Role::Warn),
+        ("Money", Role::Dim),
+        ("of $40.00", Role::Dim),
+        ("✗ exit 1", Role::Bad),
+    ] {
+        let color = buffer[stage.find(words)].fg;
+        assert_eq!(Some(color), theme.style(role).fg, "{words}");
     }
 }
 

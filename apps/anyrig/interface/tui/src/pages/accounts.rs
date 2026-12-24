@@ -1,6 +1,6 @@
 //! The accounts and the own servers that the config file names.
 
-use anyrig_inventory::view::{AccountView, OwnServerView};
+use anyrig_inventory::view::{AccountView, OwnServerView, ProviderView};
 
 use super::{Cx, Details, View, config_warning, lines_for_the_file, spending};
 use crate::{
@@ -68,16 +68,22 @@ fn region(account: &AccountView) -> Cell {
 }
 
 fn providers(cx: &Cx<'_>) -> Block {
-    let providers = cx.snapshot.providers.iter().map(|provider| {
+    let all = &cx.snapshot.providers;
+    let widest = |of: fn(&ProviderView) -> &String| {
+        let widths = all.iter().map(|provider| crate::text::width(of(provider)));
+        widths.max().unwrap_or(0) + 2
+    };
+    let (names, titles) = (widest(|it| &it.name), widest(|it| &it.title));
+    let providers = all.iter().map(|provider| {
         let (word, role) = if provider.built {
             ("● works in this version", Role::Good)
         } else {
             ("◇ not built yet", Role::Dim)
         };
-        let cell = |words: &str| format!("{words:<16}");
+        let cell = |words: &str, room: usize| format!("{:<room$}", clean(words));
         Item::Line(ratatui::text::Line::from(vec![
-            ratatui::text::Span::styled(cell(&provider.name), cx.theme.style(Role::Text)),
-            ratatui::text::Span::styled(cell(&provider.title), cx.theme.style(Role::Dim)),
+            ratatui::text::Span::styled(cell(&provider.name, names), cx.theme.style(Role::Text)),
+            ratatui::text::Span::styled(cell(&provider.title, titles), cx.theme.style(Role::Dim)),
             ratatui::text::Span::styled(word, cx.theme.style(role)),
         ]))
     });

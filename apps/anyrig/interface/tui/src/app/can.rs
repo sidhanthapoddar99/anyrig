@@ -24,7 +24,8 @@ impl App {
     /// The ID of the selected row, when there is more to say about it.
     pub(super) fn what_opens(&self) -> Option<String> {
         let level = self.level()?;
-        let id = level.selected.as_deref()?;
+        let height = usize::from(self.shown.layout.body.height);
+        let id = level.seen(&self.shown.main, height)?;
         pages::details(id, &self.cx(level)?).map(|_| id.to_owned())
     }
 

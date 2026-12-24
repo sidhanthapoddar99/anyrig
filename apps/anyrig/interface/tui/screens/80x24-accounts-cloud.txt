@@ -6,8 +6,8 @@
 │ 4     │ │▌main ★  aws        sample-main  us-east-1      6       $61.14     │
 │       │ ╰───────────────────────────────────────────────────────────────────╯
 │ 5     │ ╭ Providers ────────────────────────────────────────────────────────╮
-│ 6     │ │ aws             AWS             ● works in this version           │
-│       │ │ google-cloud    Google Cloud    ◇ not built yet                   │
+│ 6     │ │ aws           AWS           ● works in this version               │
+│       │ │ google-cloud  Google Cloud  ◇ not built yet                       │
 │▌7     │ ╰───────────────────────────────────────────────────────────────────╯
 │ 8   ↑ │ ╭ Add an account ───────────────────────────────────────────────────╮
 │ 9     │ │ An account is written by hand. Never put a key or a password      │

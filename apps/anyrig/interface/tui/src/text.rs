@@ -72,6 +72,11 @@ pub(crate) fn wrap(text: &str, room: usize) -> Vec<String> {
             let mut left = word;
             while left.width() > room {
                 let head = start(left, room);
+                // A path breaks behind one of its parts, unless that leaves the line half empty.
+                let head = match head.rfind('/') {
+                    Some(at) if head[..=at].width() * 2 > room => &head[..=at],
+                    _ => head,
+                };
                 // A character wider than the whole room still has to go somewhere.
                 let head = if head.is_empty() {
                     &left[..left.chars().next().map_or(left.len(), char::len_utf8)]
@@ -90,10 +95,20 @@ pub(crate) fn wrap(text: &str, room: usize) -> Vec<String> {
     lines
 }
 
+/// The parts of a line, each with the line's own style under its own. A line that becomes a part of another
+/// one would lose that style.
+pub(crate) fn spans(line: Line<'static>) -> Vec<Span<'static>> {
+    let under = line.style;
+    let parts = line.spans.into_iter();
+    parts
+        .map(|span| Span::styled(span.content, under.patch(span.style)))
+        .collect()
+}
+
 /// Exactly `room` wide: cut with a sign, or filled with spaces.
 pub(crate) fn fit(line: Line<'static>, room: usize) -> Line<'static> {
     let wide = line.width();
-    let mut spans = line.spans;
+    let mut spans = spans(line);
     if wide > room {
         spans = cut(spans, room);
     }
@@ -133,13 +148,20 @@ pub(crate) fn ends(left: Line<'static>, right: Line<'static>, room: usize) -> Li
     }
     let mut line = fit(left, room - wide - 1);
     line.spans.push(Span::raw(" "));
-    line.spans.extend(right.spans);
+    line.spans.extend(spans(right));
     line
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_path_breaks_between_its_parts() {
+        let lines = wrap("/home/sample/.anyrig/config.toml", 24);
+        assert_eq!(lines, ["/home/sample/.anyrig/", "config.toml"]);
+        assert_eq!(wrap("/a/bbbbbbbbbbbb", 10), ["/a/bbbbbbb", "bbbbb"]);
+    }
 
     #[test]
     fn cuts_by_width_and_not_by_letters() {

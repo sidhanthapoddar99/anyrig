@@ -73,7 +73,10 @@ impl Level {
         let place = place.or_else(|| rows.len().checked_sub(1).map(|last| self.at.min(last)));
         match place {
             Some(at) => {
-                if self.selected.as_deref() != Some(rows[at].0) {
+                if self.selected.is_none() {
+                    // A page begins at its top, also when its first row stands further down.
+                    self.selected = Some(rows[at].0.to_owned());
+                } else if self.selected.as_deref() != Some(rows[at].0) {
                     self.select(rows[at].0.to_owned());
                 }
                 self.at = at;
@@ -114,12 +117,27 @@ impl Level {
         let rows: Vec<_> = sheet.rows().map(|(id, _)| id.to_owned()).collect();
         let last = rows.len().saturating_sub(1);
         let next = self.at.saturating_add_signed(by).min(last);
-        // A row that is out of sight comes back first, and is not passed by.
-        if rows.is_empty() || next == self.at {
+        // What stands above a row is read before the row is reached.
+        let is_below = by > 0 && self.line(sheet) > shown(sheet, self.top, height).last().copied();
+        if rows.is_empty() || next == self.at || is_below {
             self.scroll(by, sheet, height);
         } else {
             self.select(rows[next].clone());
         }
+    }
+
+    /// The line of the selected row.
+    fn line(&self, sheet: &Sheet) -> Option<usize> {
+        let mut rows = sheet.rows();
+        rows.find(|(id, _)| Some(*id) == self.selected.as_deref())
+            .map(|(_, line)| line)
+    }
+
+    /// The selected row, when it can be seen. A key must not act on one that cannot.
+    pub(crate) fn seen(&self, sheet: &Sheet, height: usize) -> Option<&str> {
+        let line = self.line(sheet)?;
+        let is_seen = shown(sheet, self.top, height).contains(&line);
+        self.selected.as_deref().filter(|_| is_seen)
     }
 
     pub(crate) fn go_to_end(&mut self, last: bool, sheet: &Sheet, height: usize) {

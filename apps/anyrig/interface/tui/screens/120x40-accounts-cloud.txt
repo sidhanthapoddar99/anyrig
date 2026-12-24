@@ -6,8 +6,8 @@
 │ Servers         ●6 2 │ │▌main ★      aws            sample-main      us-east-1          6           $61.14          │
 │ Runs               3 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Storage            4 │ ╭ Providers ─────────────────────────────────────────────────────────────────────────────────╮
-│                      │ │ aws             AWS             ● works in this version                                    │
-│ Money                │ │ google-cloud    Google Cloud    ◇ not built yet                                            │
+│                      │ │ aws           AWS           ● works in this version                                        │
+│ Money                │ │ google-cloud  Google Cloud  ◇ not built yet                                                │
 │ Spending           5 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Catalog            6 │ ╭ Add an account ────────────────────────────────────────────────────────────────────────────╮
 │                      │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the     │

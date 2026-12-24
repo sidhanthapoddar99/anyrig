@@ -170,14 +170,22 @@ pub(crate) fn full() -> Snapshot {
             .collect(),
         at_least: true,
     };
-    let limit = |account: Option<&str>, span, cap: Option<&str>, at_least: bool| Limit {
-        account: account.map(str::to_owned),
-        span,
-        cap: cap.map(usd),
-        used: usd(if span == Span::Day { "10.48" } else { "61.14" }),
-        reserved: usd("11.42"),
-        left: cap.filter(|_| !at_least).map(|_| usd("7.129999")),
-        at_least,
+    let limit = |account: Option<&str>, span, cap: Option<&str>, at_least: bool| {
+        let used = usd(if span == Span::Day { "10.48" } else { "61.14" });
+        let (cap, reserved) = (cap.map(usd), usd("11.42"));
+        let left = |cap: Usd| {
+            let taken = used.micros() + reserved.micros();
+            Usd::from_micros(cap.micros().saturating_sub(taken))
+        };
+        Limit {
+            account: account.map(str::to_owned),
+            span,
+            cap,
+            used,
+            reserved,
+            left: cap.filter(|_| !at_least).map(left),
+            at_least,
+        }
     };
     snapshot.limits = vec![
         limit(None, Span::Day, Some("40"), false),

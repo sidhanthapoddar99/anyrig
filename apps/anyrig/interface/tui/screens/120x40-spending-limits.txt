@@ -6,7 +6,7 @@
 │ Servers         ●6 2 │ │ ━━━━━━━━━━━━━━━━╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍──────────────────────────                               │
 │ Runs               3 │ │ Used            ━ $10.48                                                                   │
 │ Storage            4 │ │ Reserved        ╍ $11.42                                                                   │
-│                      │ │ Left            ─ $7.12                                                                    │
+│                      │ │ Left            ─ $18.10                                                                   │
 │ Money                │ │                                                                                            │
 │▌Spending           5 │ │ This month      cap $400.00                                                                │
 │ Catalog            6 │ │ ━━━━━━━━━╸╍╍────────────────────────────────────────────────                               │
@@ -19,7 +19,7 @@
 │ anyrig               │ │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸╍╍╍╍╍╍╍                               │
 │ Settings           0 │ │ Used            ━ $10.48                                                                   │
 │ Health          ▲1 H │ │ Reserved        ╍ $11.42                                                                   │
-│ Help               ? │ │ Left            ─ $7.12                                                                    │
+│ Help               ? │ │ Left            nothing, so no server can start                                            │
 │                      │ │                                                                                            │
 │                      │ │ This month      no cap                                                                     │
 │                      │ │ Used            ━ $61.14                                                                   │
