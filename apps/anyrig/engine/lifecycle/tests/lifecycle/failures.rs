@@ -160,7 +160,7 @@ async fn a_replacement_with_the_same_name_and_tag_is_never_touched() {
     );
     assert!(
         !rig.server(&id)
-            .disks
+            .parts
             .iter()
             .any(|disk| rig.fake.disks().contains(disk))
     );
@@ -290,4 +290,21 @@ async fn a_damaged_record_stops_every_start_and_no_end() {
         .expect("starts work again")
         .id;
     rig.life().end(&id).await.expect("ended");
+}
+
+#[tokio::test]
+async fn a_disk_that_stays_after_the_own_end_is_deleted_and_counted() {
+    let rig = Rig::new();
+    rig.fake.let_disks_stay();
+    let id = rig.life().start(&request()).await.expect("started").id;
+    rig.fake.pass_time(SignedDuration::from_hours(HOURS + 30));
+    assert_eq!(rig.fake.left(), [], "the server ended by itself");
+    assert_eq!(
+        rig.fake.disks(),
+        rig.server(&id).parts,
+        "and its disk still bills"
+    );
+    assert_eq!(rig.recover().await, [Outcome::Ended]);
+    // This checks too that no less was written down than was billed.
+    rig.assert_settled();
 }

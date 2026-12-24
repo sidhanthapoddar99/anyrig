@@ -28,7 +28,7 @@ pub struct Abilities {
     pub own_end: OwnEnd,
     /// The end can be moved while the server runs.
     pub end_moves: bool,
-    /// After its own end something still bills, such as a disk, until anyrig deletes it.
+    /// After its own end something still bills, such as a disk or an address, until anyrig deletes it.
     pub bills_after_own_end: bool,
 }
 
@@ -58,12 +58,15 @@ pub struct Order {
 /// A server as the provider describes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Machine {
-    /// The provider's own ID, never used twice. A name can be: a replacement may carry the same one.
+    /// The provider's own ID, never used twice. A name can be: a replacement may carry the same one. Where
+    /// a provider's ID is only a path of names, the adapter adds the part that is unique.
     pub id: String,
     pub tag: Option<RecordId>,
     /// True until [`Provider::mark_proved`]. Only a pending server may be ended because its start died.
     pub pending: bool,
-    pub disks: Vec<String>,
+    /// The IDs of what the start made with it and what can stay or bill on its own: its disks, and at some
+    /// providers its address. A disk that somebody attached later is none of them.
+    pub parts: Vec<String>,
     pub started_at: Timestamp,
 }
 
@@ -105,10 +108,10 @@ pub trait Provider: Send + Sync {
     /// Takes the pending mark off, once every proof has passed.
     async fn mark_proved(&self, id: &str) -> Result<(), Failure>;
 
-    /// Ends the server and deletes these disks, by their exact IDs and nothing else. It returns when the
+    /// Ends the server and deletes these parts, by their exact IDs and nothing else. It returns when the
     /// provider has accepted that. Ending what is already gone succeeds.
-    async fn end(&self, id: &str, disks: &[String]) -> Result<(), Failure>;
+    async fn end(&self, id: &str, parts: &[String]) -> Result<(), Failure>;
 
-    /// True only when the provider says that this ID and every one of these disks are gone.
-    async fn is_gone(&self, id: &str, disks: &[String]) -> Result<bool, Failure>;
+    /// True only when the provider says that this ID and every one of these parts are gone.
+    async fn is_gone(&self, id: &str, parts: &[String]) -> Result<bool, Failure>;
 }

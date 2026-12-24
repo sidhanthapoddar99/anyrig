@@ -40,7 +40,7 @@ impl Provider for Fake {
             starts_and_ends: true,
             own_end: OwnEnd::ByTimerInside,
             end_moves: true,
-            bills_after_own_end: false,
+            bills_after_own_end: self.with(|cloud| cloud.disks_stay),
         }
     }
 
@@ -90,13 +90,13 @@ impl Provider for Fake {
         self.call(Operation::MarkProved, |cloud, _| cloud.mark_proved(id))
     }
 
-    async fn end(&self, id: &str, disks: &[String]) -> Result<(), Failure> {
+    async fn end(&self, id: &str, parts: &[String]) -> Result<(), Failure> {
         self.call(Operation::End, |cloud, trouble| {
-            cloud.end(id, disks, trouble)
+            cloud.end(id, parts, trouble)
         })
     }
 
-    async fn is_gone(&self, id: &str, disks: &[String]) -> Result<bool, Failure> {
-        self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, disks))
+    async fn is_gone(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
+        self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, parts))
     }
 }

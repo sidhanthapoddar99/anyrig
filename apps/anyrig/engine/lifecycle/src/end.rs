@@ -47,11 +47,11 @@ impl Lifecycle<'_> {
         let Some(provider_id) = server.provider_id.clone() else {
             return self.finish_unseen(record).await;
         };
-        let disks = server.disks.clone();
+        let parts = server.parts.clone();
         let still_runs = self.prove_ours(&provider_id, &record.id).await?.is_some();
         self.keep(record, |server| server.state = ServerState::Ending)?;
         steps::reached("end.recorded");
-        self.end_and_wait(&provider_id, &disks).await?;
+        self.end_and_wait(&provider_id, &parts).await?;
         steps::reached("end.gone");
         let gone_at = if still_runs {
             self.clock.now()
@@ -102,9 +102,7 @@ impl Lifecycle<'_> {
             },
         };
         if let Some(machine) = machine {
-            // The record of its own disks is lost, so only the one the server started with is deleted.
-            let disks: Vec<_> = machine.disks.first().cloned().into_iter().collect();
-            self.end_and_wait(&machine.id, &disks).await?;
+            self.end_and_wait(&machine.id, &machine.parts).await?;
         }
         self.store
             .write(|write| write.close_damaged(id, self.clock.now()))
@@ -126,10 +124,10 @@ impl Lifecycle<'_> {
         Ok(machine)
     }
 
-    async fn end_and_wait(&self, provider_id: &str, disks: &[String]) -> Result<(), Refusal> {
+    async fn end_and_wait(&self, provider_id: &str, parts: &[String]) -> Result<(), Refusal> {
         for attempt in 0..TRIES {
             // Asked again each time: a lost answer and a deletion that hangs look the same from here.
-            let asked = self.provider.end(provider_id, disks).await;
+            let asked = self.provider.end(provider_id, parts).await;
             if attempt == 0 {
                 steps::reached("end.asked");
             }
@@ -137,7 +135,7 @@ impl Lifecycle<'_> {
                 Err(failure) if !failure.may_have_happened() => return Err(failure.into()),
                 _ => {}
             }
-            if self.provider.is_gone(provider_id, disks).await? {
+            if self.provider.is_gone(provider_id, parts).await? {
                 return Ok(());
             }
             self.clock.sleep(PAUSE).await;
@@ -159,7 +157,12 @@ impl Lifecycle<'_> {
 
     /// The latest moment a server that ended by itself can have run to. Its reserved end and not its proved
     /// one, because a program that died in the middle of an extend may have moved the end already.
+    /// Where something bills on after that end, it is the moment that was gone, so the cost written down is
+    /// too high rather than too low.
     pub(crate) fn latest_end(&self, record: &mut Record) -> Result<Timestamp, Refusal> {
+        if self.provider.abilities().bills_after_own_end {
+            return Ok(self.clock.now());
+        }
         Ok(server_mut(record)?.reserved_end.min(self.clock.now()))
     }
 

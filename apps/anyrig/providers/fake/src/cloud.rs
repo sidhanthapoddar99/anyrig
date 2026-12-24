@@ -5,7 +5,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::PRICE;
+use crate::{DISK_PRICE, PRICE};
 
 /// The calls that can run into trouble.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +95,8 @@ pub(crate) struct Server {
     visible_at: Timestamp,
     end: Option<Timestamp>,
     gone_at: Option<Timestamp>,
+    /// When its own disk was deleted, which can be after the server ended.
+    disk_gone_at: Option<Timestamp>,
 }
 
 impl Server {
@@ -103,7 +105,8 @@ impl Server {
             id: self.id.clone(),
             tag: self.tag.clone(),
             pending: self.pending,
-            disks: self.disks.clone(),
+            // The disk it was started with. Others were attached later.
+            parts: self.disks.first().cloned().into_iter().collect(),
             started_at: self.started_at,
         }
     }
@@ -115,6 +118,8 @@ pub(crate) struct Cloud {
     pub(crate) account_id: String,
     pub(crate) troubles: Vec<(Operation, Trouble)>,
     pub(crate) starts: usize,
+    /// After its own end a server leaves its disk, which goes on billing.
+    pub(crate) disks_stay: bool,
     next: u32,
     servers: Vec<Server>,
     disks: Vec<String>,
@@ -128,6 +133,7 @@ impl Cloud {
             account_id: "account-1".to_owned(),
             troubles: Vec::new(),
             starts: 0,
+            disks_stay: false,
             next: 0,
             servers: Vec::new(),
             disks: Vec::new(),
@@ -178,6 +184,7 @@ impl Cloud {
             visible_at: self.now + late,
             end: (trouble != Some(Trouble::NoTimer)).then_some(order.end),
             gone_at: None,
+            disk_gone_at: None,
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -238,6 +245,15 @@ impl Cloud {
         if let Some(server) = self.running(id) {
             server.gone_at = Some(now);
         }
+        for server in &mut self.servers {
+            if server
+                .disks
+                .first()
+                .is_some_and(|disk| disks.contains(disk))
+            {
+                server.disk_gone_at.get_or_insert(now);
+            }
+        }
         self.disks.retain(|disk| !disks.contains(disk));
     }
 
@@ -251,7 +267,7 @@ impl Cloud {
         self.running(id).is_none() && !self.disks.iter().any(|disk| disks.contains(disk))
     }
 
-    /// Ends every server whose own time has come, with the disks it was started with.
+    /// Ends every server whose own time has come, with the disk it was started with unless disks stay.
     pub(crate) fn settle(&mut self) {
         let mut disks = Vec::new();
         for server in &mut self.servers {
@@ -259,7 +275,10 @@ impl Cloud {
                 && let Some(end) = server.end.filter(|end| *end <= self.now)
             {
                 server.gone_at = Some(end);
-                disks.extend(server.disks.first().cloned());
+                if !self.disks_stay {
+                    server.disk_gone_at = Some(end);
+                    disks.extend(server.disks.first().cloned());
+                }
             }
         }
         self.disks.retain(|disk| !disks.contains(disk));
@@ -279,6 +298,7 @@ impl Cloud {
             visible_at: self.now,
             end: None,
             gone_at: None,
+            disk_gone_at: None,
         });
         id
     }
@@ -324,12 +344,14 @@ impl Cloud {
             .iter()
             .filter(|s| s.ours)
             .fold(Usd::ZERO, |sum, server| {
-                let time = server
-                    .gone_at
-                    .unwrap_or(self.now)
-                    .duration_since(server.started_at);
-                let cost = PRICE.per_hour_for(time).expect("a small sum");
-                sum.checked_add(cost).expect("a small sum")
+                let ended = server.gone_at.unwrap_or(self.now);
+                let cleared = server.disk_gone_at.unwrap_or(self.now).max(ended);
+                let hours = PRICE.per_hour_for(ended.duration_since(server.started_at));
+                let after = DISK_PRICE.per_hour_for(cleared.duration_since(ended));
+                [hours, after].into_iter().fold(sum, |sum, cost| {
+                    sum.checked_add(cost.expect("a small sum"))
+                        .expect("a small sum")
+                })
             })
     }
 }

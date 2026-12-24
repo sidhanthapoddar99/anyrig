@@ -22,6 +22,8 @@ pub const REGION: &str = "nowhere-1";
 /// The one type it rents, and its price for an hour, disk included.
 pub const TYPE: &str = "small";
 pub const PRICE: Usd = Usd::from_micros(360_000);
+/// What a disk alone costs for an hour, once its server has ended and left it.
+pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
 
 #[derive(Clone, Debug)]
 pub struct Fake {
@@ -104,6 +106,11 @@ impl Fake {
     /// Somebody starts a server of their own and copies the tag of this one onto it.
     pub fn copy_tag(&self, id: &str) -> String {
         self.with(|cloud| cloud.copy_tag(id))
+    }
+
+    /// From now on a server that ends by itself leaves its disk, and the disk goes on billing.
+    pub fn let_disks_stay(&self) {
+        self.with(|cloud| cloud.disks_stay = true);
     }
 
     /// Somebody attaches a disk of their own to the server.

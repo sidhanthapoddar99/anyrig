@@ -48,8 +48,9 @@ pub struct Server {
     pub state: ServerState,
     /// The provider's own ID. Empty until the provider answers a start.
     pub provider_id: Option<String>,
-    /// The disks the provider made with it. With the ID and the account they prove whose server it is.
-    pub disks: Vec<String>,
+    /// The IDs of what the provider made with it and what can stay or bill on its own: its disks, and at
+    /// some providers its address. Only these are ever deleted with it.
+    pub parts: Vec<String>,
     pub region: String,
     pub server_type: String,
     pub capacity: Capacity,

@@ -87,9 +87,9 @@ impl Lifecycle<'_> {
             (ServerState::Gone, _) => Ok(Outcome::HadEnded),
             (ServerState::Proved, Some(provider_id)) => {
                 self.same_account(&record.account.account_id).await?;
-                let (disks, reserved, proved) =
-                    (server.disks.clone(), server.reserved_end, server.proved_end);
-                if self.provider.is_gone(&provider_id, &disks).await? {
+                let (parts, reserved, proved) =
+                    (server.parts.clone(), server.reserved_end, server.proved_end);
+                if self.provider.is_gone(&provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None)?;
                     return Ok(Outcome::HadEnded);

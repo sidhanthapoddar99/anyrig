@@ -109,7 +109,7 @@ impl Lifecycle<'_> {
             body: Body::Server(Server {
                 state: ServerState::Wanted,
                 provider_id: None,
-                disks: Vec::new(),
+                parts: Vec::new(),
                 region: request.region.clone(),
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
@@ -192,7 +192,7 @@ impl Lifecycle<'_> {
         self.keep(record, |server| {
             server.state = ServerState::Pending;
             server.provider_id = Some(machine.id.clone());
-            server.disks.clone_from(&machine.disks);
+            server.parts.clone_from(&machine.parts);
             server.started_at = Some(machine.started_at);
         })
     }
