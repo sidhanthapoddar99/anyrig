@@ -25,7 +25,8 @@ run() { local s="$CTL_ROOT/scripts/$1.sh"; shift; [[ -f $s ]] || die "missing $s
 ctl_help() {
   printf '%s%s%s — control plane. One entrypoint for development, builds and checks.\n\n' "$C_B$C_CYN" "ctl" "$C_RESET"
   printf '%sDevelopment%s\n' "$C_B" "$C_RESET"
-  row "dev [service|web] [--detach]"    "the Rust service and the web app with reload, in data/dev-home, never ~/.anyrig"
+  row "dev [service|web] [--detach]"    "the Rust service, built once, and the web app with reload, in data/dev-home"
+  row "dev --build"                     "after the edits: build the service once, then restart it"
   row "dev stop"                        "stop the dev apps"
   row "ps [--list | kill [port…]]"      "browse what is running — attach · kill · port map"
   row "stop [--dry-run]"                "stop everything this checkout started"
