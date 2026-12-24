@@ -28,11 +28,9 @@ pub(crate) struct Rig {
 impl Rig {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
-        let rig = Self::at(&dir.path().join("home"));
-        Self {
-            dir: Some(dir),
-            ..rig
-        }
+        let mut rig = Self::at(&dir.path().join("home"));
+        rig.dir = Some(dir);
+        rig
     }
 
     /// The rig in a home that exists already, as the next command finds it.
@@ -155,6 +153,15 @@ impl Rig {
                 left.end.is_some_and(|end| end <= server.reserved_end),
                 "{left:?} outlives its money"
             );
+        }
+    }
+}
+
+impl Drop for Rig {
+    /// No test may leave a server running, whether it looked or not.
+    fn drop(&mut self) {
+        if self.dir.is_some() && !std::thread::panicking() {
+            assert_eq!(self.fake.left(), [], "the test left a server running");
         }
     }
 }

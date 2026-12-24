@@ -14,6 +14,7 @@ anyrig-types.workspace = true
 jiff.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 anyrig-base = { workspace = true, features = ["step-points"] }
 anyrig-fake.workspace = true
 rusqlite.workspace = true

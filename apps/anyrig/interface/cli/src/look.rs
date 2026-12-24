@@ -1,6 +1,7 @@
 //! Telling a person about a newer release, at most one look a day.
 
 use std::{
+    os::unix::process::CommandExt,
     process::{Command, Stdio},
     time::SystemTime,
 };
@@ -38,6 +39,8 @@ fn tell(output: Output) -> Result<(), Refusal> {
         let quiet = Stdio::null;
         let look = Command::new(update::program()?)
             .arg("look")
+            // A group of its own, so that it does not end with the terminal.
+            .process_group(0)
             .stdin(quiet())
             .stdout(quiet())
             .stderr(quiet())

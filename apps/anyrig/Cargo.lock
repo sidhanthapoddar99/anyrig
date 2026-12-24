@@ -126,6 +126,7 @@ dependencies = [
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
+ "async-trait",
  "jiff",
  "rusqlite",
  "tempfile",

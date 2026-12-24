@@ -2,5 +2,6 @@
 
 mod crashes;
 mod failures;
+mod own_server;
 mod rig;
 mod steps;
