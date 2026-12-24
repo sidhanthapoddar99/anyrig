@@ -329,6 +329,15 @@ impl Config {
         Ok(())
     }
 
+    /// The account of this login: its name in the file, and what the file says about it. No two accounts
+    /// share a login.
+    pub fn account_of(&self, provider: &str, profile: &str) -> Option<(&str, &Account)> {
+        self.accounts
+            .iter()
+            .find(|(_, its)| its.provider == provider && its.profile == profile)
+            .map(|(name, its)| (name.as_str(), its))
+    }
+
     /// Every value in force, and where it came from.
     pub fn settings(&self) -> Vec<Setting> {
         fn walk(

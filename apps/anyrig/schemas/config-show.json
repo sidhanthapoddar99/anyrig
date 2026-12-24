@@ -97,6 +97,11 @@
           "const": "cap-reached"
         },
         {
+          "description": "No cap on spending covers the server, and a start asks for one first.",
+          "type": "string",
+          "const": "no-cap"
+        },
+        {
           "description": "The server did not prove that it ends by itself, so it was ended.",
           "type": "string",
           "const": "end-not-proved"

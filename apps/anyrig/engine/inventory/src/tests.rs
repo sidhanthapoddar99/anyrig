@@ -1,7 +1,7 @@
 use anyrig_base::{files, random};
 use anyrig_types::{
     money::Usd,
-    record::{RECORD_VERSION, Run},
+    record::{RECORD_VERSION, Reservation, Run},
     server::{Account, Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp};

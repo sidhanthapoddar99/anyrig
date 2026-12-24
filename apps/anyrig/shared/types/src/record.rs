@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     id::{NodeId, RecordId},
     money::Usd,
-    server::{Account, Server, ServerState},
+    server::{Account, LATE, Server, ServerState},
 };
 
 /// The version of the record's own shape. An old record must stay readable for ever, so a later version
@@ -83,7 +83,7 @@ pub struct Copy {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reservation {
     pub server: RecordId,
-    /// The most the server can cost until its reserved end.
+    /// The most the server can cost until its reserved end, and never less than an hour of it.
     pub amount: Usd,
     /// What it did cost. Empty while the server may still bill.
     pub spent: Option<Usd>,
@@ -108,6 +108,11 @@ impl Record {
             Body::Copy(copy) => copy.ended_at.is_none(),
             Body::Reservation(reservation) => reservation.spent.is_none(),
         }
+    }
+
+    /// Whether nothing is at work on it any more, because its last change is too long ago.
+    pub fn is_late(&self, now: Timestamp) -> bool {
+        now.duration_since(self.changed_at) > LATE
     }
 
     pub const fn server(&self) -> Option<&Server> {

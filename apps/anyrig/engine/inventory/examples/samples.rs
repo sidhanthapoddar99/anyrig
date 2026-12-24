@@ -6,6 +6,7 @@
 use std::{collections::BTreeMap, env, error::Error};
 
 use anyrig_base::{files, home::Home, node::Node};
+use anyrig_caps::cost_of;
 use anyrig_store::{Change, Store};
 use anyrig_types::{
     cause::Refusal,
@@ -231,11 +232,7 @@ impl Samples<'_> {
         let (account_id, provider, profile, region, server_type, price) = MACHINES[machine];
         let (name, project, command) = WORK[work];
         let price = Usd::parse(price).unwrap_or_default();
-        let cost = |minutes| {
-            price
-                .per_hour_for(SignedDuration::from_mins(minutes))
-                .unwrap_or_default()
-        };
+        let cost = |from, to| cost_of(price, at(from), at(to));
         let account = Account {
             provider: provider.to_owned(),
             profile: profile.to_owned(),
@@ -284,8 +281,11 @@ impl Samples<'_> {
         let id = put(times.started, name, Body::Server(server))?;
         let reservation = Reservation {
             server: id.clone(),
-            amount: cost(times.end - times.started),
-            spent: times.gone.map(|gone| cost(gone - times.started)),
+            amount: cost(times.started, times.end)?,
+            spent: times
+                .gone
+                .map(|gone| cost(times.started, gone))
+                .transpose()?,
         };
         put(times.started, name, Body::Reservation(reservation))?;
         if !proved {

@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 anyrig-base.workspace = true
+anyrig-caps.workspace = true
 anyrig-config.workspace = true
 anyrig-store.workspace = true
 anyrig-types.workspace = true

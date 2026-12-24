@@ -2,7 +2,7 @@
 //! that still bills.
 
 use anyrig_types::{
-    cause::{Cause, Refusal},
+    cause::Refusal,
     id::RecordId,
     record::{RECORD_VERSION, Record},
     server::Account,
@@ -53,21 +53,6 @@ pub enum Row {
 pub struct Records {
     pub sound: Vec<Record>,
     pub damaged: Vec<Damaged>,
-}
-
-impl Records {
-    /// Refuses when a record cannot be read. Everything that spends money asks this first, because the
-    /// cost of the damaged record is missing from every sum.
-    pub fn all_sound(self) -> Result<Vec<Record>, Refusal> {
-        match self.damaged.first() {
-            None => Ok(self.sound),
-            Some(damaged) => Err(Refusal::new(
-                Cause::RecordDamaged,
-                format!("Record {} cannot be read: {}", damaged.id, damaged.why),
-                "End its server first. Until then nothing that spends money starts",
-            )),
-        }
-    }
 }
 
 const COLUMNS: &str =

@@ -98,7 +98,7 @@ pub struct ServerView {
     pub reserved_end: Timestamp,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
-    /// anyrig's own count, never too low. Nothing when it cannot be told.
+    /// anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.
     pub cost_so_far: Option<Usd>,
     /// What is reserved for it until its end.
     pub most_it_can_cost: Option<Usd>,

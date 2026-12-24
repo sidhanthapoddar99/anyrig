@@ -283,11 +283,15 @@ async fn a_damaged_record_stops_every_start_and_no_end() {
         .expect("its own server ends too");
     assert_eq!(rig.fake.left(), []);
     assert_eq!(rig.fake.disks(), Vec::<String>::new());
+    // What it cost is still not known, so nobody can tell what is left of the cap.
+    let refusal = rig.life().start(&request()).await.expect_err("no start");
+    assert_eq!(refusal.cause, Cause::RecordDamaged);
+    rig.fake.pass_time(SignedDuration::from_hours(25));
     let id = rig
         .life()
         .start(&request())
         .await
-        .expect("starts work again")
+        .expect("it counts no more")
         .id;
     rig.life().end(&id).await.expect("ended");
 }

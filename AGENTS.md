@@ -23,6 +23,7 @@ These bind every agent on every change.
 - `apps/anyrig/dependencies.toml` lists which crate may use which, and `ctl check` fails on any other edge. To add an edge, change that file in the same change and say why.
 - Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.
 - Both screens show only what `engine/inventory/` works out, and never add up a cost themselves, because two sums would show two numbers for one thing.
+- What counts against a cap is added up only in `engine/caps/`, for the screens and for a start alike, because a screen must never show room that a start does not find. Whoever sets money aside asks the caps inside the same change of the database that writes it down, because two starts would otherwise find the same room.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
 - Only tests use `providers/fake/`. It never ships in a release.
@@ -64,7 +65,7 @@ These bind every agent on every change.
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
 - `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
 - `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `fake/` is for tests.
-- `apps/anyrig/engine/`: what anyrig does with servers, what there is to see (`inventory/`), and its own update.
+- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
 

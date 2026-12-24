@@ -56,6 +56,8 @@ causes! {
     ServersRunning = 17, "servers-running";
     /// The step would cost more than the limit that was given.
     CapReached = 20, "cap-reached";
+    /// No cap on spending covers the server, and a start asks for one first.
+    NoCap = 21, "no-cap";
     /// The server did not prove that it ends by itself, so it was ended.
     EndNotProved = 22, "end-not-proved";
     /// This anyrig cannot prove that it started that server.

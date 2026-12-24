@@ -47,6 +47,13 @@ fn home() -> (tempfile::TempDir, Home) {
     (dir, home)
 }
 
+/// Every record, or only the open ones, when none of them is damaged.
+fn all_sound(store: &Store, only_open: bool) -> Vec<Record> {
+    let records = store.list(only_open).expect("read");
+    assert_eq!(records.damaged, []);
+    records.sound
+}
+
 #[test]
 fn keeps_a_record_and_closes_it() {
     let (_dir, home) = home();
@@ -105,15 +112,7 @@ fn many_programs_at_once_lose_nothing() {
         }
     });
     let store = Store::open(&home).expect("a database");
-    assert_eq!(
-        store
-            .list(false)
-            .expect("read")
-            .all_sound()
-            .expect("all sound")
-            .len(),
-        120
-    );
+    assert_eq!(all_sound(&store, false).len(), 120);
 }
 
 #[test]
@@ -146,11 +145,7 @@ fn a_kill_in_the_middle_of_a_write_leaves_the_old_records() {
         &vars,
     )
     .kill();
-    let left = store
-        .list(false)
-        .expect("read")
-        .all_sound()
-        .expect("all sound");
+    let left = all_sound(&store, false);
     assert_eq!(
         left.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
         ["old"]
@@ -200,25 +195,11 @@ fn a_damaged_record_is_reported_and_stops_spending() {
         bad.changed_at.as_millisecond()
     );
     assert!(!damaged.is_newer && damaged.may_hold_a_cost() && !damaged.may_be_a_server());
-    let refusal = store
-        .list(true)
-        .expect("read")
-        .all_sound()
-        .expect_err("one is damaged");
-    assert_eq!(refusal.cause, Cause::RecordDamaged);
-    assert!(refusal.message.contains(bad.id.as_str()));
+    assert_eq!(store.list(true).expect("read").damaged.len(), 1);
     store
         .write(|change| change.close_damaged(&bad.id, Timestamp::now()))
         .expect("closed");
-    assert_eq!(
-        store
-            .list(true)
-            .expect("read")
-            .all_sound()
-            .expect("the rest")
-            .len(),
-        1
-    );
+    assert_eq!(all_sound(&store, true).len(), 1);
 }
 
 #[test]

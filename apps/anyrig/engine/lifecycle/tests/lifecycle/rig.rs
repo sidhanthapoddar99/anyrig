@@ -2,8 +2,13 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use anyrig_base::{clock::Clock, home::Home, node::Node};
-use anyrig_fake::{Fake, REGION, TYPE};
+use anyrig_base::{clock::Clock, files, home::Home, node::Node};
+use anyrig_config::Config;
+use anyrig_fake::{Fake, NAME, REGION, TYPE};
+use anyrig_inventory::{
+    Inventory, Program,
+    view::{ProviderView, Snapshot},
+};
 use anyrig_lifecycle::{Lifecycle, Outcome, Recovered, Request};
 use anyrig_store::Store;
 use anyrig_types::{
@@ -12,15 +17,22 @@ use anyrig_types::{
     record::{Body, Record},
     server::{Capacity, Server, ServerState},
 };
-use jiff::{SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 pub(crate) const HOURS: i64 = 4;
+
+/// The account that every request names. A test that is about caps sets its own in front of it.
+pub(crate) const ACCOUNT: &str = "[accounts.test]\nprovider = \"fake\"\nprofile = \"test\"\n";
+/// Far above what any other test spends.
+const NO_MATTER: &str = "[caps]\nday = 1000\n";
 
 pub(crate) struct Rig {
     pub(crate) home: Home,
     pub(crate) store: Store,
     pub(crate) fake: Fake,
-    node: NodeId,
+    pub(crate) node: NodeId,
+    config: Config,
+    pub(crate) zone: TimeZone,
     /// Removed with everything in it at the end. Empty in a child, whose parent owns the folder.
     dir: Option<tempfile::TempDir>,
 }
@@ -30,7 +42,38 @@ impl Rig {
         let dir = tempfile::tempdir().expect("a folder");
         let mut rig = Self::at(&dir.path().join("home"));
         rig.dir = Some(dir);
+        rig.configure(&format!("{NO_MATTER}{ACCOUNT}"));
         rig
+    }
+
+    /// A rig with these caps. They are what stands in the file, in front of the one account or behind it.
+    pub(crate) fn with_caps(before: &str, behind: &str) -> Self {
+        let mut rig = Self::new();
+        rig.configure(&format!("{before}{ACCOUNT}{behind}"));
+        rig
+    }
+
+    /// Writes the config, for this rig and for every one that is opened in this home later.
+    pub(crate) fn configure(&mut self, text: &str) {
+        files::write_private(&self.home.config(), text.as_bytes()).expect("written");
+        self.config = Config::read(&self.home.config(), &[NAME]).expect(text);
+    }
+
+    /// What every screen shows now.
+    pub(crate) fn snapshot(&self) -> Snapshot {
+        let program = Program {
+            version: "1.2.3".to_owned(),
+            providers: vec![ProviderView {
+                name: NAME.to_owned(),
+                title: "Fake".to_owned(),
+                built: true,
+            }],
+            newer: |_| None,
+        };
+        let clock = Box::new(self.fake.clone());
+        Inventory::new(self.home.clone(), program, clock, self.zone.clone())
+            .read()
+            .expect("a snapshot")
     }
 
     /// The rig in a home that exists already, as the next command finds it.
@@ -39,11 +82,14 @@ impl Rig {
         let node = Node::load(&home).expect("a node").id;
         let store = Store::open(&home).expect("a database");
         let fake = Fake::at(home.root());
+        let config = Config::read(&home.config(), &[NAME]).expect("a config");
         Self {
             home,
             store,
             fake,
             node,
+            config,
+            zone: TimeZone::UTC,
             dir: None,
         }
     }
@@ -58,17 +104,17 @@ impl Rig {
             home: &self.home,
             store: &self.store,
             node: &self.node,
+            config: &self.config,
+            zone: &self.zone,
             clock: &self.fake,
             provider: &self.fake,
         }
     }
 
     pub(crate) fn records(&self) -> Vec<Record> {
-        self.store
-            .list(false)
-            .expect("read")
-            .all_sound()
-            .expect("all sound")
+        let records = self.store.list(false).expect("read");
+        assert_eq!(records.damaged, [], "all sound");
+        records.sound
     }
 
     pub(crate) fn server(&self, id: &RecordId) -> Server {

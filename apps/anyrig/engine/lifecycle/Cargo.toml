@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 anyrig-base.workspace = true
+anyrig-caps.workspace = true
+anyrig-config.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-store.workspace = true
 anyrig-types.workspace = true
@@ -17,6 +19,7 @@ jiff.workspace = true
 async-trait.workspace = true
 anyrig-base = { workspace = true, features = ["step-points"] }
 anyrig-fake.workspace = true
+anyrig-inventory.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

@@ -159,6 +159,11 @@
           "const": "cap-reached"
         },
         {
+          "description": "No cap on spending covers the server, and a start asks for one first.",
+          "type": "string",
+          "const": "no-cap"
+        },
+        {
           "description": "The server did not prove that it ends by itself, so it was ended.",
           "type": "string",
           "const": "end-not-proved"
@@ -607,7 +612,7 @@
           "$ref": "#/$defs/Capacity"
         },
         "cost_so_far": {
-          "description": "anyrig's own count, never too low. Nothing when it cannot be told.",
+          "description": "anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.",
           "anyOf": [
             {
               "$ref": "#/$defs/Usd"

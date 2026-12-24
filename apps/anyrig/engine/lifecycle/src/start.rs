@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyrig_base::{random, steps};
+use anyrig_caps::{Book, cost_of};
 use anyrig_provider_contract::{Machine, Order};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -12,7 +13,7 @@ use anyrig_types::{
 };
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, PAUSE, cost, server_mut};
+use crate::{Lifecycle, PAUSE, server_mut};
 
 /// How often a server is looked for after the answer to its start was lost.
 const SEARCHES: u32 = 6;
@@ -39,13 +40,7 @@ impl Lifecycle<'_> {
     pub async fn start(&self, request: &Request) -> Result<Record, Refusal> {
         let mut record = self.plan(request).await?;
         let _lock = self.lock(record.id.as_str())?;
-        let reservation = self.reserve(&record, request.max_usd)?;
-        self.store.write(|write| {
-            // Read again inside the change, because a damaged record hides what it costs.
-            write.list(true)?.all_sound()?;
-            write.put(&record)?;
-            write.put(&reservation)
-        })?;
+        self.reserve(&record, request.max_usd)?;
         steps::reached("start.recorded");
 
         let machine = self.ask(&mut record).await?;
@@ -122,12 +117,13 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// The money for the whole time, set aside before the provider is asked.
-    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<Record, Refusal> {
+    /// Sets the money for the whole time aside, before the provider is asked. The caps are asked in the same
+    /// change that writes it down, so another start sees either both or none.
+    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<(), Refusal> {
         let server = record
             .server()
             .ok_or_else(|| crate::not_a_server(&record.id))?;
-        let amount = cost(
+        let amount = cost_of(
             server.price_per_hour,
             record.created_at,
             server.reserved_end,
@@ -139,7 +135,7 @@ impl Lifecycle<'_> {
                 "Ask for a shorter time or a cheaper type, or raise the limit",
             ));
         }
-        Ok(Record {
+        let reservation = Record {
             id: random::record_id(record.created_at)?,
             body: Body::Reservation(Reservation {
                 server: record.id.clone(),
@@ -147,6 +143,13 @@ impl Lifecycle<'_> {
                 spent: None,
             }),
             ..record.clone()
+        };
+        self.store.write(|write| {
+            let records = write.list(false)?;
+            Book::open(&records, self.config, self.clock.now(), self.zone)?
+                .check(&record.account, amount)?;
+            write.put(record)?;
+            write.put(&reservation)
         })
     }
 

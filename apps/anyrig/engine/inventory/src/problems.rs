@@ -18,17 +18,12 @@ impl From<Refusal> for Problem {
     }
 }
 
-/// Whether nothing is at work on this record any more.
-pub(crate) fn is_late(record: &Record, now: Timestamp) -> bool {
-    now.duration_since(record.changed_at) > LATE
-}
-
 /// A server that may bill and that nothing ends any more. A step that began a moment ago is no problem,
 /// because anyrig may still be at work on it.
 pub(crate) fn stuck(record: &Record, now: Timestamp) -> Option<Problem> {
     let server = record.server()?;
     let name = &record.name;
-    let waited = is_late(record, now);
+    let waited = record.is_late(now);
     let end = server.proved_end.unwrap_or(server.reserved_end);
     let message = match server.state {
         ServerState::Proved if now.duration_since(end) > LATE => {

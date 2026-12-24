@@ -24,6 +24,7 @@ cognitive_complexity = "deny"
 # feature set on one crate's own entry would change the dependency for every crate built with it.
 [workspace.dependencies]
 anyrig-base = { path = "shared/base" }
+anyrig-caps = { path = "engine/caps" }
 anyrig-config = { path = "data/config" }
 anyrig-fake = { path = "providers/fake" }
 anyrig-inventory = { path = "engine/inventory" }

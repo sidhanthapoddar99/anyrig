@@ -1,0 +1,245 @@
+//! How much of each cap is taken, and whether something more fits under all of them.
+
+use anyrig_store::Damaged;
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    money::Usd,
+    server::{Account, ServerState},
+};
+use jiff::{SignedDuration, Timestamp};
+
+use crate::{Book, Money, may_count, sum};
+
+/// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
+/// spend two days' money within ten minutes.
+const DAY: SignedDuration = SignedDuration::from_hours(24);
+
+/// The time a cap counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Span {
+    /// The last 24 hours, so not since midnight.
+    Day,
+    /// Since the first of this month.
+    Month,
+}
+
+/// How much of one cap is taken.
+#[derive(Clone, Debug)]
+pub struct Taken {
+    /// The account's name in the config, or nothing for all accounts together.
+    pub account: Option<String>,
+    pub span: Span,
+    /// Nothing when none is set.
+    pub cap: Option<Usd>,
+    pub used: Usd,
+    /// Set aside for the open servers and not spent yet. It counts whole, also the part that falls after
+    /// the month, because a start has to find room for all of it.
+    pub reserved: Usd,
+    /// Why more may be taken than the two sums say.
+    pub doubt: Option<Doubt>,
+}
+
+/// Something that hides a cost, so that nobody can tell what is left of a cap.
+#[derive(Clone, Debug)]
+pub struct Doubt {
+    cause: Cause,
+    why: String,
+    fix: String,
+}
+
+impl Taken {
+    /// What may still be set aside under it. Nothing without a cap, and nothing when it cannot be told.
+    pub fn left(&self) -> Option<Usd> {
+        self.cap
+            .filter(|_| self.doubt.is_none())
+            .map(|cap| cap.less(self.used).less(self.reserved))
+    }
+
+    /// Such as "the cap of $40.00 for the last 24 hours, over all accounts together".
+    fn named(&self, cap: Usd) -> String {
+        let span = match self.span {
+            Span::Day => "the last 24 hours",
+            Span::Month => "this month",
+        };
+        let whose = self.account.as_ref().map_or_else(
+            || "over all accounts together".to_owned(),
+            |name| format!("on account {name}"),
+        );
+        format!("the cap of {cap} for {span}, {whose}")
+    }
+
+    /// Its name in the config.
+    fn key(&self) -> String {
+        let word = match self.span {
+            Span::Day => "day",
+            Span::Month => "month",
+        };
+        self.account.as_ref().map_or_else(
+            || format!("caps.{word}"),
+            |name| format!("accounts.{name}.{word}"),
+        )
+    }
+}
+
+impl Book<'_> {
+    /// Two rows for all accounts together, then two for each account, also where no cap is set.
+    pub fn taken(&self) -> Result<Vec<Taken>, Refusal> {
+        let caps = &self.config.caps;
+        let accounts = self.config.accounts.iter();
+        let accounts = accounts.map(|(name, its)| (Some(name.as_str()), its.day, its.month));
+        let mut out = Vec::new();
+        for (account, day, month) in std::iter::once((None, caps.day, caps.month)).chain(accounts) {
+            out.push(self.taken_of(account, Span::Day, day)?);
+            out.push(self.taken_of(account, Span::Month, month)?);
+        }
+        Ok(out)
+    }
+
+    fn taken_of(
+        &self,
+        account: Option<&str>,
+        span: Span,
+        cap: Option<Usd>,
+    ) -> Result<Taken, Refusal> {
+        let from = match span {
+            Span::Day => self.now - DAY,
+            Span::Month => self.month,
+        };
+        let its = || {
+            self.servers
+                .iter()
+                .filter(|one| account.is_none() || one.account == account)
+        };
+        let mut damaged = self.damaged.iter().filter(|one| may_count(one, from));
+        Ok(Taken {
+            account: account.map(ToOwned::to_owned),
+            span,
+            cap,
+            used: sum(its()
+                .filter_map(|one| one.cost)
+                .map(|cost| cost.since(from)))?,
+            reserved: sum(its().filter_map(|one| one.still_reserved))?,
+            doubt: damaged
+                .next()
+                .map(Doubt::by_record)
+                .or_else(|| its().find_map(|one| Doubt::by_server(one, from))),
+        })
+    }
+
+    /// Refuses when a cap that covers this account could be passed once `adds` more is set aside, or when
+    /// nobody can tell. What it finds is true only inside the change that then sets the money aside.
+    pub fn check(&self, account: &Account, adds: Usd) -> Result<(), Refusal> {
+        let (provider, profile) = (&account.provider, &account.profile);
+        let (name, _) = self
+            .config
+            .account_of(provider, profile)
+            .ok_or_else(|| no_account(provider, profile))?;
+        let rows = self.taken()?;
+        let caps: Vec<_> = rows
+            .iter()
+            .filter(|row| row.account.as_deref().is_none_or(|its| its == name))
+            .filter_map(|row| Some((row, row.cap?)))
+            .collect();
+        if caps.is_empty() {
+            return Err(no_cap(name));
+        }
+        for (row, cap) in &caps {
+            if let Some(Doubt { cause, why, fix }) = &row.doubt {
+                let named = row.named(*cap);
+                let message = format!("Nobody can tell what is left of {named}: {why}");
+                return Err(Refusal::new(*cause, message, fix));
+            }
+        }
+        let tightest = caps
+            .iter()
+            .filter_map(|(row, cap)| Some((row, cap, row.left()?)))
+            .filter(|(_, _, left)| adds > *left)
+            .min_by_key(|(_, _, left)| *left);
+        tightest.map_or(Ok(()), |(row, cap, left)| {
+            let (named, key) = (row.named(*cap), row.key());
+            let (used, reserved) = (row.used, row.reserved);
+            Err(Refusal::new(
+                Cause::CapReached,
+                format!(
+                    "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is \
+                     set aside for servers that still run"
+                ),
+                format!(
+                    "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise \
+                     {key} in config.toml"
+                ),
+            ))
+        })
+    }
+}
+
+impl Doubt {
+    fn by_record(one: &Damaged) -> Self {
+        let id = &one.id;
+        let fix = if one.is_newer {
+            "Update anyrig, and it can be read again: anyrig update".to_owned()
+        } else if one.open {
+            format!("End its server first: {id}")
+        } else {
+            "See what is wrong, and how long it counts: anyrig status".to_owned()
+        };
+        Self {
+            cause: Cause::RecordDamaged,
+            why: format!("record {id} cannot be read, so its cost is not known"),
+            fix,
+        }
+    }
+
+    /// Whether the money of this server hides a cost since `from`.
+    fn by_server(one: &Money<'_>, from: Timestamp) -> Option<Self> {
+        let (id, server) = (&one.record.id, one.server);
+        let is_open = one.record.is_open();
+        if is_open && one.still_reserved.is_none() {
+            return Some(Self {
+                cause: Cause::RecordDamaged,
+                why: format!("the record of what is set aside for server {id} is missing"),
+                fix: format!("End that server first: {id}"),
+            });
+        }
+        // All that is set aside for a start counts until its result is known, so nothing is missing then.
+        let is_counted = is_open && server.state == ServerState::Wanted;
+        let is_past = server.gone_at.is_some_and(|gone| gone < from);
+        if one.cost.is_some() || is_counted || is_past {
+            return None;
+        }
+        Some(if is_open {
+            Self {
+                cause: Cause::CannotTell,
+                why: format!("nobody knows what server {id} has cost"),
+                fix: format!("End that server first: {id}"),
+            }
+        } else {
+            Self {
+                cause: Cause::RecordDamaged,
+                why: format!("the record of what server {id} did cost is missing"),
+                fix: "See what is wrong: anyrig status".to_owned(),
+            }
+        })
+    }
+}
+
+fn no_account(provider: &str, profile: &str) -> Refusal {
+    Refusal::new(
+        Cause::Usage,
+        format!("No account in config.toml uses the profile {profile} at {provider}"),
+        format!(
+            "Add a table [accounts.<a name>] with provider = \"{provider}\" and profile = \"{profile}\", or \
+             name another account"
+        ),
+    )
+}
+
+fn no_cap(name: &str) -> Refusal {
+    Refusal::new(
+        Cause::NoCap,
+        format!("No cap covers account {name}, so nothing would stop its cost"),
+        format!(
+            "Set the most you want to spend first, such as caps.day or accounts.{name}.month in config.toml"
+        ),
+    )
+}

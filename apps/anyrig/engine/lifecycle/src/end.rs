@@ -1,6 +1,7 @@
 //! Ending a server.
 
 use anyrig_base::steps;
+use anyrig_caps::cost_of;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -11,9 +12,7 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-use crate::{
-    Lifecycle, PAUSE, TRIES, cost, not_a_server, reservation_mut, reservation_of, server_mut,
-};
+use crate::{Lifecycle, PAUSE, TRIES, not_a_server, reservation_mut, reservation_of, server_mut};
 
 impl Lifecycle<'_> {
     /// Ends a server and returns once the provider says that it is gone. A server that is already gone
@@ -180,7 +179,7 @@ impl Lifecycle<'_> {
         let server = server_mut(record)?;
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
-            (None, Some(started_at)) => cost(server.price_per_hour, started_at, gone_at)?,
+            (None, Some(started_at)) => cost_of(server.price_per_hour, started_at, gone_at)?,
             (None, None) => Usd::ZERO,
         };
         server.state = ServerState::Gone;

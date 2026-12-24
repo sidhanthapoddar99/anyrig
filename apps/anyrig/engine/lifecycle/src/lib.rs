@@ -7,6 +7,9 @@
 //! - Every step runs under the server's own lock. The system frees it when its holder dies, so a free
 //!   lock proves that a start is no longer at work.
 //! - "I could not find out" is an error, never "it is gone".
+//!
+//! And one about money: it is set aside before the provider is asked, in the same change of the database
+//! that found room for it under every cap. Ending a server never asks for a cap.
 
 mod end;
 mod extend;
@@ -14,16 +17,16 @@ mod recover;
 mod start;
 
 use anyrig_base::{clock::Clock, home::Home, lock::Lock};
+use anyrig_config::Config;
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
-    money::Usd,
     record::{Body, Record, Reservation},
     server::Server,
 };
-use jiff::{SignedDuration, Timestamp};
+use jiff::{SignedDuration, tz::TimeZone};
 
 pub use recover::{Outcome, Recovered};
 pub use start::Request;
@@ -32,11 +35,15 @@ pub use start::Request;
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
 const TRIES: u32 = 30;
 
-/// What every step needs: whose home and records these are, and which provider to ask.
+/// What every step needs: whose home and records these are, which caps hold, and which provider to ask.
 pub struct Lifecycle<'a> {
     pub home: &'a Home,
     pub store: &'a Store,
     pub node: &'a NodeId,
+    /// The accounts and the caps, as the file says now.
+    pub config: &'a Config,
+    /// Where a cap's month begins.
+    pub zone: &'a TimeZone,
     pub clock: &'a dyn Clock,
     pub provider: &'a dyn Provider,
 }
@@ -87,18 +94,11 @@ fn not_a_server(id: &RecordId) -> Refusal {
     )
 }
 
-/// The reservation of this server, among the open records.
+/// What is set aside for this server, among these records.
 fn reservation_of(records: Vec<Record>, server: &RecordId) -> Option<Record> {
     records
         .into_iter()
-        .find(|record| matches!(&record.body, Body::Reservation(reservation) if reservation.server == *server))
-}
-
-/// The most a server can cost from `from` to `to`.
-fn cost(price: Usd, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
-    price
-        .per_hour_for(to.duration_since(from))
-        .ok_or_else(|| Refusal::internal("A cost is too large to count"))
+        .find(|record| matches!(&record.body, Body::Reservation(its) if its.server == *server && its.spent.is_none()))
 }
 
 fn reservation_mut(record: &mut Record) -> Option<&mut Reservation> {

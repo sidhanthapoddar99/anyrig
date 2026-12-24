@@ -1,6 +1,7 @@
 //! Records that cannot be read. Each may hide a server or a cost, so no sum and no cap may look whole
 //! beside one.
 
+use anyrig_caps::may_count;
 use anyrig_store::Damaged;
 use anyrig_types::cause::{Cause, Refusal};
 use jiff::Timestamp;
@@ -11,17 +12,6 @@ use crate::view::Problem;
 const NAMED: usize = 3;
 
 const UPDATE: &str = "Update anyrig, and it can be read again: anyrig update";
-
-/// Whether something is missing from what was spent since `from`. A closed record counts as long as its
-/// server can have cost something in that time. It may belong to any account, because a row whose body is
-/// damaged proves nothing else about itself.
-pub(crate) fn hides_a_cost(damaged: &[Damaged], from: Timestamp) -> bool {
-    damaged.iter().any(|one| counts(one, from))
-}
-
-fn counts(one: &Damaged, from: Timestamp) -> bool {
-    one.may_hold_a_cost() && (one.open || one.changed_at >= from)
-}
 
 /// Those that may be a server that still costs money.
 pub(crate) fn open_servers(damaged: &[Damaged]) -> impl Iterator<Item = &Damaged> {
@@ -39,7 +29,7 @@ pub(crate) fn problems(damaged: &[Damaged], from: Timestamp) -> Vec<Problem> {
         .collect();
     let (newer, broken): (Vec<_>, Vec<_>) = damaged
         .iter()
-        .filter(|one| !one.open && counts(one, from))
+        .filter(|one| !one.open && may_count(one, from))
         .partition(|one| one.is_newer);
     out.extend(unknown_costs(&newer).map(Problem::from));
     out.extend(unknown_costs(&broken).map(Problem::from));

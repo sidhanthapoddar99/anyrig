@@ -1,6 +1,7 @@
 //! Giving a running server more time.
 
 use anyrig_base::steps;
+use anyrig_caps::{Book, cost_of};
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -11,8 +12,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Lifecycle, cost, end::another_computers, not_a_server, reservation_mut, reservation_of,
-    server_mut,
+    Lifecycle, end::another_computers, not_a_server, reservation_mut, reservation_of, server_mut,
 };
 
 impl Lifecycle<'_> {
@@ -100,19 +100,26 @@ impl Lifecycle<'_> {
         }
     }
 
-    /// Raises the reservation to the later end, in one change with the server's record.
+    /// Raises the reservation to the later end, in one change with the server's record. Only what that adds
+    /// has to fit under the caps. When it does not, nothing is written.
     fn reserve_until(&self, record: &mut Record, end: Timestamp) -> Result<(), Refusal> {
         let now = self.clock.now();
         let server = server_mut(record)?;
         server.reserved_end = server.reserved_end.max(end);
-        let amount = cost(
+        let amount = cost_of(
             server.price_per_hour,
             server.started_at.unwrap_or(now),
             server.reserved_end,
         )?;
         record.changed_at = now;
         self.store.write(|write| {
-            let mut reservation = reservation_of(write.list(true)?.all_sound()?, &record.id)
+            let records = write.list(false)?;
+            let book = Book::open(&records, self.config, self.clock.now(), self.zone)?;
+            let money = book
+                .server(&record.id)
+                .ok_or_else(|| not_a_server(&record.id))?;
+            book.check(&record.account, money.adds(amount))?;
+            let mut reservation = reservation_of(records.sound, &record.id)
                 .ok_or_else(|| not_a_server(&record.id))?;
             if let Some(body) = reservation_mut(&mut reservation) {
                 body.amount = body.amount.max(amount);

@@ -18,11 +18,15 @@ anyrig-store = ["anyrig-types", "anyrig-base"]
 anyrig-provider-contract = ["anyrig-types"]
 anyrig-fake = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
 anyrig-providers = ["anyrig-types", "anyrig-provider-contract", "anyrig-fake"]
-# The fake is for tests only: the crash tests start, extend and end servers on it.
-anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-fake"]
-anyrig-update = []
+# The one place that adds up what counts against a cap. What the faces show and what refuses a start both
+# use it, so no screen shows room that a start does not find.
+anyrig-caps = ["anyrig-types", "anyrig-config", "anyrig-store"]
 # It reads what the faces show, and asks no provider.
-anyrig-inventory = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store"]
+anyrig-inventory = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps"]
+# It takes the config from its caller, for the caps and the account's name. The fake is for tests only: the
+# crash tests start, extend and end servers on it. One test holds a start against what the faces show.
+anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-inventory"]
+anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.
 anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-pages"]

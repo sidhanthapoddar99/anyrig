@@ -56,6 +56,11 @@ impl Usd {
         self.0.checked_add(other.0).map(Self)
     }
 
+    /// What is left of it once `other` is taken away, and nothing when `other` is larger.
+    pub const fn less(self, other: Self) -> Self {
+        Self(self.0.saturating_sub(other.0))
+    }
+
     /// What this price per hour costs over `time`, rounded up, so an estimate is never too low. A
     /// negative time costs nothing.
     pub fn per_hour_for(self, time: SignedDuration) -> Option<Self> {

@@ -20,7 +20,7 @@ const START: [&str; 5] = [
 const EXTEND: [&str; 3] = ["extend.reserved", "extend.moved", "extend.proved"];
 const END: [&str; 3] = ["end.recorded", "end.asked", "end.gone"];
 
-fn rig_of_the_parent() -> Option<Rig> {
+pub(crate) fn rig_of_the_parent() -> Option<Rig> {
     child::is_child().then(|| Rig::at(&PathBuf::from(env::var_os("TEST_HOME").expect("a home"))))
 }
 
@@ -49,7 +49,7 @@ async fn child_ends() {
 }
 
 /// A program doing `what`, waiting at `step`.
-fn at(rig: &Rig, what: &str, step: &str) -> Child {
+pub(crate) fn at(rig: &Rig, what: &str, step: &str) -> Child {
     Child::start(
         &format!("crashes::child_{what}"),
         step,

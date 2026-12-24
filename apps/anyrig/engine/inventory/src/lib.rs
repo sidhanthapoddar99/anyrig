@@ -10,25 +10,23 @@ pub mod view;
 use std::collections::BTreeMap;
 
 use anyrig_base::{clock::Clock, home::Home, node::Node};
+use anyrig_caps::{Book, Cost, Money, sum};
 use anyrig_config::{Config, FIELDS};
 use anyrig_store::{Damaged, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
-    money::Usd,
-    record::{Body, Record, Reservation},
-    server::Account,
+    id::{NodeId, RecordId},
+    record::{Body, Record},
 };
 use jiff::tz::TimeZone;
 use serde_json::Value;
 
 use crate::{
-    limits::limits,
     problems::stuck,
-    spending::{Calendar, Cost, add_up, sum},
+    spending::{Calendar, add_up},
     view::{
-        AccountView, Computer, CopyView, OwnServerView, Problem, ProviderView, RunView, ServerView,
-        SettingView, Settings, Snapshot,
+        AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
+        ServerView, SettingView, Settings, Snapshot,
     },
 };
 
@@ -102,26 +100,15 @@ impl Inventory {
             );
         }
         problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
-        let calendar = Calendar::at(now, (self.zone)())?;
+        let zone = (self.zone)();
+        let calendar = Calendar::at(now, zone.clone())?;
         problems.extend(damaged::problems(&records.damaged, calendar.oldest));
 
-        let reservations = reservations(&records.sound);
-        let mut costs: Vec<_> = records
-            .sound
+        let book = Book::open(&records, &config, now, &zone)?;
+        let mut costs: Vec<_> = book
+            .servers
             .iter()
-            .filter_map(|record| {
-                let server = record.server()?;
-                let reservation = reservations.get(&record.id).copied();
-                let cost = Cost::of(record, server, reservation, now);
-                let mut view = server_view(record, reservation, &config)?;
-                view.mine = record.requester == node.id;
-                view.cost_so_far = cost.as_ref().map(|cost| cost.amount);
-                view.still_reserved = view.most_it_can_cost.filter(|_| view.open).map(|all| {
-                    let spent = view.cost_so_far.map_or(0, Usd::micros);
-                    Usd::from_micros(all.micros().saturating_sub(spent))
-                });
-                Some((view, cost))
-            })
+            .map(|money| (server_view(money, &node.id), money.cost))
             .collect();
         costs.sort_by_key(|(server, _)| {
             let soonest = server.open.then_some(server.reserved_end);
@@ -149,7 +136,7 @@ impl Inventory {
             runs: runs(&records.sound, &names),
             copies: copies(&records.sound, &names),
             spending: add_up(&costs, &calendar, damaged)?,
-            limits: limits(&costs, &calendar, &config, now, damaged)?,
+            limits: book.taken()?.into_iter().map(Limit::from).collect(),
             providers: self.program.providers.clone(),
             accounts: accounts(&config, &costs, &calendar, damaged)?,
             own_servers: own_servers(&config),
@@ -196,39 +183,17 @@ impl Inventory {
     }
 }
 
-/// The reservation of each server, by the server's record.
-fn reservations(records: &[Record]) -> BTreeMap<&RecordId, &Reservation> {
-    records
-        .iter()
-        .filter_map(|record| match &record.body {
-            Body::Reservation(reservation) => Some((&reservation.server, reservation)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The name in the config of the account that this one is.
-fn name_of<'a>(account: &Account, config: &'a Config) -> Option<&'a String> {
-    let mut all = config.accounts.iter();
-    all.find(|(_, one)| one.provider == account.provider && one.profile == account.profile)
-        .map(|(name, _)| name)
-}
-
-fn server_view(
-    record: &Record,
-    reservation: Option<&Reservation>,
-    config: &Config,
-) -> Option<ServerView> {
-    let server = record.server()?;
+fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
+    let (record, server) = (money.record, money.server);
     let account = &record.account;
-    Some(ServerView {
+    ServerView {
         id: record.id.clone(),
         name: record.name.clone(),
         description: record.description.clone(),
         project: record.project.clone(),
         labels: record.labels.clone(),
         provider: account.provider.clone(),
-        account: name_of(account, config).cloned(),
+        account: money.account.map(ToOwned::to_owned),
         profile: account.profile.clone(),
         account_id: account.account_id.clone(),
         region: server.region.clone(),
@@ -243,12 +208,12 @@ fn server_view(
         proved_end: server.proved_end,
         reserved_end: server.reserved_end,
         gone_at: server.gone_at,
-        cost_so_far: None,
-        most_it_can_cost: reservation.map(|one| one.amount),
-        still_reserved: None,
+        cost_so_far: money.cost.map(|cost| cost.amount),
+        most_it_can_cost: money.reservation.map(|its| its.amount),
+        still_reserved: money.still_reserved,
         requester: record.requester.clone(),
-        mine: false,
-    })
+        mine: record.requester == *this,
+    }
 }
 
 fn runs(records: &[Record], names: &BTreeMap<RecordId, String>) -> Vec<RunView> {
@@ -325,7 +290,10 @@ fn accounts(
                 month: since(calendar.month)?,
                 open_servers: its().filter(|(server, _)| server.open).count()
                     + damaged::open_servers(damaged)
-                        .filter(|one| name_of(&one.account, config) == Some(name))
+                        .filter(|one| {
+                            one.account.provider == account.provider
+                                && one.account.profile == account.profile
+                        })
                         .count(),
             })
         })

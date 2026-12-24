@@ -99,6 +99,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyrig-caps"
+version = "0.0.0"
+dependencies = [
+ "anyrig-config",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+]
+
+[[package]]
 name = "anyrig-config"
 version = "0.0.0"
 dependencies = [
@@ -130,6 +140,7 @@ name = "anyrig-inventory"
 version = "0.0.0"
 dependencies = [
  "anyrig-base",
+ "anyrig-caps",
  "anyrig-config",
  "anyrig-store",
  "anyrig-types",
@@ -148,7 +159,10 @@ name = "anyrig-lifecycle"
 version = "0.0.0"
 dependencies = [
  "anyrig-base",
+ "anyrig-caps",
+ "anyrig-config",
  "anyrig-fake",
+ "anyrig-inventory",
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
