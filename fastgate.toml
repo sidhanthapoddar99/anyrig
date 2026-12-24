@@ -1,0 +1,53 @@
+# fastgate.toml — NOT SET UP YET. This file holds only the steps to set it up.
+#
+# 1. What this file is
+#    It is this project's fastgate config. fastgate runs the project's tests, linters, type checks and
+#    `ctl check`, and lands a branch with `fastgate merge`. Until this file is set up, fastgate has
+#    nothing to run, and `ctl check` fails with "fastgate.toml is not set up yet".
+#
+# 2. Install fastgate, once per computer
+#      curl -fsSL https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/main/install.sh | sh
+#    Update it later with `fastgate update`. One fastgate serves every project of the user, so an
+#    agent asks the user before it installs or updates it.
+#
+# 3. Get the fastgate skill. It holds the setup guide and the config shapes.
+#      Claude Code:  /plugin marketplace add sidhanthapoddar99/sids-plugin-marketplace
+#                    /plugin install fastgate@sids-plugin-marketplace
+#      Codex:        codex plugin marketplace add sidhanthapoddar99/sids-plugin-marketplace
+#                    codex plugin add fastgate@sids-plugin-marketplace
+#      Any agent:    npx skills add sidhanthapoddar99/fastgate --skill fastgate
+#      No skill:     `fastgate --skill` prints a short guide.
+#
+# 4. Set it up
+#    - Read the skill's setup page, references/05_setup.md.
+#    - Start from the skill's starter, templates/starter/ (fastgate.toml and .fastgate/), or from the
+#      template that fits this project's shape, such as templates/apps-stack/. Or delete this file
+#      first and run `fastgate init`, which writes no file over an existing one.
+#    - Replace this whole file with the result, edited for this project's apps, and add the
+#      template's .fastgate/ folder when it has one.
+#    - Set `[general] min-version = "X.Y.Z"`, which must be at least 0.7.0, the oldest
+#      fastgate a new project should start on.
+#    - Prove it with `fastgate check`, then commit fastgate.toml and .fastgate/ together.
+#
+# 5. Give the tests what they need outside the checkout, such as a database, object storage or a mock
+#    server. Skip this step when no test needs one.
+#    - Write one file per resource, .fastgate/resources/<name>.yaml, and name it in the boundary whose
+#      tests use it. fastgate knows no database engine: the file holds the project's own commands.
+#        inputs    every repository file the commands read, such as the migrations. fastgate reuses a
+#                  pass by this list, so a missing file can keep a pass that is no longer true.
+#        prepare   runs once, and its result is kept until an input changes: migrate, load seed data
+#        start     gives each test worker its own copy
+#        ready     ends once that copy answers
+#        stop      removes the copy
+#        release   removes what prepare left running
+#    - Migrate with the tool and the files production uses, so the tests prove the real migrations.
+#    - Call each tool directly, such as `docker compose -f <file> ...` or `sqlx migrate run`, never
+#      through a task runner or a wrapper such as `ctl`. A wrapper reads files fastgate cannot see.
+#    - Never read .env, because it can point the tests at a real database.
+#    - Keep helper scripts in .fastgate/resources/scripts/. fastgate counts every file there as an input
+#      of every resource.
+#    The fastgate skill's page on resources has the exact keys and recipes to copy, and so does
+#    fastgate's GitHub (step 6).
+#
+# 6. More: https://github.com/sidhanthapoddar99/fastgate (README § Install, and the skill under
+#    plugins/fastgate/skills/fastgate/).

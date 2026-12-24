@@ -1,0 +1,133 @@
+# anyrig — agent brief
+
+anyrig starts machines on AWS, Google Cloud, Azure, Akash, Vast.ai, Google Colab and a person's own servers over ssh. It runs work on them, moves files, tracks cost, and makes sure nothing bills past its limit. It is one Rust program (`apps/anyrig/`) with a command line, a terminal UI and a small web app (`apps/web/`) packed inside it. It is installed once per computer, and other tools build on its command line and JSON output.
+
+This brief is a contract: audits compare the repo against it, not against a general standard. Keep it matching reality. Update it in the same change that re-decides a choice, because a brief that lags the code reads as drift.
+
+## Working rules
+
+These bind every agent on every change.
+
+### Money and safety
+
+- Never start, extend or end anything on a real cloud account without Sid's yes for that run, because it spends real money. Tests use the fake provider only.
+- Every test sets `ANYRIG_HOME` to a temporary folder, because the real `~/.anyrig` holds a person's servers and keys. `ctl dev` uses `data/dev-home/` for the same reason.
+- A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds.
+- When the code cannot be sure of an answer, it returns an error or "cannot tell", because a wrong answer that looks right hides a running server.
+- Never edit `~/.ssh/config`. Never send a `.env` file to a server.
+
+### Code
+
+- `ctl` is the way to run, build and check this repo. Until fastgate is set up, the tests are plain `cargo test` in `apps/anyrig/` and `bun run test` in `apps/web/`, with no other test framework.
+- The crates sit in groups directly under `apps/anyrig/`: `shared/`, `data/`, `providers/`, `engine/` and `interface/`. A group is a plain folder, never a crate, because a `providers` crate would pull every cloud library into the engine.
+- `apps/anyrig/dependencies.toml` lists which crate may use which, and `ctl check` fails on any other edge. To add an edge, change that file in the same change and say why.
+- Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.
+- The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
+- Only tests use `providers/fake/`. It never ships in a release.
+- Code that spends money or ends a server marks each step with `steps::reached("…")`, and a test kills the program at each one, because a crash there can leave a server nobody finds. Only tests turn the `step-points` feature on.
+- The files in `apps/anyrig/schemas/` are generated from the answers. A test fails when they differ, and its first lines say how to write them again.
+- A crate never re-exports another crate's items, because that would hide an edge from the rule.
+- Every `--json` answer and every answer under `/api` has the same envelope with its schema number, because other programs read them.
+- An app never imports from another app. The web app reaches the program only through `/api`.
+- Documentation points at code, never the reverse. A code comment never names a doc page, a plan or a tracker issue, because those move and no test reads comments. Write the rule into the comment instead.
+- Settings for development are in the ignored root `.env`. `.env.template` is the contract. The web app has no env file of its own.
+
+### Worktrees, versions and this file
+
+- Work in a worktree, never in the main checkout. Each one lives in a slot, `.worktrees/slot-<n>`, because a slot reuses its warm builds. Pull the default branch in the main checkout first, then run `ctl worktree create <branch>`, which prints the slot's path. Free it with `ctl worktree remove <branch>` after the merge. Never park a placeholder branch in a free slot, and never move or delete a slot.
+- `ctl dev` and `ctl build` refuse in the main checkout. `WORKTREE_ONLY=0` lifts that only for a checkout with no slots, such as CI.
+- Push, merge into the default branch and publish only when Sid says so.
+- Raise the version in `apps/anyrig/VERSION` only in a release commit, when Sid asks for a release.
+- Load the `project-setup` skill for where things go, and the `project-release` skill before you touch a workflow, the installer or a release.
+- Keep this file to current facts, each with its reason. Git holds the history and the tracker holds the plans. `ctl check` fails a brief over 200 lines or one that holds a date.
+
+## Recorded choices
+
+| Axis | Choice |
+|---|---|
+| Frontend shape | single frontend, `apps/web/`, built by Vite and packed into the program |
+| Backend role | one program: the command line, the terminal UI and the local service share its crates |
+| Identity planes | none; the service listens on 127.0.0.1 for the person who runs it |
+| Sign-in for the web app | none while it only shows the version; it must have one before it can start or end a server |
+| Database | one SQLite file in the anyrig home; its numbered changes live beside `apps/anyrig/data/store/` |
+| Theme modes | light and dark, by the system setting |
+| Protection tier | none; nothing here faces the internet |
+| Checks beyond lint, types, tests and `ctl check` | none |
+| Optional pieces added | none |
+| Package stage | not a library |
+| CI and releases | the workflows in `.github/workflows/`; the program is released as binaries on GitHub |
+
+## Skeletons
+
+- `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
+- `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
+- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `fake/` is for tests.
+- `apps/anyrig/engine/`: what anyrig does with servers, and its own update.
+- `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `service/` is the local API and serves the web app.
+- `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
+
+## Tripwires
+
+Crossing one obligates the restructure, or a deferral recorded in the tracker.
+
+| Tripwire | Restructure |
+|---|---|
+| A source file over 300 lines | Consider a split. Past 500, `ctl check` warns; record `size-cap <path>` under Exceptions for a file that stays long on purpose. |
+| 10 files in one module folder | Subdivide inside the module. |
+| A provider crate that is slow to build | Split it into crates inside its own folder. |
+| A route file over 50 lines, or a component over 150 | Move logic into a module or a component. |
+| A helper used in two crates | Move it to `shared/`. |
+
+## Styling
+
+- `src/styles/tokens.css` holds every raw colour and size. Components use utilities such as `text-fg-2`. No hex, no raw px and no `var(--…)` in a component, because the tokens could not change it later.
+- Type sizes: `text-sm` for content, `text-base` and `text-xl` for headings, `text-xs` for meta. Hierarchy comes from size and colour.
+- The logo comes from `assets/`, black on light and white on dark.
+- After a change a person can see, look at it in light and in dark.
+
+## Exceptions to the standard layout
+
+- `fastgate-later`: fastgate is set up after the rest of the first phase. Until then `fastgate.toml` holds only its guide, there is no `.fastgate/` folder, and `ctl check` warns instead of failing. The exception ends when `fastgate.toml` is set up, and then `ctl check` asks for this line's removal.
+- There is no `docker/` and no data core, because anyrig is a program on a person's own computer. The template's `docker/`, `scripts/container/`, `scripts/db/`, `scripts/admin/`, `scripts/test/`, their verbs, and the compose, image and migration rules of `ctl check` are deleted. Leave them out when you sync the template. `scripts/common/` stays whole, because `ctl check` compares it with the template.
+- The crate groups sit directly under `apps/anyrig/`, with no `crates/` folder between, because it only made every path longer.
+- `scripts/config/_crate-checks.sh` is an added rule of `ctl check`, over `apps/anyrig/dependencies.toml`.
+- `scripts/dev/rust-watch.ts` passes `--no-vcs-ignore` to watchexec, which the template does not. Without it the watcher obeys the main checkout's `.git/info/exclude`, which ignores `.worktrees/`, and sees no edit in a slot. Keep it when you sync the template.
+- `scripts/build/build.sh` is an added worker: `ctl build` builds one program here, not images.
+- There is no `apps/packages/`, because one frontend has nobody to share with.
+
+## Stack
+
+| Area | Pick |
+|---|---|
+| Program | Rust, pinned in `apps/anyrig/rust-toolchain.toml`; clap, tokio, axum, rusqlite with SQLite inside |
+| Web app | TypeScript, React, Vite, TanStack Router, Tailwind, zod; versions pinned in `apps/web/package.json` |
+| Development | mise, bun, watchexec, jq; versions pinned in `.mise.toml` |
+
+## Commands
+
+`ctl --help` lists every verb, and `ctl <verb> --help` explains one. The list is not copied here, because a copy drifts.
+
+- `ctl dev` runs the service and the web app with reload. `ctl build` writes the one program to `bin/anyrig`.
+- `ctl check` proves the layout, the crate rules and this brief. It runs no test.
+- A plain `cargo build` works without the web app and shows a placeholder page. A release build stops when `apps/web/dist/` is missing.
+- Leave `CARGO_INCREMENTAL` on, and never share one `CARGO_TARGET_DIR` between checkouts, because they would rebuild each other's crates.
+
+## Review passes
+
+A review pass is a check by a second model or a person, on a frozen state. Offer one in a line with its reason, and wait for a yes.
+
+| Pass | When |
+|---|---|
+| Adversarial review of code that spends money or ends servers | before it first runs on a real account |
+| Security review | before another computer can reach this one |
+| The `project-setup` audit | on request |
+
+## Deciding alone
+
+- Decide and keep going: wording, names, the order of steps, test names.
+- Decide and record here: a structural choice, or an exception to the layout.
+- Stop and ask: a push, a publish, anything that costs money, a delete outside the repo, a question about what anyrig should be, or a change to a recorded choice above.
+
+## Escalation
+
+For a structural decision this brief does not cover, load the `project-setup` skill and follow it. Do not improvise a pattern inline, because the next agent cannot find it.

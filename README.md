@@ -10,6 +10,19 @@ It is one Rust program with a terminal UI, installed once per computer. Other to
 
 Status: planning. Nothing to install yet.
 
+## Build it from source
+
+You need [mise](https://mise.jdx.dev), which installs the right Rust and Bun.
+
+```sh
+git clone https://github.com/sidhanthapoddar99/anyrig && cd anyrig
+mise trust
+./ctl setup                      # tools and dependencies
+WORKTREE_ONLY=0 ./ctl build      # writes bin/anyrig
+```
+
+`./ctl dev` runs it with live reload, in a home folder of its own. `./ctl --help` lists the rest.
+
 ## License
 
 MIT. See `LICENSE`.

@@ -1,9 +1,34 @@
-# rust
-/target/
+# Runtime state is handled by data/.gitignore and logs/.gitignore.
 
-# env files and local overrides
+# env files and local overrides. Only the *.template files are committed.
 .env
 .env.*
 !/.env.template
 
+# rust
+target/
+
+# the program ctl build writes
+/bin/
+
+# the anyrig home ctl dev uses; data/.gitignore covers it too
+/data/dev-home/
+
+# js
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# tooling — commit project config, ignore personal
+.vscode/*
+!.vscode/launch.json
+!.vscode/settings.json
+.claude/settings.local.json
+
+# worktree slots and their named links (ctl worktree); never committed
+/.worktrees/
+
+# logs and OS
+*.log
 .DS_Store
