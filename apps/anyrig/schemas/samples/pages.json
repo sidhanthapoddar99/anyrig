@@ -1,0 +1,1589 @@
+{
+  "schema": 1,
+  "ok": true,
+  "result": {
+    "sections": [
+      {
+        "id": "overview",
+        "title": "Overview",
+        "group": "",
+        "key": "1",
+        "pages": [
+          {
+            "id": "now",
+            "title": "Overview",
+            "question": "What runs, what does it cost, and what needs me?",
+            "state": {
+              "is": "ready"
+            }
+          }
+        ]
+      },
+      {
+        "id": "servers",
+        "title": "Servers",
+        "group": "Work",
+        "key": "2",
+        "pages": [
+          {
+            "id": "running",
+            "title": "Running",
+            "question": "What runs, what does it cost, and when does it end?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "past",
+            "title": "Past",
+            "question": "What ran before, and what did it cost?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "start",
+            "title": "Start a server",
+            "question": "Which machine, at what price, until when?",
+            "state": {
+              "is": "planned",
+              "phase": 1,
+              "says": [
+                "Choose a machine, see its price and what is left under your caps, then confirm.",
+                "Every server gets an end when it starts, and proves that it can end itself before you use it."
+              ],
+              "parts": [
+                {
+                  "kind": "settings",
+                  "title": "The server",
+                  "rows": [
+                    {
+                      "name": "Account",
+                      "what": "Which account pays",
+                      "starts": [
+                        "your default"
+                      ]
+                    },
+                    {
+                      "name": "Region",
+                      "what": "Where it runs",
+                      "starts": [
+                        "the account's"
+                      ]
+                    },
+                    {
+                      "name": "Machine type",
+                      "what": "Cores, memory and GPU, each with its price",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Capacity",
+                      "what": "On demand. Spot is cheaper and can be taken away",
+                      "starts": [
+                        "on demand"
+                      ]
+                    },
+                    {
+                      "name": "Hours",
+                      "what": "When it ends by itself",
+                      "starts": [
+                        "your default"
+                      ]
+                    },
+                    {
+                      "name": "Name and project",
+                      "what": "How you find it again",
+                      "starts": [
+                        "you choose"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "points",
+                  "title": "Shown before you confirm",
+                  "points": [
+                    "The price per hour, and the most it can cost until its end",
+                    "What is left under your caps for today and this month",
+                    "The exact time it ends"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "groups",
+            "title": "Groups",
+            "question": "Which servers belong together?",
+            "state": {
+              "is": "planned",
+              "phase": 1,
+              "says": [
+                "Servers that share a label are one group. You will see them, run a command on them and end them together."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Groups",
+                  "columns": [
+                    "Label",
+                    "Servers",
+                    "Running",
+                    "Cost so far",
+                    "Ends"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "fleets",
+            "title": "Fleets",
+            "question": "How do many servers work as one?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "A fleet is a number of servers of one kind. anyrig starts them, spreads the work over them, replaces one that is lost, and ends them all."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Fleets",
+                  "columns": [
+                    "Fleet",
+                    "Wanted",
+                    "Running",
+                    "Work left",
+                    "Cost so far",
+                    "Ends"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "kept-ready",
+            "title": "Kept ready",
+            "question": "Which servers wait for work?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "Servers that are started ahead, so that work begins in seconds. Each one has an idle limit and an end of its own."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Pools",
+                  "columns": [
+                    "Pool",
+                    "Ready",
+                    "In use",
+                    "Idle limit",
+                    "Cost per hour"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "models",
+            "title": "Served models",
+            "question": "Which models answer now?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "Keep a model running on a rented GPU, with its own address, its own end and its own cap."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Models",
+                  "columns": [
+                    "Model",
+                    "Server",
+                    "Address",
+                    "Requests",
+                    "Cost so far",
+                    "Ends"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "runs",
+        "title": "Runs",
+        "group": "Work",
+        "key": "3",
+        "pages": [
+          {
+            "id": "commands",
+            "title": "Commands",
+            "question": "What ran on the servers, and how did it end?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "copies",
+            "title": "Copies",
+            "question": "Which files went where?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "jobs",
+            "title": "Background jobs",
+            "question": "What goes on without a terminal?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "A job goes on when you close the laptop or lose the connection. Its output is kept, and you can come back to it at any time."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Jobs",
+                  "columns": [
+                    "Job",
+                    "Server",
+                    "State",
+                    "Started",
+                    "Took",
+                    "Last line"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "pipelines",
+            "title": "Pipelines",
+            "question": "How far is a whole job?",
+            "state": {
+              "is": "planned",
+              "phase": 5,
+              "says": [
+                "A pipeline is one job from start to finish: a machine, files in, a command, files out. Any program can hand one in, and it can be retried without paying twice."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Pipelines",
+                  "columns": [
+                    "Pipeline",
+                    "Client",
+                    "Step",
+                    "Machines",
+                    "Cost so far",
+                    "Result"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "storage",
+        "title": "Storage",
+        "group": "Work",
+        "key": "4",
+        "pages": [
+          {
+            "id": "buckets",
+            "title": "Buckets",
+            "question": "What is kept at the providers?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "Data and results in S3, Cloud Storage and Blob, in one list. Copy between a bucket, a server and this computer."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Buckets",
+                  "columns": [
+                    "Bucket",
+                    "Account",
+                    "Region",
+                    "Size",
+                    "Costs per month"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "snapshots",
+            "title": "Snapshots",
+            "question": "Which disks can I bring back?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "A copy of a server's disk. A new server starts from it with everything in place."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Snapshots",
+                  "columns": [
+                    "Snapshot",
+                    "Of server",
+                    "Made",
+                    "Size",
+                    "Costs per month"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "images",
+            "title": "Machine images",
+            "question": "What can a server start from?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "Images with your tools and warm caches inside, so that work starts in seconds. Only images from your own list are ever used."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Images",
+                  "columns": [
+                    "Image",
+                    "Account",
+                    "Region",
+                    "Made",
+                    "Used by"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "registries",
+            "title": "Registries",
+            "question": "Where do my containers live?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "The container registries of your accounts, for jobs that run in a container."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Registries",
+                  "columns": [
+                    "Registry",
+                    "Account",
+                    "Images",
+                    "Size"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "build-cache",
+            "title": "Build cache",
+            "question": "What do builds share?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "One place for the build results that several machines share, so that no machine builds the same thing twice."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Caches",
+                  "columns": [
+                    "Cache",
+                    "Project",
+                    "Size",
+                    "Found",
+                    "Missed"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "spending",
+        "title": "Spending",
+        "group": "Money",
+        "key": "5",
+        "pages": [
+          {
+            "id": "cost",
+            "title": "Cost",
+            "question": "What did I spend, and on what?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "limits",
+            "title": "Limits",
+            "question": "How much may be spent, and how much is left?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "bill",
+            "title": "Real bill",
+            "question": "What does the provider say I owe?",
+            "state": {
+              "is": "planned",
+              "phase": 3,
+              "says": [
+                "The cost on the other pages is anyrig's own count. Here it meets the provider's bill, and every difference is named."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Bills",
+                  "columns": [
+                    "Account",
+                    "Month",
+                    "anyrig's count",
+                    "The bill",
+                    "Difference"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "credits",
+            "title": "Credits",
+            "question": "Which credits are left, and when do they expire?",
+            "state": {
+              "is": "planned",
+              "phase": 3,
+              "says": [
+                "Credits of every account with their last day, so that the ones that expire first are used first."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Credits",
+                  "columns": [
+                    "Account",
+                    "Credit",
+                    "Left",
+                    "Expires",
+                    "Used for"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "reports",
+            "title": "Reports",
+            "question": "Where did the time and the money go?",
+            "state": {
+              "is": "planned",
+              "phase": 3,
+              "says": [
+                "Cost and hours by project, account, machine and person, over any time, and what each job really used of its machine."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "By project",
+                  "columns": [
+                    "Project",
+                    "Servers",
+                    "Hours",
+                    "Cost",
+                    "Against last month"
+                  ]
+                },
+                {
+                  "kind": "table",
+                  "title": "What jobs used",
+                  "columns": [
+                    "Job",
+                    "Cores used",
+                    "Memory used",
+                    "GPU used",
+                    "A cheaper machine"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "budgets",
+            "title": "Alerts and budgets",
+            "question": "Who warns me, and who may spend what?",
+            "state": {
+              "is": "planned",
+              "phase": 4,
+              "says": [
+                "A budget for each project, a warning before a cap, and a choice of what happens when one is reached."
+              ],
+              "parts": [
+                {
+                  "kind": "settings",
+                  "title": "Budgets",
+                  "rows": [
+                    {
+                      "name": "Per project",
+                      "what": "The most a project may spend in a month",
+                      "starts": [
+                        "no limit"
+                      ]
+                    },
+                    {
+                      "name": "Warn me at",
+                      "what": "A share of the cap",
+                      "starts": [
+                        "80%"
+                      ]
+                    },
+                    {
+                      "name": "When a cap is reached",
+                      "what": "Start nothing new, or also end what runs",
+                      "starts": [
+                        "start nothing new"
+                      ]
+                    },
+                    {
+                      "name": "Traffic out",
+                      "what": "Count what leaves the provider, because it is billed too",
+                      "starts": [
+                        "on"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "catalog",
+        "title": "Catalog",
+        "group": "Money",
+        "key": "6",
+        "pages": [
+          {
+            "id": "types",
+            "title": "Machine types",
+            "question": "Which machines can I rent, and at what price?",
+            "state": {
+              "is": "planned",
+              "phase": 1,
+              "says": [
+                "Every machine of every account in one list, with its price. Search by cores, memory, GPU, price and region."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Machine types",
+                  "columns": [
+                    "Type",
+                    "Provider",
+                    "Cores",
+                    "Memory",
+                    "GPU",
+                    "On demand",
+                    "Spot"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "regions",
+            "title": "Regions",
+            "question": "Where can I start a server?",
+            "state": {
+              "is": "planned",
+              "phase": 3,
+              "says": [
+                "Which regions each account has turned on, and which machines exist there."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Regions",
+                  "columns": [
+                    "Region",
+                    "Provider",
+                    "Turned on",
+                    "Machine types",
+                    "Cheapest GPU"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "prices",
+            "title": "Price history",
+            "question": "Is this a good price?",
+            "state": {
+              "is": "planned",
+              "phase": 3,
+              "says": [
+                "Prices over time, for Spot above all, so that a job can wait for a better one."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Prices",
+                  "columns": [
+                    "Type",
+                    "Region",
+                    "Now",
+                    "Lowest",
+                    "Highest",
+                    "Taken back"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "choose",
+            "title": "Where to run",
+            "question": "Which machine fits this job best?",
+            "state": {
+              "is": "planned",
+              "phase": 3,
+              "says": [
+                "Say what the job needs, and anyrig names the machine and the account, with its reason.",
+                "Your own servers come first, then credits that expire soonest, then the lowest price."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Choices",
+                  "columns": [
+                    "Machine",
+                    "Account",
+                    "Price",
+                    "Reason"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "quotas",
+            "title": "Quotas",
+            "question": "How much does each provider let me rent?",
+            "state": {
+              "is": "planned",
+              "phase": 2,
+              "says": [
+                "What each account may use at once, how much of it is in use, and how to ask for more."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Quotas",
+                  "columns": [
+                    "Account",
+                    "Region",
+                    "What",
+                    "In use",
+                    "Allowed"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "accounts",
+        "title": "Accounts",
+        "group": "Connect",
+        "key": "7",
+        "pages": [
+          {
+            "id": "cloud",
+            "title": "Cloud accounts",
+            "question": "Which accounts can anyrig use?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "own-servers",
+            "title": "Own servers",
+            "question": "Which of my own machines can take work?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "keys",
+            "title": "Keys",
+            "question": "Which key opens which server?",
+            "state": {
+              "is": "planned",
+              "phase": 1,
+              "says": [
+                "One key for each server, made by anyrig and kept in its own folder. Your own ssh settings are never changed.",
+                "A key is deleted only when the provider confirms that its server is gone."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Keys",
+                  "columns": [
+                    "Server",
+                    "Account",
+                    "Made",
+                    "Host checked",
+                    "State"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "nodes",
+        "title": "Nodes",
+        "group": "Connect",
+        "key": "8",
+        "pages": [
+          {
+            "id": "this-computer",
+            "title": "This computer",
+            "question": "Who is this computer to the others?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "connected",
+            "title": "Connected nodes",
+            "question": "Which computers are connected, and what do we share?",
+            "state": {
+              "is": "planned",
+              "phase": 6,
+              "says": [
+                "Computers that run anyrig connect to each other and share their power, their accounts and their servers.",
+                "A node is known by its key and never by its address. A new connection shares nothing until you say so."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Nodes",
+                  "columns": [
+                    "Node",
+                    "Online",
+                    "I give",
+                    "It gives",
+                    "Reached by",
+                    "Version"
+                  ]
+                },
+                {
+                  "kind": "points",
+                  "title": "How two nodes connect",
+                  "points": [
+                    "One side makes an invitation. It works once, for a short time",
+                    "The other side enters it, and both screens show the same short code",
+                    "Both people confirm the code, and each side names the other"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "nearby",
+            "title": "Nearby",
+            "question": "Which nodes are on this network?",
+            "state": {
+              "is": "planned",
+              "phase": 6,
+              "says": [
+                "Nodes that anyrig finds on the local network. Finding one connects nothing: you still connect it by hand."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Found here",
+                  "columns": [
+                    "Node",
+                    "Address",
+                    "Version",
+                    "Connected"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "sharing",
+            "title": "What I share",
+            "question": "What may each node do with my own things?",
+            "state": {
+              "is": "planned",
+              "phase": 6,
+              "says": [
+                "Each connection has its own page. Direct is for the node at the other end. Indirect is for the nodes behind it, and needs direct.",
+                "Accounts and servers are shared one by one, each with its own caps."
+              ],
+              "parts": [
+                {
+                  "kind": "switches",
+                  "title": "For each connection",
+                  "columns": [
+                    "Direct",
+                    "Indirect"
+                  ],
+                  "rows": [
+                    {
+                      "name": "Compute",
+                      "what": "Run work and open a shell on this computer",
+                      "starts": [
+                        "off",
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Use running servers",
+                      "what": "Reach a server that already runs",
+                      "starts": [
+                        "off",
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Start new servers",
+                      "what": "Start, extend and end their own servers with this computer's account",
+                      "starts": [
+                        "off",
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Get logins",
+                      "what": "Receive the login itself. Never passed on",
+                      "starts": [
+                        "off",
+                        "never"
+                      ]
+                    },
+                    {
+                      "name": "Update logins",
+                      "what": "Replace a login held here, without reading the old one",
+                      "starts": [
+                        "off",
+                        "never"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "settings",
+                  "title": "Limits for each connection",
+                  "rows": [
+                    {
+                      "name": "Dollars a day",
+                      "what": "The most it may spend with my accounts",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Longest hours",
+                      "what": "The latest end one of its servers may have",
+                      "starts": [
+                        "your cap"
+                      ]
+                    },
+                    {
+                      "name": "Servers at once",
+                      "what": "How many it may run",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Regions and types",
+                      "what": "Which ones it may start",
+                      "starts": [
+                        "you choose"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "passing-on",
+            "title": "What I pass on",
+            "question": "What may a node do with things that others gave me?",
+            "state": {
+              "is": "planned",
+              "phase": 6,
+              "says": [
+                "What one node gave you, you can let another one use, when the owner allows it. Every node on the way must agree, and one refusal ends it.",
+                "A switch that the owner does not allow is locked, and says why."
+              ],
+              "parts": [
+                {
+                  "kind": "switches",
+                  "title": "For each connection and each owner",
+                  "columns": [
+                    "Direct",
+                    "Indirect"
+                  ],
+                  "rows": [
+                    {
+                      "name": "Compute",
+                      "what": "Run work and open a shell on this computer",
+                      "starts": [
+                        "off",
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Use running servers",
+                      "what": "Reach a server that already runs",
+                      "starts": [
+                        "off",
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Start new servers",
+                      "what": "Start, extend and end their own servers with this computer's account",
+                      "starts": [
+                        "off",
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Get logins",
+                      "what": "Receive the login itself. Never passed on",
+                      "starts": [
+                        "off",
+                        "never"
+                      ]
+                    },
+                    {
+                      "name": "Update logins",
+                      "what": "Replace a login held here, without reading the old one",
+                      "starts": [
+                        "off",
+                        "never"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "guests",
+            "title": "Guests",
+            "question": "Who works on this computer, and within what limits?",
+            "state": {
+              "is": "planned",
+              "phase": 6,
+              "says": [
+                "Work of another node is locked into one folder of its own. It cannot see your files, your logins or your network."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Guest work",
+                  "columns": [
+                    "Node",
+                    "Work",
+                    "Cores",
+                    "Memory",
+                    "Disk",
+                    "Since"
+                  ]
+                },
+                {
+                  "kind": "settings",
+                  "title": "Limits for guests",
+                  "rows": [
+                    {
+                      "name": "Sandbox",
+                      "what": "One switch for direct and one for indirect",
+                      "starts": [
+                        "on"
+                      ]
+                    },
+                    {
+                      "name": "Cores",
+                      "what": "The most all guests use together",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Memory",
+                      "what": "The most all guests use together",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Disk",
+                      "what": "The most a guest's folder may hold",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Time",
+                      "what": "The longest one piece of work may run",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Jobs at once",
+                      "what": "How many may run together",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "GPU",
+                      "what": "Whether guests may use it",
+                      "starts": [
+                        "no"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "network",
+            "title": "Network settings",
+            "question": "May this computer take part at all?",
+            "state": {
+              "is": "planned",
+              "phase": 6,
+              "says": [
+                "The main switches, once for this computer. Off here means off for every connection."
+              ],
+              "parts": [
+                {
+                  "kind": "settings",
+                  "title": "The network",
+                  "rows": [
+                    {
+                      "name": "Connect to other nodes",
+                      "what": "The whole feature",
+                      "starts": [
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Accept connections",
+                      "what": "Listen on an address and a port of this computer",
+                      "starts": [
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "Find nodes nearby",
+                      "what": "Show nodes on the local network",
+                      "starts": [
+                        "off"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "switches",
+                  "title": "Main switches",
+                  "columns": [
+                    "My own",
+                    "Passed on"
+                  ],
+                  "rows": [
+                    {
+                      "name": "Compute",
+                      "what": "Off stops it for every connection",
+                      "starts": [
+                        "on",
+                        "on"
+                      ]
+                    },
+                    {
+                      "name": "Use running servers",
+                      "what": "Off stops it for every connection",
+                      "starts": [
+                        "on",
+                        "on"
+                      ]
+                    },
+                    {
+                      "name": "Start new servers",
+                      "what": "Off stops it for every connection",
+                      "starts": [
+                        "on",
+                        "on"
+                      ]
+                    },
+                    {
+                      "name": "Get logins",
+                      "what": "Off stops it for every connection",
+                      "starts": [
+                        "off",
+                        "never"
+                      ]
+                    },
+                    {
+                      "name": "Update logins",
+                      "what": "Off stops it for every connection",
+                      "starts": [
+                        "off",
+                        "never"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations",
+        "title": "Integrations",
+        "group": "Connect",
+        "key": "9",
+        "pages": [
+          {
+            "id": "clients",
+            "title": "Clients",
+            "question": "Which programs use anyrig, and how much?",
+            "state": {
+              "is": "planned",
+              "phase": 5,
+              "says": [
+                "A program such as fastgate hands anyrig a job and gets the result back. Each one is a client with its own name, limits and records."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Clients",
+                  "columns": [
+                    "Client",
+                    "Last seen",
+                    "Servers",
+                    "Spent this month",
+                    "Cap"
+                  ]
+                },
+                {
+                  "kind": "settings",
+                  "title": "Limits for each client",
+                  "rows": [
+                    {
+                      "name": "Dollars a day",
+                      "what": "Under your own cap",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Servers at once",
+                      "what": "How many it may run",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "Accounts",
+                      "what": "Which ones it may use",
+                      "starts": [
+                        "none"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "shared-machines",
+            "title": "Shared machines",
+            "question": "Who holds which machine?",
+            "state": {
+              "is": "planned",
+              "phase": 5,
+              "says": [
+                "A machine that is still up can take the next job before a new one starts. A hold says who uses it, and an idle machine ends by itself."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Holds",
+                  "columns": [
+                    "Machine",
+                    "Held by",
+                    "Since",
+                    "Idle for",
+                    "Ends"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "ai-agents",
+            "title": "AI agents",
+            "question": "What may an AI do with my machines?",
+            "state": {
+              "is": "planned",
+              "phase": 5,
+              "says": [
+                "An AI app connects over MCP and uses machines inside limits that you set. It has a name, permissions and records, as any client has."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Agents",
+                  "columns": [
+                    "Agent",
+                    "Last seen",
+                    "May start",
+                    "Spent today",
+                    "Cap"
+                  ]
+                },
+                {
+                  "kind": "settings",
+                  "title": "Limits for each agent",
+                  "rows": [
+                    {
+                      "name": "May look",
+                      "what": "See servers, runs and cost",
+                      "starts": [
+                        "you choose"
+                      ]
+                    },
+                    {
+                      "name": "May run",
+                      "what": "Run commands on servers you name",
+                      "starts": [
+                        "off"
+                      ]
+                    },
+                    {
+                      "name": "May start",
+                      "what": "Start servers under a cap",
+                      "starts": [
+                        "off"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "events",
+            "title": "Events",
+            "question": "What can other programs listen to?",
+            "state": {
+              "is": "planned",
+              "phase": 5,
+              "says": [
+                "A stream of what happens: a server started, a job ended, a cap came near. Programs follow it instead of asking again and again."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Events",
+                  "columns": [
+                    "Time",
+                    "What",
+                    "Server",
+                    "Client"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings",
+        "title": "Settings",
+        "group": "anyrig",
+        "key": "0",
+        "pages": [
+          {
+            "id": "general",
+            "title": "General",
+            "question": "How should anyrig look and behave?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "limits",
+            "title": "Defaults and caps",
+            "question": "What does a new server get, and what may it cost at most?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "in-force",
+            "title": "In force",
+            "question": "Which value counts now, and where does it come from?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "project",
+            "title": "Project file",
+            "question": "What does this project allow?",
+            "state": {
+              "is": "planned",
+              "phase": 1,
+              "says": [
+                "A project keeps an anyrig.toml in its root. It says which providers the project allows and what it may spend.",
+                "It can only narrow your own settings, never widen them, because any clone can hold one."
+              ],
+              "parts": [
+                {
+                  "kind": "settings",
+                  "title": "What the file can hold",
+                  "rows": [
+                    {
+                      "name": "Providers",
+                      "what": "The ones this project may use",
+                      "starts": [
+                        "none"
+                      ]
+                    },
+                    {
+                      "name": "Region",
+                      "what": "Where its servers start",
+                      "starts": [
+                        "the account's"
+                      ]
+                    },
+                    {
+                      "name": "Dollars a day",
+                      "what": "The lower of this and your own cap counts",
+                      "starts": [
+                        "your cap"
+                      ]
+                    },
+                    {
+                      "name": "Longest hours",
+                      "what": "The lower of this and your own cap counts",
+                      "starts": [
+                        "your cap"
+                      ]
+                    },
+                    {
+                      "name": "Pools",
+                      "what": "Needs by name: cores, memory, GPU. Never a machine",
+                      "starts": [
+                        "none"
+                      ]
+                    },
+                    {
+                      "name": "Labels",
+                      "what": "They go on every server the project starts",
+                      "starts": [
+                        "none"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "notifications",
+            "title": "Notifications",
+            "question": "When should anyrig tell me something?",
+            "state": {
+              "is": "planned",
+              "phase": 4,
+              "says": [
+                "anyrig will tell you before a cap is reached, when a server stands idle, and when an end did not go as planned."
+              ],
+              "parts": [
+                {
+                  "kind": "settings",
+                  "title": "Tell me",
+                  "rows": [
+                    {
+                      "name": "Before a cap is reached",
+                      "what": "At a share of the cap that you choose",
+                      "starts": [
+                        "80%"
+                      ]
+                    },
+                    {
+                      "name": "When a server is idle",
+                      "what": "After a time that you choose",
+                      "starts": [
+                        "on"
+                      ]
+                    },
+                    {
+                      "name": "When an end fails",
+                      "what": "It cannot be turned off, because the server may still bill",
+                      "starts": [
+                        "always"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "title": "Health",
+        "group": "anyrig",
+        "key": "H",
+        "pages": [
+          {
+            "id": "problems",
+            "title": "Problems",
+            "question": "What is wrong, and how do I fix it?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
+            "id": "service",
+            "title": "Background service",
+            "question": "Is anyrig watching while no terminal is open?",
+            "state": {
+              "is": "planned",
+              "phase": 1,
+              "says": [
+                "A small service will watch your servers and finish clean-ups while no terminal is open.",
+                "A server's own end never depends on it: each server ends itself."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "What it works on",
+                  "columns": [
+                    "Work",
+                    "Last done",
+                    "Next",
+                    "Result"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "checks",
+            "title": "Records check",
+            "question": "Do my records match what the providers say?",
+            "state": {
+              "is": "planned",
+              "phase": 4,
+              "says": [
+                "anyrig will ask each provider for everything the account holds and compare it with its own records. What is left over shows here, with what it costs."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Differences",
+                  "columns": [
+                    "Account",
+                    "What",
+                    "In the records",
+                    "At the provider",
+                    "Costs per day"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "backups",
+            "title": "Backups",
+            "question": "Can I get my records back?",
+            "state": {
+              "is": "planned",
+              "phase": 4,
+              "says": [
+                "Copies of the database, made on a schedule and before every change of its shape, and a way to put one back."
+              ],
+              "parts": [
+                {
+                  "kind": "table",
+                  "title": "Copies",
+                  "columns": [
+                    "Made",
+                    "Reason",
+                    "Size",
+                    "Checked"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "help",
+        "title": "Help",
+        "group": "anyrig",
+        "key": "?",
+        "pages": [
+          {
+            "id": "help",
+            "title": "Help",
+            "question": "How does this work?",
+            "state": {
+              "is": "ready"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

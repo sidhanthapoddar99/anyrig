@@ -59,6 +59,7 @@ dependencies = [
  "anyrig-base",
  "anyrig-config",
  "anyrig-inventory",
+ "anyrig-pages",
  "anyrig-providers",
  "anyrig-service",
  "anyrig-store",

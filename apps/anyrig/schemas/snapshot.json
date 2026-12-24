@@ -42,26 +42,6 @@
       "description": "An account in the config.",
       "type": "object",
       "properties": {
-        "cap_day": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usd"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "cap_month": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usd"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "default": {
           "description": "Whether it pays when nobody names one.",
           "type": "boolean"
@@ -359,6 +339,61 @@
         "pull"
       ]
     },
+    "Limit": {
+      "description": "One cap that a person can set, and how much of it is taken.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, or nothing for all accounts together.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at_least": {
+          "description": "True when some cost in it cannot be told. `used` is then the least it can be.",
+          "type": "boolean"
+        },
+        "cap": {
+          "description": "Nothing when none is set.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "left": {
+          "description": "What a new server may still cost. Nothing without a cap, and nothing when `at_least` is true.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reserved": {
+          "description": "Set aside for the open servers and not spent yet.",
+          "$ref": "#/$defs/Usd"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "used": {
+          "$ref": "#/$defs/Usd"
+        }
+      },
+      "required": [
+        "span",
+        "used",
+        "reserved",
+        "at_least"
+      ]
+    },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
@@ -391,6 +426,37 @@
         "name",
         "ssh",
         "description"
+      ]
+    },
+    "Problem": {
+      "description": "Something that needs a person, and what to do about it.",
+      "type": "object",
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "server": {
+          "description": "The server it is about, when it is one of `servers`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cause",
+        "message",
+        "fix"
       ]
     },
     "ProviderView": {
@@ -886,6 +952,13 @@
             "$ref": "#/$defs/CopyView"
           }
         },
+        "limits": {
+          "description": "All accounts together first, then each account in the order of the config: its day, then its month.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Limit"
+          }
+        },
         "own_servers": {
           "type": "array",
           "items": {
@@ -896,7 +969,7 @@
           "description": "What needs a person. Empty when all is well.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Refusal"
+            "$ref": "#/$defs/Problem"
           }
         },
         "providers": {
@@ -936,6 +1009,7 @@
         "runs",
         "copies",
         "spending",
+        "limits",
         "providers",
         "accounts",
         "own_servers",
@@ -943,8 +1017,23 @@
         "problems"
       ]
     },
+    "Span": {
+      "description": "The time a cap counts.",
+      "oneOf": [
+        {
+          "description": "The last 24 hours, so not since midnight.",
+          "type": "string",
+          "const": "day"
+        },
+        {
+          "description": "Since the first of this month.",
+          "type": "string",
+          "const": "month"
+        }
+      ]
+    },
     "Spending": {
-      "description": "What it cost. A day and a month begin at midnight in this computer's time zone.",
+      "description": "What it cost. A day and a month begin at midnight in this computer's time zone. A cap counts its day\notherwise, so hold a cap only against its own row in `limits`.",
       "type": "object",
       "properties": {
         "at_least": {
@@ -963,26 +1052,6 @@
           "items": {
             "$ref": "#/$defs/Share"
           }
-        },
-        "cap_day": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usd"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "cap_month": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usd"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "days": {
           "description": "The last 30 days, oldest first, today last.",

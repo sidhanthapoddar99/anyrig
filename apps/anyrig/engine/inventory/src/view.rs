@@ -29,12 +29,23 @@ pub struct Snapshot {
     /// Newest first.
     pub copies: Vec<CopyView>,
     pub spending: Spending,
+    /// All accounts together first, then each account in the order of the config: its day, then its month.
+    pub limits: Vec<Limit>,
     pub providers: Vec<ProviderView>,
     pub accounts: Vec<AccountView>,
     pub own_servers: Vec<OwnServerView>,
     pub settings: Settings,
     /// What needs a person. Empty when all is well.
-    pub problems: Vec<Refusal>,
+    pub problems: Vec<Problem>,
+}
+
+/// Something that needs a person, and what to do about it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Problem {
+    #[serde(flatten)]
+    pub refusal: Refusal,
+    /// The server it is about, when it is one of `servers`.
+    pub server: Option<RecordId>,
 }
 
 /// This computer.
@@ -123,7 +134,8 @@ pub struct CopyView {
     pub ended_at: Option<Timestamp>,
 }
 
-/// What it cost. A day and a month begin at midnight in this computer's time zone.
+/// What it cost. A day and a month begin at midnight in this computer's time zone. A cap counts its day
+/// otherwise, so hold a cap only against its own row in `limits`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Spending {
     pub zone: String,
@@ -133,8 +145,6 @@ pub struct Spending {
     pub per_hour: Usd,
     /// Set aside for the open servers and not spent yet.
     pub still_reserved: Usd,
-    pub cap_day: Option<Usd>,
-    pub cap_month: Option<Usd>,
     /// The last 30 days, oldest first, today last.
     pub days: Vec<Day>,
     /// This month, the most expensive first.
@@ -142,6 +152,33 @@ pub struct Spending {
     pub by_project: Vec<Share>,
     /// True when the cost of some server cannot be told. The sums are then the least it can be.
     pub at_least: bool,
+}
+
+/// One cap that a person can set, and how much of it is taken.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Limit {
+    /// The account's name in the config, or nothing for all accounts together.
+    pub account: Option<String>,
+    pub span: Span,
+    /// Nothing when none is set.
+    pub cap: Option<Usd>,
+    pub used: Usd,
+    /// Set aside for the open servers and not spent yet.
+    pub reserved: Usd,
+    /// What a new server may still cost. Nothing without a cap, and nothing when `at_least` is true.
+    pub left: Option<Usd>,
+    /// True when some cost in it cannot be told. `used` is then the least it can be.
+    pub at_least: bool,
+}
+
+/// The time a cap counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Span {
+    /// The last 24 hours, so not since midnight.
+    Day,
+    /// Since the first of this month.
+    Month,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -178,8 +215,6 @@ pub struct AccountView {
     pub region: Option<String>,
     /// Whether it pays when nobody names one.
     pub default: bool,
-    pub cap_day: Option<Usd>,
-    pub cap_month: Option<Usd>,
     pub today: Usd,
     pub month: Usd,
     pub open_servers: usize,
