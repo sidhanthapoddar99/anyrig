@@ -87,7 +87,7 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 - Type sizes: `text-sm` for content, `text-xs` for meta, `text-title` for a page's name, `text-heading` for a part of it, `text-number` for the number in a card. The last three bring their own weight, so no component sets one but to take it away from a table's head.
 - `public/theme.js` sets the theme before the first paint. It is a file of its own, because the service allows no script inside the HTML. It allows no code made at run time either, so look at a new library once on the real service: the dev server sends no such policy.
 - An amount, a time, a date or a size never breaks over two lines, because half a price reads as another price. `lib/time.ts` and `lib/size.ts` join their parts with spaces that do not break, and a column of numbers never breaks inside a word.
-- A list goes by its own width, not by the window's, because the menu takes a part of the window. It says what it needs, and with less room its rows are stacked by the `stacked:` variant of `globals.css`.
+- A list goes by its own width, not by the window's, because the menu takes a part of the window. It says what it needs, and with less room its rows are stacked by the `stacked:` variant of `globals.css`. With `beside:` the facts of a stacked row stand side by side while there is room.
 - An address of a page goes through `components/page-link.tsx`, because the menu comes from the service and no type knows it. A test looks up every address in the source.
 - What config.toml holds is not known while it cannot be read. A page then says "not known" and never "none".
 - The logo comes from `assets/`, black on light and white on dark.

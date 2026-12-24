@@ -16,7 +16,7 @@ const name: Column<Server> = {
   cell: (server) => (
     <>
       <RowLink to={`/server/${server.id}`}>{server.name}</RowLink>
-      <span className="block text-xs text-fg-2">{server.project ?? "No project"}</span>
+      <span className="block text-xs text-fg-2 beside:ml-2 beside:inline">{server.project ?? "No project"}</span>
     </>
   ),
 };
