@@ -49,7 +49,7 @@ export function Search({ open, onOpenChange }: Props) {
 }
 
 function Results({ onDone }: { onDone: () => void }) {
-  const menu = useMenu();
+  const { sections: menu } = useMenu();
   const { servers } = useSnapshot();
   const now = useNow();
   const navigate = useNavigate();

@@ -33,3 +33,9 @@ const isPlanned = (page: Page) => page.state.is === "planned";
 /** Whether nothing in a section works yet. */
 export const allPlanned = (section: Section) => section.pages.every(isPlanned);
 export { isPlanned };
+
+/** A phase of the work as a person reads it: `Phase 6 · multi node`. The names come with the menu, phase 1 first. */
+export function phaseText(phases: string[], phase: number): string {
+  const name = phases[phase - 1];
+  return name ? `Phase ${phase} · ${name}` : `Phase ${phase}`;
+}

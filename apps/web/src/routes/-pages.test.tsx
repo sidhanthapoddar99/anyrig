@@ -4,8 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { Loading, SignedOut, Stopped } from "@/layout/gate/screens";
 import { type Page, type Section, ServiceError } from "@/lib/api";
-import { addressOf, findPage, placeOf } from "@/lib/pages";
-import { phaseName } from "@/lib/phases";
+import { addressOf, findPage, phaseText, placeOf } from "@/lib/pages";
 import { Planned } from "@/modules/planned";
 import answer from "../../../anyrig/schemas/samples/pages.json";
 import { READY } from "./-ready";
@@ -28,10 +27,12 @@ test("every page that works has its component, and no component is left over", (
 const planned = all.flatMap(([address, page]) => (page.state.is === "planned" ? [{ address, page, plan: page.state }] : []));
 
 test.each(planned)("draws the plan of $address", ({ page, plan }) => {
-  const html = renderToStaticMarkup(<Planned page={page} plan={plan} />);
-  const text = draw(<Planned page={page} plan={plan} />);
-  expect(phaseName(plan.phase)).toContain("·");
-  for (const said of [page.title, page.question, phaseName(plan.phase), ...plan.says]) expect(text).toContain(said);
+  const phase = phaseText(answer.result.phases, plan.phase);
+  const drawn = <Planned page={page} plan={plan} phase={phase} />;
+  const html = renderToStaticMarkup(drawn);
+  const text = draw(drawn);
+  expect(phase).toContain("·");
+  for (const said of [page.title, page.question, phase, ...plan.says]) expect(text).toContain(said);
   for (const part of plan.parts) {
     expect(text).toContain(part.title);
     const inside = part.kind === "points" ? part.points : part.kind === "table" ? part.columns : part.rows.flatMap((row) => [row.name, row.what]);
@@ -69,7 +70,10 @@ test("each screen before the page says what to do", () => {
   const used = new ServiceError("not-allowed", "This link was used already, or it is an old one", "");
   expect(draw(<SignedOut why={used} />)).toContain("This link was used already");
   expect(draw(<Stopped error={new ServiceError("no-answer", "", "")} />)).toContain("anyrig serve");
+  const notKept = new ServiceError("not-kept", "The browser refused", "Allow this page to store data");
+  expect(draw(<SignedOut why={notKept} />)).toContain("Allow this page to store data");
   const newer = draw(<Stopped error={new ServiceError("newer-schema", "It is newer", "Reload the page")} />);
+  expect(newer.match(/Reload the page/g)).toHaveLength(1);
   expect(newer).toContain("This page is too old");
   expect(newer).toContain("It is newer");
 });

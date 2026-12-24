@@ -17,6 +17,32 @@ export function capText(limit: Limit, known: boolean): string {
   return limit.cap === null ? "none" : price(limit.cap);
 }
 
+/** What is spent and what is set aside, in one sentence for somebody who cannot see the bar. */
+export const takenText = (limit: Limit, cap: number) =>
+  `${SPAN[limit.span]}: ${spent(limit.used, limit.at_least)} spent and ${money(limit.reserved)} set aside, of a cap of ${price(cap)}`;
+
+export interface Taken {
+  /** Parts of the cap in whole percent. Together they never pass 100. */
+  used: number;
+  reserved: number;
+  tone: "calm" | "near" | "over";
+}
+
+/**
+ * How much of a cap is taken. What is set aside counts as much as what is spent, because neither is there for
+ * a new server. From four fifths on it warns, and at the cap it says so.
+ */
+export function taken({ used, reserved }: Limit, cap: number): Taken {
+  const share = (micros: number) => (cap > 0 ? Math.min(1, micros / cap) : 1);
+  const both = share(used + reserved);
+  const spentPart = Math.floor(share(used) * 100);
+  return {
+    used: spentPart,
+    reserved: Math.floor(both * 100) - spentPart,
+    tone: both >= 1 ? "over" : both >= 0.8 ? "near" : "calm",
+  };
+}
+
 /** What a new server may still cost. */
 export function leftText(limit: Limit, known: boolean): string {
   if (!known) return "not known";

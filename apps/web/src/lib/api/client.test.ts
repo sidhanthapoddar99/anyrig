@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { ask } from "./client";
 import { TOKEN } from "./session";
+import { signIn } from "./sign-in";
 
 const result = z.object({ version: z.string() });
 const question = { path: "/api/version", result, signedIn: false } as const;
@@ -80,4 +81,16 @@ test("a 401 signs out, and leaves a newer token of another tab alone", async () 
   });
   await expect(ask({ ...question, signedIn: true })).rejects.toMatchObject({ cause: "signed-out" });
   expect(kept.get(TOKEN)).toBe("new");
+});
+
+test("says so when the browser refuses to keep the sign-in", async () => {
+  answer('{"schema":1,"ok":true,"result":{"token":"t0"}}');
+  await signIn("key");
+  expect(kept.get(TOKEN)).toBe("t0");
+  vi.stubGlobal("localStorage", {
+    setItem: () => {
+      throw new DOMException("denied", "SecurityError");
+    },
+  });
+  await expect(signIn("key")).rejects.toMatchObject({ cause: "not-kept", message: expect.stringContaining("used up") });
 });

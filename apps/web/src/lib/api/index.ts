@@ -1,5 +1,5 @@
 export { asServiceError, type Refusal, ServiceError } from "./client";
-export { menuQuery, type Page, type Part, type Plan, type Row, type Section } from "./menu";
+export { type Menu, menuQuery, type Page, type Part, type Plan, type Row, type Section } from "./menu";
 export { forgetToken, takeKey, TOKEN } from "./session";
 export { signIn } from "./sign-in";
 export {

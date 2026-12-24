@@ -19,7 +19,7 @@ const STATES: [string, Tone, string][] = [
   ["Running", "good", "It is in use, and it ends by itself."],
   ["Ending", "warn", "It is being ended. It may bill until the provider says that it is gone."],
   ["Past its end", "bad", "It had to be gone by now, and the provider has not said so."],
-  ["Gone", "plain", "The provider says that it is gone. Nothing bills any more."],
+  ["Gone", "plain", "The provider says that it is gone."],
 ];
 
 const COMMANDS: [string, string][] = [

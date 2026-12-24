@@ -24,14 +24,14 @@ export function RunningServers({ page }: PageProps) {
       {servers.length === 0 ? (
         <Empty
           icon={Icon}
-          title="No server runs"
+          title="No open server"
           action={
             <PageLink to="/servers/past" className={buttonLook()}>
               See past servers
             </PageLink>
           }
         >
-          Nothing bills now. A server shows here from the moment it is asked for until it is gone.
+          anyrig has no open server. One that was started elsewhere does not show here.
         </Empty>
       ) : (
         <div className="flex flex-col gap-4">

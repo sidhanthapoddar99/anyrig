@@ -101,6 +101,8 @@ const field = z.intersection(
     key: z.string(),
     title: z.string(),
     what: z.string(),
+    /** The ID of the settings page it stands on, and its heading there. */
+    page: z.string(),
     group: z.string(),
     value: z.unknown(),
     default: z.unknown(),

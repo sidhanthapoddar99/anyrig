@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Limit, Run, Server } from "./api";
 import { ServiceError } from "./api";
-import { capText, leftText, spent } from "./limits";
+import { capText, leftText, spent, taken, takenText } from "./limits";
 import { commandLine, runSays } from "./run-state";
 import { serverSays } from "./server-state";
 import { serviceState } from "./service-state";
@@ -52,6 +52,18 @@ test("what is left of a cap is told only when it is known", () => {
   expect(capText({ ...limit, cap: null }, false)).toBe("not known");
   expect(capText({ ...limit, cap: null }, true)).toBe("none");
   expect(spent(1_000_000, true)).toBe("at least $1.00");
+});
+
+test("what is set aside takes as much of a cap as what is spent", () => {
+  const cap = 40_000_000;
+  const limit = { span: "day", used: 10_750_000, reserved: 14_240_000, at_least: false } as Limit;
+  expect(taken(limit, cap)).toEqual({ used: 26, reserved: 36, tone: "calm" });
+  expect(takenText(limit, cap)).toBe("Last 24 hours: $10.75 spent and $14.24 set aside, of a cap of $40.00");
+  // Neither alone comes near the cap, and both together do.
+  expect(taken({ ...limit, reserved: 21_250_000 }, cap)).toMatchObject({ tone: "near" });
+  expect(taken({ ...limit, reserved: 29_250_000 }, cap)).toEqual({ used: 26, reserved: 74, tone: "over" });
+  expect(taken({ ...limit, used: 50_000_000 }, cap)).toEqual({ used: 100, reserved: 0, tone: "over" });
+  expect(taken({ ...limit, used: 0, reserved: 0 }, 0)).toMatchObject({ tone: "over" });
 });
 
 const failed = (cause: string) => new ServiceError(cause, "", "");

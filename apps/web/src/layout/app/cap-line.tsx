@@ -19,7 +19,7 @@ export function CapLine({ onLeave }: { onLeave?: () => void }) {
       </span>
       {limit.cap !== null && (
         <span className="mt-1.5 block">
-          <Meter label="Used of the cap for a day" used={limit.used} most={limit.cap} />
+          <Meter limit={limit} />
         </span>
       )}
     </PageLink>

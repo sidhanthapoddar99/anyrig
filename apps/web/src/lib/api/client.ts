@@ -20,8 +20,8 @@ const failure = z.object({ schema: z.literal(SCHEMA), ok: z.literal(false), erro
 
 /**
  * A refusal by the service, or no readable answer from it. `cause` is stable; the texts are for people.
- * Beside the service's own causes there are `signed-out`, `no-answer`, `unreadable-answer`,
- * `newer-schema` and `older-schema`.
+ * Beside the service's own causes there are `signed-out`, `no-answer`, `not-kept`,
+ * `unreadable-answer`, `newer-schema` and `older-schema`.
  */
 export class ServiceError extends Error {
   readonly cause: string;
@@ -50,7 +50,7 @@ const unreadable = () =>
   new ServiceError(
     "unreadable-answer",
     "The anyrig service gave an answer this page cannot read",
-    "Reload the page. If it stays, update anyrig",
+    "If it stays after a reload, update anyrig",
   );
 
 type Path = `/api/${string}`;

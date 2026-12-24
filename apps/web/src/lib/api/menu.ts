@@ -21,8 +21,13 @@ const page = z.object({ id: z.string(), title: z.string(), question: z.string(),
 
 const section = z.object({ id: z.string(), title: z.string(), group: z.string(), pages: z.array(page).min(1) });
 
-export const menu = z.object({ sections: z.array(section).min(1) });
+export const menu = z.object({
+  sections: z.array(section).min(1),
+  /** What each phase of the work is called, phase 1 first. */
+  phases: z.array(z.string()),
+});
 
+export type Menu = z.infer<typeof menu>;
 export type Section = z.infer<typeof section>;
 export type Page = z.infer<typeof page>;
 export type Plan = Extract<Page["state"], { is: "planned" }>;
@@ -33,6 +38,5 @@ export type Row = z.infer<typeof row>;
 export const menuQuery = queryOptions({
   queryKey: ["menu"],
   queryFn: ({ signal }) => ask({ path: "/api/pages", result: menu, signedIn: false, signal }),
-  select: (data) => data.sections,
   staleTime: Number.POSITIVE_INFINITY,
 });

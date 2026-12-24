@@ -3,19 +3,18 @@ import { Tag } from "@/components/badge";
 import { Page, Part as Box } from "@/components/page";
 import { SettingsGroup, SettingsGroups } from "@/components/settings";
 import type { Page as MenuPage, Part, Plan } from "@/lib/api";
-import { phaseName } from "@/lib/phases";
 import { LockedSetting } from "./components/locked-setting";
 import { LockedSwitches } from "./components/locked-switches";
 import { PlannedTable } from "./components/planned-table";
 
 /** A page that is not built yet, drawn as it will look, from its description in the menu alone. */
-export function Planned({ page, plan }: { page: MenuPage; plan: Plan }) {
+export function Planned({ page, plan, phase }: { page: MenuPage; plan: Plan; phase: string }) {
   const isSettings = plan.parts.some((part) => part.kind === "settings" || part.kind === "switches");
   return (
     <Page
       title={page.title}
       question={page.question}
-      mark={<Tag>{phaseName(plan.phase)}</Tag>}
+      mark={<Tag>{phase}</Tag>}
       width={isSettings ? "settings" : "overview"}
     >
       <div className="flex gap-3 rounded-card bg-bg-2 p-4">

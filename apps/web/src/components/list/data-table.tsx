@@ -18,18 +18,20 @@ interface Props<Row> {
   columns: Column<Row>[];
   rows: Row[];
   rowId: (row: Row) => string;
+  /** Gives every column the same width, so the columns of several lists stand under each other. */
+  even?: boolean;
 }
 
 /**
  * A list. On a phone each row becomes a block of names and values, because a wide table cannot be read
  * there. The roles are written out, because a table that is not laid out as one loses them.
  */
-export function DataTable<Row>({ label, columns, rows, rowId }: Props<Row>) {
+export function DataTable<Row>({ label, columns, rows, rowId, even = false }: Props<Row>) {
   const [shown, setShown] = useState(STEP);
   return (
     <div className="min-w-0">
       <div className="sm:overflow-x-auto">
-        <table role="table" aria-label={label} className="w-full text-left max-sm:block">
+        <table role="table" aria-label={label} className={cn("w-full text-left max-sm:block", even && "sm:table-fixed")}>
           <thead role="rowgroup" className="max-sm:sr-only">
             <tr role="row" className="border-b border-border-1">
               {columns.map(({ head, number }) => (

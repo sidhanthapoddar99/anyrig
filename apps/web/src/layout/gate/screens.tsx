@@ -34,7 +34,10 @@ export function SignedOut({ why }: { why: ServiceError | null }) {
     <Middle title="Sign in to anyrig">
       {why && (
         <div role="alert" className="w-full text-left">
-          <Callout tone="warn" title={why.message} />
+          <Callout tone="warn" title={why.message}>
+            {/* The service's own fix is the command below. */}
+            {why.cause === "not-kept" && why.fix}
+          </Callout>
         </div>
       )}
       <p className="text-fg-2">Run this command in a terminal on this computer, and open the link it prints. The link works once.</p>
@@ -42,6 +45,8 @@ export function SignedOut({ why }: { why: ServiceError | null }) {
     </Middle>
   );
 }
+
+const RELOAD = "Reload the page";
 
 const TITLES: Record<string, string> = {
   "no-answer": "anyrig is not running",
@@ -56,15 +61,18 @@ export function Stopped({ error }: { error: ServiceError }) {
     <Middle title={TITLES[error.cause] ?? "anyrig cannot show this"}>
       <div role="alert" className="wrap-anywhere">
         <p>{error.message}</p>
-        <p className="mt-1 text-fg-2">
-          {gone ? "Start it with this command. This page goes on by itself once it answers." : error.fix}
-        </p>
+        {/* The button says it already. */}
+        {error.fix !== RELOAD && (
+          <p className="mt-1 text-fg-2">
+            {gone ? "Start it with this command. This page goes on by itself once it answers." : error.fix}
+          </p>
+        )}
       </div>
       {gone ? (
         <CopyText text={START} what="the command" className="w-full" />
       ) : (
         <Button look="main" onClick={() => location.reload()}>
-          Reload the page
+          {RELOAD}
         </Button>
       )}
     </Middle>

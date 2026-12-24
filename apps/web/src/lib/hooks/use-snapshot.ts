@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { menuQuery, type Section, type Snapshot, snapshotQuery } from "@/lib/api";
+import { type Menu, menuQuery, type Snapshot, snapshotQuery } from "@/lib/api";
 
 /** The numbers. Only for what stands inside the gate, which draws nothing before they are there. */
 export function useSnapshot(): Snapshot {
@@ -9,7 +9,7 @@ export function useSnapshot(): Snapshot {
 }
 
 /** The menu. Only inside the gate, as the numbers. */
-export function useMenu(): Section[] {
+export function useMenu(): Menu {
   const { data } = useQuery({ ...menuQuery, enabled: false });
   if (!data) throw new Error("There is no menu yet");
   return data;

@@ -9,7 +9,7 @@ import { SubMenu } from "./sub-menu";
 
 /** The menu. A section with several pages opens a menu of its own, with a way back. */
 export function Sidebar({ onLeave }: { onLeave?: () => void }) {
-  const menu = useMenu();
+  const { sections: menu } = useMenu();
   const { servers, problems } = useSnapshot();
   const address = useRouterState({ select: (state) => state.location.pathname });
   const here = placeOf(menu, address, (id) => servers.some((server) => server.id === id && !server.open));

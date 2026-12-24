@@ -33,7 +33,7 @@ const CapCard = ({ limit, known }: { limit: Limit; known: boolean }) => (
       known ? "No cap is set" : "Its cap is not known"
     ) : (
       <>
-        <Meter label={`Used of the cap, ${SPAN[limit.span].toLowerCase()}`} used={limit.used} most={limit.cap} />
+        <Meter limit={limit} />
         <p className="mt-1.5">
           of {price(limit.cap)}. Left: {leftText(limit, known)}
         </p>

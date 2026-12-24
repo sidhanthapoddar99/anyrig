@@ -21,8 +21,8 @@ const columns = (known: boolean): Column<Limit>[] => [
       <>
         {spent(limit.used, limit.at_least)}
         {limit.cap !== null && (
-          <span className="mt-1.5 ml-auto block w-28 max-sm:ml-0">
-            <Meter label="Used of this cap" used={limit.used} most={limit.cap} />
+          <span className="mt-1.5 ml-auto block w-28 max-w-full max-sm:ml-0">
+            <Meter limit={limit} />
           </span>
         )}
       </>
@@ -34,7 +34,7 @@ const columns = (known: boolean): Column<Limit>[] => [
 
 function Rows({ label, limits }: { label: string; limits: Limit[] }) {
   const known = useConfigProblems().length === 0;
-  return <DataTable label={label} columns={columns(known)} rows={limits} rowId={(limit) => limit.span} />;
+  return <DataTable label={label} columns={columns(known)} rows={limits} rowId={(limit) => limit.span} even />;
 }
 
 /** Each cap, and what is taken of it. */
@@ -60,6 +60,7 @@ export function Limits({ page }: PageProps) {
         </Part>
       ))}
       <div className="text-fg-2">
+        <p>The first part of a bar is what is spent. The paler part after it is what is set aside.</p>
         <p>A day is the last 24 hours, not the time since midnight. A month begins on its first day.</p>
         <p>
           Set aside is what the open servers can still cost until they end. A new server has to fit into what is left under

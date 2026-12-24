@@ -23,6 +23,7 @@ test.each([
   ["AccountView", shape.accounts.element.shape],
   ["OwnServerView", shape.own_servers.element.shape],
   ["Settings", shape.settings.shape],
+  ["SettingView", shape.settings.shape.fields.element.def.left.shape],
   ["Setting", shape.settings.shape.in_force.element.shape],
   ["Problem", shape.problems.element.shape],
 ])("reads every value of %s", (name, read) => {
