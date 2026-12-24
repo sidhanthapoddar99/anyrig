@@ -6,6 +6,7 @@ import { Days } from "@/components/chart/days";
 import { Runs } from "@/components/list/runs";
 import { OpenServers } from "@/components/list/servers";
 import { Page, Part } from "@/components/page";
+import { Unread } from "@/components/unread";
 import { buttonLook } from "@/components/ui/button";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import type { PageProps } from "@/lib/page-props";
@@ -22,8 +23,10 @@ const More = ({ to }: { to: string }) => (
 
 /** What runs, what it costs and what needs a person. A new computer sees the first steps instead. */
 export function Overview({ page }: PageProps) {
-  const { servers, runs, spending, problems, computer } = useSnapshot();
+  const { servers, open_servers, runs, spending, problems, computer } = useSnapshot();
   const open = servers.filter((server) => server.open);
+  // A record that cannot be read proves that something has run here.
+  const isNew = servers.length === 0 && open_servers === 0 && !spending.at_least;
   return (
     <Page title={page.title} question={page.question} width="overview">
       {problems.length > 0 && (
@@ -38,7 +41,7 @@ export function Overview({ page }: PageProps) {
           Update with: anyrig update
         </Callout>
       )}
-      {servers.length === 0 ? (
+      {isNew ? (
         <FirstSteps />
       ) : (
         <>
@@ -50,7 +53,9 @@ export function Overview({ page }: PageProps) {
             </p>
           )}
           <Part title="Open servers" side={<More to="/servers/running" />}>
-            {open.length > 0 ? <OpenServers servers={open} /> : <p className="text-fg-2">No server runs now.</p>}
+            <Unread />
+            {open.length > 0 && <OpenServers servers={open} />}
+            {open_servers === 0 && <p className="text-fg-2">No server runs now.</p>}
           </Part>
           <Part title="Cost of each day" side={<More to="/spending/cost" />}>
             <Card>

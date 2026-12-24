@@ -8,7 +8,7 @@
 │                      │ ──────────────────╮ ╭ Needs attention ───────────────╮
 │ Money                │    of $400.00     │ │ ▲ 1 problem                    │
 │ Spending           5 │ ───────────────── │ │ press H to see more            │
-│ Catalog            6 │      set aside    │ │                                │
+│ Catalog            6 │ $11.42 set aside  │ │                                │
 │                      │ ──────────────────╯ ╰────────────────────────────────╯
 │ Connect              │ ────────────────────────────────── 5 columns hidden ─╮
 │ Accounts           7 │     NAME          TIME LEFT       COST    PER HOUR   │

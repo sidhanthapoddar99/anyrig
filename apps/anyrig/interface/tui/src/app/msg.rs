@@ -3,7 +3,7 @@
 use anyrig_inventory::view::Snapshot;
 use anyrig_types::cause::Refusal;
 use crossterm::event::{KeyEvent, MouseEvent};
-use jiff::Timestamp;
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 
 #[derive(Debug)]
@@ -14,6 +14,8 @@ pub(crate) enum Msg {
     Resized(u16, u16),
     /// What time it is.
     Tick(Timestamp),
+    /// Where this computer is now, asked with every read.
+    Zone(TimeZone),
     /// What was read, or why it could not be.
     Read(Result<Box<Snapshot>, Refusal>),
     /// A change was made or refused, and what stands there now.

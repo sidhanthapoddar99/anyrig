@@ -3,6 +3,7 @@ import { SearchX, Server as Icon } from "lucide-react";
 import { Empty } from "@/components/empty";
 import { OpenServers, PastServers } from "@/components/list/servers";
 import { Page } from "@/components/page";
+import { Unread } from "@/components/unread";
 import { Button, buttonLook } from "@/components/ui/button";
 import { useFilters } from "@/lib/hooks/use-filters";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
@@ -17,11 +18,13 @@ const NoMatch = () => (
 
 /** The servers that may still bill. */
 export function RunningServers({ page }: PageProps) {
-  const servers = useSnapshot().servers.filter((server) => server.open);
+  const { servers: all, open_servers } = useSnapshot();
+  const servers = all.filter((server) => server.open);
   const shown = useFiltered(servers);
   return (
     <Page title={page.title} question={page.question}>
-      {servers.length === 0 ? (
+      <Unread />
+      {open_servers === 0 && (
         <Empty
           icon={Icon}
           title="No open server"
@@ -33,7 +36,8 @@ export function RunningServers({ page }: PageProps) {
         >
           anyrig has no open server. One that was started elsewhere does not show here.
         </Empty>
-      ) : (
+      )}
+      {servers.length > 0 && (
         <div className="flex flex-col gap-4">
           <ServerFilters servers={servers} />
           {shown.length > 0 ? <OpenServers servers={shown} /> : <NoMatch />}

@@ -194,6 +194,12 @@ fn a_damaged_record_is_reported_and_stops_spending() {
         panic!("it is damaged")
     };
     assert_eq!(damaged.account, bad.account);
+    assert_eq!(damaged.kind, "reservation");
+    assert_eq!(
+        damaged.changed_at.as_millisecond(),
+        bad.changed_at.as_millisecond()
+    );
+    assert!(!damaged.is_newer && damaged.may_hold_a_cost() && !damaged.may_be_a_server());
     let refusal = store
         .list(true)
         .expect("read")
@@ -213,6 +219,37 @@ fn a_damaged_record_is_reported_and_stops_spending() {
             .len(),
         1
     );
+}
+
+#[test]
+fn bytes_that_are_no_text_damage_only_their_own_record() {
+    let (_dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    let (good, bad) = (record("good"), record("bad"));
+    store
+        .write(|change| {
+            change.put(&good)?;
+            change.put(&bad)
+        })
+        .expect("written");
+    let text = "CAST(x'41FF42' AS TEXT)";
+    for column in ["body", "kind", "profile", "owner", "provider_id"] {
+        store
+            .connection
+            .execute(
+                &format!("UPDATE records SET {column} = {text} WHERE id = ?1"),
+                [bad.id.as_str()],
+            )
+            .expect("damaged");
+        let records = store.list(false).expect("the rest can be read");
+        assert_eq!(records.sound, std::slice::from_ref(&good), "{column}");
+        assert_eq!(records.damaged.len(), 1);
+        let one = store.get(&bad.id).expect("read");
+        assert!(matches!(one, Some(Row::Damaged(_))));
+    }
+    let damaged = &store.list(false).expect("read").damaged[0];
+    assert_eq!(damaged.account.profile, "A\u{fffd}B");
+    assert!(damaged.may_be_a_server(), "its kind cannot be read");
 }
 
 const NEXT: &str = "ALTER TABLE records ADD COLUMN note TEXT;";

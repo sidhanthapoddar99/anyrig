@@ -121,6 +121,10 @@ impl App {
                 self.now = now;
                 Vec::new()
             }
+            Msg::Zone(zone) => {
+                self.zone = zone;
+                Vec::new()
+            }
             Msg::Resized(width, height) => {
                 self.terminal.size = (width, height);
                 self.mouse_at = None;

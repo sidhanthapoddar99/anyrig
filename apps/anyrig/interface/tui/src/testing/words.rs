@@ -126,12 +126,75 @@ fn the_menu_says_what_is_left_and_when_it_is_nearly_gone() {
 }
 
 #[test]
+fn a_server_shows_what_is_still_set_aside_and_not_all_that_ever_was() {
+    let mut home = samples::full();
+    let server = home.servers.iter_mut().find(|it| it.name == "loom-bench");
+    let server = server.expect("a server that runs");
+    server.most_it_can_cost = Usd::parse("6.57");
+    server.still_reserved = Usd::parse("1.23");
+    let stage = opened(&home, "loom-bench", "servers", SIZE);
+    stage.shows("$1.23, for the time until");
+    assert!(!stage.has("6.57"), "{}", stage.text());
+}
+
+#[test]
+fn an_open_server_that_cannot_be_read_is_counted_everywhere() {
+    let mut home = samples::empty();
+    home.open_servers = 1;
+    home.spending.open_at_least = true;
+    home.spending.at_least = true;
+    for limit in &mut home.limits {
+        limit.at_least = true;
+    }
+    let stage = Stage::new(home.clone(), SIZE, "overview");
+    for words in ["●1", "● 1 server", "at least $0.00/h", "≥ $0.00/h"] {
+        stage.shows(words);
+    }
+    assert!(!stage.has("Begin here"), "{}", stage.text());
+    let stage = Stage::new(home, SIZE, "servers");
+    stage.shows("No open server can be read. Press H");
+    let mut home = samples::full();
+    home.open_servers += 2;
+    Stage::new(home, SIZE, "servers").shows("2 more cannot be read");
+}
+
+#[test]
+fn what_is_set_aside_is_the_least_it_can_be_beside_a_cap_that_cannot_be_told() {
+    let mut home = samples::full();
+    home.spending.open_at_least = true;
+    let stage = Stage::new(home.clone(), SIZE, "spending/limits");
+    stage.shows("╍ at least $11.42");
+    let stage = Stage::new(home, SIZE, "spending/cost");
+    stage.shows("at least $11.42");
+    stage.shows("at least $4.95032/h");
+}
+
+#[test]
+fn caps_accounts_and_defaults_are_not_known_beside_a_file_that_cannot_be_read() {
+    let home = samples::wrong_file();
+    Stage::new(home.clone(), SIZE, "spending/limits")
+        .shows("Your caps are in that file, so they are not known.");
+    for page in ["accounts/cloud", "settings/limits", "settings/general"] {
+        let stage = Stage::new(home.clone(), SIZE, page);
+        stage.shows("not known");
+        assert!(!stage.has("No account"), "{}", stage.text());
+    }
+}
+
+#[test]
 fn no_tile_cuts_its_words() {
-    for page in ["overview", "spending/cost"] {
-        for width in [80, 100, 120, 132, 160, 200] {
-            let stage = Stage::new(samples::full(), (width, 40), page);
-            let tiles = stage.text().lines().skip(2).take(9).collect::<String>();
-            assert!(!tiles.contains('…'), "{page} at {width}\n{}", stage.text());
+    let mut home = samples::full();
+    for is_whole in [true, false] {
+        home.spending.open_at_least = !is_whole;
+        for limit in &mut home.limits {
+            limit.at_least |= !is_whole;
+        }
+        for page in ["overview", "spending/cost"] {
+            for width in [80, 100, 120, 132, 160, 200] {
+                let stage = Stage::new(home.clone(), (width, 40), page);
+                let tiles = stage.text().lines().skip(2).take(9).collect::<String>();
+                assert!(!tiles.contains('…'), "{page} at {width}\n{}", stage.text());
+            }
         }
     }
 }

@@ -1,10 +1,12 @@
 //! How much of each cap is taken.
 
 use anyrig_config::Config;
-use anyrig_types::{cause::Refusal, money::Usd};
+use anyrig_store::Damaged;
+use anyrig_types::{cause::Refusal, money::Usd, server::ServerState};
 use jiff::{SignedDuration, Timestamp};
 
 use crate::{
+    damaged::hides_a_cost,
     spending::{Calendar, Cost, sum},
     view::{Limit, ServerView, Span},
 };
@@ -15,14 +17,13 @@ type Costs = [(ServerView, Option<Cost>)];
 /// spend two days' money within ten minutes.
 const DAY: SignedDuration = SignedDuration::from_hours(24);
 
-/// Two rows for all accounts together, then two for each account, also where no cap is set. `damaged` says
-/// that an open record cannot be read: it may belong to any account.
+/// Two rows for all accounts together, then two for each account, also where no cap is set.
 pub(crate) fn limits(
     costs: &Costs,
     calendar: &Calendar,
     config: &Config,
     now: Timestamp,
-    damaged: bool,
+    damaged: &[Damaged],
 ) -> Result<Vec<Limit>, Refusal> {
     let caps = &config.caps;
     let accounts = config
@@ -42,12 +43,10 @@ pub(crate) fn limits(
             };
             let used = sum(its()
                 .filter_map(|(_, cost)| cost.as_ref())
-                .map(|cost| cost.between(from, calendar.end)))?;
+                .map(|cost| cost.since(from)))?;
             let reserved = still_reserved(its())?;
-            let at_least = damaged
-                || its().any(|(server, cost)| {
-                    cost.is_none() && server.gone_at.is_none_or(|gone| gone >= from)
-                });
+            let at_least = hides_a_cost(damaged, from)
+                || its().any(|(server, cost)| is_unknown(server, cost.is_some(), from));
             let left = cap.filter(|_| !at_least).map(|cap| {
                 let taken = used.micros().saturating_add(reserved.micros());
                 Usd::from_micros(cap.micros().saturating_sub(taken))
@@ -66,16 +65,20 @@ pub(crate) fn limits(
     Ok(out)
 }
 
-/// What is set aside for the open ones of these servers and not spent yet. It counts whole, also the part
-/// that falls after the month, because a start has to find room for all of it.
+/// Whether more may be taken of a cap than its two sums say.
+fn is_unknown(server: &ServerView, has_cost: bool, from: Timestamp) -> bool {
+    if server.open {
+        // All that is set aside for a start counts until its result is known, so nothing is missing then.
+        server.still_reserved.is_none() || (!has_cost && server.state != ServerState::Wanted)
+    } else {
+        !has_cost && server.gone_at.is_none_or(|gone| gone >= from)
+    }
+}
+
+/// What is set aside for these servers and not spent yet. It counts whole, also the part that falls after
+/// the month, because a start has to find room for all of it.
 pub(crate) fn still_reserved<'a>(
     servers: impl Iterator<Item = &'a (ServerView, Option<Cost>)>,
 ) -> Result<Usd, Refusal> {
-    sum(servers
-        .filter(|(server, _)| server.open)
-        .filter_map(|(server, cost)| {
-            let spent = cost.as_ref().map_or(0, |cost| cost.amount.micros());
-            let reserved = server.most_it_can_cost?.micros();
-            Some(Usd::from_micros(reserved.saturating_sub(spent)))
-        }))
+    sum(servers.filter_map(|(server, _)| server.still_reserved))
 }

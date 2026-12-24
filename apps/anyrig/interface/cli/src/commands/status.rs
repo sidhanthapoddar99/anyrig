@@ -1,10 +1,7 @@
 use std::fmt::Write;
 
 use anyrig_inventory::view::Problem;
-use anyrig_types::{
-    cause::{Cause, Refusal},
-    id::NodeId,
-};
+use anyrig_types::{cause::Refusal, id::NodeId};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -17,7 +14,8 @@ pub(crate) struct Status {
     pub(crate) home: String,
     /// This computer's own ID, made from its public key.
     pub(crate) node: NodeId,
-    /// Servers whose end the provider has not confirmed yet. Each may still bill.
+    /// Servers whose end the provider has not confirmed yet, and those whose record cannot be read. Each may
+    /// still bill.
     pub(crate) open_servers: usize,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
@@ -42,17 +40,11 @@ impl Answer for Status {
 
 pub(crate) fn run(output: Output) -> Result<(), Refusal> {
     let now = super::inventory()?.read()?;
-    // Each record that cannot be read counts, because what it was cannot be told.
-    let damaged = now
-        .problems
-        .iter()
-        .filter(|problem| problem.refusal.cause == Cause::RecordDamaged)
-        .count();
     output.answer(&Status {
         version: now.computer.version,
         home: now.computer.home,
         node: now.computer.id,
-        open_servers: now.servers.iter().filter(|server| server.open).count() + damaged,
+        open_servers: now.open_servers,
         problems: now.problems,
     })
 }

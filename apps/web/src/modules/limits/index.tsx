@@ -8,7 +8,6 @@ import type { Limit } from "@/lib/api";
 import { useConfigProblems } from "@/lib/hooks/use-config-problems";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { capText, leftText, SPAN, spent } from "@/lib/limits";
-import { money } from "@/lib/money";
 import type { PageProps } from "@/lib/page-props";
 
 const columns = (known: boolean): Column<Limit>[] => [
@@ -40,7 +39,7 @@ const columns = (known: boolean): Column<Limit>[] => [
     cell: (limit) => (
       <>
         <MeterKey limit={limit} part="reserved" />
-        {money(limit.reserved)}
+        {spent(limit.reserved, limit.at_least)}
       </>
     ),
   },

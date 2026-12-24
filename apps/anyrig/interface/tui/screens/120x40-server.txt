@@ -17,7 +17,7 @@
 │ Integrations       9 │ │ Cost so far      $13.69                                                                    │
 │                      │ │ Final cost       not known yet, because the provider has not confirmed that it stopped     │
 │ anyrig               │ │ Price            $1.64224/h                                                                │
-│ Settings           0 │ │ Money set aside  $12.84, for the time until Fri 25 Dec 2026, 13:34                         │
+│ Settings           0 │ │ Money set aside  $0.00, for the time until Fri 25 Dec 2026, 13:34                          │
 │ Health          ▲1 H │ │ Capacity         on demand                                                                 │
 │ Help               ? │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │                      │ ╭ Machine ───────────────────────────────────────────────────────────────────────────────────╮

@@ -1,5 +1,5 @@
 // A cap and what is taken of it, as text. Every number comes from the service.
-import type { Limit } from "./api";
+import type { Limit, Spending } from "./api";
 import { money, moneyLeft, price } from "./money";
 
 export const SPAN = { day: "Last 24 hours", month: "This month" } as const;
@@ -8,8 +8,14 @@ export const SPAN = { day: "Last 24 hours", month: "This month" } as const;
 export const limitOf = (limits: Limit[], account: string | null, span: Limit["span"]) =>
   limits.find((limit) => limit.account === account && limit.span === span);
 
-/** What was spent. "At least" when some cost in it cannot be told. */
-export const spent = (micros: number, atLeast: boolean) => (atLeast ? `at least ${money(micros)}` : money(micros));
+const orMore = (amount: string, atLeast: boolean) => (atLeast ? `at least ${amount}` : amount);
+
+/** What was spent or set aside. "At least" when some part of it cannot be told. */
+export const spent = (micros: number, atLeast: boolean) => orMore(money(micros), atLeast);
+
+/** What the open servers cost together in an hour. One whose record cannot be read is missing from it. */
+export const hourly = ({ per_hour, open_at_least }: Pick<Spending, "per_hour" | "open_at_least">) =>
+  orMore(price(per_hour), open_at_least);
 
 /** The cap itself. `known` is false while config.toml cannot be read: then nobody knows whether there is one. */
 export function capText(limit: Limit, known: boolean): string {
@@ -19,7 +25,7 @@ export function capText(limit: Limit, known: boolean): string {
 
 /** What is spent and what is set aside, in one sentence for somebody who cannot see the bar. */
 export const takenText = (limit: Limit, cap: number) =>
-  `${SPAN[limit.span]}: ${spent(limit.used, limit.at_least)} spent and ${money(limit.reserved)} set aside, of a cap of ${price(cap)}`;
+  `${SPAN[limit.span]}: ${spent(limit.used, limit.at_least)} spent and ${spent(limit.reserved, limit.at_least)} set aside, of a cap of ${price(cap)}`;
 
 const FOR = { day: "in 24 hours", month: "a month" } as const;
 

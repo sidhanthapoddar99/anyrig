@@ -11,7 +11,7 @@
 │ 6     │ │ This month      cap $400.00                                       │
 │       │ │ ━━━━━━━━━╸╍╍────────────────────────────────────────────────      │
 │       │ │ Spent           ━ at least $61.14                                 │
-│ 7     │ │ Set aside       ╍ $11.42                                          │
+│ 7     │ │ Set aside       ╍ at least $11.42                                 │
 │ 8   ↑ │ │ Left            cannot be told, because the cost of some server   │
 │ 9     │ │                 is not known                                      │
 │       │ ╰───────────────────────────────────────────────────────────────────╯

@@ -35,7 +35,7 @@ fn inventory() -> Result<Inventory, Refusal> {
         home,
         program,
         Box::new(SystemClock),
-        TimeZone::system(),
+        None::<TimeZone>,
     ))
 }
 

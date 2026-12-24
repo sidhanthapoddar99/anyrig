@@ -152,6 +152,17 @@ fn sum(amount: Usd, at_least: bool) -> String {
     }
 }
 
+/// What all open servers cost together. One whose record cannot be read is missing from it.
+fn per_hour(cx: &Cx<'_>) -> String {
+    let spending = &cx.snapshot.spending;
+    let price = crate::fmt::price(spending.per_hour);
+    if spending.open_at_least {
+        format!("at least {price}")
+    } else {
+        price
+    }
+}
+
 fn cost_cell(cost: Option<Usd>) -> Cell {
     cost.map_or_else(
         || Cell::missing("not known"),

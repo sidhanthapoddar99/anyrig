@@ -47,7 +47,13 @@ pub(super) fn lines(app: &App, width: usize) -> Vec<Line<'static>> {
         }
     }
     let now = Line::styled("Now", theme.style(Role::Dim));
-    let price = fmt::price(cx.snapshot.spending.per_hour);
+    // The words "at least" have no room here either.
+    let sign = if cx.snapshot.spending.open_at_least {
+        "≥ "
+    } else {
+        ""
+    };
+    let price = format!("{sign}{}", fmt::price(cx.snapshot.spending.per_hour));
     let price = Line::styled(price, theme.style(Role::Text));
     lines.push(text::ends(now, price, width));
     lines

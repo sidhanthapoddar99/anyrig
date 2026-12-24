@@ -7,6 +7,7 @@ use anyrig_types::{
     record::{RECORD_VERSION, Record},
     server::Account,
 };
+use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::failed;
@@ -16,17 +17,35 @@ use crate::failed;
 pub struct Damaged {
     /// The ID as it stands in the row, which may be damaged too.
     pub id: String,
+    /// The word of [`Record::kind`], or one that this version does not know.
+    pub kind: String,
     pub owner: String,
     pub open: bool,
     pub account: Account,
     pub provider_id: Option<String>,
+    /// The end of time when it cannot be read, so the record never looks too old to count.
+    pub changed_at: Timestamp,
+    /// A newer anyrig wrote it, so nothing is broken and an update can read it.
+    pub is_newer: bool,
     pub why: String,
+}
+
+impl Damaged {
+    /// Whether it may be a server. A kind that this version does not know may be one.
+    pub fn may_be_a_server(&self) -> bool {
+        self.may_hold_a_cost() && self.kind != "reservation"
+    }
+
+    /// Whether some cost, or money set aside, may be missing with it.
+    pub fn may_hold_a_cost(&self) -> bool {
+        !matches!(self.kind.as_str(), "run" | "copy")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
     Sound(Box<Record>),
-    Damaged(Damaged),
+    Damaged(Box<Damaged>),
 }
 
 /// The records of a list, the damaged ones apart.
@@ -51,31 +70,50 @@ impl Records {
     }
 }
 
-const COLUMNS: &str = "id, open, provider, profile, account_id, provider_id, kind, body, owner";
+const COLUMNS: &str =
+    "id, open, provider, profile, account_id, provider_id, kind, body, owner, changed_at";
 
+/// Reads texts as bytes, because one letter that is no letter would otherwise stop the whole list and hide
+/// every other server.
 fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
-    let id: String = row.get(0)?;
-    let (kind, body): (String, String) = (row.get(6)?, row.get(7)?);
-    let why = match serde_json::from_str::<Record>(&body) {
-        Ok(record) if record.version > RECORD_VERSION => "a newer anyrig wrote it".to_owned(),
+    let bytes = |column: usize| -> rusqlite::Result<_> { Ok(row.get_ref(column)?.as_bytes()?) };
+    let text = |column| bytes(column).map(lossy);
+    let (id, kind, body) = (text(0)?, text(6)?, bytes(7)?);
+    let broken = match serde_json::from_slice::<Record>(body) {
+        Ok(record) if record.version > RECORD_VERSION => None,
         Ok(record) if record.id.as_str() != id || record.kind() != kind => {
-            "its body belongs to another record".to_owned()
+            Some("its body belongs to another record".to_owned())
         }
         Ok(record) => return Ok(Row::Sound(Box::new(record))),
-        Err(e) => e.to_string(),
+        // A newer record may hold what this version cannot read at all.
+        Err(_) if version(body).is_some_and(|its| its > u64::from(RECORD_VERSION)) => None,
+        Err(e) => Some(e.to_string()),
     };
-    Ok(Row::Damaged(Damaged {
+    Ok(Row::Damaged(Box::new(Damaged {
         id,
-        owner: row.get(8)?,
+        kind,
+        owner: text(8)?,
         open: row.get(1)?,
         account: Account {
-            provider: row.get(2)?,
-            profile: row.get(3)?,
-            account_id: row.get(4)?,
+            provider: text(2)?,
+            profile: text(3)?,
+            account_id: text(4)?,
         },
-        provider_id: row.get(5)?,
-        why,
-    }))
+        provider_id: row.get_ref(5)?.as_bytes_or_null()?.map(lossy),
+        changed_at: Timestamp::from_millisecond(row.get(9)?).unwrap_or(Timestamp::MAX),
+        is_newer: broken.is_none(),
+        why: broken.unwrap_or_else(|| "a newer anyrig wrote it".to_owned()),
+    })))
+}
+
+/// Every version of a record says it in the same place.
+fn version(body: &[u8]) -> Option<u64> {
+    let body: serde_json::Value = serde_json::from_slice(body).ok()?;
+    body.get("version")?.as_u64()
+}
+
+fn lossy(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 pub(crate) fn get(connection: &Connection, id: &RecordId) -> Result<Option<Row>, Refusal> {
@@ -99,7 +137,7 @@ pub(crate) fn list(connection: &Connection, only_open: bool) -> Result<Records, 
         for row in query.query_map([], read)? {
             match row? {
                 Row::Sound(record) => records.sound.push(*record),
-                Row::Damaged(damaged) => records.damaged.push(damaged),
+                Row::Damaged(damaged) => records.damaged.push(*damaged),
             }
         }
         Ok(records)

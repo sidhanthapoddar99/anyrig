@@ -130,10 +130,7 @@ fn section(app: &App, at: usize, width: usize) -> Line<'static> {
 fn badge(app: &App, section: &str) -> Option<(String, Role)> {
     let snapshot = app.snapshot.as_ref()?;
     let (sign, count, role) = match section {
-        "servers" => {
-            let open = snapshot.servers.iter().filter(|server| server.open);
-            ("●", open.count(), Role::Good)
-        }
+        "servers" => ("●", snapshot.open_servers, Role::Good),
         "health" => ("▲", snapshot.problems.len(), Role::Bad),
         "nodes" if snapshot.computer.newer.is_some() => {
             return Some(("↑".to_owned(), Role::Info));

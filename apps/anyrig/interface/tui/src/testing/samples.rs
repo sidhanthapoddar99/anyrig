@@ -64,6 +64,7 @@ pub(crate) fn empty() -> Snapshot {
             home: "/home/sample/.anyrig".to_owned(),
         },
         servers: Vec::new(),
+        open_servers: 0,
         runs: Vec::new(),
         copies: Vec::new(),
         spending: Spending {
@@ -76,6 +77,7 @@ pub(crate) fn empty() -> Snapshot {
             by_account: Vec::new(),
             by_project: Vec::new(),
             at_least: false,
+            open_at_least: false,
         },
         limits: vec![cap(Span::Day), cap(Span::Month)],
         providers: vec![
@@ -138,6 +140,7 @@ pub(crate) fn full() -> Snapshot {
     let mut snapshot = empty();
     snapshot.computer.newer = Some("0.2.0".to_owned());
     snapshot.servers = SERVERS.map(server).into();
+    snapshot.open_servers = snapshot.servers.iter().filter(|it| it.open).count();
     snapshot.runs = runs();
     snapshot.copies = copies();
     snapshot.spending = Spending {
@@ -169,6 +172,7 @@ pub(crate) fn full() -> Snapshot {
             })
             .collect(),
         at_least: true,
+        open_at_least: false,
     };
     let limit = |account: Option<&str>, span, cap: Option<&str>, at_least: bool| {
         let used = usd(if span == Span::Day { "10.48" } else { "61.14" });
