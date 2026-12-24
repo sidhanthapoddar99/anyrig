@@ -63,8 +63,12 @@ name = "anyrig"
 version = "0.0.0"
 dependencies = [
  "anyrig-base",
+ "anyrig-caps",
  "anyrig-config",
+ "anyrig-fake",
  "anyrig-inventory",
+ "anyrig-lifecycle",
+ "anyrig-provider-contract",
  "anyrig-providers",
  "anyrig-service",
  "anyrig-store",
@@ -81,6 +85,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-width",
 ]
 
 [[package]]
@@ -93,6 +98,8 @@ dependencies = [
  "getrandom",
  "jiff",
  "rustix",
+ "serde",
+ "serde_json",
  "sha2",
  "tempfile",
  "tokio",
@@ -169,7 +176,6 @@ dependencies = [
  "async-trait",
  "jiff",
  "rusqlite",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -196,6 +202,7 @@ dependencies = [
 name = "anyrig-providers"
 version = "0.0.0"
 dependencies = [
+ "anyrig-base",
  "anyrig-fake",
  "anyrig-provider-contract",
  "anyrig-types",

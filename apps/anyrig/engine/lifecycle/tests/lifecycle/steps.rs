@@ -54,8 +54,11 @@ async fn an_extend_reserves_first_and_moves_the_proved_end() {
     let rig = Rig::new();
     let id = rig.start(&request()).await;
     let later = rig.end_time(HOURS + 2);
-    let record = rig.life().extend(&id, later).await.expect("extended");
-    assert_eq!(record.server().expect("a server").proved_end, Some(later));
+    let longer = rig.life().extend(&id, later).await.expect("extended");
+    assert_eq!(
+        longer.record.server().expect("a server").proved_end,
+        Some(later)
+    );
     let reserved = rig.records().into_iter().find_map(|r| match r.body {
         Body::Reservation(r) => Some(r.amount),
         _ => None,

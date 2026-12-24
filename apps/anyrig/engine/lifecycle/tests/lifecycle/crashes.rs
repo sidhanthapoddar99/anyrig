@@ -75,7 +75,9 @@ async fn a_start_killed_at_any_step_leaves_nothing_behind() {
                     .pass_time(SignedDuration::from_hours(HOURS) + SignedDuration::from_mins(1));
                 assert_eq!(rig.recover().await, [Outcome::Ended]);
             }
-            ("start.proved", [Outcome::Fine]) => rig.life().end(&id).await.expect("ended"),
+            ("start.proved", [Outcome::Fine]) => {
+                rig.life().end(&id).await.map(drop).expect("ended")
+            }
             ("start.asked" | "start.id-written" | "start.pending", [Outcome::Ended]) => {}
             // Its proof had passed and only the record did not say so.
             ("start.marked", [Outcome::Ended]) => {}

@@ -19,16 +19,13 @@ use anyrig_types::{
 };
 use schemars::JsonSchema;
 use serde::Serialize;
-use tokio::{
-    signal::unix::{Signal, SignalKind, signal},
-    sync::oneshot,
-    time::sleep,
-};
+use tokio::{signal::unix::SignalKind, sync::oneshot, time::sleep};
 
 use crate::{
     VERSION,
     commands::update,
     output::{Answer, Output},
+    signals::Asked,
 };
 
 /// How often the service looks whether an update has replaced its program.
@@ -158,7 +155,8 @@ async fn serve(
     ready: impl FnOnce() -> Result<(), Refusal>,
 ) -> Result<End, Refusal> {
     // Taken before the address is said, so whoever reads it can stop the service at once.
-    let mut asked = Asked::new().map_err(failed)?;
+    let mut asked =
+        Asked::by(&[SignalKind::interrupt(), SignalKind::terminate()]).map_err(failed)?;
     let (stop, stopped) = oneshot::channel::<()>();
     let serving = anyrig_service::run(listener, app, async {
         let _ = stopped.await;
@@ -177,28 +175,6 @@ async fn serve(
         () = sleep(LAST_ANSWERS) => Ok(end),
         // Somebody who asks now wants it to end, and at once.
         () = asked.comes() => Ok(End::Stopped),
-    }
-}
-
-/// The two ways to ask it to stop: Ctrl+C, and the signal that a service manager sends.
-struct Asked {
-    interrupt: Signal,
-    terminate: Signal,
-}
-
-impl Asked {
-    fn new() -> io::Result<Self> {
-        Ok(Self {
-            interrupt: signal(SignalKind::interrupt())?,
-            terminate: signal(SignalKind::terminate())?,
-        })
-    }
-
-    async fn comes(&mut self) {
-        tokio::select! {
-            _ = self.interrupt.recv() => {}
-            _ = self.terminate.recv() => {}
-        }
     }
 }
 

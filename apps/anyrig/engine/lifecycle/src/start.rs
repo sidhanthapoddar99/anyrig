@@ -1,41 +1,28 @@
 //! Starting a server.
 
-use std::{collections::BTreeMap, time::Instant};
+use std::time::Instant;
 
-use anyrig_base::{files, random, steps};
-use anyrig_caps::cost_of;
+use anyrig_base::{files, proof::Proof, random, steps};
+use anyrig_caps::Room;
 use anyrig_provider_contract::{Machine, Order};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    record::{Body, RECORD_VERSION, Record, Reservation},
-    server::{Account, Capacity, RequestKey, Server, ServerState},
+    record::{Body, Record, Reservation},
+    server::ServerState,
 };
-use jiff::SignedDuration;
 
-use crate::{Lifecycle, PAUSE, key, proof::Proof, server_mut};
+use crate::{
+    Lifecycle, PAUSE, Request, Stop, key, not_a_server,
+    proof::fits,
+    request::{most, within},
+    server_mut,
+    stop::nothing_started,
+};
 
 /// How often a server is looked for after the answer to its start was lost.
 const SEARCHES: u32 = 6;
-
-/// What a person or a program asks for.
-#[derive(Clone, Debug)]
-pub struct Request {
-    pub name: String,
-    pub description: String,
-    pub project: Option<String>,
-    pub labels: BTreeMap<String, String>,
-    pub profile: String,
-    pub server_type: String,
-    pub region: String,
-    pub capacity: Capacity,
-    pub time: SignedDuration,
-    /// Refuse when the server could cost more than this until its end.
-    pub max_usd: Option<Usd>,
-    /// Asking again with the same key gives the same server back.
-    pub key: Option<String>,
-}
 
 /// A server that runs and has proved that it ends by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,30 +30,45 @@ pub struct Started {
     pub record: Record,
     /// It was there already, from an earlier request with the same key. No new money was taken.
     pub is_reused: bool,
+    /// The most it can cost until its end. Nothing when the record of that is missing.
+    pub most: Option<Usd>,
+    /// What is left of each cap that covers it. Empty for a reused one, because it took nothing.
+    pub rooms: Vec<Room>,
 }
 
 impl Lifecycle<'_> {
     /// Starts a server and returns its record once the server has proved that it ends by itself. A server
     /// that cannot prove it is ended again. A request whose key has a server already gets that one.
     pub async fn start(&self, request: &Request) -> Result<Started, Refusal> {
-        if let Some(key) = &request.key {
-            key::check(key)?;
-        }
+        self.start_until(request, &Stop::default()).await
+    }
+
+    /// The same, until somebody asks it to stop. What was started by then is ended before this returns.
+    pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
         let began = Instant::now();
         loop {
-            let record = self.plan(request).await?;
+            let price = self.price(request).await?;
+            let account_id = self.provider.account_id().await?;
+            let record = self.plan(request, account_id, price)?;
             let path = self.home.lock(record.id.as_str());
             let lock = self.lock(record.id.as_str())?;
-            let first = match self.reserve(&record, request.max_usd) {
-                Ok(None) => {
-                    let record = self.run(record).await?;
-                    return Ok(Started {
-                        record,
-                        is_reused: false,
-                    });
+            let first = if stop.is_asked() {
+                Err(nothing_started())
+            } else {
+                match self.reserve(&record, request.max_usd) {
+                    Ok(Reserved::New(rooms)) => {
+                        stop.is_for(&record.id);
+                        let record = self.run(record, stop).await?;
+                        return Ok(Started {
+                            most: most(&record).ok(),
+                            record,
+                            is_reused: false,
+                            rooms,
+                        });
+                    }
+                    Ok(Reserved::Before(first)) => Ok(first),
+                    Err(why) => Err(why),
                 }
-                Ok(Some(first)) => Ok(first),
-                Err(why) => Err(why),
             };
             drop(lock);
             // Nothing was written, so nobody has ever seen this ID and nobody else can hold its lock. A
@@ -74,20 +76,28 @@ impl Lifecycle<'_> {
             files::remove(&path)?;
             let first = first?;
             let left = self.patience.saturating_sub(began.elapsed());
-            if let Some(record) = self.first_server(&first, left).await? {
+            let known = tokio::select! {
+                known = self.first_server(&first, left) => known?,
+                // The first server is another request's, so it stays.
+                () = stop.comes() => return Err(nothing_started()),
+            };
+            if let Some(record) = known {
                 return Ok(Started {
+                    most: self.reserved(&record)?,
                     record,
                     is_reused: true,
+                    rooms: Vec::new(),
                 });
             }
         }
     }
 
     /// Everything after the money is set aside.
-    async fn run(&self, mut record: Record) -> Result<Record, Refusal> {
+    async fn run(&self, mut record: Record, stop: &Stop) -> Result<Record, Refusal> {
         steps::reached("start.recorded");
         let written = Proof::before(&record, self.clock.now())
-            .and_then(|proof| self.write_proof(&proof).map(|()| proof));
+            .ok_or_else(|| not_a_server(&record.id))
+            .and_then(|proof| proof.write(self.home).map(|()| proof));
         let mut proof = match written {
             Ok(proof) => proof,
             Err(why) => {
@@ -97,6 +107,10 @@ impl Lifecycle<'_> {
             }
         };
         steps::reached("start.proof-written");
+        if stop.is_asked() {
+            self.close(&mut record, self.clock.now(), Some(Usd::ZERO))?;
+            return Err(nothing_started());
+        }
 
         let machine = self.ask(&mut record, &proof).await?;
         steps::reached("start.asked");
@@ -104,93 +118,26 @@ impl Lifecycle<'_> {
         steps::reached("start.id-written");
         self.adopt(&mut record, &machine)?;
         steps::reached("start.pending");
+        if stop.is_asked() {
+            return Err(self.end_stopped(&mut record).await);
+        }
 
         if let Err(why) = self.prove(&mut record, &machine).await {
             return Err(self.end_unproved(&mut record, why).await);
         }
         steps::reached("start.proved");
-        Ok(record)
-    }
-
-    /// The record of what will be asked for, with the price that the provider says.
-    async fn plan(&self, request: &Request) -> Result<Record, Refusal> {
-        if !self.provider.abilities().starts_and_ends {
-            return Err(Refusal::new(
-                Cause::Unsupported,
-                format!("{} has no servers to start", self.provider.name()),
-                "Name an account of a provider that rents servers",
-            ));
+        if stop.is_asked() {
+            return Err(self.end_stopped(&mut record).await);
         }
-        let account_id = self.provider.account_id().await?;
-        let offers = self.provider.offers(&request.region).await?;
-        let offer = offers
-            .into_iter()
-            .find(|offer| {
-                offer.server_type == request.server_type && offer.capacity == request.capacity
-            })
-            .ok_or_else(|| {
-                Refusal::new(
-                    Cause::WrongRegion,
-                    format!(
-                        "{} is not offered in {}",
-                        request.server_type, request.region
-                    ),
-                    "Choose another region or type",
-                )
-            })?;
-        let now = self.clock.now();
-        let end = now
-            .checked_add(request.time)
-            .map_err(|_| Refusal::new(Cause::Usage, "That time is too long", "Give fewer hours"))?;
-        Ok(Record {
-            version: RECORD_VERSION,
-            id: random::record_id(now)?,
-            owner: self.node.clone(),
-            requester: self.node.clone(),
-            name: request.name.clone(),
-            description: request.description.clone(),
-            project: request.project.clone(),
-            account: Account {
-                provider: self.provider.name().to_owned(),
-                profile: request.profile.clone(),
-                account_id,
-            },
-            labels: request.labels.clone(),
-            created_at: now,
-            changed_at: now,
-            body: Body::Server(Server {
-                state: ServerState::Wanted,
-                provider_id: None,
-                parts: Vec::new(),
-                region: request.region.clone(),
-                server_type: request.server_type.clone(),
-                capacity: request.capacity,
-                price_per_hour: offer.price_per_hour,
-                reserved_end: end,
-                proved_end: None,
-                started_at: None,
-                gone_at: None,
-                request: request.key.clone().map(|key| RequestKey {
-                    key,
-                    time: request.time,
-                }),
-            }),
-        })
+        Ok(record)
     }
 
     /// Sets the money for the whole time aside, before the provider is asked. The caps are asked in the same
     /// change that writes it down, so another start sees either both or none. The same holds for the
     /// request key: when it has a server already, this returns that server and writes nothing. That comes
     /// before every limit, because a repeat starts nothing and takes no money.
-    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<Option<RecordId>, Refusal> {
-        let server = record
-            .server()
-            .ok_or_else(|| crate::not_a_server(&record.id))?;
-        let amount = cost_of(
-            server.price_per_hour,
-            record.created_at,
-            server.reserved_end,
-        )?;
+    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<Reserved, Refusal> {
+        let amount = most(record)?;
         let reservation = Record {
             id: random::record_id(record.created_at)?,
             body: Body::Reservation(Reservation {
@@ -204,21 +151,13 @@ impl Lifecycle<'_> {
             let records = write.list(false)?;
             if let Some(first) = key::holder(&records, record) {
                 key::same_request(first, record)?;
-                return Ok(Some(first.id.clone()));
+                return Ok(Reserved::Before(first.id.clone()));
             }
-            if let Some(max) = max_usd.filter(|max| amount > *max) {
-                return Err(Refusal::new(
-                    Cause::CapReached,
-                    format!("It could cost {amount} until its end, and the limit is {max}"),
-                    "Ask for a shorter time or a cheaper type, or raise the limit",
-                ));
-            }
-            let book = self.book(&records)?;
-            book.check_end(server.reserved_end)?;
-            book.check(&record.account, amount)?;
+            within(record, max_usd)?;
+            let rooms = self.room(self.home.proofs()?, &records, record, |_| Ok(amount))?;
             write.put(record)?;
             write.put(&reservation)?;
-            Ok(None)
+            Ok(Reserved::New(rooms))
         })
     }
 
@@ -246,7 +185,7 @@ impl Lifecycle<'_> {
             // More than one match means that somebody copied the tag, and then none of them is certain.
             if let Ok(found) = self.provider.find(&tag).await
                 && let [machine] = found.as_slice()
-                && proof.fits(machine)
+                && fits(proof, machine)
             {
                 return Ok(machine.clone());
             }
@@ -294,7 +233,7 @@ impl Lifecycle<'_> {
     /// Ends a server that gave no proof, and says so whatever the end itself brings.
     async fn end_unproved(&self, record: &mut Record, why: Refusal) -> Refusal {
         match self.finish(record).await {
-            Ok(()) => Refusal::new(
+            Ok(_) => Refusal::new(
                 Cause::EndNotProved,
                 format!("{}. The server was ended", why.message),
                 why.fix,
@@ -305,11 +244,36 @@ impl Lifecycle<'_> {
                     "{}. Ending the server failed too: {}",
                     why.message, end.message
                 ),
-                format!(
-                    "End it now: server {} at {}. {}",
-                    record.id, record.account.provider, end.fix
-                ),
+                format!("End it now: anyrig down {}. {}", record.id, end.fix),
             ),
         }
     }
+
+    /// Ends a server whose start was told to stop, and says what is left.
+    async fn end_stopped(&self, record: &mut Record) -> Refusal {
+        let id = record.id.clone();
+        match self.finish(record).await {
+            Ok(_) => Refusal::new(
+                Cause::Stopped,
+                format!("It was told to stop. Server {id} was ended, and nothing of it is left"),
+                "Ask again when you need the server",
+            ),
+            Err(why) => Refusal::new(
+                Cause::CannotTell,
+                format!(
+                    "It was told to stop, and server {id} may still run and cost money: {}",
+                    why.message
+                ),
+                format!("End it now: anyrig down {id}. {}", why.fix),
+            ),
+        }
+    }
+}
+
+/// What came of setting money aside.
+enum Reserved {
+    /// It is done, and this is left of the caps.
+    New(Vec<Room>),
+    /// The request key has this server already.
+    Before(RecordId),
 }

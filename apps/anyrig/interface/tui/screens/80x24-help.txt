@@ -19,6 +19,6 @@
 │ 0     │ │ ←→                    change a switch or a choice at once         │
 │ H  ▲1 │ │ d                     put the selected setting back to its        │
 │▌?     │ │                       default                                     │
-╰───────╯  ↓ 47 lines below
+╰───────╯  ↓ 52 lines below
 
  ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

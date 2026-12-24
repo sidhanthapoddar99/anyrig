@@ -1,7 +1,7 @@
 //! The fake cloud behind the interface that every provider fills in.
 
 use anyrig_provider_contract::{Abilities, Failure, Machine, Offer, Order, OwnEnd, Provider};
-use anyrig_types::{id::RecordId, server::Capacity};
+use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
 use jiff::Timestamp;
 
@@ -49,13 +49,14 @@ impl Provider for Fake {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        let offer = Offer {
-            server_type: TYPE.to_owned(),
-            region: REGION.to_owned(),
-            capacity: Capacity::OnDemand,
-            price_per_hour: PRICE,
-        };
-        self.call(Operation::Offers, |_, _| {
+        self.call(Operation::Offers, |cloud, _| {
+            let times = if cloud.is_dearer { 2 } else { 1 };
+            let offer = Offer {
+                server_type: TYPE.to_owned(),
+                region: REGION.to_owned(),
+                capacity: Capacity::OnDemand,
+                price_per_hour: Usd::from_micros(PRICE.micros() * times),
+            };
             if region == REGION {
                 vec![offer]
             } else {

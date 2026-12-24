@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use anyrig_inventory::view::{SettingView, Snapshot};
 use anyrig_pages::{Page, SECTIONS, Section};
-use anyrig_types::cause::Refusal;
+use anyrig_types::{cause::Refusal, words::Times};
 use crossterm::event::{KeyCode, KeyModifiers};
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
@@ -27,7 +27,6 @@ use self::{
     settle::Shown,
 };
 use crate::{
-    fmt::Times,
     pages::settings,
     shell::layout::is_narrow,
     theme::{Depth, Ground, Role, Theme},
@@ -186,7 +185,7 @@ impl App {
 
     /// Text that was typed or pasted. It counts only where text is asked for.
     fn write(&mut self, text: &str) {
-        let text = crate::text::clean(text);
+        let text = anyrig_types::words::clean(text);
         match self.place() {
             Place::Search => {
                 self.level_mut().find.push_str(&text);

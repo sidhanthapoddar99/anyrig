@@ -1,11 +1,10 @@
 //! The accounts and the own servers that the config file names.
 
 use anyrig_inventory::view::{AccountView, OwnServerView, ProviderView};
+use anyrig_types::words::{self, clean};
 
 use super::{Cx, Details, View, config_warning, lines_for_the_file, spending};
 use crate::{
-    fmt,
-    text::clean,
     theme::Role,
     widgets::{Block, Boxed, Cell, Column, Entry, Item, Table},
 };
@@ -40,7 +39,11 @@ pub(super) fn cloud(cx: &Cx<'_>) -> View {
                     account.open_servers as i128,
                     Role::Text,
                 ),
-                Cell::number(fmt::cost(account.month), account.month.micros(), Role::Text),
+                Cell::number(
+                    words::cost(account.month),
+                    account.month.micros(),
+                    Role::Text,
+                ),
             ],
             also: Vec::new(),
         }
@@ -107,7 +110,7 @@ pub(super) fn own_servers(cx: &Cx<'_>) -> View {
             Cell::words(&server.name, Role::Accent),
             Cell::words(&server.ssh, Role::Text),
             match server.price_per_hour {
-                Some(price) => Cell::number(fmt::price(price), price.micros(), Role::Text),
+                Some(price) => Cell::number(words::price(price), price.micros(), Role::Text),
                 None => Cell::missing("free"),
             },
             Cell::words(&server.description, Role::Dim),
@@ -175,7 +178,7 @@ fn account(account: &AccountView, cx: &Cx<'_>) -> Details {
 fn own_server(server: &OwnServerView, cx: &Cx<'_>) -> Details {
     let price = server
         .price_per_hour
-        .map_or_else(|| "free".to_owned(), fmt::price);
+        .map_or_else(|| "free".to_owned(), words::price);
     let description = if server.description.is_empty() {
         ("none".to_owned(), Role::Dim)
     } else {

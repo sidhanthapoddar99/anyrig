@@ -1,107 +1,34 @@
-//! The proof that this computer started a server: one private file in the home for each of them.
-//!
-//! A tag can be copied onto any server and a name can be used again, so neither proves anything. The
-//! proof is written before the provider is asked. It gets the provider's own ID as soon as that is known,
-//! and it stays until the provider has said that this exact server is gone. Without it nothing is ended
-//! or changed. It is a file and no row of the database, so that losing the database does not lose the
-//! right to end a server.
+//! What the proof of a server allows, and when it does not fit what the record or the provider shows.
 
-use anyrig_base::files;
+use anyrig_base::{
+    files,
+    proof::{Found, Made, Proof, place},
+};
 use anyrig_provider_contract::Machine;
-use anyrig_store::Records;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
     server::LATE,
 };
-use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
 
 use crate::{Lifecycle, not_a_server};
 
-/// A proof with another number is not read, because its fields may mean something else.
-const VERSION: u32 = 1;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Proof {
-    version: u32,
-    pub(crate) server: RecordId,
-    pub(crate) provider: String,
-    pub(crate) account_id: String,
-    region: String,
-    /// These three are for a person who has only this file left.
-    profile: String,
-    project: Option<String>,
-    name: String,
-    asked_at: Timestamp,
-    /// The end it was asked for with. A server that nobody has seen by then does not come any more.
-    pub(crate) asked_end: Timestamp,
-    /// What the provider made. Missing until its answer is known.
-    pub(crate) made: Option<Made>,
-}
-
-/// The provider's own IDs. They are never used twice, so they are what a server is ended by.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Made {
-    pub(crate) id: String,
-    pub(crate) parts: Vec<String>,
-    pub(crate) started_at: Timestamp,
-}
-
-impl Proof {
-    /// The proof for a server that is about to be asked for.
-    pub(crate) fn before(record: &Record, now: Timestamp) -> Result<Self, Refusal> {
-        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
-        Ok(Self {
-            version: VERSION,
-            server: record.id.clone(),
-            provider: record.account.provider.clone(),
-            account_id: record.account.account_id.clone(),
-            region: server.region.clone(),
-            profile: record.account.profile.clone(),
-            project: record.project.clone(),
-            name: record.name.clone(),
-            asked_at: now,
-            asked_end: server.reserved_end,
-            made: None,
-        })
-    }
-
-    /// Whether a server that was found by its tag alone is the one that was asked for. Somebody can copy the
-    /// tag with the pending mark, also when ours is gone already. Such a copy starts at another time.
-    pub(crate) fn fits(&self, machine: &Machine) -> bool {
-        machine.tag.as_ref() == Some(&self.server)
-            && machine.pending
-            && machine.started_at.duration_since(self.asked_at).abs() <= LATE
-    }
-
-    /// Where a person finds the server without anyrig.
-    pub(crate) fn place(&self) -> String {
-        let made = self.made.as_ref().map(|made| made.id.as_str());
-        place(&self.provider, &self.account_id, Some(&self.region), made)
-    }
-}
-
-/// Such as "aws, account 1234, region us-east-1, server i-1".
-fn place(provider: &str, account_id: &str, region: Option<&str>, id: Option<&str>) -> String {
-    let region = region.map_or_else(String::new, |region| format!(", region {region}"));
-    let id = id.map_or_else(String::new, |id| format!(", server {id}"));
-    format!("{provider}, account {account_id}{region}{id}")
+/// Whether a server that was found by its tag alone is the one that was asked for. Somebody can copy the
+/// tag with the pending mark, also when ours is gone already. Such a copy starts at another time.
+pub(crate) fn fits(proof: &Proof, machine: &Machine) -> bool {
+    machine.tag.as_ref() == Some(&proof.server)
+        && machine.pending
+        && machine.started_at.duration_since(proof.asked_at).abs() <= LATE
 }
 
 impl Lifecycle<'_> {
     /// `None` when there is none, or when what is there cannot be read as one.
     pub(crate) fn read_proof(&self, id: &RecordId) -> Result<Option<Proof>, Refusal> {
-        let bytes = files::read_private(&self.home.proof(id))?;
-        let proof = bytes.and_then(|bytes| serde_json::from_slice::<Proof>(&bytes).ok());
-        Ok(proof.filter(|proof| proof.version == VERSION && proof.server == *id))
-    }
-
-    pub(crate) fn write_proof(&self, proof: &Proof) -> Result<(), Refusal> {
-        let text = serde_json::to_string_pretty(proof)
-            .map_err(|e| Refusal::internal(format!("A proof is no JSON: {e}")))?;
-        files::write_private(&self.home.proof(&proof.server), text.as_bytes())
+        Ok(match Proof::read(self.home, id)? {
+            Found::Whole(proof) => Some(*proof),
+            Found::Missing | Found::Unreadable => None,
+        })
     }
 
     /// Only for a server whose end the provider has confirmed, or that it never started.
@@ -117,7 +44,7 @@ impl Lifecycle<'_> {
             started_at: machine.started_at,
         };
         proof.made = Some(made.clone());
-        self.write_proof(proof)?;
+        proof.write(self.home)?;
         Ok(made)
     }
 
@@ -178,32 +105,6 @@ impl Lifecycle<'_> {
             format!("End it in the provider's own console: {place}. Its tag is {id}"),
         )
     }
-
-    /// Refuses while there is a proof that no record belongs to. The database was lost then, and nobody can
-    /// tell what that server costs. A record is written before its proof and never deleted, so no start that
-    /// is at work looks like this.
-    pub(crate) fn all_recorded(&self, records: &Records) -> Result<(), Refusal> {
-        let is_known = |id: &RecordId| {
-            records.sound.iter().any(|record| record.id == *id)
-                || records.damaged.iter().any(|one| one.id == id.as_str())
-        };
-        match self.home.proofs()?.iter().find(|id| !is_known(id)) {
-            None => Ok(()),
-            Some(id) => Err(not_recorded(id)),
-        }
-    }
-}
-
-/// The refusal for a server that has a proof and no record.
-pub(crate) fn not_recorded(id: &RecordId) -> Refusal {
-    Refusal::new(
-        Cause::RecordDamaged,
-        format!(
-            "anyrig started server {id} here, and the database knows nothing about it, so nobody can tell \
-             what it costs"
-        ),
-        format!("End it by its ID: {id}"),
-    )
 }
 
 /// The refusal when what the provider shows is not what the proof says: another server carries the tag, or

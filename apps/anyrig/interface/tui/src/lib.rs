@@ -2,7 +2,6 @@
 
 mod app;
 mod events;
-mod fmt;
 mod pages;
 mod shell;
 mod terminal;

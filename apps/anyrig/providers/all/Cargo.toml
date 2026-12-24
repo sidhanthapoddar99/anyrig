@@ -12,6 +12,7 @@ publish.workspace = true
 fake = ["dep:anyrig-fake"]
 
 [dependencies]
+anyrig-base.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-types.workspace = true
 anyrig-fake = { workspace = true, optional = true }

@@ -2,13 +2,12 @@
 
 use anyrig_config::Kind;
 use anyrig_inventory::view::SettingView;
-use anyrig_types::money::Usd;
+use anyrig_types::{money::Usd, words::clean};
 use ratatui::text::{Line, Span};
 use serde_json::Value;
 
 use super::{Cx, View, config_warning};
 use crate::{
-    text::clean,
     theme::{Role, Theme},
     widgets::{Block, Boxed, Cell, Column, Entry, Item, Row, Table},
 };

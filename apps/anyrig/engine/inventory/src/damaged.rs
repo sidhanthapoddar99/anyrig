@@ -48,7 +48,9 @@ fn still_open(one: &Damaged) -> Refusal {
                 "The record of server {there} at {provider} cannot be read: {why}. The server may still \
                  cost money"
             ),
-            format!("Look for {there} in the provider's own console, and end it there"),
+            format!(
+                "End it: anyrig down {id}. If that fails, look for {there} in the provider's own console"
+            ),
         )
     } else {
         (

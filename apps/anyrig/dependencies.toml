@@ -17,7 +17,8 @@ anyrig-config = ["anyrig-types", "anyrig-base"]
 anyrig-store = ["anyrig-types", "anyrig-base"]
 anyrig-provider-contract = ["anyrig-types"]
 anyrig-fake = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
-anyrig-providers = ["anyrig-types", "anyrig-provider-contract", "anyrig-fake"]
+# It gives the program its clock too, because the fake brings its own.
+anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-provider-contract", "anyrig-fake"]
 # The one place that adds up what counts against a cap. What the faces show and what refuses a start both
 # use it, so no screen shows room that a start does not find.
 anyrig-caps = ["anyrig-types", "anyrig-config", "anyrig-store"]

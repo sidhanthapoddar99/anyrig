@@ -28,6 +28,7 @@ anyrig-caps = { path = "engine/caps" }
 anyrig-config = { path = "data/config" }
 anyrig-fake = { path = "providers/fake" }
 anyrig-inventory = { path = "engine/inventory" }
+anyrig-lifecycle = { path = "engine/lifecycle" }
 anyrig-pages = { path = "interface/pages" }
 anyrig-provider-contract = { path = "providers/contract" }
 anyrig-providers = { path = "providers/all" }

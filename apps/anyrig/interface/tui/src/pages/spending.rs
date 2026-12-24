@@ -1,11 +1,11 @@
 //! What it cost, and how much of each cap is taken.
 
 use anyrig_inventory::view::{Limit, Share, Span};
+use anyrig_types::words;
 use ratatui::text::{Line, Span as Words};
 
 use super::{Cx, View, config_error, config_warning, sum};
 use crate::{
-    fmt,
     theme::{Role, Theme},
     widgets::{
         Block, Boxed, Cell, Chart, Column, Entry, FREE, Item, Parts, SET_ASIDE, Table, Tile, USED,
@@ -75,7 +75,7 @@ pub(super) fn chart(cx: &Cx<'_>) -> Block {
     let days = spending.days.iter().map(|day| {
         let name = day.date.parse::<jiff::civil::Date>();
         let name = name.map_or_else(
-            |_| crate::text::clean(&day.date),
+            |_| anyrig_types::words::clean(&day.date),
             |date| date.strftime("%-d %b").to_string(),
         );
         (name, day.cost)
@@ -107,8 +107,8 @@ fn share_table(id: &str, title: &'static str, shares: &[Share], none: &str, cx: 
             cells: vec![
                 name,
                 Cell::number(share.servers.to_string(), share.servers as i128, Role::Dim),
-                Cell::number(fmt::span(time), share.seconds, Role::Dim),
-                Cell::number(fmt::cost(share.cost), share.cost.micros(), Role::Text),
+                Cell::number(words::span(time), share.seconds, Role::Dim),
+                Cell::number(words::cost(share.cost), share.cost.micros(), Role::Text),
             ],
             also: Vec::new(),
         }
@@ -176,7 +176,7 @@ pub(super) fn whose(limits: &[&Limit], theme: Theme) -> Block {
     let title = limits.first().and_then(|limit| limit.account.as_deref());
     let title = title.map_or_else(
         || "All accounts together".to_owned(),
-        |name| format!("Account {}", crate::text::clean(name)),
+        |name| format!("Account {}", anyrig_types::words::clean(name)),
     );
     Block::Boxed(Boxed::new(title, items))
 }
@@ -200,7 +200,7 @@ fn left(limit: &Limit) -> (String, Role) {
         Some(left) if left.micros() == 0 => {
             ("nothing, so no server can start".to_owned(), Role::Bad)
         }
-        Some(left) => (format!("{FREE} {}", fmt::left(left)), Role::Text),
+        Some(left) => (format!("{FREE} {}", words::left(left)), Role::Text),
         None => (
             "cannot be told, because the cost of some server is not known".to_owned(),
             Role::Warn,
@@ -251,11 +251,11 @@ pub(crate) fn of_cap(limit: &Limit, cx: &Cx<'_>) -> (String, String) {
 /// there is to know.
 pub(crate) fn shortly(limit: &Limit, cx: &Cx<'_>) -> (String, String) {
     if let (Some(left), Some(cap)) = (limit.left, limit.cap) {
-        return (format!("{} left", fmt::left(left)), format!("of {cap}"));
+        return (format!("{} left", words::left(left)), format!("of {cap}"));
     }
     // The words "at least" have no room beside a name.
     let sign = if limit.at_least { "≥ " } else { "" };
-    let spent = format!("{sign}{}", fmt::cost(limit.used));
+    let spent = format!("{sign}{}", words::cost(limit.used));
     let (_, cap) = of_cap(limit, cx);
     let gap = if limit.cap.is_some() { " " } else { ", " };
     (spent, format!("spent{gap}{cap}"))

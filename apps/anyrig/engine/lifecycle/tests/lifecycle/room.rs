@@ -253,12 +253,12 @@ async fn a_start_and_an_extension_find_exactly_the_room_that_the_screens_show() 
         set_caps(&mut rig, [None; ROWS]);
 
         let request = Request {
-            // A day is the longest that a server may be asked for.
-            time: SignedDuration::from_secs(60) + dice.seconds(DAY - 61),
+            // An hour is the shortest that a server may be asked for, and a day the longest.
+            time: SignedDuration::from_hours(1) + dice.seconds(DAY - 3601),
             ..request()
         };
-        let time = request.time.max(SignedDuration::from_hours(1));
-        let adds = PRICE.per_hour_for(time).expect("a small sum");
+
+        let adds = PRICE.per_hour_for(request.time).expect("a small sum");
         let (mut caps, target) = exact(&mut dice, &rig.snapshot(), adds);
 
         // A millionth less than it needs.

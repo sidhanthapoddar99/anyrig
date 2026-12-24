@@ -11,6 +11,7 @@ use super::*;
 
 mod damaged;
 mod limits;
+mod lost;
 mod problems;
 
 /// Half past midnight on the 2nd in Kolkata, and still the 1st in UTC.

@@ -1,11 +1,11 @@
 //! How it works: the keys from the one table of keys, the signs, the commands and the files.
 
-use anyrig_inventory::view::Snapshot;
+use anyrig_inventory::{standing::Standing, view::Snapshot};
+use anyrig_types::words::clean;
 
-use super::server::Standing;
+use super::server::role;
 use crate::{
     app::keys,
-    text::clean,
     theme::Role,
     widgets::{Block, Boxed, Item},
 };
@@ -21,7 +21,7 @@ pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
     }
     let mut signs: Vec<_> = Standing::ALL
         .into_iter()
-        .map(|standing| line(standing.word(), standing.role(), standing.means()))
+        .map(|standing| line(standing.word(), role(standing), standing.means()))
         .collect();
     signs.push(Item::Gap);
     signs.push(line("◇", Role::Dim, "planned, and not built yet"));
@@ -36,7 +36,12 @@ pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
     let commands = [
         ("anyrig", "open this screen"),
         ("anyrig tui spending", "open it on a page"),
-        ("anyrig status", "the open servers, and what is wrong"),
+        ("anyrig up", "start a server that ends by itself"),
+        ("anyrig ps", "the open servers"),
+        ("anyrig extend", "let a server run longer"),
+        ("anyrig down", "end a server now"),
+        ("anyrig history", "what ran before"),
+        ("anyrig status", "what is wrong, and where the home is"),
         (
             "anyrig config show",
             "every setting, and where it comes from",

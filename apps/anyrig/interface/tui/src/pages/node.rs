@@ -1,8 +1,9 @@
 //! Who this computer is.
 
+use anyrig_types::words::clean;
+
 use super::{Cx, View};
 use crate::{
-    text::clean,
     theme::Role,
     widgets::{Block, Boxed, Item},
 };

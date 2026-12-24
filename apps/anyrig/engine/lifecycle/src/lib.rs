@@ -17,25 +17,32 @@ mod extend;
 mod key;
 mod proof;
 mod recover;
+mod request;
 mod start;
+mod stop;
 
 use std::time::Duration;
 
 use anyrig_base::{clock::Clock, home::Home, lock::Lock};
-use anyrig_caps::Book;
+use anyrig_caps::{Book, Room};
 use anyrig_config::Config;
 use anyrig_provider_contract::Provider;
 use anyrig_store::{Records, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
+    money::Usd,
     record::{Body, Record, Reservation},
     server::Server,
 };
 use jiff::{SignedDuration, tz::TimeZone};
 
+pub use end::Ended;
+pub use extend::Longer;
 pub use recover::{Outcome, Recovered};
-pub use start::{Request, Started};
+pub use request::{Quote, Request, SHORTEST};
+pub use start::Started;
+pub use stop::Stop;
 
 /// The time between two questions to a provider that has not finished yet, and how many are asked.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
@@ -73,10 +80,23 @@ impl Lifecycle<'_> {
         self.store.write(|write| write.put(record))
     }
 
-    /// The caps, for a change that takes money from them.
-    fn book<'r>(&'r self, records: &'r Records) -> Result<Book<'r>, Refusal> {
-        self.all_recorded(records)?;
-        Book::open(records, self.config, self.clock.now(), self.zone)
+    /// What is left of each cap that covers this server's account, once `adds` says how much more of them it
+    /// takes. Refuses when it passes one, or when its end is too late. The proofs have to be read before the
+    /// records, or inside the same change: a start writes its record first, so none of them then looks lost.
+    fn room(
+        &self,
+        proofs: Vec<RecordId>,
+        records: &Records,
+        record: &Record,
+        adds: impl FnOnce(&Book<'_>) -> Result<Usd, Refusal>,
+    ) -> Result<Vec<Room>, Refusal> {
+        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
+        let mut lost = proofs;
+        lost.retain(|id| !records.know(id));
+        let book = Book::open(records, &lost, self.config, self.clock.now(), self.zone)?;
+        book.check_end(server.reserved_end)?;
+        let adds = adds(&book)?;
+        book.check(&record.account, adds)
     }
 
     /// Refuses when the login now opens another account than the one the server lives in. Every answer

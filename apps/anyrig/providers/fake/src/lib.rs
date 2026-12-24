@@ -19,11 +19,14 @@ pub use cloud::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
 pub const REGION: &str = "nowhere-1";
-/// The one type it rents, and its price for an hour, disk included.
-pub const TYPE: &str = "small";
+/// The one type it rents, and its price for an hour, disk included. It is the type that the help's examples
+/// ask for, so that a test can follow them word for word.
+pub const TYPE: &str = "t3.small";
 pub const PRICE: Usd = Usd::from_micros(360_000);
 /// What a disk alone costs for an hour, once its server has ended and left it.
 pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
+
+const FILE: &str = "fake-cloud.json";
 
 #[derive(Clone, Debug)]
 pub struct Fake {
@@ -40,10 +43,15 @@ pub struct Left {
 }
 
 impl Fake {
+    /// Whether a cloud was made in the folder `folder`.
+    pub fn is_at(folder: &Path) -> bool {
+        folder.join(FILE).exists()
+    }
+
     /// The cloud in the folder `folder`, made when it is missing.
     pub fn at(folder: &Path) -> Self {
         let fake = Self {
-            file: folder.join("fake-cloud.json"),
+            file: folder.join(FILE),
         };
         let _lock = fake.lock();
         if !fake.file.exists() {
@@ -126,6 +134,11 @@ impl Fake {
     /// From now on a server that ends by itself leaves its disk, and the disk goes on billing.
     pub fn let_disks_stay(&self) {
         self.with(|cloud| cloud.disks_stay = true);
+    }
+
+    /// From now on an hour costs twice as much.
+    pub fn raise_price(&self) {
+        self.with(|cloud| cloud.is_dearer = true);
     }
 
     /// Somebody attaches a disk of their own to the server.

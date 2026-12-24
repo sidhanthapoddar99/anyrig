@@ -45,6 +45,15 @@ impl Store {
         Self::open_with(home, migrate::STEPS)
     }
 
+    /// A store with no record, which nothing outlives. For ending a server by its proof alone, while the real
+    /// database cannot be read.
+    pub fn empty(home: &Home) -> Result<Self, Refusal> {
+        let connection =
+            Connection::open_in_memory().map_err(|e| failed("could not be opened", &e))?;
+        migrate::run(&connection, home, migrate::STEPS)?;
+        Ok(Self { connection })
+    }
+
     fn open_with(home: &Home, steps: &[&str]) -> Result<Self, Refusal> {
         let path = home.database();
         make_file(&path)?;

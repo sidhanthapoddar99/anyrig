@@ -1,11 +1,9 @@
-use std::fmt::Write;
-
 use anyrig_inventory::view::Problem;
 use anyrig_types::{cause::Refusal, id::NodeId};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::output::{Answer, Output};
+use crate::output::{Answer, Output, problems};
 
 /// This computer's anyrig.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -23,18 +21,11 @@ pub(crate) struct Status {
 
 impl Answer for Status {
     fn text(&self) -> String {
-        let mut text = format!(
+        let text = format!(
             "anyrig {}\nhome          {}\nthis computer {}\nopen servers  {}\n",
             self.version, self.home, self.node, self.open_servers
         );
-        for problem in &self.problems {
-            let _ = write!(
-                text,
-                "\nProblem: {}\nTo fix it: {}\n",
-                problem.refusal.message, problem.refusal.fix
-            );
-        }
-        text
+        text + &problems(&self.problems)
     }
 }
 

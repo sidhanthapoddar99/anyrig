@@ -3,13 +3,15 @@
 
 mod damaged;
 mod limits;
+mod lost;
 mod problems;
 mod spending;
+pub mod standing;
 pub mod view;
 
 use std::collections::BTreeMap;
 
-use anyrig_base::{clock::Clock, home::Home, node::Node};
+use anyrig_base::{clock::Clock, home::Home, node::Node, proof::Proof};
 use anyrig_caps::{Book, Cost, Money, sum};
 use anyrig_config::{Config, FIELDS};
 use anyrig_store::{Damaged, Store};
@@ -22,11 +24,12 @@ use jiff::tz::TimeZone;
 use serde_json::Value;
 
 use crate::{
+    lost::Lost,
     problems::stuck,
     spending::{Calendar, add_up},
     view::{
         AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
-        ServerView, SettingView, Settings, Snapshot,
+        ServerView, SettingView, Settings, Snapshot, Spending,
     },
 };
 
@@ -79,7 +82,9 @@ impl Inventory {
     pub fn read(&self) -> Result<Snapshot, Refusal> {
         let now = self.clock.now();
         let node = Node::load(&self.home)?;
+        let proofs = self.home.proofs()?;
         let records = Store::open(&self.home)?.list(false)?;
+        let mut lost = Lost::among(proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
         let config =
             Config::read(&self.home.config(), &self.provider_names()).unwrap_or_else(|e| {
@@ -99,12 +104,13 @@ impl Inventory {
                 .into(),
             );
         }
+        problems.append(&mut lost.problems);
         problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
         let zone = (self.zone)();
         let calendar = Calendar::at(now, zone.clone())?;
         problems.extend(damaged::problems(&records.damaged, calendar.oldest));
 
-        let book = Book::open(&records, &config, now, &zone)?;
+        let book = Book::open(&records, &lost.ids, &config, now, &zone)?;
         let mut costs: Vec<_> = book
             .servers
             .iter()
@@ -119,6 +125,8 @@ impl Inventory {
             .map(|(server, _)| (server.id.clone(), server.name.clone()))
             .collect();
         let damaged = &records.damaged;
+        let spending = add_up(&costs, &calendar, damaged)?;
+        let is_lost = !lost.ids.is_empty();
         Ok(Snapshot {
             read_at: now,
             computer: Computer {
@@ -135,14 +143,19 @@ impl Inventory {
             },
             runs: runs(&records.sound, &names),
             copies: copies(&records.sound, &names),
-            spending: add_up(&costs, &calendar, damaged)?,
+            spending: Spending {
+                at_least: spending.at_least || is_lost,
+                open_at_least: spending.open_at_least || is_lost,
+                ..spending
+            },
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
             providers: self.program.providers.clone(),
-            accounts: accounts(&config, &costs, &calendar, damaged)?,
+            accounts: accounts(&config, &costs, &calendar, damaged, &lost.proofs)?,
             own_servers: own_servers(&config),
             settings: self.settings(&config),
             open_servers: costs.iter().filter(|(server, _)| server.open).count()
-                + damaged::open_servers(damaged).count(),
+                + damaged::open_servers(damaged).count()
+                + lost.ids.len(),
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
         })
@@ -265,6 +278,7 @@ fn accounts(
     costs: &[(ServerView, Option<Cost>)],
     calendar: &Calendar,
     damaged: &[Damaged],
+    lost: &[Proof],
 ) -> Result<Vec<AccountView>, Refusal> {
     config
         .accounts
@@ -290,10 +304,9 @@ fn accounts(
                 month: since(calendar.month)?,
                 open_servers: its().filter(|(server, _)| server.open).count()
                     + damaged::open_servers(damaged)
-                        .filter(|one| {
-                            one.account.provider == account.provider
-                                && one.account.profile == account.profile
-                        })
+                        .map(|one| (&one.account.provider, &one.account.profile))
+                        .chain(lost.iter().map(|proof| (&proof.provider, &proof.profile)))
+                        .filter(|its| *its == (&account.provider, &account.profile))
                         .count(),
             })
         })

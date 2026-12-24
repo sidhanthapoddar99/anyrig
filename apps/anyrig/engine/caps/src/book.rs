@@ -72,16 +72,19 @@ impl<'a> Money<'a> {
 pub struct Book<'a> {
     pub servers: Vec<Money<'a>>,
     pub(crate) damaged: &'a [Damaged],
+    pub(crate) lost: &'a [RecordId],
     pub(crate) config: &'a Config,
     pub(crate) now: Timestamp,
     pub(crate) month: Timestamp,
 }
 
 impl<'a> Book<'a> {
-    /// `records` holds the closed ones too, because what they cost still counts. `zone` says when a month
+    /// `records` holds the closed ones too, because what they cost still counts. `lost` are the servers that
+    /// have a proof in the home and no record, as after the database was lost. `zone` says when a month
     /// begins.
     pub fn open(
         records: &'a Records,
+        lost: &'a [RecordId],
         config: &'a Config,
         now: Timestamp,
         zone: &TimeZone,
@@ -99,6 +102,7 @@ impl<'a> Book<'a> {
         Ok(Self {
             servers,
             damaged: &records.damaged,
+            lost,
             config,
             now,
             month: month_start(now, zone)?,

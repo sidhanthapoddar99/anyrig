@@ -53,7 +53,7 @@
           "type": "string"
         },
         "open_servers": {
-          "description": "Those too whose record cannot be read.",
+          "description": "Those too whose record cannot be read or was lost.",
           "type": "integer",
           "format": "uint",
           "minimum": 0
@@ -177,6 +177,11 @@
           "description": "The server did not prove that it ends by itself, so it was ended.",
           "type": "string",
           "const": "end-not-proved"
+        },
+        {
+          "description": "It was told to stop, or the person did not say yes.",
+          "type": "string",
+          "const": "stopped"
         },
         {
           "description": "This anyrig cannot prove that it started that server.",
@@ -991,7 +996,7 @@
           }
         },
         "open_servers": {
-          "description": "How many may still bill. It counts those too whose record cannot be read, and they are not in\n`servers`.",
+          "description": "How many may still bill. It counts those too whose record cannot be read or was lost. They are not in\n`servers`, and each is one of the `problems`.",
           "type": "integer",
           "format": "uint",
           "minimum": 0
@@ -1075,7 +1080,7 @@
       "type": "object",
       "properties": {
         "at_least": {
-          "description": "True when the cost of some server cannot be told. The sums are then the least it can be.",
+          "description": "True when the cost of some server cannot be told, or when its record was lost. The sums are then the least it can be.",
           "type": "boolean"
         },
         "by_account": {
@@ -1102,7 +1107,7 @@
           "$ref": "#/$defs/Usd"
         },
         "open_at_least": {
-          "description": "True when an open server, or what is set aside for one, cannot be read. `per_hour` and\n`still_reserved` are then the least they can be.",
+          "description": "True when an open server, or what is set aside for one, cannot be read or was lost. `per_hour` and\n`still_reserved` are then the least they can be.",
           "type": "boolean"
         },
         "per_hour": {

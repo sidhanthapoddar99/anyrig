@@ -9,5 +9,6 @@ pub mod files;
 pub mod home;
 pub mod lock;
 pub mod node;
+pub mod proof;
 pub mod random;
 pub mod steps;

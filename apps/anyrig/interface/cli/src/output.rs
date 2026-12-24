@@ -5,7 +5,8 @@ use std::{
     process::ExitCode,
 };
 
-use anyrig_types::{answer::Envelope, cause::Refusal};
+use anyrig_inventory::view::Problem;
+use anyrig_types::{answer::Envelope, cause::Refusal, words::clean};
 use serde::Serialize;
 
 /// What a command found out: its fields are the JSON answer, and `text` is what a person reads.
@@ -57,6 +58,15 @@ impl Output {
         let mut out = io::stdout().lock();
         let _ = writeln!(out, "{}", text.trim_end()).and_then(|()| out.flush());
     }
+}
+
+/// What needs a person, below any other text.
+pub(crate) fn problems(problems: &[Problem]) -> String {
+    let text = |problem: &Problem| {
+        let Refusal { message, fix, .. } = &problem.refusal;
+        format!("\nProblem: {}\nTo fix it: {}\n", clean(message), clean(fix))
+    };
+    problems.iter().map(text).collect()
 }
 
 fn json(value: &impl Serialize) -> Result<String, Refusal> {

@@ -10,13 +10,19 @@ impl From<Taken> for Limit {
             left: taken.left(),
             at_least: taken.doubt.is_some(),
             account: taken.account,
-            span: match taken.span {
-                anyrig_caps::Span::Day => Span::Day,
-                anyrig_caps::Span::Month => Span::Month,
-            },
+            span: taken.span.into(),
             cap: taken.cap,
             used: taken.used,
             reserved: taken.reserved,
+        }
+    }
+}
+
+impl From<anyrig_caps::Span> for Span {
+    fn from(span: anyrig_caps::Span) -> Self {
+        match span {
+            anyrig_caps::Span::Day => Self::Day,
+            anyrig_caps::Span::Month => Self::Month,
         }
     }
 }

@@ -53,7 +53,7 @@ async fn one_act(rig: &Rig, dice: &mut Dice) -> Result<bool, Refusal> {
     let which = usize::try_from(dice.below(1 + ids.len() as u64)).expect("small");
     let time = dice.time(9 * 60);
     match (ids.get(which), dice.below(3)) {
-        (Some(id), 0) => rig.life().end(id).await.map(|()| false),
+        (Some(id), 0) => rig.life().end(id).await.map(|_| false),
         (Some(id), 1) => {
             let end = rig.end_time(0) + time;
             rig.life().extend(id, end).await.map(|_| false)

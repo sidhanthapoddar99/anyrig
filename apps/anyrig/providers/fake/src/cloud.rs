@@ -118,6 +118,8 @@ pub(crate) struct Cloud {
     pub(crate) account_id: String,
     pub(crate) troubles: Vec<(Operation, Trouble)>,
     pub(crate) starts: usize,
+    /// An hour costs twice as much as before.
+    pub(crate) is_dearer: bool,
     /// After its own end a server leaves its disk, which goes on billing.
     pub(crate) disks_stay: bool,
     next: u32,
@@ -133,6 +135,7 @@ impl Cloud {
             account_id: "account-1".to_owned(),
             troubles: Vec::new(),
             starts: 0,
+            is_dearer: false,
             disks_stay: false,
             next: 0,
             servers: Vec::new(),

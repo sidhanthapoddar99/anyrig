@@ -162,7 +162,10 @@ fn window(app: &App, buf: &mut Buffer, area: Rect, sheet: &Sheet, top: usize) {
         let below = all - (top + shown.len()).min(all);
         let mut words = Vec::new();
         if below > 0 {
-            words.push(format!("↓ {} below", crate::fmt::count(below, "line")));
+            words.push(format!(
+                "↓ {} below",
+                anyrig_types::words::count(below, "line")
+            ));
         }
         if top > 0 {
             words.push(format!("↑ {top} above"));

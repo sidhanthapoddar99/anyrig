@@ -18,11 +18,11 @@ use anyrig_pages::{Page, Section, State};
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
+    words::Times,
 };
 use jiff::Timestamp;
 
 use crate::{
-    fmt::Times,
     theme::{Role, Theme},
     widgets::{Block, Boxed, Cell, Item, Table},
 };
@@ -144,7 +144,7 @@ fn config_warning(cx: &Cx<'_>, what: &str) -> Option<Block> {
 
 /// A cost, or that it is only the least it can be.
 fn sum(amount: Usd, at_least: bool) -> String {
-    let cost = crate::fmt::cost(amount);
+    let cost = anyrig_types::words::cost(amount);
     if at_least {
         format!("at least {cost}")
     } else {
@@ -155,7 +155,7 @@ fn sum(amount: Usd, at_least: bool) -> String {
 /// What all open servers cost together. One whose record cannot be read is missing from it.
 fn per_hour(cx: &Cx<'_>) -> String {
     let spending = &cx.snapshot.spending;
-    let price = crate::fmt::price(spending.per_hour);
+    let price = anyrig_types::words::price(spending.per_hour);
     if spending.open_at_least {
         format!("at least {price}")
     } else {
@@ -166,7 +166,7 @@ fn per_hour(cx: &Cx<'_>) -> String {
 fn cost_cell(cost: Option<Usd>) -> Cell {
     cost.map_or_else(
         || Cell::missing("not known"),
-        |cost| Cell::number(crate::fmt::cost(cost), cost.micros(), Role::Text),
+        |cost| Cell::number(anyrig_types::words::cost(cost), cost.micros(), Role::Text),
     )
 }
 
@@ -190,7 +190,7 @@ fn lines_for_the_file(title: &str, says: &str, lines: &[&str], cx: &Cx<'_>) -> B
         ))
     }));
     items.push(Item::Gap);
-    let file = crate::text::clean(&cx.snapshot.settings.file);
+    let file = anyrig_types::words::clean(&cx.snapshot.settings.file);
     items.push(Item::Fact("The file", file, Role::Text));
     Block::Boxed(Boxed::new(title, items))
 }

@@ -1,0 +1,203 @@
+//! `anyrig history`: the servers that are gone, and what was run on and copied to every server.
+
+use std::collections::BTreeMap;
+
+use anyrig_config::{CLOCKS, Config};
+use anyrig_inventory::view::{CopyView, Problem, RunView, ServerView, Snapshot};
+use anyrig_types::{
+    cause::Refusal,
+    id::RecordId,
+    record::Direction,
+    words::{Times, bytes, cost, span},
+};
+use jiff::{Timestamp, tz::TimeZone};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::{
+    filter::Filter,
+    given::{self, Since},
+    output::{Answer, Output, problems},
+    table::table,
+};
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct History {
+    #[command(flatten)]
+    filter: Filter,
+    /// Only what still ran then or later: 24h, 7d, or a day such as 2026-12-01
+    #[arg(long, value_name = "WHEN", value_parser = given::since)]
+    since: Option<Since>,
+}
+
+/// What ran before.
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct Past {
+    #[schemars(with = "String")]
+    pub(crate) read_at: Timestamp,
+    /// The servers that are gone, newest first.
+    pub(crate) servers: Vec<ServerView>,
+    /// The commands run on every server that fits, open ones too, newest first.
+    pub(crate) runs: Vec<RunView>,
+    /// The copies to and from every server that fits, open ones too, newest first.
+    pub(crate) copies: Vec<CopyView>,
+    /// What needs a person. A past server that cannot be read is one of them, and it is not in `servers`.
+    pub(crate) problems: Vec<Problem>,
+    #[serde(skip)]
+    times: Times,
+}
+
+pub(crate) fn run(history: &History, output: Output) -> Result<(), Refusal> {
+    let filter = history.filter.checked()?;
+    let inventory = super::inventory()?;
+    // An error in it is one of the problems, and the times are then written the usual way.
+    let config = Config::read(&inventory.home().config(), anyrig_providers::NAMES);
+    let times = Times {
+        zone: TimeZone::system(),
+        twelve_hours: config.is_ok_and(|config| config.tui.clock == CLOCKS[1]),
+    };
+    let Snapshot {
+        read_at,
+        mut servers,
+        mut runs,
+        mut copies,
+        problems,
+        ..
+    } = inventory.read()?;
+    let since = history.since.map(|since| since.at(read_at, &times.zone));
+    let since = since.transpose()?;
+    // What has not ended yet still runs now.
+    let ran_since =
+        |ended: Option<Timestamp>| since.is_none_or(|from| ended.unwrap_or(read_at) >= from);
+    // A command and a copy belong to their server, so they fit when it does.
+    let fits: BTreeMap<RecordId, bool> = servers
+        .iter()
+        .map(|server| (server.id.clone(), filter.takes(server)))
+        .collect();
+    let fits = |server: &RecordId| fits.get(server).copied().unwrap_or(filter.is_empty());
+    runs.retain(|run| fits(&run.server) && ran_since(run.ended_at));
+    copies.retain(|copy| fits(&copy.server) && ran_since(copy.ended_at));
+    servers.retain(|server| !server.open && fits(&server.id) && ran_since(server.gone_at));
+    output.answer(&Past {
+        read_at,
+        servers,
+        runs,
+        copies,
+        problems,
+        times,
+    })
+}
+
+impl Past {
+    fn when(&self, at: Timestamp) -> String {
+        self.times.when(at, self.read_at)
+    }
+
+    /// How long it took, or that it is not over.
+    fn ran(&self, from: Timestamp, to: Option<Timestamp>) -> String {
+        to.map_or_else(
+            || "still going".to_owned(),
+            |to| span(to.duration_since(from)),
+        )
+    }
+
+    fn servers(&self) -> String {
+        let row = |one: &ServerView| {
+            [
+                self.when(one.begin()),
+                one.name.clone(),
+                one.project.clone().unwrap_or_default(),
+                one.server_type.clone(),
+                one.account_or_profile().to_owned(),
+                self.ran(one.begin(), one.gone_at),
+                one.cost_so_far.map_or_else(|| "not known".to_owned(), cost),
+                one.id.to_string(),
+            ]
+        };
+        let columns = [
+            ("Started", false),
+            ("Server", false),
+            ("Project", false),
+            ("Type", false),
+            ("Account", false),
+            ("Ran for", true),
+            ("Cost", true),
+            ("ID", false),
+        ];
+        table(columns, &self.servers.iter().map(row).collect::<Vec<_>>())
+    }
+
+    fn runs(&self) -> String {
+        let row = |one: &RunView| {
+            let ended = match (one.ended_at, one.exit_code) {
+                (_, Some(code)) => code.to_string(),
+                (Some(_), None) => "not known".to_owned(),
+                (None, None) => String::new(),
+            };
+            [
+                self.when(one.started_at),
+                one.server_name
+                    .clone()
+                    .unwrap_or_else(|| one.server.to_string()),
+                self.ran(one.started_at, one.ended_at),
+                ended,
+                one.command.join(" "),
+            ]
+        };
+        let columns = [
+            ("Started", false),
+            ("On", false),
+            ("Ran for", true),
+            ("Exit code", true),
+            ("Command", false),
+        ];
+        table(columns, &self.runs.iter().map(row).collect::<Vec<_>>())
+    }
+
+    fn copies(&self) -> String {
+        let row = |one: &CopyView| {
+            let server = one
+                .server_name
+                .clone()
+                .unwrap_or_else(|| one.server.to_string());
+            let way = match one.direction {
+                Direction::Push => format!("to {server}"),
+                Direction::Pull => format!("from {server}"),
+            };
+            [
+                self.when(one.started_at),
+                way,
+                one.bytes.map_or_else(|| "not known".to_owned(), bytes),
+                one.from.clone(),
+                one.to.clone(),
+            ]
+        };
+        let columns = [
+            ("Started", false),
+            ("Copied", false),
+            ("Size", true),
+            ("From", false),
+            ("To", false),
+        ];
+        table(columns, &self.copies.iter().map(row).collect::<Vec<_>>())
+    }
+}
+
+impl Answer for Past {
+    fn text(&self) -> String {
+        let mut parts = Vec::new();
+        if !self.servers.is_empty() {
+            parts.push(self.servers());
+        }
+        if !self.runs.is_empty() {
+            parts.push(self.runs());
+        }
+        if !self.copies.is_empty() {
+            parts.push(self.copies());
+        }
+        if parts.is_empty() {
+            parts.push("No past server, command or copy to show.\n".to_owned());
+        }
+        parts.join("\n") + &problems(&self.problems)
+    }
+}

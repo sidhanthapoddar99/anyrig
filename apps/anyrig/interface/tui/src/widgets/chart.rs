@@ -1,11 +1,11 @@
 //! Cost per day as bars that stand beside each other, with the amounts at the left and the days below.
 
-use anyrig_types::money::Usd;
+use anyrig_types::{money::Usd, words};
 use ratatui::text::{Line, Span};
 
 use super::{Sheet, framed};
 use crate::{
-    fmt, text,
+    text,
     theme::{Role, Theme},
 };
 
@@ -25,9 +25,9 @@ impl Chart {
         let most = self.days.iter().map(|(_, cost)| *cost).max();
         let top = scale(most.unwrap_or(Usd::ZERO));
         let labels = [
-            fmt::cost(top),
-            fmt::cost(Usd::from_micros(top.micros() / 2)),
-            fmt::cost(Usd::ZERO),
+            words::cost(top),
+            words::cost(Usd::from_micros(top.micros() / 2)),
+            words::cost(Usd::ZERO),
         ];
         let label = labels.iter().map(|it| text::width(it)).max().unwrap_or(0);
         let days = self.days.len().max(1);

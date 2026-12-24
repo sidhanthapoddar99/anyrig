@@ -134,7 +134,7 @@ impl Lifecycle<'_> {
                 return Err(Refusal::new(
                     Cause::RecordDamaged,
                     format!("Record {id} cannot be read: {}", damaged.why),
-                    format!("End its server first: {id}"),
+                    format!("End its server first: anyrig down {id}"),
                 ));
             }
             None => return Err(not_a_server(id)),
@@ -168,7 +168,9 @@ impl Lifecycle<'_> {
         Err(Refusal::new(
             Cause::NotHealthy,
             format!("Server {id} has this request key, and it {why}. Nothing was started"),
-            format!("End it, or wait until it is gone, then ask again with the same key: {id}"),
+            format!(
+                "End it, or wait until it is gone, then ask again with the same key: anyrig down {id}"
+            ),
         ))
     }
 }

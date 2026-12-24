@@ -52,7 +52,10 @@ pub(crate) fn stuck(record: &Record, now: Timestamp) -> Option<Problem> {
         refusal: Refusal::new(
             Cause::CannotTell,
             message,
-            format!("Look for {there} in the provider's own console, and end it there"),
+            format!(
+                "End it: anyrig down {}. If that fails, look for {there} in the provider's own console",
+                record.id
+            ),
         ),
         server: Some(record.id.clone()),
     })

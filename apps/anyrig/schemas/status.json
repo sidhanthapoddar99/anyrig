@@ -117,6 +117,11 @@
           "const": "end-not-proved"
         },
         {
+          "description": "It was told to stop, or the person did not say yes.",
+          "type": "string",
+          "const": "stopped"
+        },
+        {
           "description": "This anyrig cannot prove that it started that server.",
           "type": "string",
           "const": "not-ours"

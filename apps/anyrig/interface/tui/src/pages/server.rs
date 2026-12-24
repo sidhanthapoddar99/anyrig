@@ -1,107 +1,29 @@
 //! One server: where it stands, in a word and a sentence, and everything that is known of it.
 
-use anyrig_inventory::view::ServerView;
-use anyrig_types::server::{Capacity, ServerState};
-use jiff::Timestamp;
+use anyrig_inventory::{standing::Standing, view::ServerView};
+use anyrig_types::{
+    server::Capacity,
+    words::{self, clean},
+};
 
 use super::{Cx, Details, runs, sum};
 use crate::{
-    fmt,
-    text::clean,
     theme::Role,
     widgets::{Block, Boxed, Item},
 };
 
-/// Where a server stands, as a person asks for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Standing {
-    /// Its end passed, and nobody says that it is gone.
-    PastItsEnd,
-    /// Asked for, and the provider has not answered.
-    Asked,
-    /// It is there, and its end is not proved.
-    Starting,
-    Ending,
-    Running,
-    Gone,
-}
-
-impl Standing {
-    pub(super) const ALL: [Self; 6] = [
-        Self::Running,
-        Self::Starting,
-        Self::Asked,
-        Self::Ending,
-        Self::PastItsEnd,
-        Self::Gone,
-    ];
-
-    pub(super) fn of(server: &ServerView, now: Timestamp) -> Self {
-        let past = end(server) <= now;
-        match server.state {
-            ServerState::Gone => Self::Gone,
-            ServerState::Ending => Self::Ending,
-            _ if past => Self::PastItsEnd,
-            ServerState::Wanted => Self::Asked,
-            ServerState::Pending => Self::Starting,
-            ServerState::Proved => Self::Running,
-        }
-    }
-
-    /// The sign and the word. No two are the same, so the colour says nothing new.
-    pub(super) const fn word(self) -> &'static str {
-        match self {
-            Self::PastItsEnd => "▲ past its end",
-            Self::Asked => "◌ asked for",
-            Self::Starting => "◐ no end proved",
-            Self::Ending => "◑ ending",
-            Self::Running => "● running",
-            Self::Gone => "○ gone",
-        }
-    }
-
-    pub(super) const fn role(self) -> Role {
-        match self {
-            Self::PastItsEnd => Role::Bad,
-            Self::Asked | Self::Starting | Self::Ending => Role::Warn,
-            Self::Running => Role::Good,
-            Self::Gone => Role::Dim,
-        }
-    }
-
-    /// The most urgent first.
-    pub(super) const fn order(self) -> i128 {
-        5 - self as i128
-    }
-
-    pub(super) const fn means(self) -> &'static str {
-        match self {
-            Self::PastItsEnd => {
-                "Its end has passed, and the provider has not said that it is gone. It may still cost money."
-            }
-            Self::Asked => {
-                "The provider was asked for it, and what it answered is not known. It may run and cost money."
-            }
-            Self::Starting => {
-                "The provider has it, and it has not proved yet that it ends by itself."
-            }
-            Self::Ending => {
-                "It is being ended. It may still cost money until the provider says that it is gone."
-            }
-            Self::Running => "It runs, and it proved that it ends by itself.",
-            Self::Gone => "The provider says that it is gone.",
-        }
+pub(super) const fn role(standing: Standing) -> Role {
+    match standing {
+        Standing::PastItsEnd => Role::Bad,
+        Standing::Asked | Standing::Starting | Standing::Ending => Role::Warn,
+        Standing::Running => Role::Good,
+        Standing::Gone => Role::Dim,
     }
 }
 
-/// The end that is proved, and otherwise the one that money is set aside for.
-pub(super) fn end(server: &ServerView) -> Timestamp {
-    server.proved_end.unwrap_or(server.reserved_end)
-}
-
-/// Since when it costs, or since when it was asked for.
-pub(super) fn begin(server: &ServerView) -> Timestamp {
-    server.started_at.unwrap_or(server.created_at)
+/// The most urgent first.
+pub(super) const fn order(standing: Standing) -> i128 {
+    5 - standing as i128
 }
 
 pub(super) const fn capacity(capacity: Capacity) -> &'static str {
@@ -112,7 +34,7 @@ pub(super) const fn capacity(capacity: Capacity) -> &'static str {
 }
 
 pub(super) fn account(server: &ServerView) -> String {
-    clean(server.account.as_deref().unwrap_or(&server.profile))
+    clean(server.account_or_profile())
 }
 
 pub(super) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
@@ -134,7 +56,7 @@ pub(super) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
 fn state(server: &ServerView, cx: &Cx<'_>) -> Block {
     let standing = Standing::of(server, cx.now);
     let mut items = vec![
-        Item::Words(standing.word().to_owned(), standing.role()),
+        Item::Words(standing.word().to_owned(), role(standing)),
         Item::Words(standing.means().to_owned(), Role::Text),
     ];
     let about =
@@ -158,7 +80,7 @@ fn state(server: &ServerView, cx: &Cx<'_>) -> Block {
     }
     if let Some(gone) = server.gone_at {
         items.push(Item::Fact("Gone", whole(gone), Role::Text));
-        let ran = fmt::span(gone.duration_since(begin(server)));
+        let ran = words::span(gone.duration_since(server.begin()));
         items.push(Item::Fact("Ran for", ran, Role::Text));
     } else {
         items.extend(its_end(server, cx));
@@ -180,9 +102,9 @@ fn its_end(server: &ServerView, cx: &Cx<'_>) -> Vec<Item> {
     };
     let left = proved.duration_since(cx.now);
     let (left, role) = if left.is_positive() {
-        (fmt::span(left), Role::Text)
+        (words::span(left), Role::Text)
     } else {
-        let ago = fmt::span(-left);
+        let ago = words::span(-left);
         (format!("none, it passed {ago} ago"), Role::Bad)
     };
     vec![
@@ -203,7 +125,7 @@ fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
         let words = "not known yet, because the provider has not confirmed that it stopped";
         items.push(Item::Fact("Final cost", words.to_owned(), Role::Warn));
     }
-    let price = fmt::price(server.price_per_hour);
+    let price = words::price(server.price_per_hour);
     items.push(Item::Fact("Price", price, Role::Text));
     if standing != Standing::Gone {
         let (aside, role) = server.still_reserved.map_or_else(unknown, known);

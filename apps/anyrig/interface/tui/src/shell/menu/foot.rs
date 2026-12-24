@@ -1,11 +1,11 @@
 //! The foot of the menu: how much of the caps is used, and what an hour costs now.
 
 use anyrig_inventory::view::Span;
+use anyrig_types::words;
 use ratatui::text::Line;
 
 use crate::{
     app::App,
-    fmt,
     pages::spending,
     text,
     theme::Role,
@@ -53,7 +53,7 @@ pub(super) fn lines(app: &App, width: usize) -> Vec<Line<'static>> {
     } else {
         ""
     };
-    let price = format!("{sign}{}", fmt::price(cx.snapshot.spending.per_hour));
+    let price = format!("{sign}{}", words::price(cx.snapshot.spending.per_hour));
     let price = Line::styled(price, theme.style(Role::Text));
     lines.push(text::ends(now, price, width));
     lines

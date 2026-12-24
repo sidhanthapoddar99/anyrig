@@ -1,11 +1,11 @@
 //! The first page: what runs, what it costs, and what needs a person.
 
 use anyrig_inventory::view::Span;
+use anyrig_types::words;
 use ratatui::text::{Line, Span as Words};
 
 use super::{Cx, View, runs, servers, spending};
 use crate::{
-    fmt,
     theme::Role,
     widgets::{Block, Boxed, Item, SET_ASIDE, Tile, USED},
 };
@@ -43,7 +43,7 @@ fn running(cx: &Cx<'_>) -> Tile {
     let (words, role) = if open == 0 {
         ("○ none".to_owned(), Role::Dim)
     } else {
-        (format!("● {}", fmt::count(open, "server")), Role::Good)
+        (format!("● {}", words::count(open, "server")), Role::Good)
     };
     let second = if open == 0 {
         "no open server".to_owned()
@@ -71,7 +71,7 @@ fn used(title: &'static str, span: Span, cx: &Cx<'_>) -> Tile {
                 Words::styled(format!(" {cap}"), theme.style(Role::Dim)),
             ]);
             let sign = if limit.at_least { "≥ " } else { "" };
-            let aside = fmt::cost(limit.reserved);
+            let aside = words::cost(limit.reserved);
             let signs = format!("{USED} spent  {SET_ASIDE} {sign}{aside} set aside");
             Tile::bar(
                 title,
@@ -99,7 +99,7 @@ fn attention(cx: &Cx<'_>) -> Tile {
     } else {
         (
             Line::styled(
-                format!("▲ {}", fmt::count(count, "problem")),
+                format!("▲ {}", words::count(count, "problem")),
                 cx.theme.style(Role::Bad),
             ),
             Line::styled("press H to see more", dim),
@@ -110,7 +110,7 @@ fn attention(cx: &Cx<'_>) -> Tile {
 
 /// What a person does first on a new computer.
 fn first_steps(cx: &Cx<'_>) -> Block {
-    let file = crate::text::clean(&cx.snapshot.settings.file);
+    let file = anyrig_types::words::clean(&cx.snapshot.settings.file);
     let steps = [
         (
             "1. Set a cap",

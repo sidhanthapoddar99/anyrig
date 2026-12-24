@@ -65,6 +65,14 @@ pub struct Records {
     pub damaged: Vec<Damaged>,
 }
 
+impl Records {
+    /// Whether one of them has this ID, readable or not.
+    pub fn know(&self, id: &RecordId) -> bool {
+        self.sound.iter().any(|record| record.id == *id)
+            || self.damaged.iter().any(|one| one.id == id.as_str())
+    }
+}
+
 const COLUMNS: &str =
     "id, open, provider, profile, account_id, provider_id, kind, body, owner, changed_at";
 

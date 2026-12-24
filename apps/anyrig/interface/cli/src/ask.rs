@@ -1,0 +1,54 @@
+//! The question before anything that costs money or ends a server.
+
+use std::io::{self, IsTerminal, Write};
+
+use anyrig_types::cause::{Cause, Refusal};
+use rustix::termios::{QueueSelector, tcflush};
+
+use crate::output::Output;
+
+/// How a command goes on once it has shown what it would do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Consent {
+    /// The person said it in advance, or a program asks, which has nobody to answer.
+    Given,
+    Ask,
+}
+
+impl Consent {
+    /// Found out before anything is done, because a command that nobody can answer must not even begin.
+    pub(crate) fn of(yes: bool, output: Output) -> Result<Self, Refusal> {
+        if yes || output.json {
+            Ok(Self::Given)
+        } else if io::stdin().is_terminal() && io::stdout().is_terminal() {
+            Ok(Self::Ask)
+        } else {
+            Err(Refusal::new(
+                Cause::Usage,
+                "This asks before it does anything, and there is no terminal to ask in",
+                "Add --yes to do it without a question, or --dry-run to only see what it would do",
+            ))
+        }
+    }
+
+    /// Puts the question, when there is one. Only `y` goes on.
+    pub(crate) fn ask(self, question: &str, otherwise: &str) -> Result<(), Refusal> {
+        if self == Self::Given {
+            return Ok(());
+        }
+        // What was typed before the question stood there is no answer to it.
+        let _ = tcflush(io::stdin(), QueueSelector::IFlush);
+        let mut out = io::stdout().lock();
+        let _ = write!(out, "\n{question} Type y for yes: ").and_then(|()| out.flush());
+        let mut answer = String::new();
+        let read = io::stdin().read_line(&mut answer);
+        if read.is_ok() && answer.trim() == "y" {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::Stopped,
+            format!("The answer was not y, so {otherwise}"),
+            "Ask again, and answer with y",
+        ))
+    }
+}

@@ -24,8 +24,8 @@ pub struct Snapshot {
     /// Those that may still bill come first, the one that ends soonest on top. Then the past ones, newest
     /// first.
     pub servers: Vec<ServerView>,
-    /// How many may still bill. It counts those too whose record cannot be read, and they are not in
-    /// `servers`.
+    /// How many may still bill. It counts those too whose record cannot be read or was lost. They are not in
+    /// `servers`, and each is one of the `problems`.
     pub open_servers: usize,
     /// Newest first.
     pub runs: Vec<RunView>,
@@ -156,9 +156,9 @@ pub struct Spending {
     /// This month, the most expensive first.
     pub by_account: Vec<Share>,
     pub by_project: Vec<Share>,
-    /// True when the cost of some server cannot be told. The sums are then the least it can be.
+    /// True when the cost of some server cannot be told, or when its record was lost. The sums are then the least it can be.
     pub at_least: bool,
-    /// True when an open server, or what is set aside for one, cannot be read. `per_hour` and
+    /// True when an open server, or what is set aside for one, cannot be read or was lost. `per_hour` and
     /// `still_reserved` are then the least they can be.
     pub open_at_least: bool,
 }
@@ -227,7 +227,7 @@ pub struct AccountView {
     pub default: bool,
     pub today: Usd,
     pub month: Usd,
-    /// Those too whose record cannot be read.
+    /// Those too whose record cannot be read or was lost.
     pub open_servers: usize,
 }
 

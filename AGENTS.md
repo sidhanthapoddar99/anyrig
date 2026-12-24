@@ -27,7 +27,10 @@ These bind every agent on every change.
 - What counts against a cap is added up only in `engine/caps/`, for the screens and for a start alike, because a screen must never show room that a start does not find. Whoever sets money aside asks the caps inside the same change of the database that writes it down, because two starts would otherwise find the same room.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
-- Only tests use `providers/fake/`. It never ships in a release.
+- Only tests use `providers/fake/`. It never ships in a release. `cargo test` builds the program with it and with the step points, through the dev-dependencies of `interface/cli/`; `cargo build` never does. A home with a fake cloud in it runs on that cloud's clock, because the fake decides by it whether a server has ended.
+- A command that costs money or ends a server shows first what it would do, with the numbers of `engine/caps/`, and only `y` goes on. `--yes` and `--json` go on without a question, because a program has nobody to answer. Without a terminal and without either it refuses, because no answer is no yes.
+- A server is rented for an hour at least. `engine/lifecycle/` refuses less, so every way in keeps to it.
+- Both the command line and the terminal UI write money, times and states with `shared/types/src/words.rs` and `engine/inventory/src/standing.rs`, because two wordings would look like two states.
 - Code that spends money or ends a server marks each step with `steps::reached("…")`, and a test kills the program at each one, because a crash there can leave a server nobody finds. Only tests turn the `step-points` feature on.
 - The files in `apps/anyrig/schemas/` are generated from the answers. A test fails when they differ, and its first lines say how to write them again.
 - A crate never re-exports another crate's items, because that would hide an edge from the rule.

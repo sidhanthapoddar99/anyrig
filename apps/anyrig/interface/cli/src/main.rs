@@ -1,11 +1,19 @@
 //! The `anyrig` program.
 
 mod args;
+mod ask;
 mod commands;
+mod engine;
+mod filter;
+mod find;
+mod given;
+mod help;
 mod look;
 mod output;
 #[cfg(test)]
 mod schemas;
+mod signals;
+mod table;
 
 use std::{
     env,
@@ -14,7 +22,7 @@ use std::{
 };
 
 use anyrig_types::cause::{Cause, Refusal};
-use clap::{Parser, error::ErrorKind};
+use clap::{FromArgMatches, error::ErrorKind};
 
 use crate::{
     args::{Args, Command, ConfigCommand},
@@ -30,7 +38,8 @@ fn main() -> ExitCode {
     let output = Output {
         json: words.iter().skip(1).any(|word| word == "--json"),
     };
-    match Args::try_parse_from(&words) {
+    let read = help::command().try_get_matches_from(&words);
+    match read.and_then(|read| Args::from_arg_matches(&read)) {
         Ok(args) => match run(args, output) {
             Ok(()) => ExitCode::SUCCESS,
             Err(refusal) => output.refuse(refusal),
@@ -61,18 +70,15 @@ fn run(args: Args, output: Output) -> Result<(), Refusal> {
         }
         None => commands::tui::run("overview"),
         Some(Command::Tui { page }) => commands::tui::run(&page),
-        Some(Command::Status) => {
-            commands::status::run(output)?;
-            look::after_a_command(output);
-            Ok(())
-        }
+        Some(Command::Up(up)) => told(commands::up::run(&up, output), output),
+        Some(Command::Ps(filter)) => told(commands::ps::run(&filter, output), output),
+        Some(Command::Extend(extend)) => told(commands::extend::run(&extend, output), output),
+        Some(Command::Down(down)) => told(commands::down::run(&down, output), output),
+        Some(Command::History(history)) => told(commands::history::run(&history, output), output),
+        Some(Command::Status) => told(commands::status::run(output), output),
         Some(Command::Config {
             command: ConfigCommand::Show,
-        }) => {
-            commands::config::show(output)?;
-            look::after_a_command(output);
-            Ok(())
-        }
+        }) => told(commands::config::show(output), output),
         Some(Command::Serve { port, page }) => commands::serve::run(port, page.as_deref(), output),
         Some(Command::Update { pin, unpin }) => {
             commands::update::run(pin.as_deref(), unpin, output)
@@ -80,6 +86,14 @@ fn run(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Uninstall { purge }) => commands::uninstall::run(purge, output),
         Some(Command::Look) => look::now(),
     }
+}
+
+/// After a command that went well, a person also hears of a newer release.
+fn told(result: Result<(), Refusal>, output: Output) -> Result<(), Refusal> {
+    if result.is_ok() {
+        look::after_a_command(output);
+    }
+    result
 }
 
 /// The first sentence of clap's own report. The rest repeats the help.

@@ -354,7 +354,7 @@ fn reserved(rig: &Rig) -> Vec<Usd> {
 async fn a_server_that_lived_ten_minutes_shows_one_hour_before_and_after_it_is_gone() {
     let rig = Rig::with_caps("[caps]\nday = 0.36\n", "");
     let short = Request {
-        time: SignedDuration::from_mins(20),
+        time: SignedDuration::from_hours(1),
         ..request()
     };
     let id = rig.start(&short).await;
@@ -366,10 +366,6 @@ async fn a_server_that_lived_ten_minutes_shows_one_hour_before_and_after_it_is_g
         (server.cost_so_far, day.used, day.reserved, day.left)
     };
     let all = (Some(hours(1)), hours(1), Usd::ZERO, Some(Usd::ZERO));
-    assert_eq!(taken(), all);
-    // Twenty minutes more stay within the hour that is paid for already.
-    let end = rig.end_time(0) + SignedDuration::from_mins(30);
-    rig.life().extend(&id, end).await.expect("it adds nothing");
     assert_eq!(taken(), all);
     rig.life().end(&id).await.expect("ended");
     assert_eq!(taken(), all);

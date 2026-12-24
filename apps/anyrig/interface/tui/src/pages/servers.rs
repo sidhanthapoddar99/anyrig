@@ -1,14 +1,14 @@
 //! Servers that run, and those that ran.
 
-use anyrig_inventory::view::ServerView;
+use anyrig_inventory::{standing::Standing, view::ServerView};
+use anyrig_types::words;
 
 use super::{
     Cx, View, cost_cell, project_cell,
-    server::{Standing, account, begin, end},
+    server::{account, order, role},
     time_cell,
 };
 use crate::{
-    fmt,
     theme::Role,
     widgets::{By, Cell, Column, Entry, Table},
 };
@@ -50,8 +50,8 @@ pub(super) fn open(cx: &Cx<'_>) -> Table {
 fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
     let standing = Standing::of(server, cx.now);
     let (age, left) = (
-        cx.now.duration_since(begin(server)),
-        end(server).duration_since(cx.now),
+        cx.now.duration_since(server.begin()),
+        server.end().duration_since(cx.now),
     );
     let seconds = i128::from(left.as_secs());
     let left = match standing {
@@ -60,7 +60,7 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
         Standing::Ending if !left.is_positive() => {
             Cell::number("none".to_owned(), seconds, Role::Warn)
         }
-        _ => Cell::number(fmt::span(left), seconds, Role::Text),
+        _ => Cell::number(words::span(left), seconds, Role::Text),
     };
     let price = server.price_per_hour;
     Entry {
@@ -72,10 +72,10 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
             Cell::words(&server.server_type, Role::Text),
             Cell::words(&server.provider, Role::Dim),
             Cell::words(&server.region, Role::Dim),
-            Cell::number(fmt::span(age), age.as_secs(), Role::Text),
+            Cell::number(words::span(age), age.as_secs(), Role::Text),
             left,
             cost_cell(server.cost_so_far),
-            Cell::number(fmt::price(price), price.micros(), Role::Dim),
+            Cell::number(words::price(price), price.micros(), Role::Dim),
         ],
         also: also(server),
     }
@@ -97,11 +97,11 @@ pub(super) fn past(cx: &Cx<'_>) -> View {
     let entries = servers.map(|server| {
         let ran = server
             .gone_at
-            .map(|gone| gone.duration_since(begin(server)));
+            .map(|gone| gone.duration_since(server.begin()));
         Entry {
             id: server.id.to_string(),
             cells: vec![
-                time_cell(begin(server), cx),
+                time_cell(server.begin(), cx),
                 Cell::words(&server.name, Role::Accent),
                 project_cell(server.project.as_deref()),
                 Cell::words(&server.server_type, Role::Text),
@@ -110,7 +110,7 @@ pub(super) fn past(cx: &Cx<'_>) -> View {
                 Cell::words(&server.region, Role::Dim),
                 ran.map_or_else(
                     || Cell::missing("not known"),
-                    |ran| Cell::number(fmt::span(ran), ran.as_secs(), Role::Text),
+                    |ran| Cell::number(words::span(ran), ran.as_secs(), Role::Text),
                 ),
                 cost_cell(server.cost_so_far),
             ],
@@ -124,8 +124,8 @@ pub(super) fn past(cx: &Cx<'_>) -> View {
 fn state_cell(standing: Standing) -> Cell {
     Cell {
         text: standing.word().to_owned(),
-        role: standing.role(),
-        by: By::Number(standing.order()),
+        role: role(standing),
+        by: By::Number(order(standing)),
     }
 }
 

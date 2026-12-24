@@ -5,6 +5,11 @@ use std::fmt::Write;
 use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
+use crate::{
+    commands::{down::Down, extend::Extend, history::History, up::Up},
+    filter::Filter,
+};
+
 #[derive(Debug, Parser)]
 #[command(
     name = "anyrig",
@@ -25,6 +30,16 @@ pub(crate) struct Args {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
+    /// Start a server that ends by itself. It shows the price first, and asks
+    Up(Box<Up>),
+    /// List the open servers. It reads this computer's own records and changes nothing
+    Ps(Filter),
+    /// Let a server run longer. It shows what that adds, and asks
+    Extend(Extend),
+    /// End a server now, and wait until its provider says that it is gone
+    Down(Down),
+    /// List past servers, and what was run on them and copied
+    History(History),
     /// Show this computer's anyrig: its home, its identity, the servers still open, and what is wrong
     Status,
     /// Look at the settings
@@ -90,14 +105,11 @@ fn exit_codes() -> String {
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
-
     use super::*;
 
     #[test]
     fn the_words_fit_together_and_the_help_lists_every_exit_code() {
-        let mut command = Args::command();
-        command.clone().debug_assert();
+        let mut command = crate::help::command();
         let help = command.render_long_help().to_string();
         for cause in Cause::ALL {
             assert!(help.contains(cause.name()), "{}", cause.name());

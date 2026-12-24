@@ -1,24 +1,26 @@
-//! Money, times and sizes in the words that the screen uses.
+//! Money, times and sizes in the words that people read. Every face uses these, so one amount never looks
+//! like two.
 
-use anyrig_types::money::Usd;
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+
+use crate::money::Usd;
 
 const MICROS_PER_CENT: u64 = 10_000;
 
 /// A cost in cents, rounded up, so it is never shown lower than it is.
-pub(crate) fn cost(amount: Usd) -> String {
+pub fn cost(amount: Usd) -> String {
     let cents = amount.micros().div_ceil(MICROS_PER_CENT);
     format!("${}.{:02}", grouped(cents / 100), cents % 100)
 }
 
 /// What is left of a cap, in cents and rounded down, because more than that is not there.
-pub(crate) fn left(amount: Usd) -> String {
+pub fn left(amount: Usd) -> String {
     let cents = amount.micros() / MICROS_PER_CENT;
     format!("${}.{:02}", grouped(cents / 100), cents % 100)
 }
 
 /// A price per hour, with every decimal it has.
-pub(crate) fn price(amount: Usd) -> String {
+pub fn price(amount: Usd) -> String {
     format!("{amount}/h")
 }
 
@@ -35,7 +37,7 @@ fn grouped(number: u64) -> String {
 }
 
 /// A length of time by its two largest parts: `2h 24m`, `4m 12s`, `3d 5h`.
-pub(crate) fn span(time: SignedDuration) -> String {
+pub fn span(time: SignedDuration) -> String {
     let seconds = time.as_secs().max(0);
     let (days, hours, minutes) = (seconds / 86_400, seconds / 3600 % 24, seconds / 60 % 60);
     match (days, hours, minutes) {
@@ -47,7 +49,7 @@ pub(crate) fn span(time: SignedDuration) -> String {
     }
 }
 
-pub(crate) fn bytes(count: u64) -> String {
+pub fn bytes(count: u64) -> String {
     const UNITS: [(u64, &str); 4] = [
         (1_000_000_000_000, "TB"),
         (1_000_000_000, "GB"),
@@ -64,19 +66,27 @@ pub(crate) fn bytes(count: u64) -> String {
 }
 
 /// `1 server`, `2 servers`.
-pub(crate) fn count(number: usize, one: &str) -> String {
+pub fn count(number: usize, one: &str) -> String {
     format!("{number} {one}{}", if number == 1 { "" } else { "s" })
+}
+
+/// A name or a command as it may stand on one line. A control character in it could change the terminal
+/// or the width, so each one becomes a space.
+pub fn clean(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 /// How this person reads a time of day, and where.
 #[derive(Clone, Debug)]
-pub(crate) struct Times {
-    pub(crate) zone: TimeZone,
-    pub(crate) twelve_hours: bool,
+pub struct Times {
+    pub zone: TimeZone,
+    pub twelve_hours: bool,
 }
 
 impl Times {
-    pub(crate) fn clock(&self, at: Timestamp) -> String {
+    pub fn clock(&self, at: Timestamp) -> String {
         let form = if self.twelve_hours {
             "%-I:%M %p"
         } else {
@@ -85,16 +95,16 @@ impl Times {
         self.write(at, form)
     }
 
-    pub(crate) fn day(&self, at: Timestamp) -> String {
+    pub fn day(&self, at: Timestamp) -> String {
         self.write(at, "%a %-d %b")
     }
 
-    pub(crate) fn month(&self, at: Timestamp) -> String {
+    pub fn month(&self, at: Timestamp) -> String {
         self.write(at, "%B %Y")
     }
 
     /// The time alone for today, and the day before it otherwise.
-    pub(crate) fn when(&self, at: Timestamp, now: Timestamp) -> String {
+    pub fn when(&self, at: Timestamp, now: Timestamp) -> String {
         let (day, today) = (
             at.to_zoned_datetime(self.zone.clone()).date(),
             now.to_zoned_datetime(self.zone.clone()).date(),
@@ -111,7 +121,7 @@ impl Times {
     }
 
     /// With everything, for the details.
-    pub(crate) fn whole(&self, at: Timestamp) -> String {
+    pub fn whole(&self, at: Timestamp) -> String {
         format!("{} {}", self.write(at, "%a %-d %b %Y,"), self.clock(at))
     }
 
@@ -154,6 +164,11 @@ mod tests {
         }
         assert_eq!(bytes(48_213_991), "48.2 MB");
         assert_eq!(bytes(999), "999 B");
+    }
+
+    #[test]
+    fn a_control_character_never_reaches_the_terminal() {
+        assert_eq!(clean("a\u{1b}[31mb\tc"), "a [31mb c");
     }
 
     #[test]

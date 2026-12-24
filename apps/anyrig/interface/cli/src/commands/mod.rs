@@ -1,14 +1,19 @@
 //! One file for each command.
 
 pub(crate) mod config;
+pub(crate) mod down;
+pub(crate) mod extend;
+pub(crate) mod history;
+pub(crate) mod ps;
 pub(crate) mod serve;
 pub(crate) mod status;
 pub(crate) mod tui;
 pub(crate) mod uninstall;
+pub(crate) mod up;
 pub(crate) mod update;
 pub(crate) mod version;
 
-use anyrig_base::{clock::SystemClock, home::Home};
+use anyrig_base::home::Home;
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
 use anyrig_types::cause::Refusal;
 use jiff::tz::TimeZone;
@@ -23,7 +28,7 @@ fn inventory() -> Result<Inventory, Refusal> {
         .map(|name| ProviderView {
             name: (*name).to_owned(),
             title: anyrig_providers::title(name).to_owned(),
-            built: anyrig_providers::open(name, home.root()).is_ok(),
+            built: anyrig_providers::is_built(name),
         })
         .collect();
     let program = Program {
@@ -31,12 +36,8 @@ fn inventory() -> Result<Inventory, Refusal> {
         providers,
         newer,
     };
-    Ok(Inventory::new(
-        home,
-        program,
-        Box::new(SystemClock),
-        None::<TimeZone>,
-    ))
+    let clock = anyrig_providers::clock(home.root());
+    Ok(Inventory::new(home, program, clock, None::<TimeZone>))
 }
 
 /// A damaged note about updates hides nothing else, and `anyrig update` says what is wrong with it.

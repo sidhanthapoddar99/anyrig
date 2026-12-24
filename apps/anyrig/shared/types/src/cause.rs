@@ -64,6 +64,8 @@ causes! {
     NoCap = 21, "no-cap";
     /// The server did not prove that it ends by itself, so it was ended.
     EndNotProved = 22, "end-not-proved";
+    /// It was told to stop, or the person did not say yes.
+    Stopped = 23, "stopped";
     /// This anyrig cannot prove that it started that server.
     NotOurs = 24, "not-ours";
     /// The provider has none of that type free right now.

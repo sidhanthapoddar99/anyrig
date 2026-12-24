@@ -1,5 +1,7 @@
 //! Finding and sorting the rows of a table.
 
+use anyrig_types::words;
+
 use std::cmp::Ordering;
 
 use super::table::{By, Entry, Table};
@@ -42,7 +44,7 @@ impl Table {
             let also = entry.also.iter();
             let also = also.map(|(name, value)| ((*name).to_owned(), value));
             let found = cells.chain(also).find(|(_, value)| holds(value, word));
-            let words = found.map(|(name, value)| format!("{name}: {}", text::clean(value)));
+            let words = found.map(|(name, value)| format!("{name}: {}", words::clean(value)));
             why.extend(words.filter(|words| !why.contains(words)));
         }
         (!why.is_empty()).then(|| why.join(" · "))

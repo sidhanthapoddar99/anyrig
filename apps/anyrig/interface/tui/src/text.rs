@@ -1,17 +1,10 @@
 //! Text that has to fit: how wide it is on the screen, cutting, filling and wrapping it.
 
+use anyrig_types::words::clean;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 const CUT: &str = "…";
-
-/// A name or a command as it may stand on one line. A control character in it could change the terminal
-/// or the width, so each one becomes a space.
-pub(crate) fn clean(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
-}
 
 pub(crate) fn width(text: &str) -> usize {
     text.width()
@@ -186,10 +179,5 @@ mod tests {
         let line = ends(Line::from("a long name"), Line::from("$5"), 10);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text, "a long… $5");
-    }
-
-    #[test]
-    fn a_control_character_never_reaches_the_terminal() {
-        assert_eq!(clean("a\u{1b}[31mb\tc"), "a [31mb c");
     }
 }

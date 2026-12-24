@@ -1,13 +1,15 @@
 //! Commands that ran on the servers, and files that went to and from them.
 
 use anyrig_inventory::view::{CopyView, RunView};
-use anyrig_types::{id::RecordId, record::Direction};
+use anyrig_types::{
+    id::RecordId,
+    record::Direction,
+    words::{self, clean},
+};
 use jiff::Timestamp;
 
 use super::{Cx, Details, View, project_cell, time_cell};
 use crate::{
-    fmt,
-    text::clean,
     theme::Role,
     widgets::{Block, Boxed, By, Cell, Column, Entry, Item, Table},
 };
@@ -78,7 +80,7 @@ fn run_table<'a>(
                 by: By::Number(order),
             },
             Cell::words(&command(run), Role::Text),
-            Cell::number(fmt::span(took), took.as_secs(), Role::Text),
+            Cell::number(words::span(took), took.as_secs(), Role::Text),
             time_cell(run.started_at, cx),
         ];
         if with_server {
@@ -149,7 +151,7 @@ fn copy_table<'a>(
             Cell::words(&copy.from, Role::Text),
             Cell::words(&copy.to, Role::Text),
             match (copy.bytes, copy.ended_at) {
-                (Some(bytes), _) => Cell::number(fmt::bytes(bytes), bytes, Role::Text),
+                (Some(bytes), _) => Cell::number(words::bytes(bytes), bytes, Role::Text),
                 (None, None) => Cell::missing("going on"),
                 (None, Some(_)) => Cell::missing("not known"),
             },
@@ -186,7 +188,7 @@ fn shared(
         Item::Fact("Server", name, role),
         Item::Fact("Started", cx.times.whole(from), Role::Text),
         Item::Fact("Ended", ended, Role::Text),
-        Item::Fact("Took", fmt::span(took(from, to, cx)), Role::Text),
+        Item::Fact("Took", words::span(took(from, to, cx)), Role::Text),
     ]
 }
 
@@ -219,7 +221,7 @@ pub(super) fn copy_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
     let mut copies = cx.snapshot.copies.iter();
     let copy = copies.find(|copy| copy.id.as_str() == id)?;
     let size = match (copy.bytes, copy.ended_at) {
-        (Some(bytes), _) => format!("{} ({bytes} bytes)", fmt::bytes(bytes)),
+        (Some(bytes), _) => format!("{} ({bytes} bytes)", words::bytes(bytes)),
         (None, None) => "it still goes on".to_owned(),
         (None, Some(_)) => "not known".to_owned(),
     };

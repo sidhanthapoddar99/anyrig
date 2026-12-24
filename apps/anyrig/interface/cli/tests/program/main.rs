@@ -1,116 +1,30 @@
 //! The real program, started as a person or a script starts it. Each test has a home, a user folder and
 //! an empty folder of releases of its own, so none reaches the real ones or the network.
 
+mod computer;
+mod life;
+mod lost;
+mod question;
+mod refusals;
+mod stopped;
+
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
     os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
-    process::{Child, ChildStdout, Command, Output, Stdio},
+    path::Path,
+    process::{Child, ChildStdout, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
 };
 
-use anyrig_types::{cause::Cause, record::Record};
+use anyrig_types::cause::Cause;
+use computer::{Computer, copy, text, write_config};
 use serde_json::{Value, json};
 
-const VERSION: &str = include_str!("../../../VERSION").trim_ascii();
-const SERVER: &str = include_str!("../../../shared/types/tests/samples/server.json");
-
-struct Computer {
-    dir: tempfile::TempDir,
-    program: PathBuf,
-}
-
-impl Computer {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().expect("a folder");
-        for folder in ["user", "releases", "bin"] {
-            fs::create_dir(dir.path().join(folder)).expect("made");
-        }
-        let program = dir.path().join("bin/anyrig");
-        copy(Path::new(env!("CARGO_BIN_EXE_anyrig")), &program);
-        Self { dir, program }
-    }
-
-    fn home(&self) -> PathBuf {
-        self.dir.path().join("home")
-    }
-
-    fn command(&self, words: &[&str]) -> Command {
-        let mut command = Command::new(&self.program);
-        command
-            .args(words)
-            .env("HOME", self.dir.path().join("user"))
-            .env("ANYRIG_HOME", self.home())
-            .env("ANYRIG_RELEASES", self.dir.path().join("releases"))
-            .stdin(Stdio::null());
-        command
-    }
-
-    fn run(&self, words: &[&str]) -> Output {
-        self.command(words).output().expect("it starts")
-    }
-
-    /// Runs with `--json` and checks what every such answer promises.
-    fn json(&self, words: &[&str]) -> (i32, Value) {
-        let output = self.run(&[words, &["--json"]].concat());
-        assert_eq!(
-            text(&output.stderr),
-            "",
-            "{words:?} says nothing beside its answer"
-        );
-        let answer: Value =
-            serde_json::from_slice(&output.stdout).expect("one JSON answer and nothing else");
-        assert_eq!(answer["schema"], 1);
-        assert_eq!(answer["ok"], output.status.success());
-        (output.status.code().expect("an exit code"), answer)
-    }
-
-    fn result(&self, words: &[&str]) -> Value {
-        let (code, mut answer) = self.json(words);
-        assert_eq!(code, 0, "{answer}");
-        answer["result"].take()
-    }
-
-    /// Checks that it is refused for this reason, in JSON and in words.
-    fn refused(&self, words: &[&str], cause: Cause) -> Value {
-        let (code, mut answer) = self.json(words);
-        assert_eq!(code, i32::from(cause.exit_code()), "{answer}");
-        assert_eq!(answer["error"]["cause"], cause.name());
-        let output = self.run(words);
-        assert_eq!(output.status.code(), Some(code));
-        assert_eq!(text(&output.stdout), "", "a refusal is no answer");
-        assert!(!output.stderr.is_empty());
-        answer["error"].take()
-    }
-
-    /// Changes the database behind anyrig's back.
-    fn database(&self, change: impl FnOnce(&rusqlite::Connection)) {
-        self.result(&["status"]);
-        change(&rusqlite::Connection::open(self.home().join("anyrig.db")).expect("it opens"));
-    }
-
-    /// Writes the record of a server that still runs.
-    fn open_server(&self) -> String {
-        let mut sample: Value = serde_json::from_str(SERVER).expect("JSON");
-        sample["body"]["state"] = json!("proved");
-        sample["body"]["gone_at"] = Value::Null;
-        let record: Record = serde_json::from_value(sample).expect("a record");
-        assert!(record.is_open());
-        self.result(&["status"]);
-        let home = anyrig_base::home::Home::at(&self.home()).expect("a home");
-        let store = anyrig_store::Store::open(&home).expect("a database");
-        store.write(|write| write.put(&record)).expect("written");
-        record.id.to_string()
-    }
-}
-
-fn text(bytes: &[u8]) -> &str {
-    std::str::from_utf8(bytes).expect("text")
-}
+const VERSION: &str = include_str!("../../../../VERSION").trim_ascii();
 
 #[test]
 fn says_its_version_exactly() {
@@ -338,13 +252,6 @@ fn a_purge_takes_the_home_too_and_a_missing_home_is_not_made() {
     assert!(!computer.home().exists());
 }
 
-fn write_config(computer: &Computer, content: &str) {
-    computer.result(&["status"]);
-    let path = computer.home().join("config.toml");
-    fs::write(&path, content).expect("written");
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("chmod");
-}
-
 /// A running service, stopped at the end of the test whatever happens.
 struct Service {
     process: Child,
@@ -569,19 +476,6 @@ fn a_restart_keeps_the_open_page_and_never_lets_go_of_the_port() {
             .iter()
             .any(|name| name.to_string_lossy().contains("sign-in")),
         "{names:?}"
-    );
-}
-
-/// Copies a program that will be started, in a process of its own. A program that this process still held
-/// open for writing, in a child that another test is just starting, could not be started.
-fn copy(from: &Path, to: &Path) {
-    assert!(
-        Command::new("cp")
-            .arg(from)
-            .arg(to)
-            .status()
-            .expect("cp starts")
-            .success()
     );
 }
 

@@ -25,7 +25,12 @@ const STATES: [string, Tone, string][] = [
 const COMMANDS: [string, string][] = [
   ["anyrig", "Opens the same pages in the terminal"],
   ["anyrig serve", "Opens this page, and prints a link to sign in"],
-  ["anyrig status", "Says what is open and what is wrong"],
+  ["anyrig up", "Shows the price, asks, and starts a server that ends by itself"],
+  ["anyrig ps", "Lists the open servers"],
+  ["anyrig extend", "Lets a server run longer"],
+  ["anyrig down", "Ends a server now"],
+  ["anyrig history", "Lists what ran before"],
+  ["anyrig status", "Says what is wrong, and where the home is"],
   ["anyrig config show", "Lists every setting and where it comes from"],
   ["anyrig update", "Brings anyrig to the newest release"],
 ];

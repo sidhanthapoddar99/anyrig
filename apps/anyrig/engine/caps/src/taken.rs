@@ -3,6 +3,7 @@
 use anyrig_store::Damaged;
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     server::{Account, ServerState},
 };
@@ -37,6 +38,16 @@ pub struct Taken {
     pub reserved: Usd,
     /// Why more may be taken than the two sums say.
     pub doubt: Option<Doubt>,
+}
+
+/// What is left of one cap that covers a server, once the server's money is set aside.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Room {
+    /// The account's name in the config, or nothing for all accounts together.
+    pub account: Option<String>,
+    pub span: Span,
+    pub cap: Usd,
+    pub left: Usd,
 }
 
 /// Something that hides a cost, so that nobody can tell what is left of a cap.
@@ -77,6 +88,25 @@ impl Taken {
         self.account.as_ref().map_or_else(
             || format!("caps.{word}"),
             |name| format!("accounts.{name}.{word}"),
+        )
+    }
+}
+
+impl Taken {
+    /// The refusal for something that costs more than is left.
+    fn passed(&self, cap: Usd, left: Usd, adds: Usd) -> Refusal {
+        let (named, key) = (self.named(cap), self.key());
+        let (used, reserved) = (self.used, self.reserved);
+        Refusal::new(
+            Cause::CapReached,
+            format!(
+                "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is set \
+                 aside for servers that still run"
+            ),
+            format!(
+                "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise {key} \
+                 in config.toml"
+            ),
         )
     }
 }
@@ -122,6 +152,7 @@ impl Book<'_> {
             doubt: damaged
                 .next()
                 .map(Doubt::by_record)
+                .or_else(|| self.lost.first().map(Doubt::by_proof))
                 .or_else(|| its().find_map(|one| Doubt::by_server(one, from))),
         })
     }
@@ -140,9 +171,10 @@ impl Book<'_> {
         ))
     }
 
-    /// Refuses when a cap that covers this account could be passed once `adds` more is set aside, or when
-    /// nobody can tell. What it finds is true only inside the change that then sets the money aside.
-    pub fn check(&self, account: &Account, adds: Usd) -> Result<(), Refusal> {
+    /// What is left of each cap that covers this account once `adds` more is set aside. Refuses when one of
+    /// them could be passed, or when nobody can tell. What it finds is true only inside the change that then
+    /// sets the money aside.
+    pub fn check(&self, account: &Account, adds: Usd) -> Result<Vec<Room>, Refusal> {
         let (provider, profile) = (&account.provider, &account.profile);
         let (name, _) = self
             .config
@@ -164,26 +196,21 @@ impl Book<'_> {
                 return Err(Refusal::new(*cause, message, fix));
             }
         }
-        let tightest = caps
+        let rooms: Vec<_> = caps
             .iter()
-            .filter_map(|(row, cap)| Some((row, cap, row.left()?)))
-            .filter(|(_, _, left)| adds > *left)
-            .min_by_key(|(_, _, left)| *left);
-        tightest.map_or(Ok(()), |(row, cap, left)| {
-            let (named, key) = (row.named(*cap), row.key());
-            let (used, reserved) = (row.used, row.reserved);
-            Err(Refusal::new(
-                Cause::CapReached,
-                format!(
-                    "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is \
-                     set aside for servers that still run"
-                ),
-                format!(
-                    "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise \
-                     {key} in config.toml"
-                ),
-            ))
-        })
+            .filter_map(|(row, cap)| Some((*row, *cap, row.left()?)))
+            .collect();
+        let passed = rooms.iter().filter(|(_, _, left)| adds > *left);
+        if let Some((row, cap, left)) = passed.min_by_key(|(_, _, left)| *left) {
+            return Err(row.passed(*cap, *left, adds));
+        }
+        let room = |(row, cap, left): (&Taken, Usd, Usd)| Room {
+            account: row.account.clone(),
+            span: row.span,
+            cap,
+            left: left.less(adds),
+        };
+        Ok(rooms.into_iter().map(room).collect())
     }
 }
 
@@ -193,7 +220,7 @@ impl Doubt {
         let fix = if one.is_newer {
             "Update anyrig, and it can be read again: anyrig update".to_owned()
         } else if one.open {
-            format!("End its server first: {id}")
+            format!("End its server first: anyrig down {id}")
         } else {
             "See what is wrong, and how long it counts: anyrig status".to_owned()
         };
@@ -201,6 +228,17 @@ impl Doubt {
             cause: Cause::RecordDamaged,
             why: format!("record {id} cannot be read, so its cost is not known"),
             fix,
+        }
+    }
+
+    /// It may belong to any account, because the one in its proof can have another name by now.
+    fn by_proof(id: &RecordId) -> Self {
+        Self {
+            cause: Cause::RecordDamaged,
+            why: format!(
+                "anyrig started server {id} here, and the database knows nothing about it"
+            ),
+            fix: format!("End that server first: anyrig down {id}"),
         }
     }
 
@@ -212,7 +250,7 @@ impl Doubt {
             return Some(Self {
                 cause: Cause::RecordDamaged,
                 why: format!("the record of what is set aside for server {id} is missing"),
-                fix: format!("End that server first: {id}"),
+                fix: format!("End that server first: anyrig down {id}"),
             });
         }
         // All that is set aside for a start counts until its result is known, so nothing is missing then.
@@ -225,7 +263,7 @@ impl Doubt {
             Self {
                 cause: Cause::CannotTell,
                 why: format!("nobody knows what server {id} has cost"),
-                fix: format!("End that server first: {id}"),
+                fix: format!("End that server first: anyrig down {id}"),
             }
         } else {
             Self {

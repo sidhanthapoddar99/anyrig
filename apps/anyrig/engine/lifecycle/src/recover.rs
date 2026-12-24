@@ -1,12 +1,9 @@
 //! Cleaning up after a program that stopped halfway. It runs before anything new is started.
 
-use crate::{
-    Lifecycle,
-    end::unreadable,
-    not_a_server,
-    proof::{Proof, not_recorded},
+use anyrig_base::{
+    lock::Lock,
+    proof::{Found, Proof, unreadable},
 };
-use anyrig_base::lock::Lock;
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -14,6 +11,8 @@ use anyrig_types::{
     record::Record,
     server::{LATE, ServerState},
 };
+
+use crate::{Lifecycle, not_a_server};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +62,7 @@ impl Lifecycle<'_> {
             let refusal = Refusal::new(
                 Cause::RecordDamaged,
                 format!("Record {} cannot be read: {}", damaged.id, damaged.why),
-                "End its server, then try again",
+                format!("End its server, then try again: anyrig down {}", damaged.id),
             );
             recovered.push(Recovered {
                 id: damaged.id,
@@ -94,14 +93,11 @@ impl Lifecycle<'_> {
             Some(_) => return self.remove_proof(id).map(|()| None),
             None => {}
         }
-        let Some(proof) = self.read_proof(id)? else {
-            let path = self.home.proof(id);
+        let proof = match Proof::read(self.home, id)? {
+            Found::Whole(proof) => proof,
+            Found::Unreadable => return Err(unreadable(self.home, id)),
             // Its server may just have been ended by its ID.
-            return if path.exists() {
-                Err(unreadable(id, &path))
-            } else {
-                Ok(None)
-            };
+            Found::Missing => return Ok(None),
         };
         if proof.provider != self.provider.name() {
             return Ok(None);
@@ -111,7 +107,7 @@ impl Lifecycle<'_> {
             self.remove_proof(id)?;
             return Ok(Some(Outcome::HadEnded));
         }
-        Err(not_recorded(id))
+        Err(proof.not_recorded())
     }
 
     /// Whether the provider says that all of it is gone, or that it never came.
@@ -147,7 +143,7 @@ impl Lifecycle<'_> {
                 }
                 if self.clock.now().duration_since(reserved) > LATE {
                     // Its own end did not work, so nothing else will ever end it.
-                    return self.finish(&mut record).await.map(|()| Outcome::Ended);
+                    return self.finish(&mut record).await.map(|_| Outcome::Ended);
                 }
                 if !has_proof {
                     // Said while there is time left to end it by hand.
@@ -167,7 +163,7 @@ impl Lifecycle<'_> {
                 }
                 Ok(Outcome::Fine)
             }
-            _ => self.finish(&mut record).await.map(|()| Outcome::Ended),
+            _ => self.finish(&mut record).await.map(|_| Outcome::Ended),
         }
     }
 }

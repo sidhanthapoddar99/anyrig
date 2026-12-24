@@ -1,5 +1,6 @@
 //! A table. When the window is narrow it gives up the columns that matter least and says how many.
 
+use anyrig_types::words;
 use ratatui::text::{Line, Span};
 
 use super::{Mark, On, Sheet, framed};
@@ -84,7 +85,7 @@ pub(crate) enum By {
 impl Cell {
     pub(crate) fn words(words: &str, role: Role) -> Self {
         Self {
-            text: text::clean(words),
+            text: words::clean(words),
             role,
             by: By::Words(words.to_lowercase()),
         }
@@ -194,7 +195,10 @@ impl Table {
     fn says(&self, hidden: usize) -> String {
         let mut says = Vec::new();
         if hidden > 0 {
-            says.push(format!("{} hidden", crate::fmt::count(hidden, "column")));
+            says.push(format!(
+                "{} hidden",
+                anyrig_types::words::count(hidden, "column")
+            ));
         }
         if !self.only.is_empty() {
             let (some, all) = (self.entries.len(), self.all);

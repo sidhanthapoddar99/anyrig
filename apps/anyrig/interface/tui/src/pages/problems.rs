@@ -1,8 +1,9 @@
 //! What is wrong, and how to fix it.
 
+use anyrig_types::words;
+
 use super::{Cx, View, refused};
 use crate::{
-    fmt,
     theme::Role,
     widgets::{Block, Boxed, Item},
 };
@@ -32,10 +33,10 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
             items.push(Item::Gap);
             items.push(Item::Row(crate::widgets::Row {
                 id: Some(server.id.to_string()),
-                name: format!("See {}", crate::text::clean(&server.name)),
+                name: format!("See {}", anyrig_types::words::clean(&server.name)),
                 what: "",
                 value: ratatui::text::Line::styled(
-                    fmt::price(server.price_per_hour),
+                    words::price(server.price_per_hour),
                     cx.theme.style(Role::Dim),
                 ),
             }));

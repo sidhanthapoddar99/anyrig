@@ -80,7 +80,9 @@ async fn the_same_request_gives_the_same_server_and_takes_no_money() {
     };
     rig.fake.pass_time(SignedDuration::from_hours(1));
     for request in [keyed("one"), again] {
-        let Started { record, is_reused } = rig.life().start(&request).await.expect("it is there");
+        let Started {
+            record, is_reused, ..
+        } = rig.life().start(&request).await.expect("it is there");
         assert_eq!(record.id, id);
         assert!(is_reused);
     }
@@ -368,7 +370,9 @@ fn nobody_gets_between_the_look_and_the_write() {
     thread::sleep(Duration::from_millis(200));
     assert!(!second.is_finished(), "nobody can tell yet whose key it is");
     assert!(first.go());
-    let Started { record, is_reused } = second.join().expect("no panic").expect("the same one");
+    let Started {
+        record, is_reused, ..
+    } = second.join().expect("no panic").expect("the same one");
     assert!(is_reused);
     assert_eq!(rig.fake.starts(), 1);
     wait_for(rig.life().end(&record.id)).expect("ended");
