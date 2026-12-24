@@ -43,6 +43,20 @@ export function taken({ used, reserved }: Limit, cap: number): Taken {
   };
 }
 
+/** What a cap says in words, so the colour is never the only thing that tells it. */
+export const WARNING = {
+  calm: null,
+  near: { tone: "warn", says: "Nearly full" },
+  over: { tone: "bad", says: "No room left" },
+} as const;
+
+/** The shortest that can be said of a cap: what is left, or what is spent when that is all there is to know. */
+export function shortly(limit: Limit): [amount: string, rest: string] {
+  if (limit.cap === null) return [spent(limit.used, limit.at_least), "spent"];
+  if (limit.left === null) return [spent(limit.used, limit.at_least), `spent of ${price(limit.cap)}`];
+  return [moneyLeft(limit.left), `left of ${price(limit.cap)}`];
+}
+
 /** What a new server may still cost. */
 export function leftText(limit: Limit, known: boolean): string {
   if (!known) return "not known";

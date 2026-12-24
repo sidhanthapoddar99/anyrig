@@ -56,7 +56,7 @@ export function CloudAccounts({ page }: PageProps) {
     <Page title={page.title} question={page.question} width="overview">
       <ConfigProblem />
       {unknown ? null : accounts.length > 0 ? (
-        <DataTable label="Cloud accounts" columns={columns} rows={accounts} rowId={(account) => account.name} />
+        <DataTable label="Cloud accounts" columns={columns} rows={accounts} rowId={(account) => account.name} needs="much" />
       ) : (
         <Empty icon={Cloud} title="No account yet">
           Add one with the lines below, and it shows here at once.

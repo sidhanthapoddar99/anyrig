@@ -3,6 +3,7 @@ import { Command } from "cmdk";
 import { Server } from "lucide-react";
 import { useEffect } from "react";
 import { Badge, Tag } from "@/components/badge";
+import { Moment } from "@/components/moment";
 import { TopDialog } from "@/components/ui/dialog";
 import { matches } from "@/lib/filter";
 import { useMenu, useSnapshot } from "@/lib/hooks/use-snapshot";
@@ -105,8 +106,15 @@ function Results({ onDone }: { onDone: () => void }) {
                   className={ROW}
                 >
                   <Server aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">
-                    {server.name} <span className="text-fg-2">{server.server_type}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{server.name}</span>
+                    {/* Servers often share a name, so this line tells them apart and is never cut. */}
+                    <span className="flex flex-wrap gap-x-2 text-xs text-fg-2">
+                      <span>
+                        {server.started_at ? "Started" : "Asked for"} <Moment at={server.started_at ?? server.created_at} />
+                      </span>
+                      <span className="max-w-full truncate">{server.server_type}</span>
+                    </span>
                   </span>
                   <Badge tone={says.tone}>{says.label}</Badge>
                 </Command.Item>

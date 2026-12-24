@@ -1,7 +1,7 @@
 import { PageLink } from "@/components/page-link";
 import { ConfigProblem } from "@/components/config-problem";
 import { type Column, DataTable } from "@/components/list/data-table";
-import { Meter } from "@/components/meter";
+import { Meter, MeterKey } from "@/components/meter";
 import { Page, Part } from "@/components/page";
 import { buttonLook } from "@/components/ui/button";
 import type { Limit } from "@/lib/api";
@@ -12,23 +12,38 @@ import { money } from "@/lib/money";
 import type { PageProps } from "@/lib/page-props";
 
 const columns = (known: boolean): Column<Limit>[] => [
-  { head: "Time", cell: (limit) => SPAN[limit.span] },
-  { head: "Cap", number: true, cell: (limit) => capText(limit, known) },
   {
-    head: "Used",
-    number: true,
+    head: "Time",
     cell: (limit) => (
       <>
-        {spent(limit.used, limit.at_least)}
-        {limit.cap !== null && (
-          <span className="mt-1.5 ml-auto block w-28 max-w-full max-sm:ml-0">
-            <Meter limit={limit} />
-          </span>
-        )}
+        {SPAN[limit.span]}
+        <div className="mt-1.5 max-w-60">
+          <Meter limit={limit} />
+        </div>
       </>
     ),
   },
-  { head: "Set aside", number: true, cell: (limit) => money(limit.reserved) },
+  { head: "Cap", number: true, cell: (limit) => capText(limit, known) },
+  {
+    head: "Spent",
+    number: true,
+    cell: (limit) => (
+      <>
+        <MeterKey limit={limit} part="used" />
+        {spent(limit.used, limit.at_least)}
+      </>
+    ),
+  },
+  {
+    head: "Set aside",
+    number: true,
+    cell: (limit) => (
+      <>
+        <MeterKey limit={limit} part="reserved" />
+        {money(limit.reserved)}
+      </>
+    ),
+  },
   { head: "Left", number: true, cell: (limit) => leftText(limit, known) },
 ];
 
@@ -60,7 +75,6 @@ export function Limits({ page }: PageProps) {
         </Part>
       ))}
       <div className="text-fg-2">
-        <p>The first part of a bar is what is spent. The paler part after it is what is set aside.</p>
         <p>A day is the last 24 hours, not the time since midnight. A month begins on its first day.</p>
         <p>
           Set aside is what the open servers can still cost until they end. A new server has to fit into what is left under

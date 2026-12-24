@@ -10,6 +10,22 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/*
+ * A list goes by its own width and not by the window's, because the menu takes a part of the window. Each list
+ * says how much room it needs, and with less than that its rows are stacked.
+ */
+@custom-variant stacked {
+  @container little (width < 32rem) {
+    @slot;
+  }
+  @container some (width < 40rem) {
+    @slot;
+  }
+  @container much (width < 54rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-bg-1: var(--bg-1);
   --color-bg-2: var(--bg-2);

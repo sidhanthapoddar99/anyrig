@@ -4,7 +4,7 @@ import { commandLine, runSays } from "@/lib/run-state";
 import { useNow } from "@/lib/stores/clock";
 import { between, length } from "@/lib/time";
 import { Badge } from "../badge";
-import { Moment } from "../moment";
+import { Moment, Whole } from "../moment";
 import { type Column, DataTable } from "./data-table";
 import { RowLink } from "./row-link";
 
@@ -36,8 +36,13 @@ export function Runs({ runs }: { runs: Run[] }) {
     {
       head: "Took",
       cell: (run) => {
-        if (run.ended_at) return between(run.started_at, run.ended_at);
-        return open.has(run.server) ? `${length(now - Date.parse(run.started_at))} so far` : "not known";
+        if (run.ended_at) return <Whole>{between(run.started_at, run.ended_at)}</Whole>;
+        if (!open.has(run.server)) return "not known";
+        return (
+          <>
+            <Whole>{length(now - Date.parse(run.started_at))}</Whole> so far
+          </>
+        );
       },
     },
   ];

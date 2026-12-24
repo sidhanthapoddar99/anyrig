@@ -30,7 +30,9 @@ export function Days({ days }: { days: Spending["days"] }) {
 
   return (
     <div className="flex gap-2 text-xs text-fg-2">
-      <div className="relative h-44 w-12 shrink-0" aria-hidden>
+      <div className="relative h-44 min-w-12 shrink-0" aria-hidden>
+        {/* The widest amount makes the room for all of them. */}
+        <span className="invisible tabular-nums">{price(top)}</span>
         {axis.map((mark) => (
           <span key={mark} className="absolute right-0 translate-y-1/2 tabular-nums" style={{ bottom: `${(mark / top) * 100}%` }}>
             {price(mark)}

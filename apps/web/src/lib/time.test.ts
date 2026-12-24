@@ -1,5 +1,20 @@
 import { expect, test } from "vitest";
-import { ago, between, dayName, from, length, when } from "./time";
+import { size } from "./size";
+import * as time from "./time";
+
+/** As a person reads it. The spaces inside never break, which the last test holds. */
+const read =
+  <T extends unknown[]>(write: (...args: T) => string) =>
+  (...args: T) =>
+    write(...args).replaceAll("\u00a0", " ");
+const [ago, between, dayName, from, length, when] = [
+  read(time.ago),
+  read(time.between),
+  read(time.dayName),
+  read(time.from),
+  read(time.length),
+  read(time.when),
+];
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -34,4 +49,9 @@ test("names the day beside the time", () => {
 
 test("a day stays the same day in every time zone", () => {
   expect(dayName("2026-12-01")).toBe("1 Dec");
+});
+
+test("a time, a date and a size never break over two lines", () => {
+  const whole = [time.length(45_000), time.length(28 * MINUTE), time.length(26 * HOUR), time.when(at(0), now), time.dayName("2026-12-01"), size(48_200_000)];
+  expect(whole.filter((text) => text.includes(" "))).toEqual([]);
 });

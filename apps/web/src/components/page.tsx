@@ -34,7 +34,8 @@ export function Page({ title, question, mark, width, children }: Props) {
         </div>
         {question && <p className="mt-1 text-fg-2">{question}</p>}
       </header>
-      <div className="flex flex-col gap-8">{children}</div>
+      {/* What stands on the page goes by its width, not by the window's. */}
+      <div className="@container flex flex-col gap-8">{children}</div>
     </div>
   );
 }

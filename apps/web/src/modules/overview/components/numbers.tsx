@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { NumberCard } from "@/components/card";
-import { Meter } from "@/components/meter";
+import { Meter, MeterKey } from "@/components/meter";
 import type { Limit } from "@/lib/api";
 import { useConfigProblems } from "@/lib/hooks/use-config-problems";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
@@ -13,7 +14,7 @@ export function Numbers() {
   const day = limitOf(limits, null, "day");
   const month = limitOf(limits, null, "month");
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid gap-3 @xs:grid-cols-2 @2xl:grid-cols-4">
       <NumberCard label="Open servers" number={String(servers.filter((server) => server.open).length)} to="/servers/running">
         {price(spending.per_hour)} an hour together
       </NumberCard>
@@ -26,7 +27,7 @@ export function Numbers() {
   );
 }
 
-/** What was spent, held against the cap for the same time. */
+/** What was spent, and under it all that is taken of the cap for the same time. */
 const CapCard = ({ limit, known }: { limit: Limit; known: boolean }) => (
   <NumberCard label={SPAN[limit.span]} number={spent(limit.used, limit.at_least)} to="/spending/limits">
     {limit.cap === null ? (
@@ -34,10 +35,23 @@ const CapCard = ({ limit, known }: { limit: Limit; known: boolean }) => (
     ) : (
       <>
         <Meter limit={limit} />
-        <p className="mt-1.5">
-          of {price(limit.cap)}. Left: {leftText(limit, known)}
-        </p>
+        <Line amount={spent(limit.used, limit.at_least)}>
+          <MeterKey limit={limit} part="used" />
+          Spent
+        </Line>
+        <Line amount={money(limit.reserved)}>
+          <MeterKey limit={limit} part="reserved" />
+          Set aside
+        </Line>
+        <Line amount={leftText(limit, known)}>Left of {price(limit.cap)}</Line>
       </>
     )}
   </NumberCard>
+);
+
+const Line = ({ amount, children }: { amount: string; children: ReactNode }) => (
+  <p className="mt-1.5 flex flex-wrap justify-between gap-x-2">
+    <span>{children}</span>
+    <span className="text-fg-1 tabular-nums">{amount}</span>
+  </p>
 );

@@ -19,5 +19,5 @@ const COLUMNS: Column<Copy>[] = [
 
 /** Files that went to a server or came from one. */
 export const Copies = ({ copies }: { copies: Copy[] }) => (
-  <DataTable label="Copies" columns={COLUMNS} rows={copies} rowId={(copy) => copy.id} />
+  <DataTable label="Copies" columns={COLUMNS} rows={copies} rowId={(copy) => copy.id} needs="much" />
 );

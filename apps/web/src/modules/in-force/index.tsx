@@ -41,7 +41,7 @@ export function InForce({ page }: PageProps) {
           </FilterBar>
         )}
         {unknown ? null : shown.length > 0 ? (
-          <DataTable label="Settings in force" columns={COLUMNS} rows={shown} rowId={(setting) => setting.key} />
+          <DataTable label="Settings in force" columns={COLUMNS} rows={shown} rowId={(setting) => setting.key} needs="little" />
         ) : (
           <Empty icon={SearchX} title="No setting fits" />
         )}

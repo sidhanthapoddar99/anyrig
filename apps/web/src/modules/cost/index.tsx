@@ -19,7 +19,7 @@ export function Cost({ page }: PageProps) {
   const { spending } = useSnapshot();
   return (
     <Page title={page.title} question={page.question} width="overview">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 @lg:grid-cols-3">
         <NumberCard label="Today" number={spent(spending.today, spending.at_least)}>
           Since midnight, {spending.zone}
         </NumberCard>
@@ -40,7 +40,7 @@ export function Cost({ page }: PageProps) {
         <details>
           <summary className="cursor-pointer text-fg-2">Show the days as a table</summary>
           <div className="mt-2">
-            <DataTable label="Cost of each day" columns={DAYS} rows={spending.days.toReversed()} rowId={(day) => day.date} />
+            <DataTable label="Cost of each day" columns={DAYS} rows={spending.days.toReversed()} rowId={(day) => day.date} needs="little" />
           </div>
         </details>
       </Part>
@@ -68,12 +68,12 @@ function Shares({ head, shares }: { head: string; shares: Share[] }) {
       cell: (share) => (
         <>
           {money(share.cost)}
-          <span className="mt-1 ml-auto flex h-1 w-28 justify-end max-sm:ml-0 max-sm:justify-start" aria-hidden>
+          <span className="mt-1 ml-auto flex h-1 w-28 justify-end stacked:ml-0 stacked:justify-start" aria-hidden>
             <span className="rounded-full bg-chart" style={{ width: `${(share.cost / most) * 100}%` }} />
           </span>
         </>
       ),
     },
   ];
-  return <DataTable label={`Cost by ${head.toLowerCase()}`} columns={columns} rows={shares} rowId={(share) => share.name} />;
+  return <DataTable label={`Cost by ${head.toLowerCase()}`} columns={columns} rows={shares} rowId={(share) => share.name} needs="little" />;
 }

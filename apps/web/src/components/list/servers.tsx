@@ -5,7 +5,7 @@ import { money, price } from "@/lib/money";
 import { endOf, serverSays } from "@/lib/server-state";
 import { between } from "@/lib/time";
 import { Badge } from "../badge";
-import { Distance, Moment } from "../moment";
+import { Distance, Moment, Whole } from "../moment";
 import { type Column, DataTable } from "./data-table";
 import { RowLink } from "./row-link";
 
@@ -83,7 +83,7 @@ export function OpenServers({ servers }: { servers: Server[] }) {
     hourly,
     ...useWhere(),
   ];
-  return <DataTable label="Open servers" columns={columns} rows={servers} rowId={(server) => server.id} />;
+  return <DataTable label="Open servers" columns={columns} rows={servers} rowId={(server) => server.id} needs="much" />;
 }
 
 /** Servers that are gone. */
@@ -93,11 +93,11 @@ export function PastServers({ servers }: { servers: Server[] }) {
     { head: "Gone", cell: (server) => <Moment at={server.gone_at} /> },
     {
       head: "Ran for",
-      cell: (server) => (server.started_at && server.gone_at ? between(server.started_at, server.gone_at) : NOT_KNOWN),
+      cell: (server) => (server.started_at && server.gone_at ? <Whole>{between(server.started_at, server.gone_at)}</Whole> : NOT_KNOWN),
     },
     { ...cost, head: "Cost" },
     hourly,
     ...useWhere(),
   ];
-  return <DataTable label="Past servers" columns={columns} rows={servers} rowId={(server) => server.id} />;
+  return <DataTable label="Past servers" columns={columns} rows={servers} rowId={(server) => server.id} needs="much" />;
 }

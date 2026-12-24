@@ -30,7 +30,7 @@ export function OwnServers({ page }: PageProps) {
     <Page title={page.title} question={page.question} width="overview">
       <ConfigProblem />
       {unknown ? null : servers.length > 0 ? (
-        <DataTable label="Own servers" columns={COLUMNS} rows={servers} rowId={(server) => server.name} />
+        <DataTable label="Own servers" columns={COLUMNS} rows={servers} rowId={(server) => server.name} needs="little" />
       ) : (
         <Empty icon={HardDrive} title="No server of your own yet">
           Add one with the lines below, and it shows here at once.

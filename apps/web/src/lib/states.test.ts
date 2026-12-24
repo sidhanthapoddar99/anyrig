@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Limit, Run, Server } from "./api";
 import { ServiceError } from "./api";
-import { capText, leftText, spent, taken, takenText } from "./limits";
+import { capText, leftText, shortly, spent, taken, takenText } from "./limits";
 import { commandLine, runSays } from "./run-state";
 import { serverSays } from "./server-state";
 import { serviceState } from "./service-state";
@@ -21,7 +21,7 @@ test("each state of a server has its word, and what is not normal says what it m
 });
 
 test("a server past its end never looks as if it simply runs", () => {
-  const says = { label: "Past its end", tone: "bad", means: expect.stringContaining("1 h ago") };
+  const says = { label: "Past its end", tone: "bad", means: expect.stringContaining("1\u00a0h ago") };
   expect(server("proved", before)).toMatchObject(says);
   expect(server("pending", null, before)).toMatchObject(says);
 });
@@ -64,6 +64,13 @@ test("what is set aside takes as much of a cap as what is spent", () => {
   expect(taken({ ...limit, reserved: 29_250_000 }, cap)).toEqual({ used: 26, reserved: 74, tone: "over" });
   expect(taken({ ...limit, used: 50_000_000 }, cap)).toEqual({ used: 100, reserved: 0, tone: "over" });
   expect(taken({ ...limit, used: 0, reserved: 0 }, 0)).toMatchObject({ tone: "over" });
+});
+
+test("the short line of a cap says what is left, and never a left that is not known", () => {
+  const limit = { used: 10_750_000, cap: 40_000_000, left: 15_010_000, at_least: false } as Limit;
+  expect(shortly(limit)).toEqual(["$15.01", "left of $40.00"]);
+  expect(shortly({ ...limit, left: null, at_least: true })).toEqual(["at least $10.75", "spent of $40.00"]);
+  expect(shortly({ ...limit, cap: null, left: null })).toEqual(["$10.75", "spent"]);
 });
 
 const failed = (cause: string) => new ServiceError(cause, "", "");
