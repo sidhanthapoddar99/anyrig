@@ -9,50 +9,172 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppSplatRouteImport } from './routes/_app/$'
+import { Route as AppSectionIndexRouteImport } from './routes/_app/$section.index'
+import { Route as AppSectionPageRouteImport } from './routes/_app/$section.$page'
+import { Route as AppRunIdRouteImport } from './routes/_app/run.$id'
+import { Route as AppServerIdRouteImport } from './routes/_app/server.$id'
 
-const IndexRoute = IndexRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSectionIndexRoute = AppSectionIndexRouteImport.update({
+  id: '/$section/',
+  path: '/$section/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSectionPageRoute = AppSectionPageRouteImport.update({
+  id: '/$section/$page',
+  path: '/$section/$page',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRunIdRoute = AppRunIdRouteImport.update({
+  id: '/run/$id',
+  path: '/run/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppServerIdRoute = AppServerIdRouteImport.update({
+  id: '/server/$id',
+  path: '/server/$id',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/$': typeof AppSplatRoute
+  '/$section/$page': typeof AppSectionPageRoute
+  '/run/$id': typeof AppRunIdRoute
+  '/server/$id': typeof AppServerIdRoute
+  '/$section/': typeof AppSectionIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/$': typeof AppSplatRoute
+  '/': typeof AppIndexRoute
+  '/$section/$page': typeof AppSectionPageRoute
+  '/run/$id': typeof AppRunIdRoute
+  '/server/$id': typeof AppServerIdRoute
+  '/$section': typeof AppSectionIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/$': typeof AppSplatRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/$section/$page': typeof AppSectionPageRoute
+  '/_app/run/$id': typeof AppRunIdRoute
+  '/_app/server/$id': typeof AppServerIdRoute
+  '/_app/$section/': typeof AppSectionIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/$' | '/$section/$page' | '/run/$id' | '/server/$id' | '/$section/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/$' | '/' | '/$section/$page' | '/run/$id' | '/server/$id' | '/$section'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/_app/$'
+    | '/_app/'
+    | '/_app/$section/$page'
+    | '/_app/run/$id'
+    | '/_app/server/$id'
+    | '/_app/$section/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/$': {
+      id: '/_app/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/$section/': {
+      id: '/_app/$section/'
+      path: '/$section'
+      fullPath: '/$section/'
+      preLoaderRoute: typeof AppSectionIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/$section/$page': {
+      id: '/_app/$section/$page'
+      path: '/$section/$page'
+      fullPath: '/$section/$page'
+      preLoaderRoute: typeof AppSectionPageRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/run/$id': {
+      id: '/_app/run/$id'
+      path: '/run/$id'
+      fullPath: '/run/$id'
+      preLoaderRoute: typeof AppRunIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/server/$id': {
+      id: '/_app/server/$id'
+      path: '/server/$id'
+      fullPath: '/server/$id'
+      preLoaderRoute: typeof AppServerIdRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppSectionPageRoute: typeof AppSectionPageRoute
+  AppRunIdRoute: typeof AppRunIdRoute
+  AppServerIdRoute: typeof AppServerIdRoute
+  AppSectionIndexRoute: typeof AppSectionIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppSectionPageRoute: AppSectionPageRoute,
+  AppRunIdRoute: AppRunIdRoute,
+  AppServerIdRoute: AppServerIdRoute,
+  AppSectionIndexRoute: AppSectionIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

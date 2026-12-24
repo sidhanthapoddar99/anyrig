@@ -1,0 +1,65 @@
+// A cap and what is taken of it, as text. Every number comes from the service.
+import type { Limit } from "./api";
+import { money, moneyLeft, price } from "./money";
+
+export const SPAN = { day: "Last 24 hours", month: "This month" } as const;
+
+/** The row of one cap. `account` is null for all accounts together. */
+export const limitOf = (limits: Limit[], account: string | null, span: Limit["span"]) =>
+  limits.find((limit) => limit.account === account && limit.span === span);
+
+/** What was spent. "At least" when some cost in it cannot be told. */
+export const spent = (micros: number, atLeast: boolean) => (atLeast ? `at least ${money(micros)}` : money(micros));
+
+/** The cap itself. `known` is false while config.toml cannot be read: then nobody knows whether there is one. */
+export function capText(limit: Limit, known: boolean): string {
+  if (!known) return "not known";
+  return limit.cap === null ? "none" : price(limit.cap);
+}
+
+/** What is spent and what is set aside, in one sentence for somebody who cannot see the bar. */
+export const takenText = (limit: Limit, cap: number) =>
+  `${SPAN[limit.span]}: ${spent(limit.used, limit.at_least)} spent and ${money(limit.reserved)} set aside, of a cap of ${price(cap)}`;
+
+export interface Taken {
+  /** Parts of the cap in whole percent. Together they never pass 100. */
+  used: number;
+  reserved: number;
+  tone: "calm" | "near" | "over";
+}
+
+/**
+ * How much of a cap is taken. What is set aside counts as much as what is spent, because neither is there for
+ * a new server. From four fifths on it warns, and at the cap it says so.
+ */
+export function taken({ used, reserved }: Limit, cap: number): Taken {
+  const share = (micros: number) => (cap > 0 ? Math.min(1, micros / cap) : 1);
+  const both = share(used + reserved);
+  const spentPart = Math.floor(share(used) * 100);
+  return {
+    used: spentPart,
+    reserved: Math.floor(both * 100) - spentPart,
+    tone: both >= 1 ? "over" : both >= 0.8 ? "near" : "calm",
+  };
+}
+
+/** What a cap says in words, so the colour is never the only thing that tells it. */
+export const WARNING = {
+  calm: null,
+  near: { tone: "warn", says: "Nearly full" },
+  over: { tone: "bad", says: "No room left" },
+} as const;
+
+/** The shortest that can be said of a cap: what is left, or what is spent when that is all there is to know. */
+export function shortly(limit: Limit): [amount: string, rest: string] {
+  if (limit.cap === null) return [spent(limit.used, limit.at_least), "spent"];
+  if (limit.left === null) return [spent(limit.used, limit.at_least), `spent of ${price(limit.cap)}`];
+  return [moneyLeft(limit.left), `left of ${price(limit.cap)}`];
+}
+
+/** What a new server may still cost. */
+export function leftText(limit: Limit, known: boolean): string {
+  if (!known) return "not known";
+  if (limit.cap === null) return "no limit";
+  return limit.left === null ? "cannot be told" : moneyLeft(limit.left);
+}

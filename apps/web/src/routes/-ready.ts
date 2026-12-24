@@ -1,0 +1,34 @@
+// The pages that work, by their address in the menu. A test holds this list to the menu's own.
+import type { ComponentType } from "react";
+import type { PageProps } from "@/lib/page-props";
+import { CloudAccounts } from "@/modules/cloud-accounts";
+import { CopiesPage } from "@/modules/copies";
+import { Cost } from "@/modules/cost";
+import { Help } from "@/modules/help";
+import { InForce } from "@/modules/in-force";
+import { Limits } from "@/modules/limits";
+import { Overview } from "@/modules/overview";
+import { OwnServers } from "@/modules/own-servers";
+import { Problems } from "@/modules/problems";
+import { Commands } from "@/modules/runs";
+import { PastServersPage, RunningServers } from "@/modules/servers";
+import { CapSettings, GeneralSettings } from "@/modules/settings";
+import { ThisComputer } from "@/modules/this-computer";
+
+export const READY: Record<string, ComponentType<PageProps>> = {
+  "overview/now": Overview,
+  "servers/running": RunningServers,
+  "servers/past": PastServersPage,
+  "runs/commands": Commands,
+  "runs/copies": CopiesPage,
+  "spending/cost": Cost,
+  "spending/limits": Limits,
+  "accounts/cloud": CloudAccounts,
+  "accounts/own-servers": OwnServers,
+  "nodes/this-computer": ThisComputer,
+  "settings/general": GeneralSettings,
+  "settings/limits": CapSettings,
+  "settings/in-force": InForce,
+  "health/problems": Problems,
+  "help/help": Help,
+};

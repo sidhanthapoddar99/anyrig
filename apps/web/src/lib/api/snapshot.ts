@@ -1,0 +1,166 @@
+// Everything there is to show, read at one moment. The names are the service's own. Money is in
+// millionths of a US dollar. A value that is null is not known, and no page shows it as zero.
+import { queryOptions } from "@tanstack/react-query";
+import { z } from "zod";
+import { ask, refusal } from "./client";
+
+const usd = z.number().int().nonnegative();
+const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
+const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform((value) => value ?? null);
+
+const server = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  project: maybe(z.string()),
+  labels: z.record(z.string(), z.string()),
+  provider: z.string(),
+  account: maybe(z.string()),
+  profile: z.string(),
+  account_id: z.string(),
+  region: z.string(),
+  server_type: z.string(),
+  capacity: z.enum(["on-demand", "spot"]),
+  state: z.enum(["wanted", "pending", "proved", "ending", "gone"]),
+  open: z.boolean(),
+  provider_id: maybe(z.string()),
+  price_per_hour: usd,
+  created_at: time,
+  started_at: maybe(time),
+  proved_end: maybe(time),
+  reserved_end: time,
+  gone_at: maybe(time),
+  cost_so_far: maybe(usd),
+  most_it_can_cost: maybe(usd),
+  requester: z.string(),
+  mine: z.boolean(),
+});
+
+const run = z.object({
+  id: z.string(),
+  server: z.string(),
+  server_name: maybe(z.string()),
+  project: maybe(z.string()),
+  name: z.string(),
+  command: z.array(z.string()),
+  started_at: time,
+  ended_at: maybe(time),
+  exit_code: maybe(z.number().int()),
+});
+
+const copy = z.object({
+  id: z.string(),
+  server: z.string(),
+  server_name: maybe(z.string()),
+  direction: z.enum(["push", "pull"]),
+  from: z.string(),
+  to: z.string(),
+  bytes: maybe(z.number().nonnegative()),
+  started_at: time,
+  ended_at: maybe(time),
+});
+
+const share = z.object({ name: z.string(), servers: z.number(), seconds: z.number(), cost: usd });
+
+const spending = z.object({
+  zone: z.string(),
+  today: usd,
+  month: usd,
+  per_hour: usd,
+  still_reserved: usd,
+  days: z.array(z.object({ date: z.string(), cost: usd })),
+  by_account: z.array(share),
+  by_project: z.array(share),
+  at_least: z.boolean(),
+});
+
+/** One cap that can be set. The day is the last 24 hours and not since midnight, unlike `spending.today`. */
+const limit = z.object({
+  account: maybe(z.string()),
+  span: z.enum(["day", "month"]),
+  cap: maybe(usd),
+  used: usd,
+  reserved: usd,
+  left: maybe(usd),
+  at_least: z.boolean(),
+});
+
+const account = z.object({
+  name: z.string(),
+  provider: z.string(),
+  profile: z.string(),
+  region: maybe(z.string()),
+  default: z.boolean(),
+  today: usd,
+  month: usd,
+  open_servers: z.number(),
+});
+
+const field = z.intersection(
+  z.object({
+    key: z.string(),
+    title: z.string(),
+    what: z.string(),
+    /** The ID of the settings page it stands on, and its heading there. */
+    page: z.string(),
+    group: z.string(),
+    value: z.unknown(),
+    default: z.unknown(),
+    line: maybe(z.number()),
+  }),
+  z.discriminatedUnion("is", [
+    z.object({ is: z.literal("switch") }),
+    z.object({ is: z.literal("choice"), of: z.array(z.string()) }),
+    z.object({ is: z.literal("hours"), most: z.number() }),
+    z.object({ is: z.literal("dollars") }),
+    z.object({ is: z.literal("account") }),
+  ]),
+);
+
+const setting = z.object({ key: z.string(), value: z.unknown(), line: maybe(z.number()), money: z.boolean() });
+
+export const snapshot = z.object({
+  read_at: time,
+  computer: z.object({
+    id: z.string(),
+    name: z.string(),
+    system: z.string(),
+    processor: z.string(),
+    version: z.string(),
+    newer: maybe(z.string()),
+    home: z.string(),
+  }),
+  servers: z.array(server),
+  runs: z.array(run),
+  copies: z.array(copy),
+  spending,
+  limits: z.array(limit),
+  providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean() })),
+  accounts: z.array(account),
+  own_servers: z.array(
+    z.object({ name: z.string(), ssh: z.string(), description: z.string(), price_per_hour: maybe(usd) }),
+  ),
+  settings: z.object({ file: z.string(), fields: z.array(field), in_force: z.array(setting) }),
+  problems: z.array(refusal.extend({ server: maybe(z.string()) })),
+});
+
+export type Snapshot = z.infer<typeof snapshot>;
+export type Problem = Snapshot["problems"][number];
+export type Server = z.infer<typeof server>;
+export type Run = z.infer<typeof run>;
+export type Copy = z.infer<typeof copy>;
+export type Spending = z.infer<typeof spending>;
+export type Share = z.infer<typeof share>;
+export type Limit = z.infer<typeof limit>;
+export type Account = z.infer<typeof account>;
+export type Field = z.infer<typeof field>;
+export type Setting = z.infer<typeof setting>;
+
+export const snapshotQuery = queryOptions({
+  queryKey: ["snapshot"],
+  queryFn: ({ signal }) => ask({ path: "/api/snapshot", result: snapshot, signedIn: true, signal }),
+});
+
+/** Changes one setting, or takes it back to its default with null. Answers with everything as it is now. */
+export const changeSetting = (key: string, value: unknown) =>
+  ask({ path: "/api/settings", body: { key, value }, result: snapshot, signedIn: true });

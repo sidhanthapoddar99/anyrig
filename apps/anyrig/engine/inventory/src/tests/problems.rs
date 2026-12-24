@@ -21,7 +21,7 @@ fn a_server_that_nothing_ends_is_a_problem_and_says_where_to_look() {
     for (state, says) in [
         (ServerState::Wanted, "whether stuck was started"),
         (ServerState::Pending, "not proved"),
-        (ServerState::Ending, "is being ended"),
+        (ServerState::Ending, "cannot confirm that stuck has stopped"),
     ] {
         let rig = Rig::new("");
         let id = rig.server_in(state, None, LONG_AGO);

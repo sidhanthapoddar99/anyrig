@@ -191,14 +191,18 @@ pub(crate) const NODES: Section = Section {
                         title: "Guest work",
                         columns: &["Node", "Work", "Cores", "Memory", "Disk", "Since"],
                     },
+                    Part::Switches {
+                        title: "For each connection",
+                        columns: &["Direct", "Indirect"],
+                        rows: &[row(
+                            "Sandbox",
+                            "Lock its work into a folder of its own",
+                            &["on", "on"],
+                        )],
+                    },
                     Part::Settings {
                         title: "Limits for guests",
                         rows: &[
-                            row(
-                                "Sandbox",
-                                "One switch for direct and one for indirect",
-                                &["on"],
-                            ),
                             row("Cores", "The most all guests use together", &["you choose"]),
                             row(
                                 "Memory",
