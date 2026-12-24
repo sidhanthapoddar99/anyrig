@@ -34,14 +34,15 @@ pub struct Field {
     pub key: &'static str,
     pub title: &'static str,
     pub what: &'static str,
-    /// The heading it stands under.
+    /// The page of the settings it stands on, by its ID in the page list, and the heading there.
+    pub page: &'static str,
     pub group: &'static str,
     #[serde(flatten)]
     pub kind: Kind,
 }
 
 const fn field(
-    group: &'static str,
+    (page, group): (&'static str, &'static str),
     key: &'static str,
     title: &'static str,
     what: &'static str,
@@ -51,15 +52,21 @@ const fn field(
         key,
         title,
         what,
+        page,
         group,
         kind,
     }
 }
 
+const TERMINAL: (&str, &str) = ("general", "Terminal");
+const UPDATES: (&str, &str) = ("general", "Updates");
+const NEW_SERVERS: (&str, &str) = ("limits", "New servers");
+const CAPS: (&str, &str) = ("limits", "Caps");
+
 /// In the order a screen shows them.
 pub const FIELDS: &[Field] = &[
     field(
-        "Terminal",
+        TERMINAL,
         "tui.theme",
         "Colours",
         "The colours of the terminal UI. Auto follows the background of your terminal. The web page has a \
@@ -67,35 +74,35 @@ pub const FIELDS: &[Field] = &[
         Kind::Choice { of: THEMES },
     ),
     field(
-        "Terminal",
+        TERMINAL,
         "tui.clock",
         "Clock",
         "How the terminal UI writes a time of day.",
         Kind::Choice { of: CLOCKS },
     ),
     field(
-        "Terminal",
+        TERMINAL,
         "tui.mouse",
         "Mouse",
         "Click and scroll in the terminal UI. Turn it off to select text with the mouse as usual.",
         Kind::Switch,
     ),
     field(
-        "Updates",
+        UPDATES,
         "update.look",
         "Look for updates",
         "Look for a newer version at most once a day, after a command. It never installs anything.",
         Kind::Switch,
     ),
     field(
-        "New servers",
+        NEW_SERVERS,
         "defaults.account",
         "Account",
         "The account that pays when nobody names one.",
         Kind::Account,
     ),
     field(
-        "New servers",
+        NEW_SERVERS,
         "defaults.hours",
         "Hours",
         "How long a server runs when nobody says. It ends itself after that.",
@@ -104,21 +111,21 @@ pub const FIELDS: &[Field] = &[
         },
     ),
     field(
-        "Caps",
+        CAPS,
         "caps.day",
         "Dollars a day",
         "The most you spend in any 24 hours, over all accounts and projects. A start that could pass it is refused.",
         Kind::Dollars,
     ),
     field(
-        "Caps",
+        CAPS,
         "caps.month",
         "Dollars a month",
         "The most you spend in a month, over all accounts and projects.",
         Kind::Dollars,
     ),
     field(
-        "Caps",
+        CAPS,
         "caps.hours",
         "Longest hours",
         "The latest end a server may have, in hours from now. A server that needs longer is extended while \

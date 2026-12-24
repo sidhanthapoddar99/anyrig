@@ -343,7 +343,7 @@ pub(crate) const INTEGRATIONS: Section = Section {
                 parts: &[
                     Part::Table {
                         title: "Agents",
-                        columns: &["Agent", "Last seen", "May start", "Spent today", "Cap"],
+                        columns: &["Agent", "Last seen", "May start", "Last 24 hours", "Cap"],
                     },
                     Part::Settings {
                         title: "Limits for each agent",

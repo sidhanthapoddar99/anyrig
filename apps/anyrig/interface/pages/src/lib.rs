@@ -107,17 +107,20 @@ pub const SECTIONS: &[Section] = &[
     home::HELP,
 ];
 
-/// What a phase of the work is called.
-pub const fn phase(number: u8) -> &'static str {
-    match number {
-        1 => "single node",
-        2 => "cloud infra 2",
-        3 => "billing and analytics",
-        4 => "security and checks",
-        5 => "integrations",
-        6 => "multi node",
-        _ => "later",
-    }
+/// What each phase of the work is called. The first one is phase 1.
+pub const PHASES: &[&str] = &[
+    "single node",
+    "cloud infra 2",
+    "billing and analytics",
+    "security and checks",
+    "integrations",
+    "multi node",
+];
+
+/// What a phase of the work is called, by its number.
+pub fn phase(number: u8) -> &'static str {
+    let at = usize::from(number).checked_sub(1);
+    at.and_then(|at| PHASES.get(at)).copied().unwrap_or("later")
 }
 
 /// Finds a page by its address: `servers`, `servers/past` or `/servers/past`.

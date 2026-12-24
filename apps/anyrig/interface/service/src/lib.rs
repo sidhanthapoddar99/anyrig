@@ -7,7 +7,7 @@ mod sign_in;
 use std::{io, net::Ipv4Addr, sync::Arc};
 
 use anyrig_inventory::{Inventory, view::Snapshot};
-use anyrig_pages::{SECTIONS, Section};
+use anyrig_pages::{PHASES, SECTIONS, Section};
 use anyrig_types::{
     answer::{Envelope, Version},
     cause::{Cause, Refusal},
@@ -41,7 +41,15 @@ pub struct App {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct Pages {
     pub sections: &'static [Section],
+    /// What each phase of the work is called. The first one is phase 1.
+    pub phases: &'static [&'static str],
 }
+
+/// The same for everybody, so it is one value.
+pub const PAGES: Pages = Pages {
+    sections: SECTIONS,
+    phases: PHASES,
+};
 
 /// `POST /api/sign-in`, with the key from the link.
 #[derive(Debug, Deserialize)]
@@ -89,10 +97,7 @@ fn router(app: Arc<App>) -> Router {
             get(|State(app): State<Arc<App>>| async move { answer(Ok(&app.version)) }),
         )
         // The menu says nothing about this person, so a page can draw itself before it is signed in.
-        .route(
-            "/api/pages",
-            get(|| async { answer(Ok(Pages { sections: SECTIONS })) }),
-        )
+        .route("/api/pages", get(|| async { answer(Ok(PAGES)) }))
         .route("/api/sign-in", post(enter))
         .merge(signed_in)
         .route("/api/{*rest}", any(no_such_answer))

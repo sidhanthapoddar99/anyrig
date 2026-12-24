@@ -48,7 +48,7 @@ pub(crate) const SERVERS: Section = Section {
                         title: "Shown before you confirm",
                         points: &[
                             "The price per hour, and the most it can cost until its end",
-                            "What is left under your caps for today and this month",
+                            "What is left under your caps, for the last 24 hours and for this month",
                             "The exact time it ends",
                         ],
                     },

@@ -4,8 +4,7 @@
 use std::{env, fs, path::Path};
 
 use anyrig_inventory::view::Snapshot;
-use anyrig_pages::SECTIONS;
-use anyrig_service::{Entered, Pages};
+use anyrig_service::{Entered, PAGES, Pages};
 use anyrig_types::answer::{Envelope, Version};
 use schemars::{Schema, schema_for};
 use serde::Serialize;
@@ -40,7 +39,7 @@ fn the_schema_files_match_the_answers() {
 #[test]
 fn the_page_list_file_matches_the_pages() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/samples/pages.json");
-    compare(&path, &Envelope::new(Ok(Pages { sections: SECTIONS })));
+    compare(&path, &Envelope::new(Ok(PAGES)));
 }
 
 fn compare(path: &Path, answer: &impl Serialize) {
