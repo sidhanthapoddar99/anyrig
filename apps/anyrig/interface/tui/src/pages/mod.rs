@@ -1,0 +1,189 @@
+//! Turns what there is into the blocks of each page. The titles and questions come from the shared list
+//! of pages, and every number comes from the snapshot as it stands there.
+
+mod accounts;
+mod help;
+mod node;
+mod overview;
+mod planned;
+mod problems;
+mod runs;
+mod server;
+mod servers;
+pub(crate) mod settings;
+pub(crate) mod spending;
+
+use anyrig_inventory::view::Snapshot;
+use anyrig_pages::{Page, Section, State};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    money::Usd,
+};
+use jiff::Timestamp;
+
+use crate::{
+    fmt::Times,
+    theme::{Role, Theme},
+    widgets::{Block, Boxed, Cell, Item, Table},
+};
+
+/// What a page may look at.
+pub(crate) struct Cx<'a> {
+    pub(crate) theme: Theme,
+    pub(crate) now: Timestamp,
+    pub(crate) times: Times,
+    pub(crate) snapshot: &'a Snapshot,
+    pub(crate) find: &'a str,
+    pub(crate) sort: Option<(usize, bool)>,
+}
+
+/// What stands on a page.
+#[derive(Default)]
+pub(crate) struct View {
+    pub(crate) blocks: Vec<Block>,
+    /// How many columns its table sorts by. Nothing when it has no table to find and sort in.
+    pub(crate) columns: usize,
+    /// Whether the details of the selected row may stand beside it.
+    pub(crate) beside: bool,
+}
+
+/// One thing with everything that is known of it.
+pub(crate) struct Details {
+    pub(crate) title: String,
+    pub(crate) blocks: Vec<Block>,
+}
+
+impl View {
+    fn of(blocks: Vec<Block>) -> Self {
+        Self {
+            blocks,
+            ..Self::default()
+        }
+    }
+
+    /// A page that is one table, with what follows it.
+    fn table(table: Table, cx: &Cx<'_>, after: Vec<Block>) -> Self {
+        let columns = table.columns.len();
+        let mut blocks = vec![Block::Table(table.arranged(cx.find, cx.sort))];
+        blocks.extend(after);
+        Self {
+            blocks,
+            columns,
+            beside: true,
+        }
+    }
+}
+
+/// A page that needs nothing from the home: a planned one.
+pub(crate) fn planned(page: &Page, theme: Theme) -> Option<View> {
+    match page.state {
+        State::Planned(plan) => Some(View::of(planned::blocks(&plan, theme))),
+        State::Ready => None,
+    }
+}
+
+/// The help stands even when nothing can be read.
+pub(crate) fn help(snapshot: Option<&Snapshot>) -> View {
+    View::of(help::blocks(snapshot))
+}
+
+/// Nothing was read yet, or nothing can be.
+pub(crate) fn without(failure: Option<&Refusal>) -> View {
+    let items = match failure {
+        None => vec![Item::Words("Reading what there is.".to_owned(), Role::Dim)],
+        Some(refusal) => refused(refusal),
+    };
+    View::of(vec![Block::Boxed(Boxed::new("", items))])
+}
+
+pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
+    match (section.id, page.id) {
+        ("servers", "running") => servers::running(cx),
+        ("servers", "past") => servers::past(cx),
+        ("runs", "commands") => runs::commands(cx),
+        ("runs", "copies") => runs::copies(cx),
+        ("spending", "cost") => spending::cost(cx),
+        ("spending", "limits") => spending::limits(cx),
+        ("accounts", "cloud") => accounts::cloud(cx),
+        ("accounts", "own-servers") => accounts::own_servers(cx),
+        ("nodes", _) => node::this_computer(cx),
+        ("settings", "in-force") => settings::in_force(cx),
+        ("settings", page) => settings::fields(page, cx),
+        ("health", _) => problems::problems(cx),
+        _ => overview::overview(cx),
+    }
+}
+
+/// Everything about the row with this ID, when there is more to say than the row does.
+pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
+    server::details(id, cx)
+        .or_else(|| runs::run_details(id, cx))
+        .or_else(|| runs::copy_details(id, cx))
+        .or_else(|| accounts::details(id, cx))
+}
+
+/// What went wrong, and what to do about it.
+pub(crate) fn refused(refusal: &Refusal) -> Vec<Item> {
+    vec![
+        Item::Words(format!("▲ {}", refusal.message), Role::Bad),
+        Item::Words(format!("To fix it: {}", refusal.fix), Role::Text),
+    ]
+}
+
+/// The error in the config file, when there is one. Caps and accounts are then not known, which is not the
+/// same as having none.
+fn config_error<'a>(cx: &Cx<'a>) -> Option<&'a Refusal> {
+    let mut refusals = cx.snapshot.problems.iter().map(|problem| &problem.refusal);
+    refusals.find(|refusal| refusal.cause == Cause::Config)
+}
+
+fn config_warning(cx: &Cx<'_>, what: &str) -> Option<Block> {
+    let mut items = vec![Item::Words(what.to_owned(), Role::Text)];
+    items.extend(refused(config_error(cx)?));
+    Some(Block::Boxed(Boxed::new(
+        "The settings cannot be read",
+        items,
+    )))
+}
+
+/// A cost, or that it is only the least it can be.
+fn sum(amount: Usd, at_least: bool) -> String {
+    let cost = crate::fmt::cost(amount);
+    if at_least {
+        format!("at least {cost}")
+    } else {
+        cost
+    }
+}
+
+fn cost_cell(cost: Option<Usd>) -> Cell {
+    cost.map_or_else(
+        || Cell::missing("not known"),
+        |cost| Cell::number(crate::fmt::cost(cost), cost.micros(), Role::Text),
+    )
+}
+
+/// Newest first, as a page gives its rows.
+fn time_cell(at: Timestamp, cx: &Cx<'_>) -> Cell {
+    let words = cx.times.when(at, cx.now);
+    Cell::number(words, at.as_millisecond(), Role::Dim)
+}
+
+fn project_cell(project: Option<&str>) -> Cell {
+    project.map_or_else(|| Cell::missing("—"), |it| Cell::words(it, Role::Dim))
+}
+
+/// Lines for the config file, as a person writes them there.
+fn lines_for_the_file(title: &str, says: &str, lines: &[&str], cx: &Cx<'_>) -> Block {
+    let mut items = vec![Item::Words(says.to_owned(), Role::Dim), Item::Gap];
+    items.extend(lines.iter().map(|line| {
+        Item::Line(ratatui::text::Line::styled(
+            format!("  {line}"),
+            cx.theme.style(Role::Text),
+        ))
+    }));
+    items.push(Item::Gap);
+    let file = crate::text::clean(&cx.snapshot.settings.file);
+    items.push(Item::Fact("The file", file, Role::Text));
+    Block::Boxed(Boxed::new(title, items))
+}

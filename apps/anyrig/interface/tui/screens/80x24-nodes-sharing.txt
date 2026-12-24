@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ What I share  What may each node do with my own things?
+│ 1     │ ‹ 2  Nearby ◇   What I share ◇   What I pass on ◇                 2 ›
+│ 2  ●6 │ ╭ What it will do ──────────────────────────────────────────────────╮
+│ 3     │ │ Each connection has its own page. Direct is for the node at the   │
+│ 4     │ │ other end. Indirect is for the nodes behind it, and needs direct. │
+│       │ │ Accounts and servers are shared one by one, each with its own     │
+│ 5     │ │ caps.                                                             │
+│ 6     │ │                                                                   │
+│       │ │ ◇ Not built yet. It comes in phase 6, multi node. Below is how it │
+│ 7     │ │ will look.                                                        │
+│▌8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
+│ 9     │ ╭ ◇ For each connection ────────────────────────────────────────────╮
+│       │ │                                                  DIRECT  INDIRECT │
+│ 0     │ │ Compute                                          ○ off   ○ off    │
+│ H  ▲1 │ │   Run work and open a shell on this computer                      │
+│ ?     │ │ Use running servers                              ○ off   ○ off    │
+│       │ │   Reach a server that already runs                                │
+│       │ │ Start new servers                                ○ off   ○ off    │
+│       │ │   Start, extend and end their own servers with this computer's    │
+│       │ │   account                                                         │
+╰───────╯  ↓ 15 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

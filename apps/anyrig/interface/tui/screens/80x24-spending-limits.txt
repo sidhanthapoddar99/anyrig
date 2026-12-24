@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Limits  How much may be spent, and how much is left?
+│ 1     │ Cost   Limits   Real bill ◇   Credits ◇   Reports ◇               1 ›
+│ 2  ●6 │ ╭ All accounts together ────────────────────────────────────────────╮
+│ 3     │ │ In 24 hours     cap $40.00                                        │
+│ 4     │ │ ━━━━━━━━━━━━━━━━╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍──────────────────────────      │
+│       │ │ Used            ━ $10.48                                          │
+│▌5     │ │ Reserved        ╍ $11.42                                          │
+│ 6     │ │ Left            ─ $7.12                                           │
+│       │ │                                                                   │
+│ 7     │ │ This month      cap $400.00                                       │
+│ 8   ↑ │ │ ━━━━━━━━━╸╍╍────────────────────────────────────────────────      │
+│ 9     │ │ Used            ━ at least $61.14                                 │
+│       │ │ Reserved        ╍ $11.42                                          │
+│ 0     │ │ Left            cannot be told, because the cost of some server   │
+│ H  ▲1 │ │                 is not known                                      │
+│ ?     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Account main ─────────────────────────────────────────────────────╮
+│       │ │ In 24 hours     cap $12.00                                        │
+│       │ │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸╍╍╍╍╍╍╍      │
+│       │ │ Used            ━ $10.48                                          │
+╰───────╯  ↓ 16 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

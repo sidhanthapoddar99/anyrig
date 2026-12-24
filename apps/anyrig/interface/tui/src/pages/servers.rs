@@ -1,0 +1,141 @@
+//! Servers that run, and those that ran.
+
+use anyrig_inventory::view::ServerView;
+
+use super::{
+    Cx, View, cost_cell, project_cell,
+    server::{Standing, account, begin, end},
+    time_cell,
+};
+use crate::{
+    fmt,
+    theme::Role,
+    widgets::{By, Cell, Column, Entry, Table},
+};
+
+const NONE_RUN: &str = "No server runs. Nothing bills.";
+
+pub(super) fn running(cx: &Cx<'_>) -> View {
+    View::table(open(cx), cx, Vec::new())
+}
+
+/// Every server that may still bill.
+pub(super) fn open(cx: &Cx<'_>) -> Table {
+    let servers = cx.snapshot.servers.iter().filter(|server| server.open);
+    let columns = vec![
+        Column::new("State", 15, 15, 0),
+        Column::new("Name", 10, 30, 0),
+        Column::new("Project", 6, 18, 6),
+        Column::new("Type", 14, 20, 5),
+        Column::new("Provider", 6, 14, 7),
+        Column::new("Region", 6, 16, 8),
+        Column::new("Age", 7, 7, 4).right(),
+        Column::new("Time left", 10, 10, 0).right(),
+        Column::new("Cost", 12, 24, 0).right(),
+        Column::new("Per hour", 12, 24, 3).right(),
+    ];
+    Table::new("Running", columns, NONE_RUN)
+        .entries(servers.map(|server| open_entry(server, cx)).collect())
+}
+
+fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
+    let standing = Standing::of(server, cx.now);
+    let (age, left) = (
+        cx.now.duration_since(begin(server)),
+        end(server).duration_since(cx.now),
+    );
+    let seconds = i128::from(left.as_secs());
+    let left = match standing {
+        Standing::Running => Cell::number(fmt::span(left), seconds, Role::Text),
+        Standing::PastItsEnd => Cell::number("none".to_owned(), seconds, Role::Bad),
+        Standing::Ending if !left.is_positive() => {
+            Cell::number("none".to_owned(), seconds, Role::Warn)
+        }
+        _ if server.proved_end.is_some() => Cell::number(fmt::span(left), seconds, Role::Text),
+        _ => Cell::missing("not proved"),
+    };
+    let price = server.price_per_hour;
+    Entry {
+        id: server.id.to_string(),
+        cells: vec![
+            state_cell(standing),
+            Cell::words(&server.name, Role::Accent),
+            project_cell(server.project.as_deref()),
+            Cell::words(&server.server_type, Role::Text),
+            Cell::words(&server.provider, Role::Dim),
+            Cell::words(&server.region, Role::Dim),
+            Cell::number(fmt::span(age), age.as_secs(), Role::Text),
+            left,
+            cost_cell(server.cost_so_far),
+            Cell::number(fmt::price(price), price.micros(), Role::Dim),
+        ],
+        also: also(server),
+    }
+}
+
+pub(super) fn past(cx: &Cx<'_>) -> View {
+    let servers = cx.snapshot.servers.iter().filter(|server| !server.open);
+    let columns = vec![
+        Column::new("Started", 18, 18, 0),
+        Column::new("Name", 10, 30, 0),
+        Column::new("Project", 6, 18, 5),
+        Column::new("Type", 14, 20, 4),
+        Column::new("Account", 6, 18, 6),
+        Column::new("Provider", 6, 14, 7),
+        Column::new("Region", 6, 16, 8),
+        Column::new("Ran for", 9, 9, 0).right(),
+        Column::new("Cost", 12, 24, 0).right(),
+    ];
+    let entries = servers.map(|server| {
+        let ran = server
+            .gone_at
+            .map(|gone| gone.duration_since(begin(server)));
+        Entry {
+            id: server.id.to_string(),
+            cells: vec![
+                time_cell(begin(server), cx),
+                Cell::words(&server.name, Role::Accent),
+                project_cell(server.project.as_deref()),
+                Cell::words(&server.server_type, Role::Text),
+                Cell::words(&account(server), Role::Dim),
+                Cell::words(&server.provider, Role::Dim),
+                Cell::words(&server.region, Role::Dim),
+                ran.map_or_else(
+                    || Cell::missing("not known"),
+                    |ran| Cell::number(fmt::span(ran), ran.as_secs(), Role::Text),
+                ),
+                cost_cell(server.cost_so_far),
+            ],
+            also: also(server),
+        }
+    });
+    let table = Table::new("Past servers", columns, "No server ran before.");
+    View::table(table.entries(entries.collect()), cx, Vec::new())
+}
+
+fn state_cell(standing: Standing) -> Cell {
+    Cell {
+        text: standing.word().to_owned(),
+        role: standing.role(),
+        by: By::Number(standing.order()),
+    }
+}
+
+/// What a search finds without a column for it.
+fn also(server: &ServerView) -> String {
+    let labels = server
+        .labels
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"));
+    [
+        server.id.to_string(),
+        server.description.clone(),
+        server.profile.clone(),
+        server.account.clone().unwrap_or_default(),
+        server.provider_id.clone().unwrap_or_default(),
+    ]
+    .into_iter()
+    .chain(labels)
+    .collect::<Vec<_>>()
+    .join("\n")
+}

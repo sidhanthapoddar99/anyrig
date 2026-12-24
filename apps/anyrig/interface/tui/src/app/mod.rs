@@ -1,0 +1,320 @@
+//! What the screen knows. [`App::take`] is the only place where that changes. It reads no file and no
+//! clock, and drawing changes nothing.
+
+mod act;
+mod can;
+pub(crate) mod edit;
+pub(crate) mod keys;
+pub(crate) mod level;
+mod mouse;
+pub(crate) mod msg;
+mod settle;
+
+use std::collections::BTreeMap;
+
+use anyrig_inventory::view::{SettingView, Snapshot};
+use anyrig_pages::{Page, SECTIONS, Section};
+use anyrig_types::cause::Refusal;
+use crossterm::event::{KeyCode, KeyModifiers};
+use jiff::{Timestamp, tz::TimeZone};
+use serde_json::Value;
+
+use self::{
+    edit::{Dialog, Stage, What},
+    keys::Place,
+    level::Level,
+    msg::{Effect, Msg},
+    settle::Shown,
+};
+use crate::{
+    fmt::Times,
+    pages::settings,
+    theme::{Depth, Ground, Role, Theme},
+};
+
+/// The setting that the terminal UI follows while the person still moves over its words.
+const THEME: &str = "tui.theme";
+
+/// What the terminal can do, asked once at the start.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Terminal {
+    pub(crate) depth: Depth,
+    /// Its own background, when it said so.
+    pub(crate) ground: Option<Ground>,
+    pub(crate) size: (u16, u16),
+}
+
+pub(crate) struct App {
+    terminal: Terminal,
+    zone: TimeZone,
+    pub(crate) now: Timestamp,
+    pub(crate) snapshot: Option<Box<Snapshot>>,
+    /// Why the last try to read failed. The old numbers stay.
+    pub(crate) failure: Option<Refusal>,
+    pub(crate) section: usize,
+    /// The page that is open in each section.
+    tabs: Vec<usize>,
+    /// Whether the menu has the keys, and not the page.
+    pub(crate) in_menu: bool,
+    /// The levels of each page that was opened. There is always one, the page itself.
+    levels: BTreeMap<(usize, usize), Vec<Level>>,
+    pub(crate) searching: bool,
+    pub(crate) dialog: Option<Dialog>,
+    /// The setting whose change is on its way.
+    saving: Option<&'static str>,
+    /// The colours that the person looks at before choosing them.
+    preview: Option<String>,
+    /// The last thing that was done, in a sentence.
+    pub(crate) said: Option<String>,
+    pub(crate) mouse_at: Option<(u16, u16)>,
+    mouse_on: bool,
+    /// Where the person was before they asked for help.
+    before_help: Option<usize>,
+    pub(crate) shown: Shown,
+    changed: bool,
+}
+
+impl App {
+    pub(crate) fn new(
+        terminal: Terminal,
+        zone: TimeZone,
+        now: Timestamp,
+        (section, page): (usize, usize),
+    ) -> Self {
+        let mut tabs = vec![0; SECTIONS.len()];
+        tabs[section] = page;
+        let mut app = Self {
+            terminal,
+            zone,
+            now,
+            snapshot: None,
+            failure: None,
+            section,
+            tabs,
+            in_menu: false,
+            levels: BTreeMap::new(),
+            searching: false,
+            dialog: None,
+            saving: None,
+            preview: None,
+            said: None,
+            mouse_at: None,
+            mouse_on: false,
+            before_help: None,
+            shown: Shown::default(),
+            changed: true,
+        };
+        app.settle();
+        app
+    }
+
+    /// Takes one message and gives back what has to be done outside.
+    pub(crate) fn take(&mut self, msg: Msg) -> Vec<Effect> {
+        let effects = match msg {
+            Msg::Tick(now) => {
+                // The screen shows whole seconds.
+                if now.as_second() == self.now.as_second() {
+                    return Vec::new();
+                }
+                self.now = now;
+                Vec::new()
+            }
+            Msg::Resized(width, height) => {
+                self.terminal.size = (width, height);
+                self.mouse_at = None;
+                Vec::new()
+            }
+            Msg::Key(event) => match keys::read(self, event) {
+                Some(act) => self.act(act),
+                None => {
+                    if let (KeyCode::Char(c), false) =
+                        (event.code, event.modifiers.contains(KeyModifiers::CONTROL))
+                    {
+                        self.write(&c.to_string());
+                    }
+                    Vec::new()
+                }
+            },
+            // A paste is text and never a row of keys, so it does nothing where nothing is typed.
+            Msg::Paste(text) => {
+                self.write(&text);
+                Vec::new()
+            }
+            Msg::Mouse(event) => match self.mouse(event) {
+                Some(effects) => effects,
+                None => return Vec::new(),
+            },
+            Msg::Read(read) => self.read(read),
+            Msg::Changed(result) => self.finish(result),
+        };
+        self.changed = true;
+        self.settle();
+        effects
+    }
+
+    /// Whether anything is new since the last time this was asked.
+    pub(crate) const fn take_changed(&mut self) -> bool {
+        std::mem::replace(&mut self.changed, false)
+    }
+
+    fn read(&mut self, read: Result<Box<Snapshot>, Refusal>) -> Vec<Effect> {
+        match read {
+            Err(refusal) => self.failure = Some(refusal),
+            Ok(new) => {
+                self.failure = None;
+                // A read that began before a change can end after it.
+                let is_older = |old: &Snapshot| new.read_at < old.read_at;
+                if !self.snapshot.as_deref().is_some_and(is_older) {
+                    self.snapshot = Some(new);
+                }
+            }
+        }
+        let wanted = self.setting("tui.mouse").is_some_and(|it| it.value == true);
+        if wanted == self.mouse_on {
+            return Vec::new();
+        }
+        self.mouse_on = wanted;
+        self.mouse_at = None;
+        vec![Effect::Mouse(wanted)]
+    }
+
+    /// Text that was typed or pasted. It counts only where text is asked for.
+    fn write(&mut self, text: &str) {
+        let text = crate::text::clean(text);
+        match self.place() {
+            Place::Search => {
+                self.level_mut().find.push_str(&text);
+            }
+            Place::Input => {
+                if let Some(Dialog::Edit(edit)) = &mut self.dialog
+                    && let What::Text(old) = &mut edit.what
+                {
+                    if std::mem::take(&mut edit.marked) {
+                        old.clear();
+                    }
+                    old.push_str(&text);
+                    edit.refusal = None;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Which part of the screen has the keys.
+    pub(crate) fn place(&self) -> Place {
+        if self.shown.layout.is_small {
+            return Place::Small;
+        }
+        match &self.dialog {
+            Some(Dialog::Notice(_)) => Place::Notice,
+            Some(Dialog::Edit(edit)) => match (edit.stage, &edit.what) {
+                (Stage::Saving, _) => Place::Saving,
+                (Stage::Asking, _) => Place::Question,
+                (Stage::Open, What::Text(_)) => Place::Input,
+                (Stage::Open, _) => Place::Choice,
+            },
+            None if self.searching => Place::Search,
+            None if self.in_menu => Place::Menu,
+            None => Place::Page,
+        }
+    }
+
+    pub(crate) fn section(&self) -> &'static Section {
+        &SECTIONS[self.section]
+    }
+
+    /// The number of the page that is open in the section.
+    pub(crate) fn tab(&self) -> usize {
+        self.tabs[self.section]
+    }
+
+    pub(crate) fn page(&self) -> &'static Page {
+        &self.section().pages[self.tab()]
+    }
+
+    fn here(&self) -> (usize, usize) {
+        (self.section, self.tab())
+    }
+
+    pub(crate) fn level(&self) -> Option<&Level> {
+        self.levels.get(&self.here())?.last()
+    }
+
+    fn level_mut(&mut self) -> &mut Level {
+        let here = self.here();
+        let levels = self.levels.entry(here).or_default();
+        if levels.is_empty() {
+            levels.push(Level::default());
+        }
+        let last = levels.len() - 1;
+        &mut levels[last]
+    }
+
+    pub(crate) fn setting(&self, key: &str) -> Option<&SettingView> {
+        let fields = &self.snapshot.as_ref()?.settings.fields;
+        fields.iter().find(|setting| setting.field.key == key)
+    }
+
+    /// The setting in the selected row.
+    pub(crate) fn selected_setting(&self) -> Option<&SettingView> {
+        if self.section().id != "settings" {
+            return None;
+        }
+        self.setting(self.level()?.selected.as_deref()?)
+    }
+
+    pub(crate) fn theme(&self) -> Theme {
+        let set = self
+            .setting(THEME)
+            .and_then(|setting| setting.value.as_str());
+        let ground = match self.preview.as_deref().or(set) {
+            Some("light") => Ground::Light,
+            Some("dark") => Ground::Dark,
+            _ => self.terminal.ground.unwrap_or(Ground::Dark),
+        };
+        Theme {
+            ground,
+            depth: self.terminal.depth,
+        }
+    }
+
+    pub(crate) fn times(&self) -> Times {
+        let clock = self.setting("tui.clock").map(|setting| &setting.value);
+        Times {
+            zone: self.zone.clone(),
+            twelve_hours: clock == Some(&Value::from("12-hour")),
+        }
+    }
+
+    /// The footer's words about the last thing that was done, and what they mean.
+    pub(crate) fn message(&self) -> Option<(String, Role)> {
+        if let (Some(failure), Some(_)) = (&self.failure, &self.snapshot) {
+            let words = format!("▲ These numbers are old. {}", failure.message);
+            return Some((words, Role::Bad));
+        }
+        self.said.clone().map(|words| (words, Role::Dim))
+    }
+
+    fn finish(&mut self, result: Result<Result<Box<Snapshot>, Refusal>, Refusal>) -> Vec<Effect> {
+        let key = self.saving.take();
+        let dialog = self.dialog.take();
+        match (result, dialog) {
+            (Ok(read), _) => {
+                let effects = self.read(read);
+                self.preview = None;
+                self.said = key.and_then(|key| self.setting(key)).map(settings::changed);
+                effects
+            }
+            (Err(refusal), Some(Dialog::Edit(mut edit))) if !matches!(edit.what, What::Set(_)) => {
+                edit.stage = Stage::Open;
+                edit.refusal = Some(refusal);
+                self.dialog = Some(Dialog::Edit(edit));
+                Vec::new()
+            }
+            (Err(refusal), _) => {
+                self.dialog = Some(Dialog::Notice(refusal));
+                Vec::new()
+            }
+        }
+    }
+}

@@ -23,12 +23,16 @@ pub(crate) struct Table {
     pub(super) all: usize,
     pub(super) only: String,
     pub(super) sorted: Option<(usize, bool)>,
+    /// Whether a click on a head sorts.
+    pub(super) sorts: bool,
+    /// Whether the keys pass its rows by, because there is nothing more to say about one.
+    still: bool,
 }
 
 pub(crate) struct Column {
     pub(crate) head: &'static str,
     pub(crate) right: bool,
-    /// It never gets narrower than this, nor wider than `most`.
+    /// Longer words are cut to this when there is little room, and to `most` when there is enough.
     pub(crate) least: usize,
     pub(crate) most: usize,
     /// The highest one goes first when there is no room. 0 always stays.
@@ -114,7 +118,19 @@ impl Table {
             all: 0,
             only: String::new(),
             sorted: None,
+            sorts: false,
+            still: false,
         }
+    }
+
+    pub(crate) fn still(mut self) -> Self {
+        self.still = true;
+        self
+    }
+
+    pub(crate) fn note(mut self, note: String) -> Self {
+        self.note = note;
+        self
     }
 
     pub(crate) fn entries(mut self, entries: Vec<Entry>) -> Self {
@@ -129,12 +145,14 @@ impl Table {
         let mut marks = Vec::new();
         let mut lines = vec![self.head(&shown, gap, theme, &mut marks)];
         for entry in &self.entries {
-            marks.push(Mark {
-                line: lines.len() + 1,
-                x: 1,
-                width: width.saturating_sub(2),
-                on: On::Row(entry.id.clone()),
-            });
+            if !self.still {
+                marks.push(Mark {
+                    line: lines.len() + 1,
+                    x: 1,
+                    width: width.saturating_sub(2),
+                    on: On::Row(entry.id.clone()),
+                });
+            }
             lines.push(self.row(entry, &shown, gap, theme));
         }
         if self.entries.is_empty() {
@@ -185,7 +203,14 @@ impl Table {
     fn fitted(&self, room: usize) -> (Vec<(usize, usize)>, usize) {
         let wanted: Vec<usize> = (0..self.columns.len()).map(|at| self.wants(at)).collect();
         let mut shown: Vec<usize> = (0..self.columns.len()).collect();
-        let least = |at: usize| self.columns[at].least.min(wanted[at]);
+        let least = |at: usize| {
+            let column = &self.columns[at];
+            // A head is never cut, and a column whose words are short needs no more than they do.
+            column
+                .least
+                .max(text::width(column.head) + 1)
+                .min(wanted[at])
+        };
         loop {
             let needs = shown.iter().map(|at| least(*at)).sum::<usize>()
                 + GAP * shown.len().saturating_sub(1);
@@ -229,7 +254,7 @@ impl Table {
             .map(|entry| text::width(&entry.cells[at].text))
             .max()
             .unwrap_or(0)
-            .clamp(column.least, column.most)
+            .min(column.most)
             .max(head)
     }
 
@@ -253,7 +278,7 @@ impl Table {
                 }
                 _ => "",
             };
-            if !self.locked {
+            if self.sorts {
                 marks.push(Mark {
                     line: 1,
                     x: x + 2,
@@ -288,12 +313,7 @@ impl Table {
     }
 }
 
-fn placed(
-    words: &str,
-    style: ratatui::style::Style,
-    right: bool,
-    wide: usize,
-) -> Span<'static> {
+fn placed(words: &str, style: ratatui::style::Style, right: bool, wide: usize) -> Span<'static> {
     let words = text::clip(words, wide);
     let fill = " ".repeat(wide.saturating_sub(text::width(&words)));
     let words = if right {

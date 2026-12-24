@@ -10,6 +10,7 @@ impl Table {
     pub(crate) fn arranged(mut self, find: &str, sort: Option<(usize, bool)>) -> Self {
         let words: Vec<String> = find.split_whitespace().map(str::to_lowercase).collect();
         self.all = self.entries.len();
+        self.sorts = true;
         if !words.is_empty() {
             self.entries.retain(|entry| holds(entry, &words));
             self.only = find.trim().to_owned();

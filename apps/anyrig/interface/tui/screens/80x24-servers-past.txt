@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Past  What ran before, and what did it cost?
+│ 1     │ Running   Past   Start a server ◇   Groups ◇   Fleets ◇           2 ›
+│▌2  ●6 │ ╭ Past servers ────────────────────────────────── 4 columns hidden ─╮
+│ 3     │ │ STARTED         NAME          TYPE              RAN FOR     COST  │
+│ 4     │ │▌24 Dec 09:45    fuzz-night    c7a.8xlarge        1h 59m    $3.26  │
+│       │ │ 23 Dec 10:25    ci-linux      n2-standard-8      3h 00m    $1.29  │
+│ 5     │ │ 25 Nov 00:45    data-pack     1x RTX 4090        3h 20m    $1.27  │
+│ 6     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│ 7     │
+│ 8   ↑ │
+│ 9     │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+│       │
+│       │
+│       │
+│       │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   Esc back   / find   ? help   q quit

@@ -121,7 +121,11 @@ mod tests {
 
     #[test]
     fn the_scale_is_a_round_amount_that_no_bar_passes() {
-        for (most, top) in [(0, 10_000), (12_300_000, 20_000_000), (50_000_000, 50_000_000)] {
+        for (most, top) in [
+            (0, 10_000),
+            (12_300_000, 20_000_000),
+            (50_000_000, 50_000_000),
+        ] {
             assert_eq!(scale(Usd::from_micros(most)).micros(), top);
         }
         assert_eq!(scale(Usd::from_micros(u64::MAX)).micros(), u64::MAX);

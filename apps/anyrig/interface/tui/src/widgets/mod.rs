@@ -16,7 +16,7 @@ pub(crate) use self::{
     boxed::{Boxed, Item, Row},
     chart::Chart,
     table::{By, Cell, Column, Entry, Table},
-    tiles::{Tile, bar},
+    tiles::{FREE, SET_ASIDE, Tile, USED, bar, bar_with},
 };
 use crate::{
     text,
@@ -82,22 +82,34 @@ impl Sheet {
             .extend(sticky.map(|(from, to)| (from + by, to + by)));
     }
 
-    /// Puts another one at the right. Its heads no longer stay, because they fill only a part of a line.
-    fn beside(mut self, other: Self, width: usize) -> Self {
-        let (mine, its) = (self.lines.len(), other.lines.len());
-        self.lines.resize_with(mine.max(its), Line::default);
-        let mut right = other.lines.into_iter();
-        for line in &mut self.lines {
-            *line = text::fit(std::mem::take(line), width + 1);
-            line.spans
-                .extend(right.next().map(|line| line.spans).unwrap_or_default());
+    /// Puts another one at the right, and makes the shorter one as tall as the other. Its heads no longer
+    /// stay, because they fill only a part of a line.
+    fn beside(mut self, mut other: Self) -> Self {
+        let height = self.lines.len().max(other.lines.len());
+        self.grow(height);
+        other.grow(height);
+        let by = self.lines.first().map_or(0, Line::width) + 1;
+        for (line, right) in self.lines.iter_mut().zip(other.lines) {
+            line.spans.push(Span::raw(" "));
+            line.spans.extend(right.spans);
         }
         self.marks.extend(other.marks.into_iter().map(|mark| Mark {
-            x: mark.x + width + 1,
+            x: mark.x + by,
             ..mark
         }));
         self.sticky.clear();
         self
+    }
+
+    /// Adds empty lines above the foot of its last box.
+    fn grow(&mut self, height: usize) {
+        let Some(foot) = self.lines.pop() else { return };
+        let inside = foot.width().saturating_sub(2);
+        let empty = Line::styled(format!("│{}│", " ".repeat(inside)), foot.style);
+        while self.lines.len() + 1 < height {
+            self.lines.push(empty.clone());
+        }
+        self.lines.push(foot);
     }
 
     /// The IDs of the rows, from the top.
@@ -119,7 +131,7 @@ impl Block {
             Self::Pair(two) if width >= BESIDE => {
                 let left = width / 2;
                 let right = two[1].sheet(width - left - 1, theme);
-                two[0].sheet(left, theme).beside(right, left)
+                two[0].sheet(left, theme).beside(right)
             }
             Self::Pair(two) => Sheet::of(two.as_slice(), width, theme),
         }

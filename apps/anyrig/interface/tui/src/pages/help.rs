@@ -1,0 +1,59 @@
+//! How it works: the keys from the one table of keys, the signs, the commands and the files.
+
+use anyrig_inventory::view::Snapshot;
+
+use super::server::Standing;
+use crate::{
+    app::keys,
+    text::clean,
+    theme::Role,
+    widgets::{Block, Boxed, Item},
+};
+
+pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
+    let line = |name: &str, role, words| Item::Meaning(name.to_owned(), role, words);
+    let mut blocks = Vec::new();
+    for (place, keys) in keys::help() {
+        let items = keys
+            .into_iter()
+            .map(|(name, does)| line(name, Role::Accent, does));
+        blocks.push(Block::Boxed(Boxed::new(place, items.collect())));
+    }
+    let mut signs: Vec<_> = Standing::ALL
+        .into_iter()
+        .map(|standing| line(standing.word(), standing.role(), standing.means()))
+        .collect();
+    signs.push(Item::Gap);
+    signs.push(line("◇", Role::Dim, "planned, and not built yet"));
+    signs.push(line(
+        "★",
+        Role::Accent,
+        "the account that pays when nobody names one",
+    ));
+    signs.push(line("↑", Role::Info, "a newer version is out"));
+    signs.push(line("▲", Role::Bad, "something needs you"));
+    blocks.push(Block::Boxed(Boxed::new("Signs", signs)));
+    let commands = [
+        ("anyrig", "open this screen"),
+        ("anyrig tui spending", "open it on a page"),
+        ("anyrig status", "the open servers, and what is wrong"),
+        (
+            "anyrig config show",
+            "every setting, and where it comes from",
+        ),
+        ("anyrig serve", "the same pages in a browser"),
+        ("anyrig update", "get the newest version"),
+        ("anyrig --help", "every command"),
+    ];
+    let commands = commands.map(|(name, does)| line(name, Role::Accent, does));
+    blocks.push(Block::Boxed(Boxed::new("Commands", commands.into())));
+    if let Some(snapshot) = snapshot {
+        let fact = |label, words: &str| Item::Fact(label, clean(words), Role::Text);
+        let files = vec![
+            fact("Settings", &snapshot.settings.file),
+            fact("Everything else", &snapshot.computer.home),
+        ];
+        blocks.push(Block::Boxed(Boxed::new("Files", files)));
+    }
+    blocks
+}

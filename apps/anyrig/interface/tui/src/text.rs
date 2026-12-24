@@ -41,11 +41,21 @@ pub(crate) fn clip(text: &str, room: usize) -> String {
     format!("{}{CUT}", start(text, room - 1).trim_end())
 }
 
+/// The longest end of the text that fits, for what is being typed.
+pub(crate) fn tail(text: &str, room: usize) -> String {
+    let mut from = 0;
+    while text[from..].width() > room {
+        from += text[from..].chars().next().map_or(1, char::len_utf8);
+    }
+    text[from..].to_owned()
+}
+
 /// Breaks at spaces, and inside a word only when the word alone is too wide. Never empty.
 pub(crate) fn wrap(text: &str, room: usize) -> Vec<String> {
     let room = room.max(1);
     let mut lines = Vec::new();
     for part in text.split('\n') {
+        let before = lines.len();
         let mut line = String::new();
         for word in clean(part).split_whitespace() {
             let gap = usize::from(!line.is_empty());
@@ -73,7 +83,9 @@ pub(crate) fn wrap(text: &str, room: usize) -> Vec<String> {
             }
             line.push_str(left);
         }
-        lines.push(line);
+        if !line.is_empty() || lines.len() == before {
+            lines.push(line);
+        }
     }
     lines
 }

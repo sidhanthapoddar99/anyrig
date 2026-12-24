@@ -1,0 +1,134 @@
+//! The first page: what runs, what it costs, and what needs a person.
+
+use anyrig_inventory::view::Span;
+use ratatui::text::{Line, Span as Words};
+
+use super::{Cx, View, runs, servers, spending};
+use crate::{
+    fmt,
+    theme::Role,
+    widgets::{Block, Boxed, Item, Tile},
+};
+
+const LAST_RUNS: usize = 8;
+
+pub(super) fn overview(cx: &Cx<'_>) -> View {
+    let mut blocks = vec![Block::Tiles(vec![
+        running(cx),
+        used("Last 24 hours", Span::Day, cx),
+        used("This month", Span::Month, cx),
+        attention(cx),
+    ])];
+    let snapshot = cx.snapshot;
+    let is_new = snapshot.servers.is_empty()
+        && snapshot.accounts.is_empty()
+        && snapshot.own_servers.is_empty();
+    if is_new && super::config_error(cx).is_none() {
+        blocks.push(first_steps(cx));
+        return View::of(blocks);
+    }
+    blocks.push(Block::Table(servers::open(cx)));
+    blocks.push(Block::Pair(Box::new([
+        spending::chart(cx),
+        Block::Table(runs::last(LAST_RUNS, cx)),
+    ])));
+    View::of(blocks)
+}
+
+fn running(cx: &Cx<'_>) -> Tile {
+    let open = cx.snapshot.servers.iter().filter(|it| it.open).count();
+    let (words, role) = if open == 0 {
+        ("○ none".to_owned(), Role::Dim)
+    } else {
+        (format!("● {}", fmt::count(open, "server")), Role::Good)
+    };
+    let price = fmt::price(cx.snapshot.spending.per_hour);
+    let second = if open == 0 {
+        "nothing bills".to_owned()
+    } else {
+        price
+    };
+    Tile::words(
+        "Running",
+        Line::styled(words, cx.theme.style(role)),
+        Line::styled(second, cx.theme.style(Role::Dim)),
+    )
+}
+
+fn used(title: &'static str, span: Span, cx: &Cx<'_>) -> Tile {
+    let theme = cx.theme;
+    let Some(limit) = spending::shared(cx, span) else {
+        let words = Line::styled("not known", theme.style(Role::Dim));
+        return Tile::words(title, words, Line::default());
+    };
+    let (used, cap) = spending::of_cap(limit, cx);
+    match spending::share_of(limit) {
+        Some(share) => {
+            let first = Line::from(vec![
+                Words::styled(used, theme.bold()),
+                Words::styled(format!(" {cap}"), theme.style(Role::Dim)),
+            ]);
+            Tile::bar(title, first, share)
+        }
+        None => Tile::words(
+            title,
+            Line::styled(used, theme.bold()),
+            Line::styled(cap, theme.style(Role::Dim)),
+        ),
+    }
+}
+
+fn attention(cx: &Cx<'_>) -> Tile {
+    let count = cx.snapshot.problems.len();
+    let dim = cx.theme.style(Role::Dim);
+    let (first, second) = if count == 0 {
+        (
+            Line::styled("✓ nothing", cx.theme.style(Role::Good)),
+            Line::styled("all is well", dim),
+        )
+    } else {
+        (
+            Line::styled(
+                format!("▲ {}", fmt::count(count, "problem")),
+                cx.theme.style(Role::Bad),
+            ),
+            Line::styled("press H to see more", dim),
+        )
+    };
+    Tile::words("Needs attention", first, second)
+}
+
+/// What a person does first on a new computer.
+fn first_steps(cx: &Cx<'_>) -> Block {
+    let file = crate::text::clean(&cx.snapshot.settings.file);
+    let steps = [
+        (
+            "1. Set a cap",
+            "Under Settings, Defaults and caps. No server can then start past it. Press 0.".to_owned(),
+        ),
+        (
+            "2. Name an account",
+            "Under Accounts you find the lines to write. anyrig uses the login that the provider's own \
+             program holds, and never keeps it. Press 7."
+                .to_owned(),
+        ),
+        (
+            "3. Your own servers",
+            "Machines that you reach over ssh go into the same file. Press 7, then Tab.".to_owned(),
+        ),
+    ];
+    let mut items = vec![
+        Item::Words(
+            "This computer has no account and no server yet. This is what to do first:".to_owned(),
+            Role::Text,
+        ),
+        Item::Gap,
+    ];
+    for (name, words) in steps {
+        items.push(Item::Words(name.to_owned(), Role::Accent));
+        items.push(Item::Words(words, Role::Dim));
+        items.push(Item::Gap);
+    }
+    items.push(Item::Fact("The file", file, Role::Text));
+    Block::Boxed(Boxed::new("Begin here", items))
+}

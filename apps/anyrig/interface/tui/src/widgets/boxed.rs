@@ -16,6 +16,7 @@ const LABEL: usize = 16;
 /// From this width on, what a row is for stands beside its name and not below it.
 const BESIDE: usize = 84;
 const NAME: usize = 26;
+const MEANING: usize = 22;
 
 pub(crate) struct Boxed {
     pub(crate) title: String,
@@ -28,6 +29,8 @@ pub(crate) struct Boxed {
 pub(crate) enum Item {
     /// A name and what it is.
     Fact(&'static str, String, Role),
+    /// A key, a sign or a command, and what it does.
+    Meaning(String, Role, &'static str),
     /// Sentences, wrapped.
     Words(String, Role),
     /// One point of a list.
@@ -75,11 +78,23 @@ impl Boxed {
             theme.style(Role::Text)
         };
         let (mut lines, mut marks) = (Vec::new(), Vec::new());
+        // All of them or none, because a box with both is hard to read.
+        let is_beside = self.items.iter().all(|item| match item {
+            Item::Row(row) => row.fits_beside(room),
+            _ => true,
+        });
         for item in &self.items {
             // The box's own first line stands above.
             let at = lines.len() + 1;
             match item {
-                Item::Fact(label, words, role) => fact(label, words, *role, room, theme, &mut lines),
+                Item::Fact(label, words, role) => {
+                    fact(label, words, *role, room, theme, &mut lines)
+                }
+                Item::Meaning(sign, role, words) => {
+                    let first = format!("{sign:<MEANING$}");
+                    let first = Span::styled(first, theme.style(*role));
+                    hanging(first, words, theme.style(Role::Dim), room, &mut lines);
+                }
                 Item::Words(words, role) => lines.extend(
                     text::wrap(words, room)
                         .into_iter()
@@ -92,7 +107,7 @@ impl Boxed {
                 Item::Line(line) => lines.push(line.clone()),
                 Item::Gap => lines.push(Line::default()),
                 Item::Row(row) => {
-                    row.lines(name, room, theme, &mut lines);
+                    row.lines(name, (room, is_beside), theme, &mut lines);
                     if let Some(id) = &row.id {
                         marks.push(Mark {
                             line: at,
@@ -144,16 +159,24 @@ fn hanging(
 }
 
 impl Row {
-    fn lines(&self, name: Style, room: usize, theme: Theme, lines: &mut Vec<Line<'static>>) {
+    fn fits_beside(&self, room: usize) -> bool {
+        room >= BESIDE && NAME + text::width(self.what) + self.value.width() + 2 <= room
+    }
+
+    fn lines(
+        &self,
+        name: Style,
+        (room, is_beside): (usize, bool),
+        theme: Theme,
+        lines: &mut Vec<Line<'static>>,
+    ) {
         let dim = theme.style(Role::Dim);
         let title = Line::styled(self.name.clone(), name);
         if self.what.is_empty() {
             lines.push(text::ends(title, self.value.clone(), room));
             return;
         }
-        let beside = room >= BESIDE
-            && NAME + text::width(self.what) + self.value.width() + 2 <= room;
-        if beside {
+        if is_beside {
             let mut left = text::fit(title, NAME);
             left.spans.push(Span::styled(self.what, dim));
             lines.push(text::ends(left, self.value.clone(), room));

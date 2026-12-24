@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Cloud accounts  Which accounts can anyrig use?
+│ 1     │ Cloud accounts   Own servers   Keys ◇
+│ 2  ●6 │ ╭ Cloud accounts ───────────────────────────────────────────────────╮
+│ 3     │ │ NAME    PROVIDER   PROFILE      REGION      OPEN   THIS MONTH     │
+│ 4     │ │▌main ★  aws        sample-main  us-east-1      6       $61.14     │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 5     │ ╭ Providers ────────────────────────────────────────────────────────╮
+│ 6     │ │ aws             AWS             ● works in this version           │
+│       │ │ google-cloud    Google Cloud    ◇ not built yet                   │
+│▌7     │ ╰───────────────────────────────────────────────────────────────────╯
+│ 8   ↑ │ ╭ Add an account ───────────────────────────────────────────────────╮
+│ 9     │ │ An account is written by hand. Never put a key or a password      │
+│       │ │ there: anyrig refuses the file then.                              │
+│ 0     │ │                                                                   │
+│ H  ▲1 │ │   [accounts.work]          # a name of your own                   │
+│ ?     │ │   provider = "aws"         # one of the providers above           │
+│       │ │   profile = "work"         # the login in the provider's own con… │
+│       │ │   region = "us-east-1"                                            │
+│       │ │   day = 20                 # dollars, may be left out             │
+│       │ │                                                                   │
+╰───────╯  ↓ 2 lines below
+
+ Enter open   ↑↓ move   Tab next page   Esc back   / find   ? help   q quit

@@ -11,6 +11,12 @@ pub(crate) fn cost(amount: Usd) -> String {
     format!("${}.{:02}", grouped(cents / 100), cents % 100)
 }
 
+/// What is left of a cap, in cents and rounded down, because more than that is not there.
+pub(crate) fn left(amount: Usd) -> String {
+    let cents = amount.micros() / MICROS_PER_CENT;
+    format!("${}.{:02}", grouped(cents / 100), cents % 100)
+}
+
 /// A price per hour, with every decimal it has.
 pub(crate) fn price(amount: Usd) -> String {
     format!("{amount}/h")
@@ -83,11 +89,15 @@ impl Times {
         self.write(at, "%a %-d %b")
     }
 
+    pub(crate) fn month(&self, at: Timestamp) -> String {
+        self.write(at, "%B %Y")
+    }
+
     /// The time alone for today, and the day before it otherwise.
     pub(crate) fn when(&self, at: Timestamp, now: Timestamp) -> String {
         let (day, today) = (
-            at.to_zoned(self.zone.clone()).date(),
-            now.to_zoned(self.zone.clone()).date(),
+            at.to_zoned_datetime(self.zone.clone()).date(),
+            now.to_zoned_datetime(self.zone.clone()).date(),
         );
         if day == today {
             return self.clock(at);
@@ -106,7 +116,9 @@ impl Times {
     }
 
     fn write(&self, at: Timestamp, form: &str) -> String {
-        at.to_zoned(self.zone.clone()).strftime(form).to_string()
+        at.to_zoned_datetime(self.zone.clone())
+            .strftime(form)
+            .to_string()
     }
 }
 
@@ -124,6 +136,7 @@ mod tests {
         ] {
             assert_eq!(cost(Usd::from_micros(micros)), text);
         }
+        assert_eq!(left(Usd::from_micros(12_309_999)), "$12.30");
         assert_eq!(price(Usd::from_micros(1_642_240)), "$1.64224/h");
     }
 

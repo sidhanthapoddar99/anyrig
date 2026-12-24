@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Defaults and caps  What does a new server get, and what may it cost …
+│ 1     │ General   Defaults and caps   In force   Project file ◇           1 ›
+│ 2  ●6 │ ╭ New servers ──────────────────────────────────────────────────────╮
+│ 3     │ │▌Account                                                      main │
+│ 4     │ │ Hours                                                     4 hours │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 5     │ ╭ Caps ─────────────────────────────────────────────────────────────╮
+│ 6     │ │ Dollars a day                                              $40.00 │
+│       │ │ Dollars a month                                           $400.00 │
+│ 7     │ │ Longest hours                                            24 hours │
+│ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
+│ 9     │
+│       │
+│▌0     │
+│ H  ▲1 │
+│ ?     │
+│       │ ╭ Account ─────────────────────────────────────── defaults.account ─╮
+│       │ │ The account that pays when nobody names one.                      │
+│       │ │ Default         none                                              │
+│       │ │ Now from        line 3 of /home/sample/.anyrig/config.toml        │
+╰───────╯ ╰───────────────────────────────────────────────────────────────────╯
+
+ Enter change   d default   ↑↓ move   Tab next page   ? help   q quit

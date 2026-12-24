@@ -1,0 +1,53 @@
+//! What is possible now. The table of keys asks here, so that no key is shown that would do nothing.
+
+use anyrig_config::Kind;
+
+use super::{App, level};
+use crate::pages;
+
+impl App {
+    pub(crate) fn has_tabs(&self) -> bool {
+        self.section().pages.len() > 1
+    }
+
+    /// Whether the page has rows to go through or lines to scroll.
+    pub(super) fn can_move(&self) -> bool {
+        let shown = &self.shown;
+        let height = usize::from(shown.layout.body.height);
+        shown.main.rows().nth(1).is_some() || level::last_top(&shown.main, height) > 0
+    }
+
+    pub(super) fn can_open(&self) -> bool {
+        self.what_opens().is_some()
+    }
+
+    /// The ID of the selected row, when there is more to say about it.
+    pub(super) fn what_opens(&self) -> Option<String> {
+        let level = self.level()?;
+        let id = level.selected.as_deref()?;
+        pages::details(id, &self.cx(level)?).map(|_| id.to_owned())
+    }
+
+    pub(super) fn can_change(&self) -> bool {
+        self.selected_setting().is_some()
+    }
+
+    /// Whether left and right change the selected value.
+    pub(super) fn can_step(&self) -> bool {
+        self.selected_setting()
+            .is_some_and(|setting| matches!(setting.field.kind, Kind::Switch | Kind::Choice { .. }))
+    }
+
+    pub(super) fn can_default(&self) -> bool {
+        self.selected_setting()
+            .is_some_and(|setting| setting.line.is_some())
+    }
+
+    pub(super) fn can_find(&self) -> bool {
+        self.shown.columns > 0
+    }
+
+    pub(super) fn is_sorted(&self) -> bool {
+        self.can_find() && self.level().is_some_and(|level| level.sort.is_some())
+    }
+}

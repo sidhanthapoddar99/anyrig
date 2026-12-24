@@ -1,0 +1,40 @@
+ ◆ anyrig 0.1.0                                                        read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Overview  What runs, what does it cost, and what needs me?
+│▌Overview           1 │ ╭ Running ───────────╮ ╭ Last 24 hours ─────╮ ╭ This month ────────╮ ╭ Needs attention ──────╮
+│                      │ │ ○ none             │ │ $0.00              │ │ $0.00              │ │ ✓ nothing             │
+│ Work                 │ │ nothing bills      │ │ no cap             │ │ no cap             │ │ all is well           │
+│ Servers            2 │ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰───────────────────────╯
+│ Runs               3 │ ╭ Begin here ────────────────────────────────────────────────────────────────────────────────╮
+│ Storage            4 │ │ This computer has no account and no server yet. This is what to do first:                  │
+│                      │ │                                                                                            │
+│ Money                │ │ 1. Set a cap                                                                               │
+│ Spending           5 │ │ Under Settings, Defaults and caps. No server can then start past it. Press 0.              │
+│ Catalog            6 │ │                                                                                            │
+│                      │ │ 2. Name an account                                                                         │
+│ Connect              │ │ Under Accounts you find the lines to write. anyrig uses the login that the provider's own  │
+│ Accounts           7 │ │ program holds, and never keeps it. Press 7.                                                │
+│ Nodes              8 │ │                                                                                            │
+│ Integrations       9 │ │ 3. Your own servers                                                                        │
+│                      │ │ Machines that you reach over ssh go into the same file. Press 7, then Tab.                 │
+│ anyrig               │ │                                                                                            │
+│ Settings           0 │ │ The file        /home/sample/.anyrig/config.toml                                           │
+│ Health             H │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Help               ? │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│ 24 hours       $0.00 │
+│                      │
+│               no cap │
+│ Month          $0.00 │
+│                      │
+│               no cap │
+│ Now          $0.00/h │
+╰──────────────────────╯
+
+ Esc back   ← menu   0-9 H section   r read again   ? help   q quit

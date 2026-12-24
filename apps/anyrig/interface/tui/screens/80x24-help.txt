@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Help  How does this work?
+│ 1     │ ╭ Keys everywhere ──────────────────────────────────────────────────╮
+│ 2  ●6 │ │ Tab                   the next page of the section, and Shift+Tab │
+│ 3     │ │                       the one before                              │
+│ 4     │ │ 0-9 H                 open the section with that key in the menu  │
+│       │ │ r                     read everything again now                   │
+│ 5     │ │ ?                     open this page, and go back from it         │
+│ 6     │ │ q                     quit, also Ctrl+C from anywhere. Ctrl+Z     │
+│       │ │                       pauses                                      │
+│ 7     │ ╰───────────────────────────────────────────────────────────────────╯
+│ 8   ↑ │ ╭ Keys in the menu ─────────────────────────────────────────────────╮
+│ 9     │ │ ↑↓                    go through the sections, also j and k       │
+│       │ │ Enter                 go into the page, also →                    │
+│ 0     │ ╰───────────────────────────────────────────────────────────────────╯
+│ H  ▲1 │ ╭ Keys on a page ───────────────────────────────────────────────────╮
+│▌?     │ │ Enter                 open the selected row, also →               │
+│       │ │ Enter                 change the selected setting, also Space     │
+│       │ │ ←→                    change a switch or a choice at once         │
+│       │ │ d                     put the selected setting back to its        │
+│       │ │                       default                                     │
+╰───────╯  ↓ 47 lines below
+
+ ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit
