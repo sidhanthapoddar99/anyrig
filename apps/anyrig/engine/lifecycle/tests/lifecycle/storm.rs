@@ -1,7 +1,8 @@
 //! Many programs start, extend and end servers at once for weeks. The provider's own bill then shows
 //! whether the caps held. It shares no sum with anyrig, so a mistake in one does not hide in the other.
+//! Some of the starts repeat a few keys, and no key may ever have two servers at once.
 
-use std::{sync::Barrier, thread};
+use std::{collections::BTreeMap, sync::Barrier, thread};
 
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -18,6 +19,8 @@ const THREADS: usize = 4;
 const ROUNDS: usize = 120;
 const DAY_CAP: u64 = 9_000_000;
 const MONTH_CAP: u64 = 60_000_000;
+/// So few that the same one is often asked for twice at the same moment.
+const KEYS: u64 = 2;
 
 /// The same numbers at every run, so that a failure comes back.
 struct Dice(u64);
@@ -44,23 +47,73 @@ fn running(rig: &Rig) -> Vec<RecordId> {
     records.filter(is_proved).map(|one| one.id).collect()
 }
 
-/// One thing that a person or a program may do.
-async fn one_act(rig: &Rig, dice: &mut Dice) -> Result<(), Refusal> {
+/// One thing that a person or a program may do. True when it got a server that was there already.
+async fn one_act(rig: &Rig, dice: &mut Dice) -> Result<bool, Refusal> {
     let ids = running(rig);
     let which = usize::try_from(dice.below(1 + ids.len() as u64)).expect("small");
     let time = dice.time(9 * 60);
     match (ids.get(which), dice.below(3)) {
-        (Some(id), 0) => rig.life().end(id).await,
+        (Some(id), 0) => rig.life().end(id).await.map(|()| false),
         (Some(id), 1) => {
             let end = rig.end_time(0) + time;
-            rig.life().extend(id, end).await.map(drop)
+            rig.life().extend(id, end).await.map(|_| false)
         }
         _ => {
             let mut wanted = request();
             wanted.time = time;
-            rig.life().start(&wanted).await.map(drop)
+            if dice.below(2) == 0 {
+                let key = dice.below(KEYS);
+                wanted.key = Some(format!("key-{key}"));
+                // Mostly the same request each time, and sometimes another one.
+                if dice.below(6) > 0 {
+                    wanted.time = SignedDuration::from_hours(1 + key.cast_signed());
+                }
+            }
+            let started = rig.life().start(&wanted).await?;
+            Ok(started.is_reused)
         }
     }
+}
+
+fn key_of(record: &Record) -> Option<&str> {
+    let request = record.server()?.request.as_ref()?;
+    Some(&request.key)
+}
+
+/// By what the provider says and not by the state in the record.
+fn assert_one_for_each_key(rig: &Rig, round: usize) {
+    let records = rig.records();
+    let mut servers = BTreeMap::new();
+    for left in rig.fake.left() {
+        let its = records
+            .iter()
+            .find(|one| Some(&one.id) == left.tag.as_ref());
+        if let Some(key) = its.and_then(key_of) {
+            let other = servers.insert(key.to_owned(), left.id.clone());
+            assert_eq!(other, None, "round {round}: {key} has {} too", left.id);
+        }
+    }
+}
+
+/// Over the whole time: the next server of a key started when the one before was gone.
+fn assert_one_after_another(rig: &Rig) -> usize {
+    let records = rig.records();
+    let mut times: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+    for (key, server) in records
+        .iter()
+        .filter_map(|one| Some((key_of(one)?, one.server()?)))
+    {
+        let gone = server.gone_at.expect("all are gone");
+        let started = server.started_at.expect("the provider made it");
+        times.entry(key).or_default().push((started, gone));
+    }
+    for (key, times) in &mut times {
+        times.sort();
+        for pair in times.windows(2) {
+            assert!(pair[0].1 <= pair[1].0, "{key} had two at once: {pair:?}");
+        }
+    }
+    times.values().map(Vec::len).sum()
 }
 
 #[test]
@@ -70,6 +123,7 @@ fn the_providers_own_bill_never_passes_a_cap() {
     let root = rig.home.root();
     let mut bills: Vec<(Timestamp, u64)> = vec![(rig.end_time(0), 0)];
     let mut refused = [0_usize; 2];
+    let (mut reused, mut taken) = (0_usize, 0_usize);
     let mut dice = Dice(0x2545_f491_4f6c_dd1d);
     for round in 0..ROUNDS {
         let (gate, seeds) = (
@@ -82,7 +136,9 @@ fn the_providers_own_bill_never_passes_a_cap() {
                     let gate = &gate;
                     scope.spawn(move || {
                         let (rig, mut dice) = (Rig::at(root), Dice(seed));
-                        let runtime = tokio::runtime::Builder::new_current_thread().build();
+                        let runtime = tokio::runtime::Builder::new_current_thread()
+                            .enable_time()
+                            .build();
                         gate.wait();
                         runtime
                             .expect("a runtime")
@@ -95,11 +151,14 @@ fn the_providers_own_bill_never_passes_a_cap() {
                 .map(|one| one.join().expect("no panic"))
                 .collect()
         });
+        reused += results.iter().filter(|one| **one == Ok(true)).count();
+        assert_one_for_each_key(&rig, round);
         for refusal in results.into_iter().filter_map(Result::err) {
             match refusal.cause {
                 Cause::CapReached if refusal.message.contains("this month") => refused[1] += 1,
                 Cause::CapReached => refused[0] += 1,
                 // Two of them wanted the same server, or it ended meanwhile, or it runs that long already.
+                Cause::KeyTaken => taken += 1,
                 Cause::Busy | Cause::NotFound | Cause::Usage | Cause::EndNotProved => {}
                 _ => panic!("round {round}: {refusal:?}"),
             }
@@ -139,7 +198,7 @@ fn the_providers_own_bill_never_passes_a_cap() {
         .max()
         .expect("some");
     println!(
-        "{} starts, refused {refused:?}, most in a day {most_in_a_day}, in a month {most_in_a_month}",
+        "{} starts, {reused} reused, {taken} keys taken, refused {refused:?}, most in a day {most_in_a_day}, in a month {most_in_a_month}",
         rig.fake.starts()
     );
     assert!(most_in_a_day <= DAY_CAP, "{most_in_a_day} in 24 hours");
@@ -162,5 +221,10 @@ fn the_providers_own_bill_never_passes_a_cap() {
         wait.block_on(rig.life().end(&id)).expect("ended");
     }
     rig.assert_settled();
+    let with_keys = assert_one_after_another(&rig);
+    assert!(
+        with_keys > 10 && reused > 3 && taken > 0,
+        "{with_keys} {reused} {taken}"
+    );
     assert!(rig.spent() >= Usd::from_micros(bills.last().expect("some").1));
 }

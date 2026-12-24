@@ -21,7 +21,11 @@ const FOR_ONE: &str = "[caps]\nday = 2\n";
 const THREADS: usize = 4;
 
 /// Runs `work` in every thread at the same moment, each with a home of its own opened.
-fn together<T: Send>(rig: &Rig, threads: usize, work: impl Fn(&Rig, usize) -> T + Sync) -> Vec<T> {
+pub(crate) fn together<T: Send>(
+    rig: &Rig,
+    threads: usize,
+    work: impl Fn(&Rig, usize) -> T + Sync,
+) -> Vec<T> {
     let (gate, root) = (Barrier::new(threads), rig.home.root());
     thread::scope(|scope| {
         let all: Vec<_> = (0..threads)
@@ -40,15 +44,16 @@ fn together<T: Send>(rig: &Rig, threads: usize, work: impl Fn(&Rig, usize) -> T 
     })
 }
 
-fn wait_for<T>(work: impl Future<Output = T>) -> T {
+pub(crate) fn wait_for<T>(work: impl Future<Output = T>) -> T {
     tokio::runtime::Builder::new_current_thread()
+        .enable_time()
         .build()
         .expect("a runtime")
         .block_on(work)
 }
 
 fn start(rig: &Rig) -> Result<Record, Refusal> {
-    wait_for(rig.life().start(&request()))
+    wait_for(rig.life().start(&request())).map(|started| started.record)
 }
 
 /// The one that got through. Every other one was refused by the cap.

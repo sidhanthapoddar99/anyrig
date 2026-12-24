@@ -14,6 +14,7 @@ These bind every agent on every change.
 - Every test sets `ANYRIG_HOME` to a temporary folder, because the real `~/.anyrig` holds a person's servers and keys. `ctl dev` uses `data/dev-home/` for the same reason.
 - A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds.
 - When the code cannot be sure of an answer, it returns an error or "cannot tell", because a wrong answer that looks right hides a running server.
+- Only a server that has its proof in the home's `servers/` folder is ever ended or changed, and only while the provider shows what the proof says, because a tag or a name can be copied. The proof is written before the provider is asked, and removed once the provider says that exactly this server is gone.
 - Never edit `~/.ssh/config`. Never send a `.env` file to a server.
 
 ### Code

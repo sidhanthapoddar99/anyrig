@@ -80,7 +80,7 @@ impl Provider for OwnServer {
 #[tokio::test]
 async fn an_own_server_is_never_started_extended_or_ended() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     let own = Lifecycle {
         provider: &OwnServer,
         ..rig.life()

@@ -126,6 +126,20 @@ impl Book<'_> {
         })
     }
 
+    /// Refuses an end that is later than a server may have. A server that needs longer is extended while it
+    /// runs, so that somebody asks for it again and again.
+    pub fn check_end(&self, end: Timestamp) -> Result<(), Refusal> {
+        let most = self.config.caps.hours;
+        if end.duration_since(self.now) <= SignedDuration::from_hours(most.into()) {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::CapReached,
+            format!("Its end would be {end}, and caps.hours allows at most {most} hours from now"),
+            "Ask for less time, and extend the server while it runs, or raise caps.hours in config.toml",
+        ))
+    }
+
     /// Refuses when a cap that covers this account could be passed once `adds` more is set aside, or when
     /// nobody can tell. What it finds is true only inside the change that then sets the money aside.
     pub fn check(&self, account: &Account, adds: Usd) -> Result<(), Refusal> {

@@ -52,12 +52,15 @@ pub(crate) fn run(purge: bool, output: Output) -> Result<(), Refusal> {
 }
 
 /// Without anyrig nobody would end a server that still runs, and nobody would see what it costs. A
-/// database that cannot be read says nothing about that, so it stops the uninstall too.
+/// database that cannot be read says nothing about that, so it stops the uninstall too. When the database
+/// was lost, the proofs of the servers are what is left.
 fn nothing_runs(home: &Home) -> Result<(), Refusal> {
-    if !home.database().exists() {
+    let proofs = home.proofs()?;
+    if !home.database().exists() && proofs.is_empty() {
         return Ok(());
     }
-    let records = Store::open(home)?.list(true)?;
+    let store = Store::open(home)?;
+    let records = store.list(true)?;
     let mut open: Vec<_> = records
         .sound
         .iter()
@@ -65,6 +68,11 @@ fn nothing_runs(home: &Home) -> Result<(), Refusal> {
         .map(|record| record.id.to_string())
         .collect();
     open.extend(records.damaged.into_iter().map(|damaged| damaged.id));
+    for id in proofs {
+        if store.get(&id)?.is_none() {
+            open.push(id.to_string());
+        }
+    }
     if open.is_empty() {
         return Ok(());
     }

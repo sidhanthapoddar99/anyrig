@@ -169,6 +169,8 @@ dependencies = [
  "async-trait",
  "jiff",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
 ]

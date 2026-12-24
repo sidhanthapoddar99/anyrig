@@ -1,19 +1,20 @@
 //! Starting a server.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Instant};
 
-use anyrig_base::{random, steps};
-use anyrig_caps::{Book, cost_of};
+use anyrig_base::{files, random, steps};
+use anyrig_caps::cost_of;
 use anyrig_provider_contract::{Machine, Order};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record, Reservation},
-    server::{Account, Capacity, Server, ServerState},
+    server::{Account, Capacity, RequestKey, Server, ServerState},
 };
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, PAUSE, server_mut};
+use crate::{Lifecycle, PAUSE, key, proof::Proof, server_mut};
 
 /// How often a server is looked for after the answer to its start was lost.
 const SEARCHES: u32 = 6;
@@ -32,19 +33,75 @@ pub struct Request {
     pub time: SignedDuration,
     /// Refuse when the server could cost more than this until its end.
     pub max_usd: Option<Usd>,
+    /// Asking again with the same key gives the same server back.
+    pub key: Option<String>,
+}
+
+/// A server that runs and has proved that it ends by itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Started {
+    pub record: Record,
+    /// It was there already, from an earlier request with the same key. No new money was taken.
+    pub is_reused: bool,
 }
 
 impl Lifecycle<'_> {
     /// Starts a server and returns its record once the server has proved that it ends by itself. A server
-    /// that cannot prove it is ended again.
-    pub async fn start(&self, request: &Request) -> Result<Record, Refusal> {
-        let mut record = self.plan(request).await?;
-        let _lock = self.lock(record.id.as_str())?;
-        self.reserve(&record, request.max_usd)?;
-        steps::reached("start.recorded");
+    /// that cannot prove it is ended again. A request whose key has a server already gets that one.
+    pub async fn start(&self, request: &Request) -> Result<Started, Refusal> {
+        if let Some(key) = &request.key {
+            key::check(key)?;
+        }
+        let began = Instant::now();
+        loop {
+            let record = self.plan(request).await?;
+            let path = self.home.lock(record.id.as_str());
+            let lock = self.lock(record.id.as_str())?;
+            let first = match self.reserve(&record, request.max_usd) {
+                Ok(None) => {
+                    let record = self.run(record).await?;
+                    return Ok(Started {
+                        record,
+                        is_reused: false,
+                    });
+                }
+                Ok(Some(first)) => Ok(first),
+                Err(why) => Err(why),
+            };
+            drop(lock);
+            // Nothing was written, so nobody has ever seen this ID and nobody else can hold its lock. A
+            // program that asks again and again while there is no room would leave a file each time.
+            files::remove(&path)?;
+            let first = first?;
+            let left = self.patience.saturating_sub(began.elapsed());
+            if let Some(record) = self.first_server(&first, left).await? {
+                return Ok(Started {
+                    record,
+                    is_reused: true,
+                });
+            }
+        }
+    }
 
-        let machine = self.ask(&mut record).await?;
+    /// Everything after the money is set aside.
+    async fn run(&self, mut record: Record) -> Result<Record, Refusal> {
+        steps::reached("start.recorded");
+        let written = Proof::before(&record, self.clock.now())
+            .and_then(|proof| self.write_proof(&proof).map(|()| proof));
+        let mut proof = match written {
+            Ok(proof) => proof,
+            Err(why) => {
+                // The provider was not asked, so nothing can run.
+                self.close(&mut record, self.clock.now(), Some(Usd::ZERO))?;
+                return Err(why);
+            }
+        };
+        steps::reached("start.proof-written");
+
+        let machine = self.ask(&mut record, &proof).await?;
         steps::reached("start.asked");
+        self.claim(&mut proof, &machine)?;
+        steps::reached("start.id-written");
         self.adopt(&mut record, &machine)?;
         steps::reached("start.pending");
 
@@ -113,13 +170,19 @@ impl Lifecycle<'_> {
                 proved_end: None,
                 started_at: None,
                 gone_at: None,
+                request: request.key.clone().map(|key| RequestKey {
+                    key,
+                    time: request.time,
+                }),
             }),
         })
     }
 
     /// Sets the money for the whole time aside, before the provider is asked. The caps are asked in the same
-    /// change that writes it down, so another start sees either both or none.
-    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<(), Refusal> {
+    /// change that writes it down, so another start sees either both or none. The same holds for the
+    /// request key: when it has a server already, this returns that server and writes nothing. That comes
+    /// before every limit, because a repeat starts nothing and takes no money.
+    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<Option<RecordId>, Refusal> {
         let server = record
             .server()
             .ok_or_else(|| crate::not_a_server(&record.id))?;
@@ -128,13 +191,6 @@ impl Lifecycle<'_> {
             record.created_at,
             server.reserved_end,
         )?;
-        if let Some(max) = max_usd.filter(|max| amount > *max) {
-            return Err(Refusal::new(
-                Cause::CapReached,
-                format!("It could cost {amount} until its end, and the limit is {max}"),
-                "Ask for a shorter time or a cheaper type, or raise the limit",
-            ));
-        }
         let reservation = Record {
             id: random::record_id(record.created_at)?,
             body: Body::Reservation(Reservation {
@@ -146,15 +202,28 @@ impl Lifecycle<'_> {
         };
         self.store.write(|write| {
             let records = write.list(false)?;
-            Book::open(&records, self.config, self.clock.now(), self.zone)?
-                .check(&record.account, amount)?;
+            if let Some(first) = key::holder(&records, record) {
+                key::same_request(first, record)?;
+                return Ok(Some(first.id.clone()));
+            }
+            if let Some(max) = max_usd.filter(|max| amount > *max) {
+                return Err(Refusal::new(
+                    Cause::CapReached,
+                    format!("It could cost {amount} until its end, and the limit is {max}"),
+                    "Ask for a shorter time or a cheaper type, or raise the limit",
+                ));
+            }
+            let book = self.book(&records)?;
+            book.check_end(server.reserved_end)?;
+            book.check(&record.account, amount)?;
             write.put(record)?;
-            write.put(&reservation)
+            write.put(&reservation)?;
+            Ok(None)
         })
     }
 
     /// Asks the provider for the server. When the answer is lost, it looks for the server by its tag.
-    async fn ask(&self, record: &mut Record) -> Result<Machine, Refusal> {
+    async fn ask(&self, record: &mut Record, proof: &Proof) -> Result<Machine, Refusal> {
         let tag = record.id.clone();
         let server = server_mut(record)?;
         let order = Order {
@@ -177,7 +246,7 @@ impl Lifecycle<'_> {
             // More than one match means that somebody copied the tag, and then none of them is certain.
             if let Ok(found) = self.provider.find(&tag).await
                 && let [machine] = found.as_slice()
-                && machine.pending
+                && proof.fits(machine)
             {
                 return Ok(machine.clone());
             }
@@ -191,7 +260,7 @@ impl Lifecycle<'_> {
     }
 
     /// Writes down which server it is, before anything else is done with it.
-    pub(crate) fn adopt(&self, record: &mut Record, machine: &Machine) -> Result<(), Refusal> {
+    fn adopt(&self, record: &mut Record, machine: &Machine) -> Result<(), Refusal> {
         self.keep(record, |server| {
             server.state = ServerState::Pending;
             server.provider_id = Some(machine.id.clone());

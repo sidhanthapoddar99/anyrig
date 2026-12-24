@@ -9,7 +9,7 @@ use anyrig_inventory::{
     Inventory, Program,
     view::{ProviderView, Snapshot},
 };
-use anyrig_lifecycle::{Lifecycle, Outcome, Recovered, Request};
+use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered, Request};
 use anyrig_store::Store;
 use anyrig_types::{
     id::{NodeId, RecordId},
@@ -108,7 +108,15 @@ impl Rig {
             zone: &self.zone,
             clock: &self.fake,
             provider: &self.fake,
+            patience: PATIENCE,
         }
+    }
+
+    /// Starts a server where nothing may stop it, and gives its ID.
+    pub(crate) async fn start(&self, request: &Request) -> RecordId {
+        let started = self.life().start(request).await.expect("it starts");
+        assert!(!started.is_reused, "nobody asked for it before");
+        started.record.id
     }
 
     pub(crate) fn records(&self) -> Vec<Record> {
@@ -150,7 +158,7 @@ impl Rig {
     }
 
     /// What the end of every test must look like: nothing runs, no disk is left, every record is closed,
-    /// and the records hold no less than the bill.
+    /// no proof is left, and the records hold no less than the bill.
     pub(crate) fn assert_settled(&self) {
         assert_eq!(self.fake.left(), [], "a server still runs");
         assert_eq!(
@@ -167,6 +175,7 @@ impl Rig {
         for record in self.records() {
             assert!(!record.is_open(), "{record:?} is still open");
         }
+        assert_eq!(self.home.proofs().expect("read"), [], "a proof is left");
     }
 
     pub(crate) fn spent(&self) -> Usd {
@@ -224,5 +233,6 @@ pub(crate) fn request() -> Request {
         capacity: Capacity::OnDemand,
         time: SignedDuration::from_hours(HOURS),
         max_usd: None,
+        key: None,
     }
 }

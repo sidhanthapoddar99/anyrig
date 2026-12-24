@@ -10,7 +10,9 @@ use crate::rig::{HOURS, Rig, request};
 #[tokio::test]
 async fn a_server_starts_ends_and_leaves_one_complete_record() {
     let rig = Rig::new();
-    let record = rig.life().start(&request()).await.expect("started");
+    let started = rig.life().start(&request()).await.expect("started");
+    assert!(!started.is_reused);
+    let record = started.record;
     let server = rig.server(&record.id);
     assert_eq!(server.state, ServerState::Proved);
     assert_eq!(server.proved_end, Some(rig.end_time(HOURS)));
@@ -50,7 +52,7 @@ async fn a_server_nobody_ends_ends_itself_and_is_counted() {
 #[tokio::test]
 async fn an_extend_reserves_first_and_moves_the_proved_end() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     let later = rig.end_time(HOURS + 2);
     let record = rig.life().extend(&id, later).await.expect("extended");
     assert_eq!(record.server().expect("a server").proved_end, Some(later));

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use anyrig_base::random;
 use anyrig_fake::{NAME, PRICE, REGION, TYPE};
 use anyrig_inventory::view::{Limit, Snapshot};
-use anyrig_lifecycle::Request;
+use anyrig_lifecycle::{Request, Started};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -123,6 +123,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             proved_end: (state == ServerState::Proved).then_some(end),
             started_at: (!is_unseen).then_some(started),
             gone_at: is_gone.then_some(gone),
+            request: None,
         }),
     );
     let mut damaged = vec![id.clone()];
@@ -252,7 +253,8 @@ async fn a_start_and_an_extension_find_exactly_the_room_that_the_screens_show() 
         set_caps(&mut rig, [None; ROWS]);
 
         let request = Request {
-            time: SignedDuration::from_secs(60) + dice.seconds(DAY),
+            // A day is the longest that a server may be asked for.
+            time: SignedDuration::from_secs(60) + dice.seconds(DAY - 61),
             ..request()
         };
         let time = request.time.max(SignedDuration::from_hours(1));
@@ -275,7 +277,7 @@ async fn a_start_and_an_extension_find_exactly_the_room_that_the_screens_show() 
         let promise = promised(&before, adds);
         let started = rig.life().start(&request).await;
         assert_kept(&promise, &started, &format!("round {round}, just enough"));
-        let Ok(record) = started else {
+        let Ok(Started { record, .. }) = started else {
             assert_ne!(promise, Err([Cause::CapReached].as_slice()), "it did fit");
             unknown += 1;
             continue;
@@ -305,7 +307,10 @@ async fn extend(rig: &mut Rig, dice: &mut Dice, record: &Record, round: u64) -> 
     let started = server.started_at.expect("it started");
     let runs = server.reserved_end.duration_since(started).as_secs();
     rig.fake.pass_time(dice.seconds(runs.unsigned_abs().max(1)));
-    let end = server.reserved_end + SignedDuration::from_secs(1) + dice.seconds(DAY);
+    // Later than its old end, and never later than a day from now.
+    let runs_on = server.reserved_end.duration_since(rig.end_time(0));
+    let most = DAY - 1 - runs_on.as_secs().unsigned_abs();
+    let end = server.reserved_end + SignedDuration::from_secs(1) + dice.seconds(most);
     let set_aside = |rig: &Rig| {
         let snapshot = rig.snapshot();
         let mut servers = snapshot.servers.iter();

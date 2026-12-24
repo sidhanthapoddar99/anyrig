@@ -46,6 +46,18 @@ pub enum Capacity {
     Spot,
 }
 
+/// The key that a program gave with its request. Asking again with it gives the same server back, so a
+/// program that crashed and tries again never pays for two.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestKey {
+    /// It belongs to the record's requester. The same text from another one is another key.
+    pub key: String,
+    /// How long the server was wanted for. The rest of what was asked stands in the record, but its end
+    /// moves with every extension.
+    #[schemars(with = "String")]
+    pub time: SignedDuration,
+}
+
 /// The server part of a record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Server {
@@ -70,4 +82,6 @@ pub struct Server {
     pub started_at: Option<Timestamp>,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<RequestKey>,
 }

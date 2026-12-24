@@ -31,12 +31,7 @@ async fn a_clear_no_starts_nothing_and_costs_nothing() {
 async fn a_lost_answer_does_not_lose_the_server() {
     let rig = Rig::new();
     rig.fake.make_trouble(Operation::Start, Trouble::LostAnswer);
-    let id = rig
-        .life()
-        .start(&request())
-        .await
-        .expect("found by its tag")
-        .id;
+    let id = rig.start(&request()).await;
     assert_eq!(rig.fake.starts(), 1, "it never starts a second one");
     rig.life().end(&id).await.expect("ended");
     rig.assert_settled();
@@ -108,7 +103,7 @@ async fn a_failed_proof_and_a_failed_end_say_that_it_may_still_run() {
 #[tokio::test]
 async fn a_deletion_that_hangs_keeps_the_record_open() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     for _ in 0..30 {
         rig.fake.make_trouble(Operation::End, Trouble::Hangs);
     }
@@ -126,10 +121,10 @@ async fn a_deletion_that_hangs_keeps_the_record_open() {
 #[tokio::test]
 async fn an_end_whose_answers_are_lost_still_ends() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake.make_trouble(Operation::End, Trouble::LostAnswer);
     rig.life().end(&id).await.expect("ended");
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake
         .make_trouble(Operation::IsGone, Trouble::LostAnswer);
     assert_eq!(
@@ -148,7 +143,7 @@ async fn an_end_whose_answers_are_lost_still_ends() {
 #[tokio::test]
 async fn a_replacement_with_the_same_name_and_tag_is_never_touched() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     let provider_id = rig.server(&id).provider_id.expect("an ID");
     let other = rig.fake.replace(&provider_id);
     rig.life().end(&id).await.expect("ours is gone");
@@ -169,7 +164,7 @@ async fn a_replacement_with_the_same_name_and_tag_is_never_touched() {
 #[tokio::test]
 async fn a_copied_tag_never_ends_somebody_elses_server() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake
         .copy_tag(&rig.server(&id).provider_id.expect("an ID"));
     rig.life().end(&id).await.expect("ours has its own ID");
@@ -180,7 +175,7 @@ async fn a_copied_tag_never_ends_somebody_elses_server() {
 #[tokio::test]
 async fn an_extra_disk_survives_the_end() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     let extra = rig
         .fake
         .add_disk(&rig.server(&id).provider_id.expect("an ID"));
@@ -191,7 +186,7 @@ async fn an_extra_disk_survives_the_end() {
 #[tokio::test]
 async fn another_account_behind_the_same_profile_closes_nothing() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake.switch_account("account-2");
     assert_eq!(
         rig.life()
@@ -219,7 +214,7 @@ async fn another_account_behind_the_same_profile_closes_nothing() {
 #[tokio::test]
 async fn an_extend_that_is_refused_keeps_the_old_end() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     let old = rig.server(&id).proved_end;
     rig.fake
         .make_trouble(Operation::MoveEnd, Trouble::NotAllowed);
@@ -244,7 +239,7 @@ async fn an_extend_that_is_refused_keeps_the_old_end() {
 #[tokio::test]
 async fn a_server_that_outlives_its_own_end_is_ended_and_counted_in_full() {
     let rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake
         .break_timer(&rig.server(&id).provider_id.expect("an ID"));
     rig.fake.pass_time(SignedDuration::from_hours(HOURS + 3));
@@ -257,8 +252,8 @@ async fn a_server_that_outlives_its_own_end_is_ended_and_counted_in_full() {
 #[tokio::test]
 async fn a_damaged_record_stops_every_start_and_no_end() {
     let rig = Rig::new();
-    let damaged = rig.life().start(&request()).await.expect("started").id;
-    let other = rig.life().start(&request()).await.expect("started").id;
+    let damaged = rig.start(&request()).await;
+    let other = rig.start(&request()).await;
     let database = rusqlite::Connection::open(rig.home.database()).expect("the database opens");
     database
         .execute(
@@ -287,12 +282,7 @@ async fn a_damaged_record_stops_every_start_and_no_end() {
     let refusal = rig.life().start(&request()).await.expect_err("no start");
     assert_eq!(refusal.cause, Cause::RecordDamaged);
     rig.fake.pass_time(SignedDuration::from_hours(25));
-    let id = rig
-        .life()
-        .start(&request())
-        .await
-        .expect("it counts no more")
-        .id;
+    let id = rig.start(&request()).await;
     rig.life().end(&id).await.expect("ended");
 }
 
@@ -300,7 +290,7 @@ async fn a_damaged_record_stops_every_start_and_no_end() {
 async fn a_disk_that_stays_after_the_own_end_is_deleted_and_counted() {
     let rig = Rig::new();
     rig.fake.let_disks_stay();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake.pass_time(SignedDuration::from_hours(HOURS + 30));
     assert_eq!(rig.fake.left(), [], "the server ended by itself");
     assert_eq!(

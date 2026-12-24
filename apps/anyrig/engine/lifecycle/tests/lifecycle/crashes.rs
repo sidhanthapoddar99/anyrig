@@ -10,15 +10,17 @@ use jiff::SignedDuration;
 
 use crate::rig::{HOURS, Rig, request};
 
-const START: [&str; 5] = [
+const START: [&str; 7] = [
     "start.recorded",
+    "start.proof-written",
     "start.asked",
+    "start.id-written",
     "start.pending",
     "start.marked",
     "start.proved",
 ];
 const EXTEND: [&str; 3] = ["extend.reserved", "extend.moved", "extend.proved"];
-const END: [&str; 3] = ["end.recorded", "end.asked", "end.gone"];
+const END: [&str; 4] = ["end.recorded", "end.asked", "end.gone", "end.closed"];
 
 pub(crate) fn rig_of_the_parent() -> Option<Rig> {
     child::is_child().then(|| Rig::at(&PathBuf::from(env::var_os("TEST_HOME").expect("a home"))))
@@ -67,14 +69,14 @@ async fn a_start_killed_at_any_step_leaves_nothing_behind() {
         let id = rig.only_server();
         match (step, rig.recover().await.as_slice()) {
             // Nobody can tell yet whether the provider was asked, so the money stays reserved.
-            ("start.recorded", [Outcome::Unsettled(refusal)]) => {
+            ("start.recorded" | "start.proof-written", [Outcome::Unsettled(refusal)]) => {
                 assert_eq!(refusal.cause, Cause::CannotTell);
                 rig.fake
                     .pass_time(SignedDuration::from_hours(HOURS) + SignedDuration::from_mins(1));
                 assert_eq!(rig.recover().await, [Outcome::Ended]);
             }
             ("start.proved", [Outcome::Fine]) => rig.life().end(&id).await.expect("ended"),
-            ("start.asked" | "start.pending", [Outcome::Ended]) => {}
+            ("start.asked" | "start.id-written" | "start.pending", [Outcome::Ended]) => {}
             // Its proof had passed and only the record did not say so.
             ("start.marked", [Outcome::Ended]) => {}
             (step, outcome) => panic!("{step}: {outcome:?}"),
@@ -87,7 +89,7 @@ async fn a_start_killed_at_any_step_leaves_nothing_behind() {
 async fn an_extend_killed_at_any_step_keeps_the_money_and_the_end_together() {
     for step in EXTEND {
         let rig = Rig::new();
-        let id = rig.life().start(&request()).await.expect("started").id;
+        let id = rig.start(&request()).await;
         at(&rig, "extends", step).kill();
         rig.assert_nothing_lost();
         assert_eq!(rig.recover().await, [Outcome::Fine], "{step}");
@@ -108,12 +110,19 @@ async fn an_extend_killed_at_any_step_keeps_the_money_and_the_end_together() {
 async fn an_end_killed_at_any_step_is_finished_by_the_next_command() {
     for step in END {
         let rig = Rig::new();
-        let id = rig.life().start(&request()).await.expect("started").id;
+        let id = rig.start(&request()).await;
         rig.fake.pass_time(SignedDuration::from_hours(1));
         at(&rig, "ends", step).kill();
         rig.assert_nothing_lost();
-        assert_eq!(rig.server(&id).state, ServerState::Ending, "{step}");
-        assert_eq!(rig.recover().await, [Outcome::Ended], "{step}");
+        if step == "end.closed" {
+            // All is done, and only the proof is still there.
+            assert_eq!(rig.server(&id).state, ServerState::Gone);
+            assert!(rig.home.proof(&id).exists());
+            assert_eq!(rig.recover().await, []);
+        } else {
+            assert_eq!(rig.server(&id).state, ServerState::Ending, "{step}");
+            assert_eq!(rig.recover().await, [Outcome::Ended], "{step}");
+        }
         rig.assert_settled();
     }
 }
@@ -149,7 +158,7 @@ async fn an_extend_and_an_end_never_cross() {
         ("ends", "end.recorded"),
     ] {
         let rig = Rig::new();
-        let id = rig.life().start(&request()).await.expect("started").id;
+        let id = rig.start(&request()).await;
         let first = at(&rig, first, step);
         assert_eq!(
             rig.life().end(&id).await.expect_err("at work").cause,

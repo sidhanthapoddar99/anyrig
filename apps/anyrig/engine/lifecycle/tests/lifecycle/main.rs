@@ -3,7 +3,9 @@
 mod caps;
 mod crashes;
 mod failures;
+mod keys;
 mod own_server;
+mod proofs;
 mod races;
 mod rig;
 mod room;

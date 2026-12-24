@@ -1,7 +1,7 @@
 //! Giving a running server more time.
 
 use anyrig_base::steps;
-use anyrig_caps::{Book, cost_of};
+use anyrig_caps::cost_of;
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -65,7 +65,7 @@ impl Lifecycle<'_> {
             ));
         }
         self.same_account(&record.account.account_id).await?;
-        self.still_ours(&provider_id, id).await?;
+        self.still_ours(&record).await?;
         self.reserve_until(&mut record, end)?;
         steps::reached("extend.reserved");
         // Even a lost answer is settled by reading the end back.
@@ -89,15 +89,26 @@ impl Lifecycle<'_> {
         Ok(record)
     }
 
-    async fn still_ours(&self, provider_id: &str, id: &RecordId) -> Result<(), Refusal> {
-        match self.provider.look(provider_id).await? {
-            Some(machine) if machine.tag.as_ref() == Some(id) => Ok(()),
-            _ => Err(Refusal::new(
-                Cause::NotFound,
-                format!("Server {id} no longer runs"),
-                "Start another one",
-            )),
+    /// Refuses unless the proof of this record names a server that runs now.
+    async fn still_ours(&self, record: &Record) -> Result<(), Refusal> {
+        let (id, server) = (&record.id, record.server());
+        let Some(proof) = self.proof_of(record)? else {
+            let region = server.map(|server| server.region.as_str());
+            let provider_id = server.and_then(|server| server.provider_id.as_deref());
+            return Err(self.no_proof(id, &record.account, region, provider_id));
+        };
+        let runs = match &proof.made {
+            Some(made) => self.still_runs(&proof, made).await?,
+            None => false,
+        };
+        if runs {
+            return Ok(());
         }
+        Err(Refusal::new(
+            Cause::NotFound,
+            format!("Server {id} no longer runs"),
+            "Start another one",
+        ))
     }
 
     /// Raises the reservation to the later end, in one change with the server's record. Only what that adds
@@ -114,7 +125,8 @@ impl Lifecycle<'_> {
         record.changed_at = now;
         self.store.write(|write| {
             let records = write.list(false)?;
-            let book = Book::open(&records, self.config, self.clock.now(), self.zone)?;
+            let book = self.book(&records)?;
+            book.check_end(end)?;
             let money = book
                 .server(&record.id)
                 .ok_or_else(|| not_a_server(&record.id))?;

@@ -90,7 +90,7 @@ async fn each_cap_refuses_alone_and_says_everything_about_itself() {
             &before.replace("CAP", "1.44"),
             &behind.replace("CAP", "1.44"),
         );
-        let id = rig.life().start(&request()).await.expect("it fits").id;
+        let id = rig.start(&request()).await;
         rig.life().end(&id).await.expect("ended");
         rig.assert_settled();
     }
@@ -123,7 +123,7 @@ async fn a_start_asks_for_a_cap_that_covers_it() {
     }
     // The cap of another account never stops it, and one over all accounts is enough.
     let rig = Rig::with_caps(FOR_ONE, other);
-    let id = rig.life().start(&request()).await.expect("covered").id;
+    let id = rig.start(&request()).await;
     assert_eq!(
         refused(&rig, &request()).await.cause,
         Cause::CapReached,
@@ -145,6 +145,38 @@ async fn a_login_that_no_account_names_starts_nothing() {
 }
 
 #[tokio::test]
+async fn no_start_and_no_extension_ends_later_than_the_longest_hours() {
+    let rig = Rig::with_caps("[caps]\nday = 1000\nhours = 6\n", "");
+    let second = SignedDuration::from_secs(1);
+    let too_long = Request {
+        time: SignedDuration::from_hours(6) + second,
+        ..request()
+    };
+    let refusal = refused(&rig, &too_long).await;
+    assert_eq!(refusal.cause, Cause::CapReached);
+    assert_eq!(
+        refusal.message,
+        "Its end would be 2026-01-01T06:00:01Z, and caps.hours allows at most 6 hours from now"
+    );
+    assert!(refusal.fix.contains("raise caps.hours"), "{refusal:?}");
+    let id = rig.start(&for_hours(6)).await;
+    // The hours count from now, so a server that is asked for again and again may run on.
+    for _ in 0..6 {
+        rig.fake.pass_time(SignedDuration::from_hours(5));
+        let records = rig.records();
+        let too_late = rig.life().extend(&id, rig.end_time(6) + second).await;
+        let refusal = too_late.expect_err("a second too long");
+        assert_eq!(refusal.cause, Cause::CapReached);
+        assert!(refusal.message.contains("at most 6 hours"), "{refusal:?}");
+        assert_eq!(rig.records(), records, "a refusal writes nothing");
+        let extended = rig.life().extend(&id, rig.end_time(6)).await;
+        extended.expect("six hours from now");
+    }
+    rig.life().end(&id).await.expect("ended");
+    rig.assert_settled();
+}
+
+#[tokio::test]
 async fn an_account_counts_only_its_own_servers() {
     let mut rig = Rig::with_caps("", "day = 2\n");
     rig.configure(&format!(
@@ -154,9 +186,9 @@ async fn an_account_counts_only_its_own_servers() {
         profile: "other".to_owned(),
         ..request()
     };
-    let first = rig.life().start(&request()).await.expect("started").id;
+    let first = rig.start(&request()).await;
     assert_eq!(refused(&rig, &request()).await.cause, Cause::CapReached);
-    let second = rig.life().start(&other).await.expect("its own cap").id;
+    let second = rig.start(&other).await;
     assert_eq!(refused(&rig, &other).await.cause, Cause::CapReached);
     for id in [first, second] {
         rig.life().end(&id).await.expect("ended");
@@ -168,7 +200,7 @@ async fn starts_on_both_sides_of_midnight_count_together() {
     let rig = Rig::with_caps(FOR_ONE, "");
     let minutes = SignedDuration::from_mins;
     rig.fake.pass_time(minutes(23 * 60 + 55));
-    let id = rig.life().start(&request()).await.expect("at 23:55").id;
+    let id = rig.start(&request()).await;
     rig.fake.pass_time(minutes(10));
     let refusal = refused(&rig, &request()).await;
     assert_eq!(
@@ -178,7 +210,7 @@ async fn starts_on_both_sides_of_midnight_count_together() {
     );
     // What it did not use comes back, except for its first hour.
     rig.life().end(&id).await.expect("ended");
-    let id = rig.life().start(&request()).await.expect("room again").id;
+    let id = rig.start(&request()).await;
     let refusal = refused(&rig, &for_hours(1)).await;
     assert!(refusal.message.contains("$0.20 is left"), "{refusal:?}");
     rig.life().end(&id).await.expect("ended");
@@ -201,27 +233,27 @@ async fn a_month_begins_at_midnight_there_also_when_the_clocks_change_that_day()
     // Midnight on the first of November is four in the morning in UTC, and five from two o'clock on.
     for start in ["2026-11-01T03:00:00Z", "2026-11-01T04:00:00Z"] {
         go_to(&rig, start);
-        let id = rig.life().start(&for_hours(1)).await.expect("started").id;
+        let id = rig.start(&for_hours(1)).await;
         rig.fake.pass_time(SignedDuration::from_hours(1));
         assert_eq!(rig.recover().await, [Outcome::HadEnded], "{id}");
     }
     go_to(&rig, "2026-11-20T12:00:00Z");
     let refusal = refused(&rig, &for_hours(2)).await;
     assert!(refusal.message.contains("$0.36 is spent"), "{refusal:?}");
-    let id = rig.life().start(&for_hours(1)).await.expect("it fits").id;
+    let id = rig.start(&for_hours(1)).await;
     rig.life().end(&id).await.expect("ended");
     assert_eq!(refused(&rig, &for_hours(1)).await.cause, Cause::CapReached);
     go_to(&rig, "2026-12-01T04:59:59Z");
     assert_eq!(refused(&rig, &for_hours(1)).await.cause, Cause::CapReached);
     go_to(&rig, "2026-12-01T05:00:00Z");
-    let id = rig.life().start(&for_hours(2)).await.expect("December").id;
+    let id = rig.start(&for_hours(2)).await;
     rig.life().end(&id).await.expect("ended");
 }
 
 #[tokio::test]
 async fn a_server_that_is_not_confirmed_gone_still_counts() {
     let rig = Rig::with_caps(FOR_ONE, "");
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     for _ in 0..30 {
         rig.fake.make_trouble(Operation::End, Trouble::Hangs);
     }
@@ -274,14 +306,14 @@ async fn a_start_that_the_provider_refused_takes_nothing() {
     let rig = Rig::with_caps(FOR_ONE, "");
     rig.fake.make_trouble(Operation::Start, Trouble::NoCapacity);
     rig.life().start(&request()).await.expect_err("none free");
-    let id = rig.life().start(&request()).await.expect("room").id;
+    let id = rig.start(&request()).await;
     rig.life().end(&id).await.expect("ended");
 }
 
 #[tokio::test]
 async fn an_extension_takes_only_what_it_adds_and_a_refused_one_changes_nothing() {
     let rig = Rig::with_caps(FOR_ONE, "");
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.fake.pass_time(SignedDuration::from_hours(2));
     let end = rig.end_time(HOURS - 2);
     let refusal = rig
@@ -325,7 +357,7 @@ async fn a_server_that_lived_ten_minutes_shows_one_hour_before_and_after_it_is_g
         time: SignedDuration::from_mins(20),
         ..request()
     };
-    let id = rig.life().start(&short).await.expect("one hour fits").id;
+    let id = rig.start(&short).await;
     assert_eq!(reserved(&rig), [hours(1)]);
     rig.fake.pass_time(SignedDuration::from_mins(10));
     let taken = || {
@@ -348,7 +380,7 @@ async fn a_server_that_lived_ten_minutes_shows_one_hour_before_and_after_it_is_g
 #[tokio::test]
 async fn an_end_asks_for_no_cap() {
     let mut rig = Rig::new();
-    let id = rig.life().start(&request()).await.expect("started").id;
+    let id = rig.start(&request()).await;
     rig.configure("[caps]\nday = 0.01\n");
     let refusal = rig
         .life()
@@ -358,4 +390,21 @@ async fn an_end_asks_for_no_cap() {
     assert_eq!(refusal.cause, Cause::Usage);
     rig.life().end(&id).await.expect("ended");
     rig.assert_settled();
+}
+
+#[tokio::test]
+async fn a_refused_start_leaves_no_file() {
+    let rig = Rig::with_caps("[caps]\nday = 2\n", "");
+    let files = || {
+        let lock = rig.home.lock("any");
+        let folder = lock.parent().expect("a folder");
+        std::fs::read_dir(folder).expect("read").count()
+    };
+    let id = rig.life().start(&request()).await.expect("room").record.id;
+    let before = files();
+    for _ in 0..3 {
+        refused(&rig, &request()).await;
+    }
+    assert_eq!(files(), before);
+    rig.life().end(&id).await.expect("ended");
 }

@@ -103,6 +103,7 @@ impl Rig {
                 proved_end: Some(at(end)),
                 started_at: Some(at(started)),
                 gone_at: gone.map(|(time, _)| at(time)),
+                request: None,
             }),
         );
         self.write(
@@ -134,6 +135,7 @@ impl Rig {
                 proved_end: None,
                 started_at: started.map(at),
                 gone_at: (state == ServerState::Gone).then(|| at(changed)),
+                request: None,
             }),
         );
         self.write(

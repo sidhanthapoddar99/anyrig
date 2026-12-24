@@ -93,6 +93,21 @@ impl Fake {
         self.with(|cloud| cloud.break_timer(id));
     }
 
+    /// Somebody ends the server in the provider's own console.
+    pub fn end_in_console(&self, id: &str) {
+        self.with(|cloud| cloud.end_in_console(id));
+    }
+
+    /// Somebody takes the tag off the server.
+    pub fn take_tag(&self, id: &str) {
+        self.with(|cloud| cloud.take_tag(id));
+    }
+
+    /// When a server ends by itself, whoever started it.
+    pub fn end_of(&self, id: &str) -> Option<Timestamp> {
+        self.with(|cloud| cloud.end_of(id))
+    }
+
     /// The login now opens another account, which holds none of the servers.
     pub fn switch_account(&self, id: &str) {
         self.with(|cloud| cloud.account_id = id.to_owned());

@@ -1,25 +1,31 @@
 //! Starting, extending and ending a rented server, so that a crash at any step leaves nothing that no
 //! record and no tag can find.
 //!
-//! Three rules hold everywhere here:
+//! Four rules hold everywhere here:
 //! - A record is written before the provider is asked, and it closes only when the provider says that
 //!   this exact server is gone.
 //! - Every step runs under the server's own lock. The system frees it when its holder dies, so a free
 //!   lock proves that a start is no longer at work.
 //! - "I could not find out" is an error, never "it is gone".
+//! - Only a server that a proof on this computer names is ever ended or changed.
 //!
 //! And one about money: it is set aside before the provider is asked, in the same change of the database
 //! that found room for it under every cap. Ending a server never asks for a cap.
 
 mod end;
 mod extend;
+mod key;
+mod proof;
 mod recover;
 mod start;
 
+use std::time::Duration;
+
 use anyrig_base::{clock::Clock, home::Home, lock::Lock};
+use anyrig_caps::Book;
 use anyrig_config::Config;
 use anyrig_provider_contract::Provider;
-use anyrig_store::Store;
+use anyrig_store::{Records, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
@@ -29,11 +35,15 @@ use anyrig_types::{
 use jiff::{SignedDuration, tz::TimeZone};
 
 pub use recover::{Outcome, Recovered};
-pub use start::Request;
+pub use start::{Request, Started};
 
 /// The time between two questions to a provider that has not finished yet, and how many are asked.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
 const TRIES: u32 = 30;
+
+/// How long a repeated request should wait for the first one, which may still be at its start. Longer than
+/// a start takes that has to look for its server.
+pub const PATIENCE: Duration = Duration::from_mins(5);
 
 /// What every step needs: whose home and records these are, which caps hold, and which provider to ask.
 pub struct Lifecycle<'a> {
@@ -46,6 +56,8 @@ pub struct Lifecycle<'a> {
     pub zone: &'a TimeZone,
     pub clock: &'a dyn Clock,
     pub provider: &'a dyn Provider,
+    /// How long a request waits for the first one with the same key, in real time.
+    pub patience: Duration,
 }
 
 impl Lifecycle<'_> {
@@ -59,6 +71,12 @@ impl Lifecycle<'_> {
         change(server_mut(record)?);
         record.changed_at = self.clock.now();
         self.store.write(|write| write.put(record))
+    }
+
+    /// The caps, for a change that takes money from them.
+    fn book<'r>(&'r self, records: &'r Records) -> Result<Book<'r>, Refusal> {
+        self.all_recorded(records)?;
+        Book::open(records, self.config, self.clock.now(), self.zone)
     }
 
     /// Refuses when the login now opens another account than the one the server lives in. Every answer

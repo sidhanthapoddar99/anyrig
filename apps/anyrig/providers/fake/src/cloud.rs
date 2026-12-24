@@ -230,6 +230,17 @@ impl Cloud {
         self.running(id).expect("the server runs").end = None;
     }
 
+    /// It leaves its disk where a server that ends by itself leaves it too.
+    pub(crate) fn end_in_console(&mut self, id: &str) {
+        let now = self.now;
+        self.running(id).expect("the server runs").end = Some(now);
+        self.settle();
+    }
+
+    pub(crate) fn take_tag(&mut self, id: &str) {
+        self.running(id).expect("the server runs").tag = None;
+    }
+
     pub(crate) fn mark_proved(&mut self, id: &str) {
         if let Some(server) = self.running(id) {
             server.pending = false;
@@ -284,14 +295,15 @@ impl Cloud {
         self.disks.retain(|disk| !disks.contains(disk));
     }
 
-    fn by_somebody_else(&mut self, name: String, tag: Option<RecordId>) -> String {
+    /// Whoever copies all tags of a server copies the pending mark with them.
+    fn by_somebody_else(&mut self, name: String, old: &Server) -> String {
         let (id, disk) = (self.new_id("server"), self.new_disk());
         self.servers.push(Server {
             id: id.clone(),
             account_id: self.account_id.clone(),
-            tag,
+            tag: old.tag.clone(),
             ours: false,
-            pending: false,
+            pending: old.pending,
             name,
             disks: vec![disk],
             started_at: self.now,
@@ -306,12 +318,12 @@ impl Cloud {
     pub(crate) fn replace(&mut self, id: &str) -> String {
         let old = self.running(id).expect("the server runs").clone();
         self.end(id, &old.disks, None);
-        self.by_somebody_else(old.name, old.tag)
+        self.by_somebody_else(old.name.clone(), &old)
     }
 
     pub(crate) fn copy_tag(&mut self, id: &str) -> String {
         let old = self.running(id).expect("the server runs").clone();
-        self.by_somebody_else("other".to_owned(), old.tag)
+        self.by_somebody_else("other".to_owned(), &old)
     }
 
     pub(crate) fn add_disk(&mut self, id: &str) -> String {

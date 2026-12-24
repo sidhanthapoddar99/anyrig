@@ -156,6 +156,14 @@ fn write_if(
     written
 }
 
+/// Removes a file. One that is gone already is fine.
+pub fn remove(path: &Path) -> Result<(), Refusal> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(refusal(path, "deleted", &e)),
+        _ => Ok(()),
+    }
+}
+
 /// Closes an existing file to everybody but its owner.
 pub fn make_private(path: &Path) -> Result<(), Refusal> {
     fs::set_permissions(path, fs::Permissions::from_mode(FILE_MODE))

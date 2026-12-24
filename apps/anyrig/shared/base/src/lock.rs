@@ -5,11 +5,15 @@ use std::{
     fs::{File, OpenOptions, TryLockError},
     os::unix::fs::OpenOptionsExt,
     path::Path,
+    time::{Duration, Instant},
 };
 
 use anyrig_types::cause::{Cause, Refusal};
 
 use crate::files::{FILE_MODE, refusal};
+
+/// How often a lock is tried again.
+const BETWEEN_TRIES: Duration = Duration::from_millis(50);
 
 /// Held until it is dropped. The file stays: removing it would let two programs hold one lock each.
 #[derive(Debug)]
@@ -55,6 +59,19 @@ impl Lock {
                 "Wait for it to finish, then try again",
             )
         })
+    }
+
+    /// Waits for the lock, but not longer than `most`. It waits in real time, whatever clock the caller
+    /// has, because another program is at work meanwhile.
+    pub async fn wait_for(path: &Path, most: Duration) -> Result<Option<Self>, Refusal> {
+        let start = Instant::now();
+        loop {
+            let lock = Self::try_take(path)?;
+            if lock.is_some() || start.elapsed() >= most {
+                return Ok(lock);
+            }
+            tokio::time::sleep(BETWEEN_TRIES).await;
+        }
     }
 
     /// Waits for the lock. Only for work that takes a moment, such as making the home.

@@ -255,6 +255,7 @@ impl Samples<'_> {
             proved_end: proved.then(|| at(times.end)),
             started_at: Some(at(times.started)),
             gone_at: times.gone.map(at),
+            request: None,
         };
         let mut put = |minutes: i64, name: &str, body: Body| -> Result<RecordId, Refusal> {
             let created_at = at(minutes);

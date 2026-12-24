@@ -54,7 +54,11 @@ causes! {
     Busy = 16, "busy";
     /// A rented server still runs.
     ServersRunning = 17, "servers-running";
-    /// The step would cost more than the limit that was given.
+    /// The request key belongs to another request.
+    KeyTaken = 18, "key-taken";
+    /// The server of this request key cannot be used, and it is not gone yet.
+    NotHealthy = 19, "not-healthy";
+    /// The step would pass a limit: a cap on spending, the longest hours, or the one that was given.
     CapReached = 20, "cap-reached";
     /// No cap on spending covers the server, and a start asks for one first.
     NoCap = 21, "no-cap";

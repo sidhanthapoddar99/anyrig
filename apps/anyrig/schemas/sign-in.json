@@ -92,7 +92,17 @@
           "const": "servers-running"
         },
         {
-          "description": "The step would cost more than the limit that was given.",
+          "description": "The request key belongs to another request.",
+          "type": "string",
+          "const": "key-taken"
+        },
+        {
+          "description": "The server of this request key cannot be used, and it is not gone yet.",
+          "type": "string",
+          "const": "not-healthy"
+        },
+        {
+          "description": "The step would pass a limit: a cap on spending, the longest hours, or the one that was given.",
           "type": "string",
           "const": "cap-reached"
         },

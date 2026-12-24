@@ -48,6 +48,16 @@ pub enum Row {
     Damaged(Box<Damaged>),
 }
 
+impl Row {
+    /// True while something may still run or bill.
+    pub fn is_open(&self) -> bool {
+        match self {
+            Self::Sound(record) => record.is_open(),
+            Self::Damaged(damaged) => damaged.open,
+        }
+    }
+}
+
 /// The records of a list, the damaged ones apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Records {

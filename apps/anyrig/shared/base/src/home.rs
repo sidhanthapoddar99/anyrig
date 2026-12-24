@@ -6,12 +6,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+};
 
 use crate::{files, lock::Lock};
 
 /// The variable that moves the home, so that a test or a second copy never shares the real one.
 pub const VARIABLE: &str = "ANYRIG_HOME";
+/// What the name of a server's proof ends with. The server's record ID stands before it.
+const PROOF: &str = ".json";
 /// What the name of such a file begins with. The process ID follows.
 const WEB_SIGN_IN: &str = "web-sign-in-";
 
@@ -55,7 +60,7 @@ impl Home {
         files::private_folder(&root)?;
         local_disk(&root)?;
         let home = Self { root };
-        for folder in [home.node(), home.locks(), home.backups()] {
+        for folder in [home.node(), home.locks(), home.backups(), home.servers()] {
             files::private_folder(&folder)?;
         }
         Ok(home)
@@ -82,6 +87,30 @@ impl Home {
     /// Copies of the database from before a change of its shape.
     pub fn backups(&self) -> PathBuf {
         self.root.join("backups")
+    }
+
+    /// What belongs to one server each and must outlive the database.
+    fn servers(&self) -> PathBuf {
+        self.root.join("servers")
+    }
+
+    /// The proof that this computer started a server. It is there from before the provider is asked until
+    /// the provider has said that the server is gone.
+    pub fn proof(&self, server: &RecordId) -> PathBuf {
+        self.servers().join(format!("{server}{PROOF}"))
+    }
+
+    /// The servers that have such a proof, oldest first.
+    pub fn proofs(&self) -> Result<Vec<RecordId>, Refusal> {
+        let files = inside(&self.servers())?;
+        let id = |path: PathBuf| {
+            path.file_name()?
+                .to_str()?
+                .strip_suffix(PROOF)?
+                .parse()
+                .ok()
+        };
+        Ok(files.into_iter().filter_map(id).collect())
     }
 
     /// The sign-in that a running service leaves for the program that takes its place in the same process.
@@ -113,6 +142,7 @@ impl Home {
         for (folder, start, end) in [
             (self.locks(), "", ".lock"),
             (self.backups(), "anyrig-version-", ".db"),
+            (self.servers(), "rec_", PROOF),
             (self.root.clone(), WEB_SIGN_IN, ""),
         ] {
             for path in inside(&folder)? {
@@ -122,7 +152,13 @@ impl Home {
                 }
             }
         }
-        for folder in [self.node(), self.locks(), self.backups(), self.root.clone()] {
+        for folder in [
+            self.node(),
+            self.locks(),
+            self.backups(),
+            self.servers(),
+            self.root.clone(),
+        ] {
             if inside(&folder)?.is_empty() {
                 gone(&folder, fs::remove_dir)?;
             }
@@ -231,6 +267,7 @@ mod tests {
             home.node(),
             home.locks(),
             home.backups(),
+            home.servers(),
         ] {
             assert_eq!(mode(&folder), 0o700, "{}", folder.display());
         }
@@ -258,6 +295,7 @@ mod tests {
             home.database(),
             home.lock("setup"),
             home.web_sign_in(4711),
+            home.proof(&RecordId::from_parts(1, [1; 10])),
             home.backups().join("anyrig-version-1.db"),
         ] {
             fs::write(path, "").expect("written");
@@ -274,6 +312,22 @@ mod tests {
             [root.join("backups"), photo.clone()]
         );
         assert!(photo.exists() && copy.exists());
+    }
+
+    #[test]
+    fn lists_the_servers_that_have_a_proof_and_nothing_else() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let ids = [1, 2].map(|at| RecordId::from_parts(at, [7; 10]));
+        for id in &ids {
+            files::write_private(&home.proof(id), b"{}").expect("written");
+        }
+        for other in ["notes.json", "rec_1.json", ".json"] {
+            fs::write(home.servers().join(other), "").expect("written");
+        }
+        // Half a file that a killed program left.
+        fs::write(home.proof(&ids[0]).with_extension("json.7.new"), "").expect("written");
+        assert_eq!(home.proofs().expect("read"), ids);
     }
 
     #[test]

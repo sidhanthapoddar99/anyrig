@@ -1,5 +1,7 @@
 //! Ending a server.
 
+use std::path::Path;
+
 use anyrig_base::steps;
 use anyrig_caps::cost_of;
 use anyrig_store::{Damaged, Row};
@@ -12,19 +14,20 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-use crate::{Lifecycle, PAUSE, TRIES, not_a_server, reservation_mut, reservation_of, server_mut};
+use crate::{
+    Lifecycle, PAUSE, TRIES, not_a_server,
+    proof::{Made, Proof, not_certain},
+    reservation_mut, reservation_of, server_mut,
+};
 
 impl Lifecycle<'_> {
     /// Ends a server and returns once the provider says that it is gone. A server that is already gone
-    /// counts as ended. It reads only this server's record, so another damaged record never stops it.
+    /// counts as ended. It reads only this server's record, so another damaged record never stops it. Without
+    /// a record, as after the database was lost, the proof alone is enough.
     pub async fn end(&self, id: &RecordId) -> Result<(), Refusal> {
         let _lock = self.lock(id.as_str())?;
         match self.store.get(id)? {
-            None => Err(Refusal::new(
-                Cause::NotFound,
-                format!("There is no server {id}"),
-                "Look at the list of servers",
-            )),
+            None => self.end_unrecorded(id).await,
             Some(Row::Damaged(damaged)) => self.end_damaged(id, &damaged).await,
             Some(Row::Sound(record)) => {
                 let mut record = *record;
@@ -32,7 +35,8 @@ impl Lifecycle<'_> {
                     return Err(another_computers(id, record.owner.as_str()));
                 }
                 match server_mut(&mut record)?.state {
-                    ServerState::Gone => Ok(()),
+                    // A program may have stopped between closing the record and removing the proof.
+                    ServerState::Gone => self.remove_proof(id),
                     _ => self.finish(&mut record).await,
                 }
             }
@@ -42,15 +46,22 @@ impl Lifecycle<'_> {
     /// Ends the server of a record this program holds the lock of.
     pub(crate) async fn finish(&self, record: &mut Record) -> Result<(), Refusal> {
         self.same_account(&record.account.account_id).await?;
-        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
-        let Some(provider_id) = server.provider_id.clone() else {
-            return self.finish_unseen(record).await;
+        let Some(mut proof) = self.proof_of(record)? else {
+            return self.finish_without_proof(record).await;
         };
-        let parts = server.parts.clone();
-        let still_runs = self.prove_ours(&provider_id, &record.id).await?.is_some();
-        self.keep(record, |server| server.state = ServerState::Ending)?;
+        let Some(made) = self.made(&mut proof).await? else {
+            let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
+            return self.close(record, gone_at, spent);
+        };
+        let still_runs = self.still_runs(&proof, &made).await?;
+        self.keep(record, |server| {
+            server.state = ServerState::Ending;
+            server.provider_id = Some(made.id.clone());
+            server.parts.clone_from(&made.parts);
+            server.started_at = Some(made.started_at);
+        })?;
         steps::reached("end.recorded");
-        self.end_and_wait(&provider_id, &parts).await?;
+        self.end_and_wait(&made.id, &made.parts).await?;
         steps::reached("end.gone");
         let gone_at = if still_runs {
             self.clock.now()
@@ -60,67 +71,113 @@ impl Lifecycle<'_> {
         self.close(record, gone_at, None)
     }
 
-    /// A server that was asked for and never seen: it is looked for by its tag, and ended when found.
-    async fn finish_unseen(&self, record: &mut Record) -> Result<(), Refusal> {
-        let found = self.provider.find(&record.id).await?;
-        match found.as_slice() {
-            [machine] if machine.pending => {
-                self.adopt(record, machine)?;
-                Box::pin(self.finish(record)).await
+    /// Closes the record of a server that is gone already. One that may still run is left alone and named.
+    async fn finish_without_proof(&self, record: &mut Record) -> Result<(), Refusal> {
+        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
+        let (id, parts) = (server.provider_id.clone(), server.parts.clone());
+        if let Some(id) = &id {
+            if self.provider.is_gone(id, &parts).await? {
+                let gone_at = self.latest_end(record)?;
+                return self.close(record, gone_at, None);
             }
-            // It may still show up, but never past the end it was asked for with.
-            [] if self.clock.now() > server_mut(record)?.reserved_end => {
-                let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
-                self.close(record, gone_at, spent)
+        } else if self.provider.find(&record.id).await?.is_empty() {
+            // Its start stopped before it wrote the proof, and most likely before it asked the provider.
+            if self.clock.now() <= server.reserved_end {
+                return Err(not_seen(&record.id));
             }
-            [] => Err(Refusal::new(
-                Cause::CannotTell,
-                format!(
-                    "The provider does not show server {} yet, and it may still start",
-                    record.id
-                ),
-                "Its money stays reserved until its end. Try again in a few minutes",
-            )),
-            _ => Err(not_certain(&record.id)),
+            let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
+            return self.close(record, gone_at, spent);
         }
+        let region = Some(server.region.as_str());
+        Err(self.no_proof(&record.id, &record.account, region, id.as_deref()))
     }
 
-    /// Ends the server of a record that cannot be read, from what is left of it: its account, the
-    /// provider's own ID and its tag.
+    /// Ends the server of a record that cannot be read. Its proof says which one it is.
     async fn end_damaged(&self, id: &RecordId, damaged: &Damaged) -> Result<(), Refusal> {
         if damaged.owner != self.node.as_str() {
             return Err(another_computers(id, &damaged.owner));
         }
-        self.same_account(&damaged.account.account_id).await?;
-        let machine = match &damaged.provider_id {
-            Some(provider_id) => self.prove_ours(provider_id, id).await?,
-            None => match self.provider.find(id).await?.as_slice() {
-                [] => None,
-                [machine] if machine.pending => Some(machine.clone()),
-                _ => return Err(not_certain(id)),
-            },
-        };
-        if let Some(machine) = machine {
-            self.end_and_wait(&machine.id, &machine.parts).await?;
+        if !damaged.open {
+            return self.remove_proof(id);
+        }
+        let provider_id = damaged.provider_id.as_deref();
+        if let Some(mut proof) = self.read_proof(id)? {
+            let known = proof.made.as_ref().map(|made| made.id.as_str());
+            if proof.account_id != damaged.account.account_id
+                || (provider_id.is_some() && provider_id != known)
+            {
+                return Err(self.another_server(&proof));
+            }
+            self.end_by_proof(&mut proof).await?;
+        } else {
+            self.same_account(&damaged.account.account_id).await?;
+            // Nothing says which disks it had, so where they can bill on, nobody can tell that all is gone.
+            let is_gone = match provider_id {
+                Some(id) if !self.provider.abilities().bills_after_own_end => {
+                    self.provider.is_gone(id, &[]).await?
+                }
+                _ => false,
+            };
+            if !is_gone {
+                return Err(self.no_proof(id, &damaged.account, None, provider_id));
+            }
         }
         self.store
-            .write(|write| write.close_damaged(id, self.clock.now()))
+            .write(|write| write.close_damaged(id, self.clock.now()))?;
+        steps::reached("end.closed");
+        self.remove_proof(id)
     }
 
-    /// Checks that the server with this ID carries this record's tag. `None` when it is gone already.
-    async fn prove_ours(
-        &self,
-        provider_id: &str,
-        id: &RecordId,
-    ) -> Result<Option<anyrig_provider_contract::Machine>, Refusal> {
-        let machine = self.provider.look(provider_id).await?;
-        if machine
-            .as_ref()
-            .is_some_and(|machine| machine.tag.as_ref() != Some(id))
-        {
-            return Err(not_certain(id));
+    /// Ends a server that the database knows nothing about.
+    async fn end_unrecorded(&self, id: &RecordId) -> Result<(), Refusal> {
+        let Some(mut proof) = self.read_proof(id)? else {
+            let path = self.home.proof(id);
+            return Err(if path.exists() {
+                unreadable(id, &path)
+            } else {
+                Refusal::new(
+                    Cause::NotFound,
+                    format!("There is no server {id}"),
+                    "Look at the list of servers",
+                )
+            });
+        };
+        self.end_by_proof(&mut proof).await?;
+        self.remove_proof(id)
+    }
+
+    /// Ends exactly the server that the proof names.
+    async fn end_by_proof(&self, proof: &mut Proof) -> Result<(), Refusal> {
+        self.same_account(&proof.account_id).await?;
+        let Some(made) = self.made(proof).await? else {
+            return Ok(());
+        };
+        self.still_runs(proof, &made).await?;
+        self.end_and_wait(&made.id, &made.parts).await
+    }
+
+    /// What the provider made for this proof. When the answer to the start was lost, it is looked for by its
+    /// tag and written down. `None` when nobody ever saw it and its time is over.
+    async fn made(&self, proof: &mut Proof) -> Result<Option<Made>, Refusal> {
+        if let Some(made) = &proof.made {
+            return Ok(Some(made.clone()));
         }
-        Ok(machine)
+        match self.provider.find(&proof.server).await?.as_slice() {
+            [machine] if proof.fits(machine) => self.claim(proof, machine).map(Some),
+            // It may still show up, but never past the end it was asked for with.
+            [] if self.clock.now() > proof.asked_end => Ok(None),
+            [] => Err(not_seen(&proof.server)),
+            _ => Err(not_certain(proof)),
+        }
+    }
+
+    /// Whether the server of this proof still runs. Refuses when the one with its ID has another tag.
+    pub(crate) async fn still_runs(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
+        match self.provider.look(&made.id).await? {
+            None => Ok(false),
+            Some(machine) if machine.tag.as_ref() == Some(&proof.server) => Ok(true),
+            Some(_) => Err(not_certain(proof)),
+        }
     }
 
     async fn end_and_wait(&self, provider_id: &str, parts: &[String]) -> Result<(), Refusal> {
@@ -168,7 +225,8 @@ impl Lifecycle<'_> {
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked
-    /// out from the server's time when it is not given.
+    /// out from the server's time when it is not given. The proof goes last: a program that stops in
+    /// between leaves a proof whose record is closed, and that one is safe to remove.
     pub(crate) fn close(
         &self,
         record: &mut Record,
@@ -195,15 +253,31 @@ impl Lifecycle<'_> {
             }
             reservation.changed_at = now;
             write.put(&reservation)
-        })
+        })?;
+        steps::reached("end.closed");
+        self.remove_proof(&record.id)
     }
 }
 
-fn not_certain(id: &RecordId) -> Refusal {
+fn not_seen(id: &RecordId) -> Refusal {
+    Refusal::new(
+        Cause::CannotTell,
+        format!("The provider does not show server {id} yet, and it may still start"),
+        "Its money stays reserved until its end. Try again in a few minutes",
+    )
+}
+
+/// A proof that no record belongs to and that says nothing itself.
+pub(crate) fn unreadable(id: &RecordId, path: &Path) -> Refusal {
+    let shown = path.display();
     Refusal::new(
         Cause::NotOurs,
-        format!("anyrig cannot prove which server is {id}: another one carries its tag"),
-        "Look at the provider's own console, and end the right one there",
+        format!(
+            "The proof of server {id} cannot be read, and the database knows nothing about it: {shown}"
+        ),
+        format!(
+            "Look for the tag {id} in the consoles of your providers and end that server. Then delete the file"
+        ),
     )
 }
 

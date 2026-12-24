@@ -1,6 +1,11 @@
 //! Cleaning up after a program that stopped halfway. It runs before anything new is started.
 
-use crate::{Lifecycle, not_a_server};
+use crate::{
+    Lifecycle,
+    end::unreadable,
+    not_a_server,
+    proof::{Proof, not_recorded},
+};
 use anyrig_base::lock::Lock;
 use anyrig_store::Row;
 use anyrig_types::{
@@ -65,7 +70,57 @@ impl Lifecycle<'_> {
                 outcome: Outcome::Unsettled(refusal),
             });
         }
+        for id in self.home.proofs()? {
+            let outcome = self.settle_proof(&id).await;
+            if let Some(outcome) = outcome.unwrap_or_else(|why| Some(Outcome::Unsettled(why))) {
+                let id = id.to_string();
+                recovered.push(Recovered { id, outcome });
+            }
+        }
         Ok(recovered)
+    }
+
+    /// A proof whose record is closed is removed. One that no record belongs to is what is left after the
+    /// database was lost: its server may be in use, so it is named and never ended here.
+    async fn settle_proof(&self, id: &RecordId) -> Result<Option<Outcome>, Refusal> {
+        if self.store.get(id)?.is_some_and(|row| row.is_open()) {
+            return Ok(None);
+        }
+        let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
+            return Ok(Some(Outcome::Busy));
+        };
+        match self.store.get(id)? {
+            Some(row) if row.is_open() => return Ok(None),
+            Some(_) => return self.remove_proof(id).map(|()| None),
+            None => {}
+        }
+        let Some(proof) = self.read_proof(id)? else {
+            let path = self.home.proof(id);
+            // Its server may just have been ended by its ID.
+            return if path.exists() {
+                Err(unreadable(id, &path))
+            } else {
+                Ok(None)
+            };
+        };
+        if proof.provider != self.provider.name() {
+            return Ok(None);
+        }
+        self.same_account(&proof.account_id).await?;
+        if self.is_over(&proof).await? {
+            self.remove_proof(id)?;
+            return Ok(Some(Outcome::HadEnded));
+        }
+        Err(not_recorded(id))
+    }
+
+    /// Whether the provider says that all of it is gone, or that it never came.
+    async fn is_over(&self, proof: &Proof) -> Result<bool, Refusal> {
+        if let Some(made) = &proof.made {
+            return Ok(self.provider.is_gone(&made.id, &made.parts).await?);
+        }
+        let is_late = self.clock.now() > proof.asked_end;
+        Ok(is_late && self.provider.find(&proof.server).await?.is_empty())
     }
 
     async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
@@ -77,6 +132,7 @@ impl Lifecycle<'_> {
             return Ok(Outcome::Busy);
         };
         let mut record: Record = *record;
+        let has_proof = self.proof_of(&record)?.is_some();
         let server = record.server().ok_or_else(|| not_a_server(id))?;
         match (server.state, server.provider_id.clone()) {
             (ServerState::Gone, _) => Ok(Outcome::HadEnded),
@@ -92,6 +148,11 @@ impl Lifecycle<'_> {
                 if self.clock.now().duration_since(reserved) > LATE {
                     // Its own end did not work, so nothing else will ever end it.
                     return self.finish(&mut record).await.map(|()| Outcome::Ended);
+                }
+                if !has_proof {
+                    // Said while there is time left to end it by hand.
+                    let region = Some(server.region.as_str());
+                    return Err(self.no_proof(id, &record.account, region, Some(&provider_id)));
                 }
                 if proved != Some(reserved) {
                     // An extend stopped halfway. The server knows which end it holds.
