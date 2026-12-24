@@ -1,0 +1,100 @@
+# gate — the checks of this repo on a clean machine, for every pull request and every push to the default
+# branch, on Linux and on a Mac. The release workflow starts only after it passes on the default branch.
+#
+# It runs the plain tools: the web app's own scripts, cargo and `ctl check`. When fastgate is set up here,
+# it takes their place.
+name: gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Every other run has a group of its own, so none
+# is ever cancelled or dropped from the queue, because each push decides whether its commit releases.
+concurrency:
+  group: gate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}   # the repo's .mise.toml has an [env] block
+  WORKTREE_ONLY: "0"                                   # a CI clone is a main tree with no slots
+
+jobs:
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    name: gate on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0             # ctl check compares with the default branch
+          persist-credentials: false
+
+      # The tests must never be able to reach a real account, so a login on the machine is an error, not
+      # something a test may find and use.
+      - name: No cloud login is here
+        run: |
+          found=""
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE \
+            GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_ACCESS_TOKEN AZURE_CLIENT_SECRET \
+            VAST_API_KEY AKASH_KEY_NAME AKASH_MNEMONIC; do
+            [[ -z ${!name:-} ]] || found+=" $name"
+          done
+          for file in .aws/credentials .aws/config .config/gcloud/credentials.db \
+            .config/gcloud/application_default_credentials.json .azure/msal_token_cache.json \
+            .config/vastai/vast_api_key .vast_api_key .akash; do
+            [[ ! -e $HOME/$file ]] || found+=" ~/$file"
+          done
+          [[ -z $found ]] || { echo "::error::a cloud login is on this machine:$found"; exit 1; }
+
+      # Every tool .mise.toml pins: Rust, Bun, jq and watchexec.
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+
+      # The web app comes first, because the program packs what its build writes.
+      - name: The web app
+        working-directory: apps/web
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run lint
+          bun run test
+          bun run build
+
+      - name: The program's format and lint
+        working-directory: apps/anyrig
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: The program's tests
+        working-directory: apps/anyrig
+        run: |
+          cargo test --workspace --locked
+          [[ ! -e $HOME/.anyrig ]] || { echo "::error::a test used the real home, $HOME/.anyrig; every test sets ANYRIG_HOME"; exit 1; }
+
+      # The fake provider is for tests. In a program people install it would answer for a real cloud.
+      - name: The fake provider stays out of the program
+        working-directory: apps/anyrig
+        run: |
+          crates=$(cargo tree --locked -p anyrig -e normal,build --prefix none)
+          if grep -q '^anyrig-fake ' <<<"$crates"; then echo "::error::the anyrig program is built with the fake provider"; exit 1; fi
+
+      # The rules about the repo itself are the same on every system, and ctl needs a newer bash than a Mac
+      # ships, so one system checks them.
+      - name: The repo contract
+        if: runner.os == 'Linux'
+        run: |
+          ./ctl setup env
+          ./ctl check
