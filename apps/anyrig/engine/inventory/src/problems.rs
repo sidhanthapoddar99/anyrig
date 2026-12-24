@@ -38,16 +38,19 @@ pub(crate) fn stuck(record: &Record, now: Timestamp) -> Option<Problem> {
     let waited = now.duration_since(record.changed_at) > LATE;
     let message = match server.state {
         ServerState::Proved if now.duration_since(server.reserved_end) > LATE => {
-            format!("{name} is past its end, and nothing says that it is gone. It may still bill")
+            format!(
+                "{name} is past its end, and anyrig cannot confirm that it has stopped. It may still cost \
+                 money"
+            )
         }
         ServerState::Wanted if waited => {
-            format!("Nobody knows whether {name} was started. It may run and bill")
+            format!("anyrig does not know whether {name} was started. It may run and cost money")
         }
         ServerState::Pending if waited => {
-            format!("{name} has not proved that it ends by itself. It may go on billing")
+            format!("{name} has not proved that it ends by itself. It may go on costing money")
         }
         ServerState::Ending if waited => {
-            format!("{name} is being ended, and nothing says that it is gone. It may still bill")
+            format!("anyrig cannot confirm that {name} has stopped. It may still cost money")
         }
         _ => return None,
     };

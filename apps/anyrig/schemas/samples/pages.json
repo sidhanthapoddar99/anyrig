@@ -1031,16 +1031,27 @@
                   ]
                 },
                 {
-                  "kind": "settings",
-                  "title": "Limits for guests",
+                  "kind": "switches",
+                  "title": "For each connection",
+                  "columns": [
+                    "Direct",
+                    "Indirect"
+                  ],
                   "rows": [
                     {
                       "name": "Sandbox",
-                      "what": "One switch for direct and one for indirect",
+                      "what": "Lock its work into a folder of its own",
                       "starts": [
+                        "on",
                         "on"
                       ]
-                    },
+                    }
+                  ]
+                },
+                {
+                  "kind": "settings",
+                  "title": "Limits for guests",
+                  "rows": [
                     {
                       "name": "Cores",
                       "what": "The most all guests use together",
