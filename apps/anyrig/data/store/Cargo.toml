@@ -1,0 +1,21 @@
+[package]
+name = "anyrig-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyrig-base.workspace = true
+anyrig-types.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+anyrig-base = { workspace = true, features = ["step-points"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

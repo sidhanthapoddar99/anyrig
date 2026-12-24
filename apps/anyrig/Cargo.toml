@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+# Each group is a plain folder and each crate sits one level inside it. A group is never a crate itself:
+# if `providers` were one, the engine would pull in every cloud library just to use the interface.
+members = ["shared/*", "data/*", "providers/*", "engine/*", "interface/*"]
+
+[workspace.package]
+version = "0.0.0"   # crates are not released one by one; the program's version is in VERSION
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+# Every crate opts in with `[lints] workspace = true`.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+cognitive_complexity = "deny"
+
+# One entry per dependency, pinned here with its features and taken with `<name>.workspace = true`. A
+# feature set on one crate's own entry would change the dependency for every crate built with it.
+[workspace.dependencies]
+anyrig-base = { path = "shared/base" }
+anyrig-config = { path = "data/config" }
+anyrig-fake = { path = "providers/fake" }
+anyrig-provider-contract = { path = "providers/contract" }
+anyrig-providers = { path = "providers/all" }
+anyrig-service = { path = "interface/service" }
+anyrig-store = { path = "data/store" }
+anyrig-types = { path = "shared/types" }
+anyrig-update = { path = "engine/update" }
+
+async-trait = "0.1.92"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+clap = { version = "4.6.10", features = ["derive"] }
+ed25519-dalek = "3.0.0"
+getrandom = "0.4.4"
+jiff = { version = "1.1.1", features = ["serde"] }
+rusqlite = { version = "0.44.0", features = ["backup", "bundled"] }
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+rustix = { version = "1.1.7", features = ["fs", "process"] }
+schemars = "1.2.3"
+semver = { version = "1.0.28", features = ["serde"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+toml = "1.2.3"
+tower = { version = "0.5.3", features = ["util"] }
+
+# Line numbers for this workspace's own crates, so a panic names its file and line, and no debug info
+# for dependencies, because each test binary is rewritten whole after an edit.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# The program people install: full optimization, one codegen unit and fat LTO make it smaller and
+# faster. Only release builds pay for it.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"

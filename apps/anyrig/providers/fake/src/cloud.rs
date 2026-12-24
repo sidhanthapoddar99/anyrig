@@ -1,0 +1,335 @@
+//! What the fake cloud holds, and what others do in it.
+
+use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
+use anyrig_types::{id::RecordId, money::Usd};
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+
+use crate::PRICE;
+
+/// The calls that can run into trouble.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Operation {
+    Account,
+    Offers,
+    Start,
+    Find,
+    Look,
+    ProveEnd,
+    MoveEnd,
+    MarkProved,
+    End,
+    IsGone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Trouble {
+    /// It happens, and the answer is lost.
+    LostAnswer,
+    /// A start happens, its answer is lost, and nobody can see the server for this many minutes.
+    ShowsUpLate {
+        minutes: u32,
+    },
+    /// A start happens without the timer that ends the server.
+    NoTimer,
+    /// An end is accepted and never finishes, until the test says so.
+    Hangs,
+    /// The provider says no, and nothing happens.
+    TooManyRequests,
+    QuotaFull,
+    NoCapacity,
+    LoginExpired,
+    NoLogin,
+    NotAllowed,
+    /// The network is down, and nothing happens.
+    Offline,
+}
+
+impl Trouble {
+    /// The error of a call that did nothing.
+    fn refusal(self) -> Option<Failure> {
+        let (kind, message) = match self {
+            Self::LostAnswer | Self::ShowsUpLate { .. } | Self::NoTimer | Self::Hangs => {
+                return None;
+            }
+            Self::TooManyRequests => (FailureKind::RateLimited, "fake: too many requests"),
+            Self::QuotaFull => (FailureKind::QuotaFull, "fake: the quota is full"),
+            Self::NoCapacity => (
+                FailureKind::NoCapacity,
+                "fake: no server of that type is free",
+            ),
+            Self::LoginExpired => (FailureKind::LoginExpired, "fake: the login has expired"),
+            Self::NoLogin => (FailureKind::NoLogin, "fake: there is no login"),
+            Self::NotAllowed => (FailureKind::NotAllowed, "fake: the account may not do that"),
+            Self::Offline => (
+                FailureKind::Unreachable,
+                "fake: the provider cannot be reached",
+            ),
+        };
+        Some(Failure::new(kind, message))
+    }
+
+    pub(crate) fn loses_answer(self) -> bool {
+        matches!(self, Self::LostAnswer | Self::ShowsUpLate { .. })
+    }
+}
+
+pub(crate) fn lost_answer() -> Failure {
+    Failure::new(
+        FailureKind::NoAnswer,
+        "fake: the connection broke before the answer",
+    )
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Server {
+    id: String,
+    account_id: String,
+    tag: Option<RecordId>,
+    /// False when somebody else started it.
+    ours: bool,
+    pending: bool,
+    name: String,
+    disks: Vec<String>,
+    started_at: Timestamp,
+    visible_at: Timestamp,
+    end: Option<Timestamp>,
+    gone_at: Option<Timestamp>,
+}
+
+impl Server {
+    fn machine(&self) -> Machine {
+        Machine {
+            id: self.id.clone(),
+            tag: self.tag.clone(),
+            pending: self.pending,
+            disks: self.disks.clone(),
+            started_at: self.started_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Cloud {
+    pub(crate) now: Timestamp,
+    pub(crate) account_id: String,
+    pub(crate) troubles: Vec<(Operation, Trouble)>,
+    pub(crate) starts: usize,
+    next: u32,
+    servers: Vec<Server>,
+    disks: Vec<String>,
+    hanging: Vec<(String, Vec<String>)>,
+}
+
+impl Cloud {
+    pub(crate) fn new() -> Self {
+        Self {
+            now: "2026-01-01T00:00:00Z".parse().expect("a time"),
+            account_id: "account-1".to_owned(),
+            troubles: Vec::new(),
+            starts: 0,
+            next: 0,
+            servers: Vec::new(),
+            disks: Vec::new(),
+            hanging: Vec::new(),
+        }
+    }
+
+    /// Takes the trouble waiting for `on`. A trouble that stops the call is returned as its error.
+    pub(crate) fn trouble(&mut self, on: Operation) -> Result<Option<Trouble>, Failure> {
+        let Some(index) = self
+            .troubles
+            .iter()
+            .position(|(operation, _)| *operation == on)
+        else {
+            return Ok(None);
+        };
+        let (_, trouble) = self.troubles.remove(index);
+        trouble.refusal().map_or(Ok(Some(trouble)), Err)
+    }
+
+    fn new_id(&mut self, kind: &str) -> String {
+        self.next += 1;
+        format!("{kind}-{}", self.next)
+    }
+
+    fn new_disk(&mut self) -> String {
+        let disk = self.new_id("disk");
+        self.disks.push(disk.clone());
+        disk
+    }
+
+    pub(crate) fn start(&mut self, order: &Order, trouble: Option<Trouble>) -> Machine {
+        self.starts += 1;
+        let (id, disk) = (self.new_id("server"), self.new_disk());
+        let late = match trouble {
+            Some(Trouble::ShowsUpLate { minutes }) => SignedDuration::from_mins(minutes.into()),
+            _ => SignedDuration::ZERO,
+        };
+        let server = Server {
+            id,
+            account_id: self.account_id.clone(),
+            tag: Some(order.tag.clone()),
+            ours: true,
+            pending: true,
+            name: order.name.clone(),
+            disks: vec![disk],
+            started_at: self.now,
+            visible_at: self.now + late,
+            end: (trouble != Some(Trouble::NoTimer)).then_some(order.end),
+            gone_at: None,
+        };
+        let machine = server.machine();
+        self.servers.push(server);
+        machine
+    }
+
+    /// The servers of the open account that run and can be seen now.
+    fn visible(&self) -> impl Iterator<Item = &Server> {
+        self.servers.iter().filter(|s| {
+            s.gone_at.is_none() && s.visible_at <= self.now && s.account_id == self.account_id
+        })
+    }
+
+    pub(crate) fn find(&self, tag: &RecordId) -> Vec<Machine> {
+        self.visible()
+            .filter(|s| s.tag.as_ref() == Some(tag))
+            .map(Server::machine)
+            .collect()
+    }
+
+    pub(crate) fn look(&self, id: &str) -> Option<Machine> {
+        self.visible().find(|s| s.id == id).map(Server::machine)
+    }
+
+    pub(crate) fn end_of(&self, id: &str) -> Option<Timestamp> {
+        self.visible().find(|s| s.id == id).and_then(|s| s.end)
+    }
+
+    fn running(&mut self, id: &str) -> Option<&mut Server> {
+        let account = self.account_id.clone();
+        self.servers
+            .iter_mut()
+            .find(|s| s.id == id && s.gone_at.is_none() && s.account_id == account)
+    }
+
+    pub(crate) fn move_end(&mut self, id: &str, end: Timestamp) {
+        if let Some(server) = self.running(id) {
+            server.end = Some(end);
+        }
+    }
+
+    pub(crate) fn break_timer(&mut self, id: &str) {
+        self.running(id).expect("the server runs").end = None;
+    }
+
+    pub(crate) fn mark_proved(&mut self, id: &str) {
+        if let Some(server) = self.running(id) {
+            server.pending = false;
+        }
+    }
+
+    pub(crate) fn end(&mut self, id: &str, disks: &[String], trouble: Option<Trouble>) {
+        if trouble == Some(Trouble::Hangs) {
+            self.hanging.push((id.to_owned(), disks.to_vec()));
+            return;
+        }
+        let now = self.now;
+        if let Some(server) = self.running(id) {
+            server.gone_at = Some(now);
+        }
+        self.disks.retain(|disk| !disks.contains(disk));
+    }
+
+    pub(crate) fn finish_deletions(&mut self) {
+        for (id, disks) in std::mem::take(&mut self.hanging) {
+            self.end(&id, &disks, None);
+        }
+    }
+
+    pub(crate) fn is_gone(&mut self, id: &str, disks: &[String]) -> bool {
+        self.running(id).is_none() && !self.disks.iter().any(|disk| disks.contains(disk))
+    }
+
+    /// Ends every server whose own time has come, with the disks it was started with.
+    pub(crate) fn settle(&mut self) {
+        let mut disks = Vec::new();
+        for server in &mut self.servers {
+            if server.gone_at.is_none()
+                && let Some(end) = server.end.filter(|end| *end <= self.now)
+            {
+                server.gone_at = Some(end);
+                disks.extend(server.disks.first().cloned());
+            }
+        }
+        self.disks.retain(|disk| !disks.contains(disk));
+    }
+
+    fn by_somebody_else(&mut self, name: String, tag: Option<RecordId>) -> String {
+        let (id, disk) = (self.new_id("server"), self.new_disk());
+        self.servers.push(Server {
+            id: id.clone(),
+            account_id: self.account_id.clone(),
+            tag,
+            ours: false,
+            pending: false,
+            name,
+            disks: vec![disk],
+            started_at: self.now,
+            visible_at: self.now,
+            end: None,
+            gone_at: None,
+        });
+        id
+    }
+
+    pub(crate) fn replace(&mut self, id: &str) -> String {
+        let old = self.running(id).expect("the server runs").clone();
+        self.end(id, &old.disks, None);
+        self.by_somebody_else(old.name, old.tag)
+    }
+
+    pub(crate) fn copy_tag(&mut self, id: &str) -> String {
+        let old = self.running(id).expect("the server runs").clone();
+        self.by_somebody_else("other".to_owned(), old.tag)
+    }
+
+    pub(crate) fn add_disk(&mut self, id: &str) -> String {
+        let disk = self.new_disk();
+        self.running(id)
+            .expect("the server runs")
+            .disks
+            .push(disk.clone());
+        disk
+    }
+
+    pub(crate) fn left(&self) -> Vec<crate::Left> {
+        self.servers
+            .iter()
+            .filter(|s| s.ours && s.gone_at.is_none())
+            .map(|s| crate::Left {
+                id: s.id.clone(),
+                tag: s.tag.clone(),
+                end: s.end,
+            })
+            .collect()
+    }
+
+    pub(crate) fn disks(&self) -> Vec<String> {
+        self.disks.clone()
+    }
+
+    pub(crate) fn bill(&self) -> Usd {
+        self.servers
+            .iter()
+            .filter(|s| s.ours)
+            .fold(Usd::ZERO, |sum, server| {
+                let time = server
+                    .gone_at
+                    .unwrap_or(self.now)
+                    .duration_since(server.started_at);
+                let cost = PRICE.per_hour_for(time).expect("a small sum");
+                sum.checked_add(cost).expect("a small sum")
+            })
+    }
+}

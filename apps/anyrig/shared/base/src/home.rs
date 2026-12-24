@@ -1,0 +1,279 @@
+//! The one folder where anyrig keeps everything for a person: `~/.anyrig`, or the folder that
+//! `ANYRIG_HOME` names.
+
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+};
+
+use anyrig_types::cause::{Cause, Refusal};
+
+use crate::{files, lock::Lock};
+
+/// The variable that moves the home, so that a test or a second copy never shares the real one.
+pub const VARIABLE: &str = "ANYRIG_HOME";
+
+#[derive(Clone, Debug)]
+pub struct Home {
+    root: PathBuf,
+}
+
+impl Home {
+    /// The home of this user, made when it is missing.
+    pub fn open() -> Result<Self, Refusal> {
+        Self::at(&Self::place()?)
+    }
+
+    /// Where the home of this user is, or would be.
+    pub fn place() -> Result<PathBuf, Refusal> {
+        match env::var_os(VARIABLE) {
+            Some(path) if path.is_empty() => Err(Refusal::new(
+                Cause::Home,
+                format!("{VARIABLE} is set and empty"),
+                format!("Give it a folder, or unset it: unset {VARIABLE}"),
+            )),
+            Some(path) => Ok(PathBuf::from(path)),
+            None => env::home_dir()
+                .filter(|path| path.is_absolute())
+                .map(|path| path.join(".anyrig"))
+                .ok_or_else(|| {
+                    Refusal::new(
+                        Cause::Home,
+                        "This user has no home folder",
+                        format!("Set {VARIABLE} to a folder of your own"),
+                    )
+                }),
+        }
+    }
+
+    /// The home at `root`, made when it is missing. Its parent must exist, because a misspelled path
+    /// should not make a second, empty home.
+    pub fn at(root: &Path) -> Result<Self, Refusal> {
+        let root = std::path::absolute(root).map_err(|e| files::refusal(root, "resolved", &e))?;
+        files::private_folder(&root)?;
+        local_disk(&root)?;
+        let home = Self { root };
+        for folder in [home.node(), home.locks(), home.backups()] {
+            files::private_folder(&folder)?;
+        }
+        Ok(home)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The file the person edits.
+    pub fn config(&self) -> PathBuf {
+        self.root.join("config.toml")
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.root.join("anyrig.db")
+    }
+
+    /// This computer's key pair.
+    pub fn node(&self) -> PathBuf {
+        self.root.join("node")
+    }
+
+    /// Copies of the database from before a change of its shape.
+    pub fn backups(&self) -> PathBuf {
+        self.root.join("backups")
+    }
+
+    /// What anyrig remembers about its own updates.
+    pub fn update_state(&self) -> PathBuf {
+        self.root.join("update.json")
+    }
+
+    /// Deletes everything anyrig keeps here, and gives back what it left. It deletes only files it knows by
+    /// name and folders that are then empty, because `ANYRIG_HOME` may name a folder that holds more.
+    pub fn purge(self) -> Result<Vec<PathBuf>, Refusal> {
+        for name in [
+            "config.toml",
+            "anyrig.db",
+            "anyrig.db-wal",
+            "anyrig.db-shm",
+            "update.json",
+        ] {
+            gone(&self.root.join(name), fs::remove_file)?;
+        }
+        for name in ["key", "computer"] {
+            gone(&self.node().join(name), fs::remove_file)?;
+        }
+        for (folder, start, end) in [
+            (self.locks(), "", ".lock"),
+            (self.backups(), "anyrig-version-", ".db"),
+        ] {
+            for path in inside(&folder)? {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                if name.starts_with(start) && name.ends_with(end) {
+                    gone(&path, fs::remove_file)?;
+                }
+            }
+        }
+        for folder in [self.node(), self.locks(), self.backups(), self.root.clone()] {
+            if inside(&folder)?.is_empty() {
+                gone(&folder, fs::remove_dir)?;
+            }
+        }
+        inside(&self.root)
+    }
+
+    fn locks(&self) -> PathBuf {
+        self.root.join("locks")
+    }
+
+    /// The lock file for one piece of work, such as a server's record ID.
+    pub fn lock(&self, name: &str) -> PathBuf {
+        self.locks().join(format!("{name}.lock"))
+    }
+
+    /// Held while the home itself is made or changed: its key, or its database's shape.
+    pub fn setup_lock(&self) -> Result<Lock, Refusal> {
+        Lock::wait(&self.lock("setup"))
+    }
+}
+
+/// Removes one path. One that is gone already is fine.
+fn gone(path: &Path, remove: fn(PathBuf) -> io::Result<()>) -> Result<(), Refusal> {
+    match remove(path.to_owned()) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(files::refusal(path, "deleted", &e)),
+        _ => Ok(()),
+    }
+}
+
+/// What a folder holds, sorted. A missing folder holds nothing.
+fn inside(folder: &Path) -> Result<Vec<PathBuf>, Refusal> {
+    let read = || -> io::Result<Vec<PathBuf>> {
+        fs::read_dir(folder)?
+            .map(|entry| Ok(entry?.path()))
+            .collect()
+    };
+    match read() {
+        Ok(mut paths) => {
+            paths.sort();
+            Ok(paths)
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(files::refusal(folder, "read", &e)),
+    }
+}
+
+/// Refuses a network drive, because SQLite's shared mode loses data there.
+fn local_disk(root: &Path) -> Result<(), Refusal> {
+    let disk = rustix::fs::statfs(root).map_err(|e| files::refusal(root, "checked", &e.into()))?;
+    if is_network(&disk) {
+        return Err(Refusal::new(
+            Cause::Home,
+            format!(
+                "{} is on a network drive, where the database can lose records",
+                root.display()
+            ),
+            format!("Set {VARIABLE} to a folder on a disk of this computer"),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn is_network(disk: &rustix::fs::StatFs) -> bool {
+    /// `MNT_LOCAL` in the system's `sys/mount.h`.
+    const LOCAL: u32 = 0x1000;
+    disk.f_flags & LOCAL == 0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_network(disk: &rustix::fs::StatFs) -> bool {
+    // The numbers from the kernel's `linux/magic.h` and from each file system's own source, in order: NFS,
+    // SMB, CIFS, SMB2, 9P (a Windows drive under WSL), Ceph, AFS, Coda.
+    const NETWORK: [u32; 8] = [
+        0x6969,
+        0x517b,
+        0xff53_4d42,
+        0xfe53_4d42,
+        0x0102_1997,
+        0x00c3_6400,
+        0x5346_414f,
+        0x7375_7245,
+    ];
+    // The field's type differs between processors, and each number fits in its low 32 bits.
+    let kind = (i128::from(disk.f_type) & 0xffff_ffff) as u32;
+    NETWORK.contains(&kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).expect("it exists").permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn makes_a_home_only_its_owner_can_open() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        for folder in [
+            home.root().to_owned(),
+            home.node(),
+            home.locks(),
+            home.backups(),
+        ] {
+            assert_eq!(mode(&folder), 0o700, "{}", folder.display());
+        }
+        Home::at(home.root()).expect("the same home opens again");
+    }
+
+    #[test]
+    fn refuses_a_home_others_can_open_and_says_the_fix() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("home");
+        Home::at(&root).expect("a home");
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o770)).expect("chmod");
+        let refusal = Home::at(&root).expect_err("others can write to it");
+        assert_eq!(refusal.cause, Cause::Home);
+        assert_eq!(refusal.fix, format!("chmod 700 {}", root.display()));
+    }
+
+    #[test]
+    fn a_purge_deletes_only_what_anyrig_made() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("home");
+        let home = Home::at(&root).expect("a home");
+        for path in [
+            home.config(),
+            home.database(),
+            home.lock("setup"),
+            home.backups().join("anyrig-version-1.db"),
+        ] {
+            fs::write(path, "").expect("written");
+        }
+        assert_eq!(home.purge().expect("purged"), Vec::<PathBuf>::new());
+        assert!(!root.exists());
+
+        let home = Home::at(&root).expect("a home");
+        let (photo, copy) = (root.join("photo.jpg"), home.backups().join("work.tar"));
+        fs::write(&photo, "").expect("written");
+        fs::write(&copy, "").expect("written");
+        assert_eq!(
+            home.purge().expect("purged"),
+            [root.join("backups"), photo.clone()]
+        );
+        assert!(photo.exists() && copy.exists());
+    }
+
+    #[test]
+    fn refuses_a_link_in_place_of_a_folder() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("home");
+        let home = Home::at(&root).expect("a home");
+        fs::remove_dir(home.node()).expect("an empty folder");
+        std::os::unix::fs::symlink(dir.path(), home.node()).expect("a link");
+        assert_eq!(Home::at(&root).expect_err("a link").cause, Cause::Home);
+        assert!(Home::at(&dir.path().join("missing").join("home")).is_err());
+    }
+}

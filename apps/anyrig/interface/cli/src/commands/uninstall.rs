@@ -1,0 +1,76 @@
+use std::fmt::Write;
+
+use anyrig_base::home::Home;
+use anyrig_store::Store;
+use anyrig_types::cause::{Cause, Refusal};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::{
+    commands::update,
+    output::{Answer, Output},
+};
+
+/// What was removed and what stayed.
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct Uninstalled {
+    pub(crate) program: String,
+    /// What is still on the disk: the home, or the files in it that anyrig did not make.
+    pub(crate) kept: Vec<String>,
+}
+
+impl Answer for Uninstalled {
+    fn text(&self) -> String {
+        let mut text = format!("Removed {}\n", self.program);
+        for path in &self.kept {
+            let _ = writeln!(text, "Kept {path}");
+        }
+        text
+    }
+}
+
+pub(crate) fn run(purge: bool, output: Output) -> Result<(), Refusal> {
+    // Looked for and not made, because a home that was never there needs no uninstall.
+    let home = if Home::place()?.exists() {
+        Some(Home::open()?)
+    } else {
+        None
+    };
+    if let Some(home) = &home {
+        nothing_runs(home)?;
+    }
+    let program = anyrig_update::remove(&update::program()?).map_err(update::refusal)?;
+    let kept = match home {
+        Some(home) if purge => home.purge()?,
+        Some(home) => vec![home.root().to_owned()],
+        None => Vec::new(),
+    };
+    output.answer(&Uninstalled {
+        program: program.display().to_string(),
+        kept: kept.iter().map(|path| path.display().to_string()).collect(),
+    })
+}
+
+/// Without anyrig nobody would end a server that still runs, and nobody would see what it costs. A
+/// database that cannot be read says nothing about that, so it stops the uninstall too.
+fn nothing_runs(home: &Home) -> Result<(), Refusal> {
+    if !home.database().exists() {
+        return Ok(());
+    }
+    let records = Store::open(home)?.list(true)?;
+    let mut open: Vec<_> = records
+        .sound
+        .iter()
+        .filter(|record| record.server().is_some())
+        .map(|record| record.id.to_string())
+        .collect();
+    open.extend(records.damaged.into_iter().map(|damaged| damaged.id));
+    if open.is_empty() {
+        return Ok(());
+    }
+    Err(Refusal::new(
+        Cause::ServersRunning,
+        format!("These servers may still run and bill: {}", open.join(", ")),
+        "End them first",
+    ))
+}

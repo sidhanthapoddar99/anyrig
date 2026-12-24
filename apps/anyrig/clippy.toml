@@ -1,0 +1,2 @@
+# The workspace denies `clippy::cognitive_complexity` in Cargo.toml, and this file sets the threshold.
+cognitive-complexity-threshold = 15

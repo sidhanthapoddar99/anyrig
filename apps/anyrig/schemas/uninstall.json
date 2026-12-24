@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Envelope",
+  "description": "Every `--json` answer is one of these: `result` when `ok`, `error` when not.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Refusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Uninstalled"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema",
+    "ok"
+  ],
+  "$defs": {
+    "Cause": {
+      "description": "One reason, with a stable name and an exit code of its own.",
+      "oneOf": [
+        {
+          "description": "anyrig itself failed. Please report it.",
+          "type": "string",
+          "const": "internal"
+        },
+        {
+          "description": "The command or one of its options is wrong.",
+          "type": "string",
+          "const": "usage"
+        },
+        {
+          "description": "The home folder is not safe to use, or cannot be used.",
+          "type": "string",
+          "const": "home"
+        },
+        {
+          "description": "The config file has an error, or holds something it must not.",
+          "type": "string",
+          "const": "config"
+        },
+        {
+          "description": "The database could not be read or written.",
+          "type": "string",
+          "const": "database"
+        },
+        {
+          "description": "The database was written by a newer anyrig.",
+          "type": "string",
+          "const": "database-newer"
+        },
+        {
+          "description": "A record cannot be read, so nothing that spends money may start.",
+          "type": "string",
+          "const": "record-damaged"
+        },
+        {
+          "description": "No record or server has that name or ID.",
+          "type": "string",
+          "const": "not-found"
+        },
+        {
+          "description": "Another anyrig is changing the same thing.",
+          "type": "string",
+          "const": "busy"
+        },
+        {
+          "description": "A rented server still runs.",
+          "type": "string",
+          "const": "servers-running"
+        },
+        {
+          "description": "The step would cost more than the limit that was given.",
+          "type": "string",
+          "const": "cap-reached"
+        },
+        {
+          "description": "The server did not prove that it ends by itself, so it was ended.",
+          "type": "string",
+          "const": "end-not-proved"
+        },
+        {
+          "description": "This anyrig cannot prove that it started that server.",
+          "type": "string",
+          "const": "not-ours"
+        },
+        {
+          "description": "The provider has none of that type free right now.",
+          "type": "string",
+          "const": "no-capacity"
+        },
+        {
+          "description": "The account's quota is too small for it.",
+          "type": "string",
+          "const": "quota-full"
+        },
+        {
+          "description": "The provider's own tool or login is missing.",
+          "type": "string",
+          "const": "no-login"
+        },
+        {
+          "description": "The provider's login has expired.",
+          "type": "string",
+          "const": "login-expired"
+        },
+        {
+          "description": "The account may not do that.",
+          "type": "string",
+          "const": "not-allowed"
+        },
+        {
+          "description": "The provider does not have that type in that region.",
+          "type": "string",
+          "const": "wrong-region"
+        },
+        {
+          "description": "The provider asked anyrig to slow down.",
+          "type": "string",
+          "const": "rate-limited"
+        },
+        {
+          "description": "The provider did not answer.",
+          "type": "string",
+          "const": "unreachable"
+        },
+        {
+          "description": "The provider's answer does not say what happened. Something may be running.",
+          "type": "string",
+          "const": "cannot-tell"
+        },
+        {
+          "description": "The provider cannot do that.",
+          "type": "string",
+          "const": "unsupported"
+        },
+        {
+          "description": "The update could not be found, checked or installed.",
+          "type": "string",
+          "const": "update"
+        }
+      ]
+    },
+    "Refusal": {
+      "description": "A refusal: its cause, one sentence, and what to do about it.",
+      "type": "object",
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cause",
+        "message",
+        "fix"
+      ]
+    },
+    "Uninstalled": {
+      "description": "What was removed and what stayed.",
+      "type": "object",
+      "properties": {
+        "kept": {
+          "description": "What is still on the disk: the home, or the files in it that anyrig did not make.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "program": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "program",
+        "kept"
+      ]
+    }
+  }
+}

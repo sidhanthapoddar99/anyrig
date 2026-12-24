@@ -1,0 +1,24 @@
+[package]
+name = "anyrig-lifecycle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyrig-base.workspace = true
+anyrig-provider-contract.workspace = true
+anyrig-store.workspace = true
+anyrig-types.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+anyrig-base = { workspace = true, features = ["step-points"] }
+anyrig-fake.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

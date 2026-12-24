@@ -1,0 +1,15 @@
+[package]
+name = "anyrig-provider-contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyrig-types.workspace = true
+async-trait.workspace = true
+jiff.workspace = true
+
+[lints]
+workspace = true

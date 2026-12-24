@@ -1,0 +1,114 @@
+use std::{fs, os::unix::fs::PermissionsExt};
+
+use super::*;
+
+const PROVIDERS: &[&str] = &["aws", "azure"];
+
+fn parse(text: &str) -> Result<Config, Refusal> {
+    Config::parse(text, Path::new("config.toml"), PROVIDERS)
+}
+
+const GOOD: &str = r#"
+[defaults]
+account = "work"
+
+[caps]
+day = 20
+month = 150.75
+
+[accounts.work]
+provider = "aws"
+profile = "work"
+region = "us-east-1"
+day = "0.35"
+
+[accounts.other]
+provider = "azure"
+profile = "5f2c9b1e-0c1d-4a77-9f0e-2b7f0f6f3a11"
+
+[servers.homelab]
+ssh = "homelab"
+"#;
+
+#[test]
+fn reads_accounts_caps_and_servers() {
+    let config = parse(GOOD).expect("a good file");
+    assert_eq!(config.caps.day, Usd::parse("20"));
+    assert_eq!(config.caps.month, Usd::parse("150.75"));
+    assert_eq!(config.accounts["work"].day, Usd::parse("0.35"));
+    assert_eq!(config.servers["homelab"].ssh, "homelab");
+    assert_eq!(config.defaults.hours, DEFAULT_HOURS);
+}
+
+#[test]
+fn says_where_each_value_came_from() {
+    let settings = parse(GOOD).expect("a good file").settings();
+    let line = |key: &str| settings.iter().find(|s| s.key == key).expect(key).line;
+    assert_eq!(line("caps.day"), Some(6));
+    assert_eq!(line("accounts.work.region"), Some(12));
+    assert_eq!(line("caps.hours"), None);
+}
+
+#[test]
+fn a_misspelled_cap_is_an_error_with_its_line() {
+    let refusal = parse("[caps]\ndya = 20\n").expect_err("no such cap");
+    assert_eq!(refusal.cause, Cause::Config);
+    assert!(
+        refusal.message.starts_with("config.toml:2: "),
+        "{}",
+        refusal.message
+    );
+    assert!(refusal.message.contains("dya"));
+}
+
+#[test]
+fn refuses_a_login_and_never_repeats_it() {
+    let secrets = [
+        "[accounts.a]\nprovider = \"aws\"\nprofile = \"AKIAIOSFODNN7EXAMPLE\"\n",
+        "[accounts.a]\nprovider = \"aws\"\nprofile = \"x\"\nsecret_access_key = \"hunter2hunter2\"\n",
+        "[accounts.a]\nprovider = \"aws\"\nprofile = \"wJalrXUtnFEMI0K7MDENGbPxRfiCYEXAMPLEKEY1\"\n",
+        "api-token = \"hunter2hunter2\"\n",
+    ];
+    for text in secrets {
+        let refusal = parse(text).expect_err("a login");
+        assert_eq!(refusal.cause, Cause::Config);
+        for value in ["AKIAIOSFODNN7EXAMPLE", "hunter2", "wJalrXUtnFEMI"] {
+            assert!(!format!("{refusal:?}").contains(value), "{refusal:?}");
+        }
+    }
+    // A file that is no TOML at all must not show its content either.
+    let refusal = parse("secret = hunter2hunter2\n").expect_err("no TOML");
+    assert!(!format!("{refusal:?}").contains("hunter2"), "{refusal:?}");
+}
+
+#[test]
+fn refuses_what_cannot_be_meant() {
+    for text in [
+        "[caps]\nday = -5\n",
+        "[caps]\nday = \"lots\"\n",
+        "[caps]\nhours = 0\n",
+        "[caps]\nhours = 48\n",
+        "[caps]\nhours = 2\n",
+        "[defaults]\naccount = \"none\"\n",
+        "[accounts.a]\nprovider = \"awss\"\nprofile = \"x\"\n",
+        "[accounts.a]\nprovider = \"aws\"\n",
+    ] {
+        assert_eq!(parse(text).expect_err(text).cause, Cause::Config);
+    }
+}
+
+#[test]
+fn no_file_gives_the_defaults_and_an_open_file_is_refused() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("config.toml");
+    assert_eq!(
+        Config::read(&path, PROVIDERS).expect("defaults"),
+        Config::default()
+    );
+    fs::write(&path, GOOD).expect("written");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("chmod");
+    assert_eq!(
+        Config::read(&path, PROVIDERS).expect_err("open").fix,
+        format!("chmod 600 {}", path.display())
+    );
+}

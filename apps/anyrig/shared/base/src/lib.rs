@@ -1,0 +1,13 @@
+//! What every part of anyrig needs from the computer it runs on: the home folder, files only the user
+//! can read, locks, the clock, and this computer's own identity.
+
+#[cfg(feature = "step-points")]
+pub mod child;
+pub mod clock;
+mod computer;
+pub mod files;
+pub mod home;
+pub mod lock;
+pub mod node;
+pub mod random;
+pub mod steps;

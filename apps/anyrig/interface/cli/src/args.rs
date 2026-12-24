@@ -1,0 +1,97 @@
+//! The words the program understands.
+
+use std::fmt::Write;
+
+use anyrig_types::cause::Cause;
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "anyrig",
+    about = "Compute from anywhere, that never bills past its limit",
+    disable_version_flag = true,
+    after_long_help = exit_codes()
+)]
+pub(crate) struct Args {
+    /// Answer in JSON, ask nothing, and print nothing else on the output
+    #[arg(long, global = true)]
+    pub(crate) json: bool,
+    /// Print the version. With --json, also the versions of the JSON answers this anyrig speaks
+    #[arg(short = 'V', long)]
+    pub(crate) version: bool,
+    #[command(subcommand)]
+    pub(crate) command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum Command {
+    /// Show this computer's anyrig: its home, its identity, the servers still open, and what is wrong
+    Status,
+    /// Look at the settings
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommand,
+    },
+    /// Open the web page on this computer, until you stop it with Ctrl+C
+    Serve {
+        /// The port to answer on. Any free one when left out
+        #[arg(long, default_value_t = 0, hide_default_value = true)]
+        port: u16,
+    },
+    /// Bring anyrig to the newest release
+    Update {
+        /// Go to this version and stay at it
+        #[arg(long, value_name = "VERSION", conflicts_with = "unpin")]
+        pin: Option<String>,
+        /// Stop staying at one version, and go to the newest
+        #[arg(long)]
+        unpin: bool,
+    },
+    /// Remove the program. It keeps your settings and records, and refuses while a server still runs
+    Uninstall {
+        /// Also delete the settings, the records and this computer's key. They cannot be brought back
+        #[arg(long)]
+        purge: bool,
+    },
+    /// Look for a newer release and remember it
+    #[command(hide = true)]
+    Look,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum ConfigCommand {
+    /// Every setting in force, and the line it came from
+    Show,
+}
+
+/// The exit codes, for `--help`. Scripts branch on them.
+fn exit_codes() -> String {
+    let mut text = "Exit codes:\n   0  Done.\n".to_owned();
+    for cause in Cause::ALL {
+        let _ = writeln!(
+            text,
+            "  {:>2}  {} ({})",
+            cause.exit_code(),
+            cause.meaning(),
+            cause.name()
+        );
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    #[test]
+    fn the_words_fit_together_and_the_help_lists_every_exit_code() {
+        let mut command = Args::command();
+        command.clone().debug_assert();
+        let help = command.render_long_help().to_string();
+        for cause in Cause::ALL {
+            assert!(help.contains(cause.name()), "{}", cause.name());
+        }
+    }
+}

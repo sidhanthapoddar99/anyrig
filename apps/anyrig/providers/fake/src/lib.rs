@@ -1,0 +1,144 @@
+//! A provider that exists only on this computer. It costs nothing and it fails on command: it loses
+//! answers, starts late, starts half, does not finish a deletion, or plays a trick with names and tags.
+//!
+//! Its whole cloud is one file, so a test can kill anyrig and then ask what the cloud still holds. Its
+//! clock moves only when a test moves it, or when anyrig waits.
+
+mod cloud;
+mod provider;
+
+use std::path::{Path, PathBuf};
+
+use anyrig_base::{clock::Clock, files, lock::Lock};
+use anyrig_types::{id::RecordId, money::Usd};
+use async_trait::async_trait;
+use jiff::{SignedDuration, Timestamp};
+
+use cloud::Cloud;
+pub use cloud::{Operation, Trouble};
+
+pub const NAME: &str = "fake";
+pub const REGION: &str = "nowhere-1";
+/// The one type it rents, and its price for an hour, disk included.
+pub const TYPE: &str = "small";
+pub const PRICE: Usd = Usd::from_micros(360_000);
+
+#[derive(Clone, Debug)]
+pub struct Fake {
+    file: PathBuf,
+}
+
+/// What a test sees when it looks at the cloud from outside.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Left {
+    pub id: String,
+    pub tag: Option<RecordId>,
+    /// When it ends by itself, if anything makes it.
+    pub end: Option<Timestamp>,
+}
+
+impl Fake {
+    /// The cloud in the folder `folder`, made when it is missing.
+    pub fn at(folder: &Path) -> Self {
+        let fake = Self {
+            file: folder.join("fake-cloud.json"),
+        };
+        let _lock = fake.lock();
+        if !fake.file.exists() {
+            fake.save(&Cloud::new());
+        }
+        fake
+    }
+
+    fn lock(&self) -> Lock {
+        Lock::wait(&self.file.with_extension("lock")).expect("the fake cloud's lock")
+    }
+
+    fn save(&self, cloud: &Cloud) {
+        let text = serde_json::to_vec_pretty(cloud).expect("the fake cloud is JSON");
+        files::write_private(&self.file, &text).expect("the fake cloud can be written");
+    }
+
+    /// Reads the cloud, lets `act` change it, and writes it back, as one step for every program at once.
+    fn with<T>(&self, act: impl FnOnce(&mut Cloud) -> T) -> T {
+        let _lock = self.lock();
+        let bytes = files::read_private(&self.file)
+            .expect("the fake cloud can be read")
+            .expect("it exists");
+        let mut cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+        let result = act(&mut cloud);
+        cloud.settle();
+        self.save(&cloud);
+        result
+    }
+
+    /// The next call of `on` runs into `trouble`. Several on one operation happen one after another.
+    pub fn make_trouble(&self, on: Operation, trouble: Trouble) {
+        self.with(|cloud| cloud.troubles.push((on, trouble)));
+    }
+
+    pub fn pass_time(&self, time: SignedDuration) {
+        self.with(|cloud| cloud.now += time);
+    }
+
+    /// Deletions that hung go through now.
+    pub fn finish_deletions(&self) {
+        self.with(Cloud::finish_deletions);
+    }
+
+    /// Somebody switches off the timer inside the server, so nothing ends it any more.
+    pub fn break_timer(&self, id: &str) {
+        self.with(|cloud| cloud.break_timer(id));
+    }
+
+    /// The login now opens another account, which holds none of the servers.
+    pub fn switch_account(&self, id: &str) {
+        self.with(|cloud| cloud.account_id = id.to_owned());
+    }
+
+    /// Somebody ends the server and starts another with the same name and the same tag.
+    pub fn replace(&self, id: &str) -> String {
+        self.with(|cloud| cloud.replace(id))
+    }
+
+    /// Somebody starts a server of their own and copies the tag of this one onto it.
+    pub fn copy_tag(&self, id: &str) -> String {
+        self.with(|cloud| cloud.copy_tag(id))
+    }
+
+    /// Somebody attaches a disk of their own to the server.
+    pub fn add_disk(&self, id: &str) -> String {
+        self.with(|cloud| cloud.add_disk(id))
+    }
+
+    /// Everything that still runs and that anyrig started. A test ends by checking this.
+    pub fn left(&self) -> Vec<Left> {
+        self.with(|cloud| cloud.left())
+    }
+
+    /// The IDs of all disks that exist, whoever made them.
+    pub fn disks(&self) -> Vec<String> {
+        self.with(|cloud| cloud.disks())
+    }
+
+    /// What everything anyrig started has cost until now.
+    pub fn bill(&self) -> Usd {
+        self.with(|cloud| cloud.bill())
+    }
+
+    /// How often anyrig asked for a start.
+    pub fn starts(&self) -> usize {
+        self.with(|cloud| cloud.starts)
+    }
+}
+
+#[async_trait]
+impl Clock for Fake {
+    fn now(&self) -> Timestamp {
+        self.with(|cloud| cloud.now)
+    }
+
+    async fn sleep(&self, time: SignedDuration) {
+        self.pass_time(time);
+    }
+}

@@ -1,0 +1,28 @@
+[package]
+name = "anyrig-base"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The points where a test can stop the program. Only dev-dependencies turn it on, so the program
+# people install has none of it.
+step-points = []
+
+[dependencies]
+anyrig-types.workspace = true
+async-trait.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+jiff.workspace = true
+rustix.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,119 @@
+//! What anyrig writes down about everything it does.
+
+use std::collections::BTreeMap;
+
+use jiff::Timestamp;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    id::{NodeId, RecordId},
+    money::Usd,
+    server::{Account, Server, ServerState},
+};
+
+/// The version of the record's own shape. An old record must stay readable for ever, so a later version
+/// only adds fields that may be missing.
+pub const RECORD_VERSION: u32 = 1;
+
+/// One record. Its ID, owner and requester are never empty, because their types refuse an empty text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Record {
+    pub version: u32,
+    pub id: RecordId,
+    /// The computer that owns it, and the only one that may change it.
+    pub owner: NodeId,
+    /// The computer that asked for it.
+    pub requester: NodeId,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub project: Option<String>,
+    pub account: Account,
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
+    #[schemars(with = "String")]
+    pub created_at: Timestamp,
+    #[schemars(with = "String")]
+    pub changed_at: Timestamp,
+    #[serde(flatten)]
+    pub body: Body,
+}
+
+/// What the record is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", tag = "kind", content = "body")]
+pub enum Body {
+    Server(Server),
+    Run(Run),
+    Copy(Copy),
+    Reservation(Reservation),
+}
+
+/// One command run on a server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Run {
+    pub server: RecordId,
+    pub command: Vec<String>,
+    #[schemars(with = "Option<String>")]
+    pub ended_at: Option<Timestamp>,
+    pub exit_code: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Direction {
+    Push,
+    Pull,
+}
+
+/// One copy of files to or from a server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Copy {
+    pub server: RecordId,
+    pub direction: Direction,
+    pub from: String,
+    pub to: String,
+    pub bytes: Option<u64>,
+    #[schemars(with = "Option<String>")]
+    pub ended_at: Option<Timestamp>,
+}
+
+/// Money set aside for a server, from before the provider is asked until the server is gone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reservation {
+    pub server: RecordId,
+    /// The most the server can cost until its reserved end.
+    pub amount: Usd,
+    /// What it did cost. Empty while the server may still bill.
+    pub spent: Option<Usd>,
+}
+
+impl Record {
+    /// The word in the database's `kind` column.
+    pub const fn kind(&self) -> &'static str {
+        match self.body {
+            Body::Server(_) => "server",
+            Body::Run(_) => "run",
+            Body::Copy(_) => "copy",
+            Body::Reservation(_) => "reservation",
+        }
+    }
+
+    /// True while something may still run or bill.
+    pub fn is_open(&self) -> bool {
+        match &self.body {
+            Body::Server(server) => server.state != ServerState::Gone,
+            Body::Run(run) => run.ended_at.is_none(),
+            Body::Copy(copy) => copy.ended_at.is_none(),
+            Body::Reservation(reservation) => reservation.spent.is_none(),
+        }
+    }
+
+    pub const fn server(&self) -> Option<&Server> {
+        match &self.body {
+            Body::Server(server) => Some(server),
+            _ => None,
+        }
+    }
+}

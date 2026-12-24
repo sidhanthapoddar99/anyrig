@@ -1,0 +1,293 @@
+use std::{env, fs, os::unix::fs::PermissionsExt, path::PathBuf, thread};
+
+use anyrig_base::{
+    child::{self, Child},
+    random,
+};
+use anyrig_types::{
+    id::NodeId,
+    money::Usd,
+    record::{Body, RECORD_VERSION, Reservation},
+    server::Account,
+};
+
+use super::*;
+
+fn record(name: &str) -> Record {
+    let now = Timestamp::now();
+    let node = NodeId::from_key_hash(&[7; 32]);
+    let id = random::record_id(now).expect("an ID");
+    Record {
+        version: RECORD_VERSION,
+        id: id.clone(),
+        owner: node.clone(),
+        requester: node,
+        name: name.to_owned(),
+        description: String::new(),
+        project: None,
+        account: Account {
+            provider: "fake".into(),
+            profile: "test".into(),
+            account_id: "1".into(),
+        },
+        labels: Default::default(),
+        created_at: now,
+        changed_at: now,
+        body: Body::Reservation(Reservation {
+            server: id,
+            amount: Usd::from_micros(5),
+            spent: None,
+        }),
+    }
+}
+
+fn home() -> (tempfile::TempDir, Home) {
+    let dir = tempfile::tempdir().expect("a folder");
+    let home = Home::at(&dir.path().join("home")).expect("a home");
+    (dir, home)
+}
+
+#[test]
+fn keeps_a_record_and_closes_it() {
+    let (_dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    let mut wanted = record("one");
+    store.write(|change| change.put(&wanted)).expect("written");
+    assert_eq!(
+        store.get(&wanted.id).expect("read"),
+        Some(Row::Sound(Box::new(wanted.clone())))
+    );
+    assert_eq!(store.list(true).expect("read").sound.len(), 1);
+
+    let Body::Reservation(reservation) = &mut wanted.body else {
+        unreachable!()
+    };
+    reservation.spent = Some(Usd::ZERO);
+    store.write(|change| change.put(&wanted)).expect("written");
+    assert_eq!(store.list(true).expect("read").sound, []);
+    assert_eq!(store.list(false).expect("read").sound, [wanted]);
+    for file in ["anyrig.db", "anyrig.db-wal", "anyrig.db-shm"] {
+        let mode = fs::metadata(home.root().join(file))
+            .expect(file)
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "{file}");
+    }
+}
+
+#[test]
+fn a_refused_change_leaves_nothing() {
+    let (_dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    let result: Result<(), _> = store.write(|change| {
+        change.put(&record("half"))?;
+        Err(Refusal::internal("stop"))
+    });
+    assert!(result.is_err());
+    assert_eq!(store.list(false).expect("read"), Records::default());
+}
+
+#[test]
+fn many_programs_at_once_lose_nothing() {
+    let (_dir, home) = home();
+    thread::scope(|scope| {
+        for writer in 0..6 {
+            let home = &home;
+            scope.spawn(move || {
+                let store = Store::open(home).expect("a database");
+                for n in 0..20 {
+                    store
+                        .write(|change| change.put(&record(&format!("{writer}-{n}"))))
+                        .expect("written");
+                }
+            });
+        }
+    });
+    let store = Store::open(&home).expect("a database");
+    assert_eq!(
+        store
+            .list(false)
+            .expect("read")
+            .all_sound()
+            .expect("all sound")
+            .len(),
+        120
+    );
+}
+
+#[test]
+fn child_writes_two_records() {
+    if !child::is_child() {
+        return;
+    }
+    let home = Home::at(&PathBuf::from(env::var_os("TEST_HOME").expect("a home"))).expect("a home");
+    let store = Store::open(&home).expect("a database");
+    store
+        .write(|change| {
+            change.put(&record("first"))?;
+            change.put(&record("second"))
+        })
+        .expect("written");
+}
+
+#[test]
+fn a_kill_in_the_middle_of_a_write_leaves_the_old_records() {
+    let (dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    store
+        .write(|change| change.put(&record("old")))
+        .expect("written");
+    let vars = [("TEST_HOME", home.root().as_os_str())];
+    Child::start(
+        "tests::child_writes_two_records",
+        "store.commit",
+        dir.path(),
+        &vars,
+    )
+    .kill();
+    let left = store
+        .list(false)
+        .expect("read")
+        .all_sound()
+        .expect("all sound");
+    assert_eq!(
+        left.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+        ["old"]
+    );
+    // Nothing is left locked behind the dead program.
+    assert!(
+        Child::start(
+            "tests::child_writes_two_records",
+            "store.commit",
+            dir.path(),
+            &vars
+        )
+        .go()
+    );
+    assert_eq!(store.list(false).expect("read").sound.len(), 3);
+}
+
+#[test]
+fn a_damaged_record_is_reported_and_stops_spending() {
+    let (_dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    let (good, bad) = (record("good"), record("bad"));
+    store
+        .write(|change| {
+            change.put(&good)?;
+            change.put(&bad)
+        })
+        .expect("written");
+    store
+        .connection
+        .execute(
+            "UPDATE records SET body = '{\"version\":1' WHERE id = ?1",
+            [bad.id.as_str()],
+        )
+        .expect("damaged");
+    assert!(matches!(
+        store.get(&good.id).expect("read"),
+        Some(Row::Sound(_))
+    ));
+    let Some(Row::Damaged(damaged)) = store.get(&bad.id).expect("read") else {
+        panic!("it is damaged")
+    };
+    assert_eq!(damaged.account, bad.account);
+    let refusal = store
+        .list(true)
+        .expect("read")
+        .all_sound()
+        .expect_err("one is damaged");
+    assert_eq!(refusal.cause, Cause::RecordDamaged);
+    assert!(refusal.message.contains(bad.id.as_str()));
+    store
+        .write(|change| change.close_damaged(&bad.id, Timestamp::now()))
+        .expect("closed");
+    assert_eq!(
+        store
+            .list(true)
+            .expect("read")
+            .all_sound()
+            .expect("the rest")
+            .len(),
+        1
+    );
+}
+
+const NEXT: &str = "ALTER TABLE records ADD COLUMN note TEXT;";
+
+#[test]
+fn a_change_of_shape_keeps_the_records_and_a_copy() {
+    let (_dir, home) = home();
+    let old = record("old");
+    Store::open(&home)
+        .expect("a database")
+        .write(|change| change.put(&old))
+        .expect("written");
+    let steps = [migrate::STEPS, &[NEXT]].concat();
+    for _ in 0..2 {
+        let store = Store::open_with(&home, &steps).expect("the new shape");
+        assert_eq!(
+            store.list(false).expect("read").sound,
+            std::slice::from_ref(&old)
+        );
+    }
+    let copy = home
+        .backups()
+        .join(format!("anyrig-version-{}.db", migrate::STEPS.len()));
+    assert_eq!(
+        fs::metadata(&copy).expect("a copy").permissions().mode() & 0o777,
+        0o600
+    );
+    let count: i64 = Connection::open(copy)
+        .and_then(|copy| copy.query_row("SELECT count(*) FROM records", [], |row| row.get(0)))
+        .expect("the copy opens");
+    assert_eq!(count, 1);
+
+    let refusal = Store::open(&home).map(|_| ()).expect_err("an older anyrig");
+    assert_eq!(refusal.cause, Cause::DatabaseNewer);
+}
+
+#[test]
+fn a_failed_change_of_shape_changes_nothing() {
+    let (_dir, home) = home();
+    let old = record("old");
+    Store::open(&home)
+        .expect("a database")
+        .write(|change| change.put(&old))
+        .expect("written");
+    let steps = [
+        migrate::STEPS,
+        &["ALTER TABLE records ADD COLUMN note TEXT; SELECT nothing FROM nowhere;"],
+    ]
+    .concat();
+    assert_eq!(
+        Store::open_with(&home, &steps)
+            .map(|_| ())
+            .expect_err("a wrong step")
+            .cause,
+        Cause::Database
+    );
+    assert_eq!(
+        Store::open(&home)
+            .expect("still version 1")
+            .list(false)
+            .expect("read")
+            .sound,
+        [old]
+    );
+}
+
+#[test]
+fn a_file_that_is_no_database_is_refused() {
+    let (_dir, home) = home();
+    files::write_private(&home.database(), &[b'x'; 5000]).expect("written");
+    assert_eq!(
+        Store::open(&home)
+            .map(|_| ())
+            .expect_err("no database")
+            .cause,
+        Cause::Database
+    );
+}
