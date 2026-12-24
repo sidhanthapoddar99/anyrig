@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" width="200" alt="An octopus reaching out with all its arms, the anyrig logo">
+  <img src="assets/logo-light-border.svg" width="200" alt="An octopus reaching out with all its arms, the anyrig logo">
 </p>
 
 <h1 align="center">anyrig</h1>
