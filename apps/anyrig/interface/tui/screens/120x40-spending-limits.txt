@@ -29,10 +29,10 @@
 │                      │ │ · A day is the last 24 hours, so a new day gives no new money at midnight. A month begins  │
 │                      │ │   on the first.                                                                            │
 │ 24 hours      $10.48 │ │ · Reserved is set aside for the servers that are open, until their ends. A new server has  │
-│ ━━━━━╸────────────── │ │   to fit into what is left.                                                                │
+│ ━━━━━╸╍╍╍╍╍╍──────── │ │   to fit into what is left.                                                                │
 │            of $40.00 │ │ · Change the caps for all accounts under Settings, Defaults and caps. Change those of one  │
 │ Month       ≥ $61.14 │ │   account in the file: day and month in its table.                                         │
-│ ━━━╸──────────────── │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ ━━━╸╍─────────────── │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │           of $400.00 │
 │ Now       $4.95032/h │
 ╰──────────────────────╯

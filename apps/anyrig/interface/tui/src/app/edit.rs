@@ -12,7 +12,7 @@ use crate::pages::settings::{typed, words};
 #[derive(Clone, Debug)]
 pub(crate) enum Dialog {
     Notice(Refusal),
-    Edit(Edit),
+    Edit(Box<Edit>),
 }
 
 #[derive(Clone, Debug)]

@@ -2,11 +2,11 @@
 ╭──────────────────────╮ Overview  What runs, what does it cost, and what needs me?
 │▌Overview           1 │ ╭ Running ───────────────────────────────────╮ ╭ Last 24 hours ──────────────────────────────╮
 │                      │ │ ● 6 servers                                │ │ $10.48 of $40.00                            │
-│ Work                 │ │ $4.95032/h                                 │ │ ━━━━━━━━━━━╸─────────────────────────────── │
+│ Work                 │ │ $4.95032/h                                 │ │ ━━━━━━━━━━━╸╍╍╍╍╍╍╍╍╍╍╍╍╍────────────────── │
 │ Servers         ●6 2 │ ╰────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 │ Runs               3 │ ╭ This month ────────────────────────────────╮ ╭ Needs attention ────────────────────────────╮
 │ Storage            4 │ │ at least $61.14 of $400.00                 │ │ ▲ 1 problem                                 │
-│                      │ │ ━━━━━━╸─────────────────────────────────── │ │ press H to see more                         │
+│                      │ │ ━━━━━━╸╍╍───────────────────────────────── │ │ press H to see more                         │
 │ Money                │ ╰────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 │ Spending           5 │ ╭ Running ──────────────────────────────────────────────────────────────── 3 columns hidden ─╮
 │ Catalog            6 │ │ STATE            NAME         TYPE              AGE   TIME LEFT       COST    PER HOUR     │
@@ -29,10 +29,10 @@
 │                      │ │         26 Nov    1 Dec   5 Dec   9 Dec   13 Dec    18 Dec    25 Dec                       │
 │                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ 24 hours      $10.48 │ ╭ Last commands ─────────────────────────────────────────────────────────────────────────────╮
-│ ━━━━━╸────────────── │ │ RESULT         COMMAND                    SERVER        PROJECT       TOOK    STARTED      │
+│ ━━━━━╸╍╍╍╍╍╍──────── │ │ RESULT         COMMAND                    SERVER        PROJECT       TOOK    STARTED      │
 │            of $40.00 │ │ ● running      cargo bench --workspace    loom-bench    loom        1h 32m    12:33        │
 │ Month       ≥ $61.14 │ │ ✓ done         ./pack.sh 2026-11          data-pack     loom        3h 54m    10:08        │
-│ ━━━╸──────────────── │ │ ✗ exit 1       cargo fuzz run parser      fuzz-night    loom        1h 45m    24 Dec 09:55 │
+│ ━━━╸╍─────────────── │ │ ✗ exit 1       cargo fuzz run parser      fuzz-night    loom        1h 45m    24 Dec 09:55 │
 │           of $400.00 │ │ ? not known    fastgate gate              ci-linux      loom        2h 45m    23 Dec 10:35 │
 │ Now       $4.95032/h │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 ╰──────────────────────╯

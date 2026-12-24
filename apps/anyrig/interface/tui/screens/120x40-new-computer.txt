@@ -2,7 +2,7 @@
 ╭──────────────────────╮ Overview  What runs, what does it cost, and what needs me?
 │▌Overview           1 │ ╭ Running ───────────╮ ╭ Last 24 hours ─────╮ ╭ This month ────────╮ ╭ Needs attention ──────╮
 │                      │ │ ○ none             │ │ $0.00              │ │ $0.00              │ │ ✓ nothing             │
-│ Work                 │ │ nothing bills      │ │ no cap             │ │ no cap             │ │ all is well           │
+│ Work                 │ │ no open server     │ │ no cap             │ │ no cap             │ │ no known problem      │
 │ Servers            2 │ ╰────────────────────╯ ╰────────────────────╯ ╰────────────────────╯ ╰───────────────────────╯
 │ Runs               3 │ ╭ Begin here ────────────────────────────────────────────────────────────────────────────────╮
 │ Storage            4 │ │ This computer has no account and no server yet. This is what to do first:                  │

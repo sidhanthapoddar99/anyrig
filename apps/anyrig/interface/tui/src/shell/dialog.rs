@@ -68,12 +68,10 @@ fn place(app: &App) -> Option<(Sheet, Option<usize>, Rect)> {
 
 /// The words that can be chosen, each with its row.
 pub(super) fn choices(app: &App) -> Vec<(usize, Rect)> {
-    let Some(Dialog::Edit(Edit {
-        what: What::Pick { options, .. },
-        stage: Stage::Open,
-        ..
-    })) = &app.dialog
-    else {
+    let Some(Dialog::Edit(edit)) = &app.dialog else {
+        return Vec::new();
+    };
+    let (What::Pick { options, .. }, Stage::Open) = (&edit.what, edit.stage) else {
         return Vec::new();
     };
     let Some((_, Some(from), area)) = place(app) else {

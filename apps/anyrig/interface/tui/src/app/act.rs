@@ -139,7 +139,7 @@ impl App {
         if matches!(edit.what, What::Set(_)) {
             return self.submit(edit);
         }
-        self.dialog = Some(Dialog::Edit(edit));
+        self.dialog = Some(Dialog::Edit(Box::new(edit)));
         Vec::new()
     }
 
@@ -148,7 +148,7 @@ impl App {
         if edit.stage == Stage::Open && edit.question().is_some() {
             edit.stage = Stage::Asking;
             edit.refusal = None;
-            self.dialog = Some(Dialog::Edit(edit));
+            self.dialog = Some(Dialog::Edit(Box::new(edit)));
             return Vec::new();
         }
         let (key, value) = (edit.field.key, edit.value());
@@ -156,7 +156,7 @@ impl App {
         // What was known already is saved without a word, so the keys go on working.
         if !matches!(edit.what, What::Set(_)) {
             edit.stage = Stage::Saving;
-            self.dialog = Some(Dialog::Edit(edit));
+            self.dialog = Some(Dialog::Edit(Box::new(edit)));
         }
         vec![Effect::Change { key, value }]
     }
@@ -171,7 +171,7 @@ impl App {
             return Vec::new();
         };
         match (act, &mut edit.what) {
-            (Act::Keep, _) => return self.submit(edit),
+            (Act::Keep, _) => return self.submit(*edit),
             (Act::Leave, What::Text(_)) if edit.stage == Stage::Asking => edit.stage = Stage::Open,
             (Act::Leave, _) => {
                 self.preview = None;

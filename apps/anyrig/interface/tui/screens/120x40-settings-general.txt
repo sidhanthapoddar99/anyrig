@@ -29,10 +29,10 @@
 │                      │
 │                      │
 │ 24 hours      $10.48 │
-│ ━━━━━╸────────────── │
+│ ━━━━━╸╍╍╍╍╍╍──────── │
 │            of $40.00 │ ╭ Colours ─────────────────────────────────────────────────────────────────────── tui.theme ─╮
 │ Month       ≥ $61.14 │ │ The colours of the terminal UI. Auto follows the background of your terminal. The web page │
-│ ━━━╸──────────────── │ │ has a switch of its own.                                                                   │
+│ ━━━╸╍─────────────── │ │ has a switch of its own.                                                                   │
 │           of $400.00 │ │ Default         auto                                                                       │
 │ Now       $4.95032/h │ │ Now from        anyrig's default, because the file does not name it                        │
 ╰──────────────────────╯ ╰────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -16,7 +16,7 @@ pub(crate) use self::{
     boxed::{Boxed, Item, Row},
     chart::Chart,
     table::{By, Cell, Column, Entry, Table},
-    tiles::{FREE, SET_ASIDE, Tile, USED, bar, bar_with},
+    tiles::{FREE, Parts, SET_ASIDE, Tile, USED, bar},
 };
 use crate::{
     text,

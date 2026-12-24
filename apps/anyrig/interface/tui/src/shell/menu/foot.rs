@@ -24,8 +24,8 @@ pub(super) fn lines(app: &App, width: usize) -> Vec<Line<'static>> {
         let name = Line::styled(name, theme.style(Role::Dim));
         let used = Line::styled(used, theme.style(Role::Text));
         lines.push(text::ends(name, used, width));
-        lines.push(match spending::share_of(limit) {
-            Some(share) => bar(share, width, theme),
+        lines.push(match spending::parts_of(limit) {
+            Some(parts) => bar(parts, width, theme),
             None => Line::default(),
         });
         let cap = Line::styled(cap, theme.style(Role::Dim));

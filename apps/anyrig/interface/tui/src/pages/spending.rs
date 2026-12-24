@@ -9,8 +9,8 @@ use crate::{
     fmt,
     theme::{Role, Theme},
     widgets::{
-        Block, Boxed, Cell, Chart, Column, Entry, FREE, Item, SET_ASIDE, Table, Tile, USED,
-        bar_with,
+        Block, Boxed, Cell, Chart, Column, Entry, FREE, Item, Parts, SET_ASIDE, Table, Tile, USED,
+        bar,
     },
 };
 
@@ -156,9 +156,8 @@ pub(super) fn whose(limits: &[&Limit], theme: Theme) -> Block {
             Span::Month => "This month",
         };
         items.push(Item::Line(against(name, limit, theme)));
-        if let Some(share) = share_of(limit) {
-            let set_aside = part_of(limit, limit.reserved);
-            items.push(Item::Line(bar_with(share, set_aside, 60, theme)));
+        if let Some(parts) = parts_of(limit) {
+            items.push(Item::Line(bar(parts, 60, theme)));
         }
         items.push(Item::Fact(
             "Used",
@@ -206,15 +205,17 @@ fn left(limit: &Limit) -> (String, Role) {
     }
 }
 
-/// How much of the cap is used, in thousandths. Nothing without a cap.
-pub(crate) fn share_of(limit: &Limit) -> Option<u16> {
-    limit.cap.map(|_| part_of(limit, limit.used))
-}
-
-fn part_of(limit: &Limit, amount: Usd) -> u16 {
-    let cap = limit.cap.map_or(1, |cap| u128::from(cap.micros()).max(1));
-    let share = (u128::from(amount.micros()) * 1000).div_ceil(cap);
-    u16::try_from(share).unwrap_or(u16::MAX)
+/// How much of the cap is used and set aside. Nothing without a cap.
+pub(crate) fn parts_of(limit: &Limit) -> Option<Parts> {
+    let cap = u128::from(limit.cap?.micros()).max(1);
+    let part = |amount: Usd| {
+        let part = (u128::from(amount.micros()) * 1000).div_ceil(cap);
+        u16::try_from(part).unwrap_or(u16::MAX)
+    };
+    Some(Parts {
+        used: part(limit.used),
+        set_aside: part(limit.reserved),
+    })
 }
 
 /// The cap that all accounts share for this time.

@@ -6,7 +6,7 @@ use std::{
     os::fd::OwnedFd,
     process::{Child, Command, ExitStatus},
     sync::{
-        Arc, Condvar, Mutex, MutexGuard,
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -16,6 +16,7 @@ use std::{
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     fs::{Mode, OFlags, open},
+    io::{FdFlags, fcntl_setfd},
     process::{Pid, Signal, kill_process},
     pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
     termios::{LocalModes, Termios, Winsize, tcgetattr, tcsetwinsize},
@@ -57,7 +58,12 @@ pub(crate) struct Pty {
 impl Pty {
     /// Starts the command in a window of its own. `reads` is false for a window that takes no output.
     pub(crate) fn start(command: &Command, (width, height): (u16, u16), reads: bool) -> Self {
+        // Another test must not start its program before this window is kept from it. A program that holds
+        // the window would never see it close.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
         let window = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("a terminal");
+        fcntl_setfd(&window, FdFlags::CLOEXEC).expect("kept from the program");
         grantpt(&window).expect("granted");
         unlockpt(&window).expect("unlocked");
         let name = ptsname(&window, Vec::new()).expect("a name");

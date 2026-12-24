@@ -13,20 +13,9 @@ use crate::{
     widgets::{Block, Boxed, Cell, Column, Entry, Item, Row, Table},
 };
 
-/// The groups about servers and money have a page of their own. Every other one stands under General.
-const MONEY: [&str; 2] = ["defaults.", "caps."];
-
 /// The defaults would stand here otherwise, and look like what the person chose.
 const UNKNOWN: &str =
     "The file has an error. Until it is corrected, no setting can be shown or changed.";
-
-fn page_of(key: &str) -> &'static str {
-    if MONEY.iter().any(|table| key.starts_with(table)) {
-        "limits"
-    } else {
-        "general"
-    }
-}
 
 pub(super) fn fields(page: &str, cx: &Cx<'_>) -> View {
     if let Some(warning) = config_warning(cx, UNKNOWN) {
@@ -36,7 +25,7 @@ pub(super) fn fields(page: &str, cx: &Cx<'_>) -> View {
     let mut blocks = Vec::new();
     let mut fields = all
         .iter()
-        .filter(|setting| page_of(setting.field.key) == page)
+        .filter(|setting| setting.field.page == page)
         .peekable();
     while let Some(first) = fields.next() {
         let mut rows = vec![row(first, cx.theme)];

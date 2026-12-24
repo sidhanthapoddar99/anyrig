@@ -44,7 +44,7 @@ fn running(cx: &Cx<'_>) -> Tile {
     };
     let price = fmt::price(cx.snapshot.spending.per_hour);
     let second = if open == 0 {
-        "nothing bills".to_owned()
+        "no open server".to_owned()
     } else {
         price
     };
@@ -62,13 +62,13 @@ fn used(title: &'static str, span: Span, cx: &Cx<'_>) -> Tile {
         return Tile::words(title, words, Line::default());
     };
     let (used, cap) = spending::of_cap(limit, cx);
-    match spending::share_of(limit) {
-        Some(share) => {
+    match spending::parts_of(limit) {
+        Some(parts) => {
             let first = Line::from(vec![
                 Words::styled(used, theme.bold()),
                 Words::styled(format!(" {cap}"), theme.style(Role::Dim)),
             ]);
-            Tile::bar(title, first, share)
+            Tile::bar(title, first, parts)
         }
         None => Tile::words(
             title,
@@ -84,7 +84,7 @@ fn attention(cx: &Cx<'_>) -> Tile {
     let (first, second) = if count == 0 {
         (
             Line::styled("✓ nothing", cx.theme.style(Role::Good)),
-            Line::styled("all is well", dim),
+            Line::styled("no known problem", dim),
         )
     } else {
         (
