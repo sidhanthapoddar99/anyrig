@@ -91,7 +91,7 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 - There is no `docker/` and no data core, because anyrig is a program on a person's own computer. The template's `docker/`, `scripts/container/`, `scripts/db/`, `scripts/admin/`, `scripts/test/`, their verbs, and the compose, image and migration rules of `ctl check` are deleted. Leave them out when you sync the template. `scripts/common/` stays whole, because `ctl check` compares it with the template.
 - The crate groups sit directly under `apps/anyrig/`, with no `crates/` folder between, because it only made every path longer.
 - `scripts/config/_crate-checks.sh` is an added rule of `ctl check`, over `apps/anyrig/dependencies.toml`.
-- `scripts/dev/rust-watch.ts` passes `--no-vcs-ignore` to watchexec, which the template does not. Without it the watcher obeys the main checkout's `.git/info/exclude`, which ignores `.worktrees/`, and sees no edit in a slot. Keep it when you sync the template.
+- `scripts/dev/rust-watch.ts` passes `--no-vcs-ignore` to watchexec, which the template does not. Without it the watcher obeys the main checkout's ignore files, which name `.worktrees/`, and sees no edit in a slot. Keep it when you sync the template.
 - `scripts/build/build.sh` is an added worker: `ctl build` builds one program here, not images.
 - There is no `apps/packages/`, because one frontend has nobody to share with.
 

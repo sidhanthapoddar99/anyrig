@@ -113,8 +113,6 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
- "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -159,7 +157,6 @@ dependencies = [
  "axum",
  "rust-embed",
  "serde",
- "serde_json",
  "tokio",
  "tower",
 ]

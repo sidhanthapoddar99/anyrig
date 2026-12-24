@@ -17,7 +17,7 @@ crate_metadata() {
 }
 
 # crate_edges_read <file> — fills the caller's associative arrays `allowed`, one entry per package: the
-# space-separated packages it may depend on, or "*" for any; and `line_of`, the line each package is on.
+# space-separated packages it may depend on, or "*" for any, where dev:<package> is for tests only; and `line_of`, the line each package is on.
 # Sets the caller's `last_key` to the package on the last line. One line per package,
 # `<package> = ["<dep>", …]`; a line in any other shape fails, because a misread line would allow or
 # forbid edges nobody wrote.
@@ -37,7 +37,7 @@ crate_edges_read() {
     IFS=, read -r -a items <<< "$list"
     for item in "${items[@]}"; do
       [[ $item =~ ^[[:space:]]*$ ]] && continue
-      if [[ $item =~ ^[[:space:]]*\"([A-Za-z0-9_*-]+)\"[[:space:]]*$ ]]; then
+      if [[ $item =~ ^[[:space:]]*\"((dev:)?[A-Za-z0-9_*-]+)\"[[:space:]]*$ ]]; then
         allowed[$key]+=" ${BASH_REMATCH[1]}"
       else
         fail "$file:$n: cannot read '$item' — each entry is a quoted package name or \"*\""
@@ -55,6 +55,7 @@ crate_edges_layering() {
   for key in "${!allowed[@]}"; do
     read -r -a deps <<< "${allowed[$key]}"
     for dep in "${deps[@]}"; do
+      dep=${dep#dev:}
       if [[ $dep == '*' ]]; then
         [[ $key == "$last_key" && ${allowed[$key]} == ' *' ]] \
           || fail "$CRATE_EDGES_FILE:${line_of[$key]}: $key lists \"*\" — only the last line may, and only alone, because only the top crate may reach every package"
@@ -119,6 +120,10 @@ check_crate_edges() {
       fail "$pkg depends on $dep ($what), a placeholder crate whose src/ holds only a lib.rs with no code — remove the dependency until $dep holds code"
     fi
     [[ " ${allowed[$pkg]-} " == *" * "* || " ${allowed[$pkg]-} " == *" $dep "* ]] && continue
+    if [[ " ${allowed[$pkg]-} " == *" dev:$dep "* ]]; then
+      [[ $kind == dev ]] && continue
+      fail "$pkg depends on $dep ($what), which $CRATE_EDGES_FILE allows for its tests only — move it to [dev-dependencies]"; continue
+    fi
     fail "$pkg depends on $dep ($what), an edge $CRATE_EDGES_FILE does not allow — remove the dependency, or add it to $pkg's line if the layering allows it"
   done <<< "$edges"
 }

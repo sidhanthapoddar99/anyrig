@@ -3,7 +3,8 @@
 # and on a crate that has no line here.
 #
 # One line per crate: `<crate> = ["<crate it may depend on>", …]`. A crate depends only on crates
-# listed above it. "*" means any crate and may stand only alone on the last line.
+# listed above it. "dev:<crate>" allows it for tests only. "*" means any crate and may stand only alone
+# on the last line.
 #
 # The lines that matter most: the engine never depends on a provider, a provider never depends on
 # another provider, on the engine, on the config or on the database, and only tests use the fake.
@@ -17,8 +18,8 @@ anyrig-store = ["anyrig-types", "anyrig-base"]
 anyrig-provider-contract = ["anyrig-types"]
 anyrig-fake = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
 anyrig-providers = ["anyrig-types", "anyrig-provider-contract", "anyrig-fake"]
-# The fake is a dev-dependency here: the crash tests start, extend and end servers on it.
-anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider-contract", "anyrig-fake"]
+# The fake is for tests only: the crash tests start, extend and end servers on it.
+anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-update = []
 anyrig-service = ["anyrig-types"]
 anyrig = ["*"]
