@@ -7,9 +7,17 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyrig-config.workspace = true
 anyrig-inventory.workspace = true
 anyrig-pages.workspace = true
 anyrig-types.workspace = true
+crossterm.workspace = true
+jiff.workspace = true
+ratatui.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+signal-hook.workspace = true
+unicode-width.workspace = true
 
 [lints]
 workspace = true

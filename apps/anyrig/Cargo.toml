@@ -39,23 +39,27 @@ anyrig-update = { path = "engine/update" }
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6.10", features = ["derive"] }
+crossterm = "0.29.0"   # the version that ratatui uses, so that both know the same modes of the terminal
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.4"
 jiff = { version = "1.1.1", features = ["serde"] }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
 rusqlite = { version = "0.44.0", features = ["backup", "bundled"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
-rustix = { version = "1.1.7", features = ["fs", "process", "system"] }
+rustix = { version = "1.1.7", features = ["event", "fs", "process", "pty", "system", "termios"] }
 schemars = "1.2.3"
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+signal-hook = "0.3.18"   # not 0.4, because crossterm uses this one and the program needs only one copy
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
 toml = "1.2.3"
 toml_edit = "0.25.22"
 tower = { version = "0.5.3", features = ["util"] }
+unicode-width = "0.2.3"
 
 # Line numbers for this workspace's own crates, so a panic names its file and line, and no debug info
 # for dependencies, because each test binary is rewritten whole after an edit.
