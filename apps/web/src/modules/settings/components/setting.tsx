@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { SettingRow } from "@/components/settings";
 import { Button } from "@/components/ui/button";
-import { Confirm } from "@/components/ui/dialog";
 import type { Field } from "@/lib/api";
 import { useChangeSetting } from "@/lib/hooks/use-change-setting";
 import { valueText } from "@/lib/setting-text";
 import { loosens } from "../functions/entry";
+import { CapQuestion } from "./cap-question";
 import { Control } from "./control";
 
 interface Asked {
@@ -79,20 +79,16 @@ export function Setting({ field }: { field: Field }) {
         {error && <p>{error}</p>}
         {!wrong && refused && <p className="text-fg-2">{refused.fix}</p>}
       </div>
-      <Confirm
-        open={asked !== null}
-        title={asked?.amount === null ? `Remove this cap?` : `Raise this cap?`}
-        yes={asked?.amount === null ? "Remove the cap" : "Raise the cap"}
+      <CapQuestion
+        field={field}
+        asked={asked !== null}
+        next={asked?.amount}
         onYes={() => asked && send(asked.send)}
         onNo={() => {
           setAsked(null);
           fresh();
         }}
-      >
-        {field.title}: now {valueText(field.value, isMoney)}, then{" "}
-        {asked?.amount === null ? "no limit" : valueText(asked?.amount, isMoney)}.{" "}
-        {isMoney ? "anyrig may then spend more than it may now." : "A server may then run longer, and cost more."}
-      </Confirm>
+      />
     </SettingRow>
   );
 }

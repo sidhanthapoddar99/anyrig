@@ -9,7 +9,7 @@ import { Page, Part } from "@/components/page";
 import type { Server } from "@/lib/api";
 import { useProviderTitle, useSnapshot } from "@/lib/hooks/use-snapshot";
 import { money, price } from "@/lib/money";
-import { serverSays } from "@/lib/server-state";
+import { endOf, serverSays } from "@/lib/server-state";
 import { useNow } from "@/lib/stores/clock";
 
 const NOT_KNOWN = "not known";
@@ -49,10 +49,15 @@ export function ServerPage({ id }: { id: string }) {
 }
 
 function EndAndCost({ server }: { server: Server }) {
-  const isPast = useNow() >= Date.parse(server.proved_end ?? server.reserved_end);
-  const proved = server.proved_end && (
+  const { at, proved } = endOf(server);
+  const isPast = useNow() >= Date.parse(at);
+  const end = proved ? (
     <>
-      <Moment at={server.proved_end} /> (<Distance at={server.proved_end} />)
+      <Moment at={at} /> (<Distance at={at} />)
+    </>
+  ) : (
+    <>
+      not proved, planned for <Moment at={at} />
     </>
   );
   const aside = server.most_it_can_cost === null ? NOT_KNOWN : money(server.most_it_can_cost);
@@ -61,7 +66,7 @@ function EndAndCost({ server }: { server: Server }) {
       facts={[
         ["Started", <Moment key="started" at={server.started_at} />],
         ["Gone", server.open ? null : <Moment at={server.gone_at} />],
-        [isPast ? "Had to end" : "Ends by itself", server.open ? (proved ?? "It has not proved yet that it can") : null],
+        [proved && isPast ? "Had to end" : "Ends by itself", server.open ? end : null],
         [server.open ? "Cost so far" : "Cost", server.cost_so_far === null ? NOT_KNOWN : money(server.cost_so_far)],
         ["Price per hour", price(server.price_per_hour)],
         [

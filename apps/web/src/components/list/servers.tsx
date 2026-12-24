@@ -2,10 +2,11 @@ import { useNow } from "@/lib/stores/clock";
 import type { Server } from "@/lib/api";
 import { useProviderTitle } from "@/lib/hooks/use-snapshot";
 import { money, price } from "@/lib/money";
-import { endOf, serverSays } from "@/lib/server-state";
+import { serverSays } from "@/lib/server-state";
 import { between } from "@/lib/time";
 import { Badge } from "../badge";
-import { Distance, Moment, Whole } from "../moment";
+import { Ends } from "../ends";
+import { Moment, Whole } from "../moment";
 import { type Column, DataTable } from "./data-table";
 import { RowLink } from "./row-link";
 
@@ -68,17 +69,7 @@ export function OpenServers({ servers }: { servers: Server[] }) {
         return <Badge tone={says.tone}>{says.label}</Badge>;
       },
     },
-    {
-      head: "Ends",
-      cell: (server) => (
-        <>
-          <Distance at={endOf(server)} />
-          <span className="block text-xs text-fg-2">
-            <Moment at={endOf(server)} />
-          </span>
-        </>
-      ),
-    },
+    { head: "Ends", cell: (server) => <Ends server={server} /> },
     cost,
     hourly,
     ...useWhere(),

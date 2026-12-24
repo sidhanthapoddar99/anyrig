@@ -83,7 +83,7 @@ export function Confirm({ open, title, children, yes, onYes, onNo }: ConfirmProp
         <AlertDialog.Overlay className={VEIL} />
         <AlertDialog.Content {...focus} className={cn(BOX, "top-1/2 max-w-md -translate-y-1/2 p-5")}>
           <AlertDialog.Title className="text-heading">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-fg-2">{children}</AlertDialog.Description>
+          <AlertDialog.Description className="mt-2 text-fg-2 wrap-break-word">{children}</AlertDialog.Description>
           <div className="mt-5 flex justify-end gap-2">
             <AlertDialog.Cancel className={buttonLook()}>Cancel</AlertDialog.Cancel>
             <AlertDialog.Action className={buttonLook({ look: "main" })} onClick={onYes}>
