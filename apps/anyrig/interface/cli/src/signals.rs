@@ -59,7 +59,7 @@ pub(crate) fn watch(
         loop {
             signals.comes().await;
             if let Some(refusal) = asked() {
-                let code = refusal.cause.exit_code();
+                let code = output.code(refusal.cause);
                 let _ = output.refuse(refusal);
                 process::exit(code.into());
             }

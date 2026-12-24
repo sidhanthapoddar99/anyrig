@@ -12,3 +12,4 @@ pub mod node;
 pub mod proof;
 pub mod random;
 pub mod steps;
+pub mod stop;

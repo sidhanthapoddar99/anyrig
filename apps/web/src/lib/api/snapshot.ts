@@ -45,9 +45,12 @@ const run = z.object({
   project: maybe(z.string()),
   name: z.string(),
   command: z.array(z.string()),
+  folder: maybe(z.string()),
   started_at: time,
   ended_at: maybe(time),
   exit_code: maybe(z.number().int()),
+  stdout: maybe(z.string()),
+  stderr: maybe(z.string()),
 });
 
 const copy = z.object({

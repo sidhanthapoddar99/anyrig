@@ -44,10 +44,23 @@ export function RunPage({ id }: { id: string }) {
                 (run.server_name ?? "not known")
               ),
             ],
+            ["Folder on the server", run.folder ?? "The user's home"],
             ["Project", run.project ?? "No project"],
             ["Record", <span key="record" className="font-mono text-xs">{run.id}</span>],
           ]}
         />
+      </Part>
+      <Part title="What it printed">
+        {run.stdout && run.stderr ? (
+          <Facts
+            facts={[
+              ["Output", <CopyText key="output" text={run.stdout} what="the path of its output" />],
+              ["Errors", <CopyText key="errors" text={run.stderr} what="the path of its errors" />],
+            ]}
+          />
+        ) : (
+          <p className="text-sm text-fg-2">It is not kept on this computer.</p>
+        )}
       </Part>
     </Page>
   );

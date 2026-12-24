@@ -27,6 +27,8 @@ pub enum Outcome {
     HadEnded,
     /// It could not be settled. It is tried again on the next run.
     Unsettled(Refusal),
+    /// It is gone, and its key could not be deleted here. That is tried again on the next run.
+    KeyLeft(Refusal),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,10 +51,11 @@ impl Lifecycle<'_> {
             {
                 continue;
             }
-            let outcome = self
-                .settle(&record.id)
-                .await
-                .unwrap_or_else(Outcome::Unsettled);
+            let outcome = match self.settle(&record.id).await {
+                // Its proof is still there too, so it is tried again below and named there.
+                Err(why) if why.cause == Cause::KeyLeft => continue,
+                outcome => outcome.unwrap_or_else(Outcome::Unsettled),
+            };
             recovered.push(Recovered {
                 id: record.id.to_string(),
                 outcome,
@@ -70,8 +73,11 @@ impl Lifecycle<'_> {
             });
         }
         for id in self.home.proofs()? {
-            let outcome = self.settle_proof(&id).await;
-            if let Some(outcome) = outcome.unwrap_or_else(|why| Some(Outcome::Unsettled(why))) {
+            let outcome = match self.settle_proof(&id).await {
+                Err(why) if why.cause == Cause::KeyLeft => Some(Outcome::KeyLeft(why)),
+                outcome => outcome.unwrap_or_else(|why| Some(Outcome::Unsettled(why))),
+            };
+            if let Some(outcome) = outcome {
                 let id = id.to_string();
                 recovered.push(Recovered { id, outcome });
             }
@@ -79,8 +85,8 @@ impl Lifecycle<'_> {
         Ok(recovered)
     }
 
-    /// A proof whose record is closed is removed. One that no record belongs to is what is left after the
-    /// database was lost: its server may be in use, so it is named and never ended here.
+    /// A proof whose record is closed is removed, and the key with it. One that no record belongs to is what
+    /// is left after the database was lost: its server may be in use, so it is named and never ended here.
     async fn settle_proof(&self, id: &RecordId) -> Result<Option<Outcome>, Refusal> {
         if self.store.get(id)?.is_some_and(|row| row.is_open()) {
             return Ok(None);
@@ -90,7 +96,7 @@ impl Lifecycle<'_> {
         };
         match self.store.get(id)? {
             Some(row) if row.is_open() => return Ok(None),
-            Some(_) => return self.remove_proof(id).map(|()| None),
+            Some(_) => return self.forget(id).await.map(|()| None),
             None => {}
         }
         let proof = match Proof::read(self.home, id)? {
@@ -104,7 +110,7 @@ impl Lifecycle<'_> {
         }
         self.same_account(&proof.account_id).await?;
         if self.is_over(&proof).await? {
-            self.remove_proof(id)?;
+            self.forget(id).await?;
             return Ok(Some(Outcome::HadEnded));
         }
         Err(proof.not_recorded())
@@ -138,7 +144,7 @@ impl Lifecycle<'_> {
                     (server.parts.clone(), server.reserved_end, server.proved_end);
                 if self.provider.is_gone(&provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
-                    self.close(&mut record, gone_at, None)?;
+                    self.close(&mut record, gone_at, None).await?;
                     return Ok(Outcome::HadEnded);
                 }
                 if self.clock.now().duration_since(reserved) > LATE {

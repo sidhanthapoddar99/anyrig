@@ -11,7 +11,8 @@ use crate::computer::{Computer, text};
 
 const HOUR: u64 = 360_000;
 
-/// Every file in the home with what it holds. The database's side file for readers changes with each look.
+/// Every file in the home with what it holds. The database's side file for readers changes with each look,
+/// and the socket of an open connection holds nothing.
 fn files(computer: &Computer) -> BTreeMap<String, Vec<u8>> {
     let mut found = BTreeMap::new();
     let mut folders = vec![computer.home()];
@@ -21,7 +22,7 @@ fn files(computer: &Computer) -> BTreeMap<String, Vec<u8>> {
             let name = path.display().to_string();
             if path.is_dir() {
                 folders.push(path);
-            } else if !name.ends_with("-shm") {
+            } else if !name.ends_with("-shm") && !name.ends_with("/socket") {
                 found.insert(name, fs::read(path).expect("read"));
             }
         }
@@ -113,7 +114,7 @@ fn ends_once(computer: &Computer, id: &str) {
     }
 }
 
-/// What a person reads says the same as what a program reads, and nothing about a way into the server.
+/// What a person reads says the same as what a program reads, and how to get into the server.
 #[test]
 fn the_text_says_the_price_the_end_and_what_is_left() {
     let computer = Computer::ready();
@@ -130,14 +131,11 @@ fn the_text_says_the_price_the_end_and_what_is_left() {
         "$9.28 of $10.00 for the last 24 hours, over all accounts together",
         "Thu 1 Jan 2026, 07:30, in 2h 00m",
         "It proved that it ends by itself",
+        "Open a shell on it: anyrig ssh rec_",
     ] {
         assert!(said.contains(words), "{words}\n{said}");
     }
     let listed = computer.run(&["ps"]);
-    let help = computer.run(&["up", "--help"]);
-    for text in [said, text(&listed.stdout), text(&help.stdout)] {
-        assert!(!text.to_lowercase().contains("ssh"), "{text}");
-    }
     let mut lines = text(&listed.stdout).lines();
     let (head, row) = (lines.next().expect("a head"), lines.next().expect("a row"));
     for (name, cell) in [

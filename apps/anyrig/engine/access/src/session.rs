@@ -1,0 +1,343 @@
+//! One run of a script on the server, with its three streams.
+
+use std::{
+    fs::File,
+    io::{self, Read, Write},
+    path::PathBuf,
+    process::Stdio,
+    sync::mpsc::{Receiver, Sender, channel},
+    thread,
+    time::Duration,
+};
+
+use anyrig_types::cause::{Cause, Refusal};
+use tokio::{
+    process::Child,
+    sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    time::timeout,
+};
+
+use crate::{
+    Access,
+    marks::{Marks, Part},
+    script::GO,
+    tools::{SSH, not_started},
+};
+
+/// How long a writer waits that cannot take more at the moment.
+const BUSY: Duration = Duration::from_millis(1);
+
+/// What the server says about the command.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Event {
+    /// The script is this process there, and waits for the word to begin.
+    At(u32),
+    NoFolder,
+    /// The command ended with this code.
+    Code(u8),
+    /// One of the two streams has ended.
+    Closed(Closed),
+}
+
+/// How far a stream has come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Closed {
+    /// All of it arrived where it should go.
+    Whole,
+    /// The file did not take all of it.
+    NotKept,
+    /// Whoever read along went away. `ssh` then asks the server for nothing more of either stream.
+    NoReader,
+}
+
+/// A script that waits for the word to begin. Dropping this ends it.
+pub(crate) struct Session {
+    pub(crate) child: Child,
+    pub(crate) events: UnboundedReceiver<Event>,
+    /// The process of the script on the server.
+    pub(crate) process: u32,
+    input: Option<File>,
+    out: Sender<Sink>,
+    err: Sender<Sink>,
+    /// What `ssh` itself says. It never stands between the lines of the command.
+    log: Log,
+}
+
+/// A file that goes with its session.
+struct Log(PathBuf);
+
+impl Drop for Log {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Where one stream goes: into its file, and to whoever reads along.
+pub(crate) struct Sink {
+    pub(crate) file: Option<File>,
+    pub(crate) also: Option<Box<dyn Write + Send>>,
+}
+
+/// Which connection a session may take.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Over {
+    /// Only the one that is open. Without one it fails at once.
+    TheOpenOne,
+    /// One of its own when the open one takes no more commands at once.
+    Any,
+}
+
+impl Access {
+    /// Brings a script to the server, where it waits for the word to begin. Nothing of the command runs until
+    /// then, so each connection that fails can be followed by the next.
+    pub(crate) async fn begin(&self, secret: &str, script: &str) -> Result<Session, Refusal> {
+        let begin = |over, most| self.begin_over(over, most, secret, script);
+        let mut is_silent = false;
+        if self.is_open() {
+            match begin(Over::TheOpenOne, self.limits.answer).await {
+                Err(Failed::ForGood(why)) => return Err(why),
+                Err(Failed::Silent) => is_silent = true,
+                Err(Failed::Broken(_)) => {}
+                Ok(session) => return Ok(session),
+            }
+        }
+        if is_silent {
+            self.replace().await?;
+        } else {
+            self.connect().await?;
+        }
+        let most = self.limits.connect + self.limits.answer;
+        begin(Over::Any, most).await.map_err(|failed| match failed {
+            Failed::ForGood(why) => why,
+            Failed::Broken(said) => self.why(&said),
+            Failed::Silent => self.why("the server took the connection and then said nothing"),
+        })
+    }
+
+    async fn begin_over(
+        &self,
+        over: Over,
+        most: Duration,
+        secret: &str,
+        script: &str,
+    ) -> Result<Session, Failed> {
+        let name = format!("{}.log", &secret[..16]);
+        let mut command = self.ssh();
+        command.args(["-E", &name]);
+        if over == Over::TheOpenOne {
+            command.args(["-o", "ProxyCommand=false"]);
+        }
+        Self::remote(&mut command, script);
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            // Away from the terminal: Ctrl+C is for anyrig, which then ends the command on the server.
+            .process_group(0)
+            .kill_on_drop(true);
+        let log = Log(self.folder.join(&name));
+        let mut child = command
+            .spawn()
+            .map_err(|e| Failed::ForGood(not_started(SSH, &e)))?;
+        let streams = streams(&mut child).map_err(|e| {
+            Failed::ForGood(Refusal::internal(format!(
+                "The streams of ssh cannot be read: {e}"
+            )))
+        })?;
+        let (say, events) = unbounded_channel();
+        let marks = || Marks::new(secret);
+        let (out, err) = (channel(), channel());
+        let (from, also) = (streams.out, say.clone());
+        let marks_of_out = marks();
+        thread::spawn(move || copy(from, marks_of_out, &also, &out.1));
+        let (from, marks_of_err) = (streams.err, marks());
+        thread::spawn(move || copy(from, marks_of_err, &say, &err.1));
+        let mut session = Session {
+            child,
+            events,
+            process: 0,
+            input: Some(streams.input),
+            out: out.0,
+            err: err.0,
+            log,
+        };
+        match timeout(most, session.first()).await {
+            Err(_) => Err(Failed::Silent),
+            Ok(Some(Event::At(process))) => {
+                session.process = process;
+                Ok(session)
+            }
+            Ok(Some(Event::NoFolder)) => Err(Failed::ForGood(Refusal::new(
+                Cause::NoFolder,
+                format!(
+                    "The folder is not on server {}, or it cannot be entered, so nothing ran",
+                    self.server
+                ),
+                "Give a folder that is there. Without a / in front it begins in the user's home there",
+            ))),
+            Ok(_) => Err(Failed::Broken(self.said(&name))),
+        }
+    }
+}
+
+/// Why no script waits on the server.
+enum Failed {
+    /// Another connection would not change it.
+    ForGood(Refusal),
+    /// `ssh` ended, and said this.
+    Broken(String),
+    /// Nothing came in time.
+    Silent,
+}
+
+impl Session {
+    /// The first thing that the script says, or nothing when both streams end before.
+    async fn first(&mut self) -> Option<Event> {
+        while let Some(event) = self.events.recv().await {
+            if !matches!(event, Event::Closed(_)) {
+                return Some(event);
+            }
+        }
+        None
+    }
+
+    /// Gives the word. From now on the command runs, and gets `input` when there is some.
+    pub(crate) fn go(&mut self, input: Option<Box<dyn Read + Send>>, out: Sink, err: Sink) {
+        let _ = self.out.send(out);
+        let _ = self.err.send(err);
+        let Some(mut to) = self.input.take() else {
+            return;
+        };
+        // Written here and not in the thread, so that it is on its way when this returns. An error says that
+        // the connection is gone, and the end of the streams says that too.
+        let is_sent = to.write_all(GO).is_ok();
+        if let Some(mut from) = input.filter(|_| is_sent) {
+            thread::spawn(move || {
+                // The command need not read all of it, so an error here says nothing.
+                let _ = io::copy(&mut from, &mut to);
+            });
+        }
+    }
+
+    pub(crate) fn said(&self) -> String {
+        let bytes = std::fs::read(&self.log.0).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+struct Streams {
+    input: File,
+    out: File,
+    err: File,
+}
+
+fn streams(child: &mut Child) -> io::Result<Streams> {
+    let none = || io::Error::other("one is missing");
+    Ok(Streams {
+        input: child.stdin.take().ok_or_else(none)?.into_owned_fd()?.into(),
+        out: child
+            .stdout
+            .take()
+            .ok_or_else(none)?
+            .into_owned_fd()?
+            .into(),
+        err: child
+            .stderr
+            .take()
+            .ok_or_else(none)?
+            .into_owned_fd()?
+            .into(),
+    })
+}
+
+/// Copies one stream until it ends or nobody wants more of it. What comes before the first mark is none of
+/// the command's: the login on the server may say something of its own.
+fn copy(mut from: File, mut marks: Marks, say: &UnboundedSender<Event>, sinks: &Receiver<Sink>) {
+    let mut piece = vec![0; 64 * 1024];
+    let mut sink: Option<Sink> = None;
+    let (mut has_begun, mut closed) = (false, Closed::Whole);
+    let mut keep = |text: &[u8]| {
+        if sink.is_none() {
+            sink = sinks.recv().ok();
+        }
+        // Without a word to begin there is nothing to keep.
+        sink.as_mut()
+            .is_none_or(|sink| sink.write(text, &mut closed))
+    };
+    'all: loop {
+        let count = match from.read(&mut piece) {
+            Ok(0) => break,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+            Ok(count) => count,
+        };
+        for part in marks.take(&piece[..count]) {
+            match part {
+                Part::Mark(word) => {
+                    has_begun = true;
+                    if let Some(event) = Event::of(&word) {
+                        let _ = say.send(event);
+                    }
+                }
+                Part::Text(text) if has_begun && !keep(&text) => break 'all,
+                Part::Text(_) => {}
+            }
+        }
+    }
+    let rest = marks.rest();
+    if has_begun && !rest.is_empty() {
+        keep(&rest);
+    }
+    // Closed first: a command that goes on writing then ends, as it would in a pipe on this computer.
+    drop(from);
+    let _ = say.send(Event::Closed(closed));
+}
+
+impl Event {
+    fn of(word: &str) -> Option<Self> {
+        let number = |text: &str| text.parse().ok();
+        match word.split_once(' ') {
+            Some(("at", process)) => number(process).map(Self::At),
+            Some(("code", code)) => number(code)
+                .and_then(|code| u8::try_from(code).ok())
+                .map(Self::Code),
+            None if word == "no-folder" => Some(Self::NoFolder),
+            _ => None,
+        }
+    }
+}
+
+impl Sink {
+    /// False when whoever reads along has gone away. A file that takes no more, as on a full disk, is given
+    /// up, and the rest still reaches the reader.
+    fn write(&mut self, text: &[u8], closed: &mut Closed) -> bool {
+        if let Some(file) = &mut self.file
+            && file.write_all(text).is_err()
+        {
+            self.file = None;
+            *closed = Closed::NotKept;
+        }
+        let Some(also) = &mut self.also else {
+            return true;
+        };
+        let is_there = write_all(also, text).is_ok();
+        if !is_there {
+            *closed = Closed::NoReader;
+        }
+        is_there
+    }
+}
+
+/// Writes all of it, also to a reader that takes it only bit by bit.
+fn write_all(to: &mut Box<dyn Write + Send>, mut text: &[u8]) -> io::Result<()> {
+    while !text.is_empty() {
+        match to.write(text) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(count) => text = &text[count..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(BUSY),
+            Err(e) => return Err(e),
+        }
+    }
+    to.flush()
+}

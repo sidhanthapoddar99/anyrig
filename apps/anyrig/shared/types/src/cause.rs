@@ -56,7 +56,7 @@ causes! {
     ServersRunning = 17, "servers-running";
     /// The request key belongs to another request.
     KeyTaken = 18, "key-taken";
-    /// The server of this request key cannot be used, and it is not gone yet.
+    /// The server cannot be used: its end is not proved or has passed, and it is not gone yet.
     NotHealthy = 19, "not-healthy";
     /// The step would pass a limit: a cap on spending, the longest hours, or the one that was given.
     CapReached = 20, "cap-reached";
@@ -88,6 +88,18 @@ causes! {
     CannotTell = 38, "cannot-tell";
     /// The provider cannot do that.
     Unsupported = 39, "unsupported";
+    /// The system's own ssh or ssh-keygen is missing.
+    NoSsh = 40, "no-ssh";
+    /// ssh could not reach the server, so nothing ran there.
+    NoConnection = 41, "no-connection";
+    /// The connection broke while the command ran. It may still run on the server.
+    ConnectionLost = 42, "connection-lost";
+    /// The server showed another host key than its own, so nothing was sent to it.
+    HostKey = 43, "host-key";
+    /// The folder for the command is not on the server, so nothing ran.
+    NoFolder = 44, "no-folder";
+    /// The server is gone, and its key could not be deleted here.
+    KeyLeft = 45, "key-left";
     /// The update could not be found, checked or installed.
     Update = 50, "update";
 }

@@ -3,6 +3,7 @@
 use anyrig_base::{
     files,
     proof::{Found, Made, Proof, place},
+    steps,
 };
 use anyrig_provider_contract::Machine;
 use anyrig_types::{
@@ -31,9 +32,23 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// Only for a server whose end the provider has confirmed, or that it never started.
-    pub(crate) fn remove_proof(&self, id: &RecordId) -> Result<(), Refusal> {
-        files::remove(&self.home.proof(id))
+    /// Deletes the server's key and its proof. Only for a server whose end the provider has confirmed, or that
+    /// it never started. The proof goes last, so that the next recovery comes back for a key that is left.
+    pub(crate) async fn forget(&self, id: &RecordId) -> Result<(), Refusal> {
+        let deleted = self.access(id).forget().await.and_then(|()| {
+            steps::reached("end.key-deleted");
+            files::remove(&self.home.proof(id))
+        });
+        deleted.map_err(|why| {
+            Refusal::new(
+                Cause::KeyLeft,
+                format!(
+                    "Server {id} is gone, and its key is still here: {}",
+                    why.message
+                ),
+                format!("anyrig tries again before the next start. {}", why.fix),
+            )
+        })
     }
 
     /// Adds what the provider made to the proof.

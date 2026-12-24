@@ -33,9 +33,11 @@ fn ctrl_c_ends_what_was_started_at_every_step() {
         ("up.agreed", 0),
         ("start.recorded", 0),
         ("start.proof-written", 0),
+        ("start.keys-made", 0),
         ("start.asked", 1),
         ("start.id-written", 1),
         ("start.pending", 1),
+        ("start.answered", 1),
         ("start.marked", 1),
         ("start.proved", 1),
     ] {

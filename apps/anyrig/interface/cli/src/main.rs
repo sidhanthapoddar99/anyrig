@@ -35,13 +35,11 @@ const VERSION: &str = include_str!("../../../VERSION").trim_ascii();
 fn main() -> ExitCode {
     let words: Vec<_> = env::args_os().collect();
     // Known before the words are understood, because a misspelled command is answered in JSON too.
-    let output = Output {
-        json: words.iter().skip(1).any(|word| word == "--json"),
-    };
+    let output = Output::for_words(&words);
     let read = help::command().try_get_matches_from(&words);
     match read.and_then(|read| Args::from_arg_matches(&read)) {
         Ok(args) => match run(args, output) {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(code) => ExitCode::from(code),
             Err(refusal) => output.refuse(refusal),
         },
         Err(error) if matches!(error.kind(), ErrorKind::DisplayHelp) => {
@@ -51,12 +49,21 @@ fn main() -> ExitCode {
         Err(error) if output.json => output.refuse(misspelled(&error)),
         Err(error) => {
             eprint!("{}", error.render());
-            ExitCode::from(Cause::Usage.exit_code())
+            ExitCode::from(output.code(Cause::Usage))
         }
     }
 }
 
-fn run(args: Args, output: Output) -> Result<(), Refusal> {
+/// Runs what was asked for, and gives the exit code. Only a command on a server brings one of its own.
+fn run(args: Args, output: Output) -> Result<u8, Refusal> {
+    match &args.command {
+        Some(Command::Ssh(ssh)) if !args.version => commands::ssh::run(ssh, output),
+        Some(Command::Exec(exec)) if !args.version => commands::exec::run(exec, output),
+        _ => run_here(args, output).map(|()| 0),
+    }
+}
+
+fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
     if args.version {
         return commands::version::run(output);
     }
@@ -85,6 +92,9 @@ fn run(args: Args, output: Output) -> Result<(), Refusal> {
         }
         Some(Command::Uninstall { purge }) => commands::uninstall::run(purge, output),
         Some(Command::Look) => look::now(),
+        Some(Command::Ssh(_) | Command::Exec(_)) => Err(Refusal::internal(
+            "This command has an exit code of its own",
+        )),
     }
 }
 

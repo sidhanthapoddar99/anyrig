@@ -1,0 +1,360 @@
+//! A command on a server: what it prints, what it ends with, and a record of it here.
+
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{File, OpenOptions},
+    future::pending,
+    io::{Read, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    pin::Pin,
+    time::Duration,
+};
+
+use anyrig_base::{files, lock::Lock, random, steps, stop::Asked};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+    record::{Body, RECORD_VERSION, Record, Run},
+    words::{clean, span},
+};
+use jiff::Timestamp;
+
+use crate::{
+    Access, Host,
+    script::{self, ALL_GONE},
+    session::{Closed, Event, Session, Sink},
+    tools,
+};
+
+/// A run is called by the beginning of its command.
+const NAME: usize = 60;
+
+/// What to run.
+pub struct Wanted<'w> {
+    /// The program and its arguments. They arrive byte for byte.
+    pub command: &'w [OsString],
+    /// The folder on the server. Without one it is the user's home there.
+    pub folder: Option<&'w OsStr>,
+}
+
+/// The caller's own ends of the three streams. What the command prints is kept here with and without them.
+#[derive(Default)]
+pub struct Ends {
+    pub input: Option<Box<dyn Read + Send>>,
+    pub out: Option<Box<dyn Write + Send>>,
+    pub err: Option<Box<dyn Write + Send>>,
+}
+
+/// A command that ended by itself.
+#[derive(Clone, Debug)]
+pub struct Ran {
+    pub record: Record,
+    /// Its own code. One that a signal ended has 128 and the signal's number, as in a shell.
+    pub exit_code: u8,
+    pub ended_at: Timestamp,
+    pub stdout: PathBuf,
+    pub stderr: PathBuf,
+    /// Whether the two files hold all that it printed.
+    pub is_whole: bool,
+}
+
+/// How a command went, as far as it can be told from here.
+#[derive(Debug, Default)]
+struct Seen {
+    code: Option<u8>,
+    is_whole: bool,
+    /// What came of ending it. Nothing when nobody asked for that.
+    stopped: Option<Stopped>,
+    /// What `ssh` said.
+    said: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Stopped {
+    /// The server says that nothing of it is left.
+    AllGone,
+    /// These are left, or nobody knows.
+    Left(String),
+}
+
+impl Host<'_> {
+    /// Runs a command to its end. The first time it is asked to stop, it ends the command on the server with
+    /// everything that this one started. The second time it gives up at once.
+    ///
+    /// A command that ended gives its code, whatever that is. Everything else is a refusal: a broken
+    /// connection is never taken for an end of the command.
+    pub async fn run(
+        &self,
+        wanted: &Wanted<'_>,
+        ends: Ends,
+        asked: &Asked,
+    ) -> Result<Ran, Refusal> {
+        self.end()?;
+        self.settle_runs()?;
+        let mut record = self.plan(wanted)?;
+        let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
+        let secret = secret.concat();
+        let script = script::run(&secret, &record.id, wanted.command, wanted.folder)?;
+        let access = self.access();
+        let mut session = tokio::select! {
+            session = access.begin(&secret, &script) => session?,
+            // Its script goes when the connection to it does, because the word to begin never comes.
+            () = asked.reaches(1) => return Err(Refusal::new(
+                Cause::Stopped,
+                "It was told to stop, and nothing ran",
+                "Ask again when you need it",
+            )),
+        };
+        let folder = self.home.run(&record.id);
+        files::private_folder(&folder)?;
+        let (stdout, stderr) = (self.home.stdout(&record.id), self.home.stderr(&record.id));
+        let out = Sink {
+            file: Some(new_file(&stdout)?),
+            also: ends.out,
+        };
+        let err = Sink {
+            file: Some(new_file(&stderr)?),
+            also: ends.err,
+        };
+        let _watched = Lock::try_take(&self.home.lock(record.id.as_str()))?;
+        self.store.write(|write| write.put(&record))?;
+        steps::reached("run.recorded");
+        session.go(ends.input, out, err);
+        steps::reached("run.started");
+        let seen = watch(&access, session, &record.id, asked).await;
+        steps::reached("run.ended");
+        let ended_at = self.clock.now();
+        self.close_run(&mut record, ended_at, seen.code)?;
+        match (&seen.stopped, seen.code) {
+            (Some(stopped), _) => Err(self.stopped(stopped, &folder)),
+            (None, None) => Err(self.lost(&seen.said, ended_at, &folder)),
+            (None, Some(exit_code)) => Ok(Ran {
+                record,
+                exit_code,
+                ended_at,
+                stdout,
+                stderr,
+                is_whole: seen.is_whole,
+            }),
+        }
+    }
+
+    fn plan(&self, wanted: &Wanted<'_>) -> Result<Record, Refusal> {
+        let words = wanted.command.iter();
+        let command: Vec<_> = words
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect();
+        // A name that begins with a dash is a misplaced option much more often than a program.
+        if command
+            .first()
+            .is_none_or(|name| name.is_empty() || name.starts_with('-'))
+        {
+            return Err(Refusal::new(
+                Cause::Usage,
+                "No program was named to run on the server",
+                "Give it behind two dashes, such as: anyrig exec demo -- uname -a",
+            ));
+        }
+        let now = self.clock.now();
+        Ok(Record {
+            version: RECORD_VERSION,
+            id: random::record_id(now)?,
+            owner: self.node.clone(),
+            requester: self.node.clone(),
+            name: clean(&command.join(" ")).chars().take(NAME).collect(),
+            description: String::new(),
+            project: self.record.project.clone(),
+            account: self.record.account.clone(),
+            labels: self.record.labels.clone(),
+            created_at: now,
+            changed_at: now,
+            body: Body::Run(Run {
+                server: self.record.id.clone(),
+                command,
+                folder: wanted
+                    .folder
+                    .map(|folder| folder.to_string_lossy().into_owned()),
+                ended_at: None,
+                exit_code: None,
+            }),
+        })
+    }
+
+    fn close_run(
+        &self,
+        record: &mut Record,
+        at: Timestamp,
+        code: Option<u8>,
+    ) -> Result<(), Refusal> {
+        if let Body::Run(run) = &mut record.body {
+            run.ended_at = Some(at);
+            run.exit_code = code.map(i32::from);
+        }
+        record.changed_at = at;
+        self.store.write(|write| write.put(record))?;
+        files::remove(&self.home.lock(record.id.as_str()))
+    }
+
+    /// Closes the runs whose anyrig died. Nobody has seen how they ended, and their records say so.
+    fn settle_runs(&self) -> Result<(), Refusal> {
+        for record in self.store.list(true)?.sound {
+            if !matches!(record.body, Body::Run(_)) || record.owner != *self.node {
+                continue;
+            }
+            let Some(_lock) = Lock::try_take(&self.home.lock(record.id.as_str()))? else {
+                continue;
+            };
+            // Read again under the lock, because its anyrig may just have finished.
+            let row = self.store.get(&record.id)?;
+            if let Some(anyrig_store::Row::Sound(mut record)) = row.filter(|row| row.is_open()) {
+                self.close_run(&mut record, self.clock.now(), None)?;
+            } else {
+                files::remove(&self.home.lock(record.id.as_str()))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn stopped(&self, stopped: &Stopped, folder: &Path) -> Refusal {
+        let (name, id) = (clean(&self.record.name), &self.record.id);
+        let kept = format!("What it had printed is in {}", folder.display());
+        match stopped {
+            Stopped::AllGone => Refusal::new(
+                Cause::Stopped,
+                format!(
+                    "It was told to stop. The command on {name} was ended, with everything it had started"
+                ),
+                format!("Run it again when you need it. {kept}"),
+            ),
+            Stopped::Left(what) => Refusal::new(
+                Cause::Stopped,
+                format!("It was told to stop, and the command may still run on {name}: {what}"),
+                format!("Look at it: anyrig exec {id} -- ps -ef. {kept}"),
+            ),
+        }
+    }
+
+    fn lost(&self, said: &str, now: Timestamp, folder: &Path) -> Refusal {
+        let (name, id) = (clean(&self.record.name), &self.record.id);
+        let kept = format!("What it had printed is in {}", folder.display());
+        let end = self.record.server().and_then(|server| server.proved_end);
+        if let Some(end) = end.filter(|end| *end <= now) {
+            let past = span(now.duration_since(end));
+            return Refusal::new(
+                Cause::ConnectionLost,
+                format!(
+                    "The connection to {name} broke while the command ran. The server was to end by itself \
+                     {past} ago, and the command with it"
+                ),
+                format!("Give the next one more time: anyrig extend. {kept}"),
+            );
+        }
+        let last = said.lines().rev().find(|line| !line.trim().is_empty());
+        let why = last.map_or_else(String::new, |line| format!(" ({})", clean(line.trim())));
+        Refusal::new(
+            Cause::ConnectionLost,
+            format!(
+                "The connection to {name} broke while the command ran{why}. Nobody can tell how it ends, and it \
+                 may still run there"
+            ),
+            format!("Look at it: anyrig exec {id} -- ps -ef. {kept}"),
+        )
+    }
+}
+
+/// Follows a command until it has ended and everything that it printed is here.
+async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &Asked) -> Seen {
+    let mut seen = Seen {
+        is_whole: true,
+        ..Seen::default()
+    };
+    let process = session.process;
+    let mut has_no_reader = false;
+    let mut stopping: Option<Pin<Box<dyn Future<Output = Stopped> + '_>>> = None;
+    let (mut ssh, mut open_streams) = (None, 2);
+    let mut asks = 0;
+    let mut most: Option<tokio::time::Instant> = None;
+    while ssh.is_none() || open_streams > 0 || stopping.is_some() {
+        let stop = async {
+            match &mut stopping {
+                Some(stop) => stop.await,
+                None => pending().await,
+            }
+        };
+        let too_long = async {
+            match most {
+                Some(most) => tokio::time::sleep_until(most).await,
+                None => pending().await,
+            }
+        };
+        tokio::select! {
+            Some(event) = session.events.recv(), if open_streams > 0 => match event {
+                Event::Code(code) => seen.code = Some(code),
+                Event::Closed(closed) => {
+                    open_streams -= 1;
+                    seen.is_whole &= closed == Closed::Whole;
+                    has_no_reader |= closed == Closed::NoReader;
+                }
+                Event::At(_) | Event::NoFolder => {}
+            },
+            status = session.child.wait(), if ssh.is_none() => ssh = Some(status.ok()),
+            () = asked.reaches(asks + 1) => {
+                asks += 1;
+                if asks == 1 {
+                    stopping = Some(Box::pin(access.stop(process, run)));
+                    seen.stopped = Some(Stopped::Left("the server had not said yet that it is gone".to_owned()));
+                } else {
+                    break;
+                }
+            }
+            stopped = stop => {
+                stopping = None;
+                let is_gone = stopped == Stopped::AllGone;
+                seen.stopped = Some(stopped);
+                if !is_gone {
+                    break;
+                }
+                // Its last words are on their way.
+                most = Some(tokio::time::Instant::now() + access.limits.answer);
+            }
+            () = too_long => break,
+        }
+    }
+    if has_no_reader && seen.code.is_none() {
+        // The mark with the code had nobody to go to either. `ssh` still ends with the same code, and with
+        // 255 when the connection broke.
+        let code = ssh.flatten().and_then(|status| status.code());
+        let code = code.and_then(|code| u8::try_from(code).ok());
+        seen.code = code.filter(|code| *code != 255);
+    }
+    seen.said = session.said();
+    seen
+}
+
+impl Access {
+    async fn stop(&self, process: u32, run: &RecordId) -> Stopped {
+        let mut command = self.ssh();
+        Self::remote(&mut command, &script::stop(process, run, self.limits.stop));
+        // The script counts in whole seconds, and takes a few more when it has to kill.
+        let most = self.limits.connect + self.limits.stop * 2 + Duration::from_secs(5);
+        let unknown = |why: &str| Stopped::Left(why.to_owned());
+        match tools::run(command, most).await {
+            Ok(done) if done.is_good => match done.out.trim() {
+                ALL_GONE => Stopped::AllGone,
+                "unknown" | "" => unknown("the server cannot say what is left of it"),
+                left => Stopped::Left(format!("these of its processes are left: {left}")),
+            },
+            _ => unknown("the server gave no answer"),
+        }
+    }
+}
+
+fn new_file(path: &Path) -> Result<File, Refusal> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(files::FILE_MODE)
+        .open(path)
+        .map_err(|e| files::refusal(path, "made", &e))
+}

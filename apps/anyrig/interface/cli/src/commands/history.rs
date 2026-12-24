@@ -1,6 +1,6 @@
 //! `anyrig history`: the servers that are gone, and what was run on and copied to every server.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 use anyrig_config::{CLOCKS, Config};
 use anyrig_inventory::view::{CopyView, Problem, RunView, ServerView, Snapshot};
@@ -142,6 +142,11 @@ impl Past {
                 self.ran(one.started_at, one.ended_at),
                 ended,
                 one.command.join(" "),
+                // Both files stand in one folder.
+                one.stdout
+                    .as_deref()
+                    .and_then(|file| Path::new(file).parent())
+                    .map_or_else(String::new, |folder| folder.display().to_string()),
             ]
         };
         let columns = [
@@ -150,6 +155,7 @@ impl Past {
             ("Ran for", true),
             ("Exit code", true),
             ("Command", false),
+            ("Output kept in", false),
         ];
         table(columns, &self.runs.iter().map(row).collect::<Vec<_>>())
     }

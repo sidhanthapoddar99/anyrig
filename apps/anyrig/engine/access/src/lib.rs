@@ -1,0 +1,79 @@
+//! How a person and a program reach a rented server: its keys, the one open connection, a shell, and a
+//! command with what it prints.
+//!
+//! All of it goes through the system's own `ssh`. For each server it gets a config of anyrig's own, with one
+//! key and one known host, and it never looks at the person's own ssh settings. So nothing there can send a
+//! connection elsewhere, and nothing here changes them.
+//!
+//! Three rules hold everywhere here:
+//! - The server's host key is known before the first connection. Another one is refused, and never learned.
+//! - A command begins at most once. It waits on the server for a word from here, so a connection that gives
+//!   no answer can be replaced before that.
+//! - What the command printed, its code and a broken connection are told apart by marks that the server
+//!   sends, never by a guess from `ssh`'s own code.
+
+mod connection;
+mod host;
+mod keys;
+mod marks;
+mod run;
+mod script;
+mod session;
+mod shell;
+mod tools;
+
+use std::{path::PathBuf, time::Duration};
+
+use anyrig_base::home::Home;
+use anyrig_types::id::RecordId;
+use jiff::SignedDuration;
+
+pub use host::Host;
+pub use run::{Ends, Ran, Wanted};
+pub use tools::check as check_tools;
+
+/// How long each step may take.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// For a new server, from the provider's answer until ssh works on it.
+    pub boot: SignedDuration,
+    /// Between two tries of that.
+    pub pause: SignedDuration,
+    /// For a new connection, until the login has worked.
+    pub connect: Duration,
+    /// For a connection that is open already, until it has taken a command. Then it counts as dead, and a
+    /// new one takes its place.
+    pub answer: Duration,
+    /// For a command that was interrupted, until it is told to end, and then once more until it is killed.
+    pub stop: Duration,
+}
+
+/// The limits for everybody but a test.
+pub const LIMITS: Limits = Limits {
+    boot: SignedDuration::from_mins(5),
+    pause: SignedDuration::from_secs(5),
+    connect: Duration::from_secs(15),
+    answer: Duration::from_secs(5),
+    stop: Duration::from_secs(5),
+};
+
+/// The way to one server. It checks nothing about the server itself: that is for [`Host`], or for the start
+/// that is just making it.
+#[derive(Clone, Debug)]
+pub struct Access {
+    server: RecordId,
+    /// The folder with its keys. `ssh` works in it, so that every path it gets is short. The path of a
+    /// connection's socket may not be longer than about 100 bytes, and a home can be deeper than that.
+    folder: PathBuf,
+    limits: Limits,
+}
+
+impl Access {
+    pub fn new(home: &Home, server: &RecordId, limits: Limits) -> Self {
+        Self {
+            server: server.clone(),
+            folder: home.keys(server),
+            limits,
+        }
+    }
+}

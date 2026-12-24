@@ -5,7 +5,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::{DISK_PRICE, PRICE};
+use crate::{DISK_PRICE, PRICE, doors::Door};
 
 /// The calls that can run into trouble.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +15,7 @@ pub enum Operation {
     Start,
     Find,
     Look,
+    Address,
     ProveEnd,
     MoveEnd,
     MarkProved,
@@ -32,6 +33,12 @@ pub enum Trouble {
     },
     /// A start happens without the timer that ends the server.
     NoTimer,
+    /// A start happens, and the server answers ssh with a host key that nobody gave it.
+    AnotherHostKey,
+    /// A start happens, and the server takes every connection and never says a word.
+    Silent,
+    /// A start happens, and the server never gets an address.
+    NoAddress,
     /// An end is accepted and never finishes, until the test says so.
     Hangs,
     /// The provider says no, and nothing happens.
@@ -49,7 +56,13 @@ impl Trouble {
     /// The error of a call that did nothing.
     fn refusal(self) -> Option<Failure> {
         let (kind, message) = match self {
-            Self::LostAnswer | Self::ShowsUpLate { .. } | Self::NoTimer | Self::Hangs => {
+            Self::LostAnswer
+            | Self::ShowsUpLate { .. }
+            | Self::NoTimer
+            | Self::AnotherHostKey
+            | Self::Silent
+            | Self::NoAddress
+            | Self::Hangs => {
                 return None;
             }
             Self::TooManyRequests => (FailureKind::RateLimited, "fake: too many requests"),
@@ -97,6 +110,8 @@ pub(crate) struct Server {
     gone_at: Option<Timestamp>,
     /// When its own disk was deleted, which can be after the server ended.
     disk_gone_at: Option<Timestamp>,
+    /// Where it answers ssh.
+    door: Option<Door>,
 }
 
 impl Server {
@@ -108,6 +123,12 @@ impl Server {
             // The disk it was started with. Others were attached later.
             parts: self.disks.first().cloned().into_iter().collect(),
             started_at: self.started_at,
+        }
+    }
+
+    fn shut(&self) {
+        if let Some(door) = &self.door {
+            door.shut();
         }
     }
 }
@@ -126,6 +147,11 @@ pub(crate) struct Cloud {
     servers: Vec<Server>,
     disks: Vec<String>,
     hanging: Vec<(String, Vec<String>)>,
+    /// Every door that somebody answers. A server takes a free one.
+    pub(crate) doors: Vec<Door>,
+    /// It cannot give a server its keys.
+    #[serde(default)]
+    pub(crate) takes_no_keys: bool,
 }
 
 impl Cloud {
@@ -141,6 +167,8 @@ impl Cloud {
             servers: Vec::new(),
             disks: Vec::new(),
             hanging: Vec::new(),
+            doors: Vec::new(),
+            takes_no_keys: false,
         }
     }
 
@@ -175,6 +203,10 @@ impl Cloud {
             Some(Trouble::ShowsUpLate { minutes }) => SignedDuration::from_mins(minutes.into()),
             _ => SignedDuration::ZERO,
         };
+        let door = (trouble != Some(Trouble::NoAddress)).then(|| self.free_door());
+        if let Some(Some(door)) = &door {
+            door.open(&order.keys, trouble);
+        }
         let server = Server {
             id,
             account_id: self.account_id.clone(),
@@ -188,6 +220,7 @@ impl Cloud {
             end: (trouble != Some(Trouble::NoTimer)).then_some(order.end),
             gone_at: None,
             disk_gone_at: None,
+            door: door.flatten(),
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -210,6 +243,23 @@ impl Cloud {
 
     pub(crate) fn look(&self, id: &str) -> Option<Machine> {
         self.visible().find(|s| s.id == id).map(Server::machine)
+    }
+
+    fn free_door(&self) -> Option<Door> {
+        let is_taken = |door: &Door| {
+            let mut open = self.servers.iter().filter(|s| s.gone_at.is_none());
+            open.any(|s| s.door.as_ref() == Some(door))
+        };
+        let door = self.doors.iter().find(|door| !is_taken(door)).cloned();
+        assert!(
+            door.is_some() || self.doors.is_empty(),
+            "more servers than doors"
+        );
+        door
+    }
+
+    pub(crate) fn door_of(&self, id: &str) -> Option<Door> {
+        self.visible().find(|s| s.id == id)?.door.clone()
     }
 
     pub(crate) fn end_of(&self, id: &str) -> Option<Timestamp> {
@@ -258,6 +308,7 @@ impl Cloud {
         let now = self.now;
         if let Some(server) = self.running(id) {
             server.gone_at = Some(now);
+            server.shut();
         }
         for server in &mut self.servers {
             if server
@@ -289,6 +340,7 @@ impl Cloud {
                 && let Some(end) = server.end.filter(|end| *end <= self.now)
             {
                 server.gone_at = Some(end);
+                server.shut();
                 if !self.disks_stay {
                     server.disk_gone_at = Some(end);
                     disks.extend(server.disks.first().cloned());
@@ -314,6 +366,7 @@ impl Cloud {
             end: None,
             gone_at: None,
             disk_gone_at: None,
+            door: None,
         });
         id
     }

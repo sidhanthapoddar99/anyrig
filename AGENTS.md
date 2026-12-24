@@ -14,7 +14,8 @@ These bind every agent on every change.
 - Every test sets `ANYRIG_HOME` to a temporary folder, because the real `~/.anyrig` holds a person's servers and keys. `ctl dev` uses `data/dev-home/` for the same reason.
 - A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds.
 - When the code cannot be sure of an answer, it returns an error or "cannot tell", because a wrong answer that looks right hides a running server.
-- Only a server that has its proof in the home's `servers/` folder is ever ended or changed, and only while the provider shows what the proof says, because a tag or a name can be copied. The proof is written before the provider is asked, and removed once the provider says that exactly this server is gone.
+- Only a server that has its proof in the home's `servers/` folder is ever ended or changed, and only while the provider shows what the proof says, because a tag or a name can be copied. The proof is written before the provider is asked, and removed once the provider says that exactly this server is gone. The server's key in the home's `keys/` folder lives exactly as long, because without it nobody gets into a server that still runs.
+- A start gives a server back only when ssh works on it with the host key that anyrig gave it, and when it has proved its end. Otherwise the server is ended again, because one that nobody can reach only costs money.
 - Never edit `~/.ssh/config`. Never send a `.env` file to a server.
 
 ### Code
@@ -29,6 +30,9 @@ These bind every agent on every change.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
 - Only tests use `providers/fake/`. It never ships in a release. `cargo test` builds the program with it and with the step points, through the dev-dependencies of `interface/cli/`; `cargo build` never does. A home with a fake cloud in it runs on that cloud's clock, because the fake decides by it whether a server has ended.
 - A command that costs money or ends a server shows first what it would do, with the numbers of `engine/caps/`, and only `y` goes on. `--yes` and `--json` go on without a question, because a program has nobody to answer. Without a terminal and without either it refuses, because no answer is no yes.
+- Only `engine/access/` calls `ssh`, always with the config that it writes for that one server, because the person's own `~/.ssh` may send a connection elsewhere. It is the system's own program, because an ssh library would be one more thing to keep safe.
+- `anyrig exec` ends with the command's own code and prints nothing of anyrig between the command's lines, because scripts build on both. In place of its own codes 1 and 2 it uses 125, because nearly every program ends with those two. A broken connection has a code of its own.
+- The tests answer ssh for the fake's servers with the system's `/usr/sbin/sshd`, as the same user and with a config of their own. They fail with one sentence where it is missing.
 - A server is rented for an hour at least. `engine/lifecycle/` refuses less, so every way in keeps to it.
 - Both the command line and the terminal UI write money, times and states with `shared/types/src/words.rs` and `engine/inventory/src/standing.rs`, because two wordings would look like two states.
 - Code that spends money or ends a server marks each step with `steps::reached("…")`, and a test kills the program at each one, because a crash there can leave a server nobody finds. Only tests turn the `step-points` feature on.
@@ -69,7 +73,7 @@ These bind every agent on every change.
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
 - `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
 - `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `fake/` is for tests.
-- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
+- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
 

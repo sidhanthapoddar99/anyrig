@@ -119,7 +119,8 @@ fn assert_one_after_another(rig: &Rig) -> usize {
 #[test]
 fn the_providers_own_bill_never_passes_a_cap() {
     let caps = "[caps]\nday = 9\nmonth = 60\n";
-    let rig = Rig::with_caps(caps, "");
+    let mut rig = Rig::with_caps(caps, "");
+    rig.doors = Some(rig.fake.answer_ssh(40));
     let root = rig.home.root();
     let mut bills: Vec<(Timestamp, u64)> = vec![(rig.end_time(0), 0)];
     let mut refused = [0_usize; 2];
@@ -137,7 +138,7 @@ fn the_providers_own_bill_never_passes_a_cap() {
                     scope.spawn(move || {
                         let (rig, mut dice) = (Rig::at(root), Dice(seed));
                         let runtime = tokio::runtime::Builder::new_current_thread()
-                            .enable_time()
+                            .enable_all()
                             .build();
                         gate.wait();
                         runtime
@@ -215,6 +216,7 @@ fn the_providers_own_bill_never_passes_a_cap() {
     );
 
     let wait = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
         .build()
         .expect("a runtime");
     for id in running(&rig) {

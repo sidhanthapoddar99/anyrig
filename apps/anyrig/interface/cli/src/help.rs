@@ -10,13 +10,20 @@ use crate::args::Args;
 type Example = (&'static str, &'static str);
 
 /// What a person wants to do, and the commands for it.
-const GROUPS: [(&str, &[Example]); 3] = [
+const GROUPS: [(&str, &[Example]); 4] = [
     (
         "Start a server, and end it",
         &[
             ("up", "anyrig up --type t3.small --for 2h --name demo"),
             ("extend", "anyrig extend demo --for 1h"),
             ("down", "anyrig down demo"),
+        ],
+    ),
+    (
+        "Work on a server",
+        &[
+            ("ssh", "anyrig ssh demo"),
+            ("exec", "anyrig exec demo -- uname -a"),
         ],
     ),
     (
@@ -56,6 +63,18 @@ the login itself.
   [caps]
   day = 10";
 
+/// What a script needs to know about the exit code of `exec`.
+const CODES: &str = "\
+What is piped into anyrig goes to the command.
+
+Exit codes:
+  The command's own one, whatever it is. A command that a signal ended has 128 and the signal's number.
+  When anyrig fails it is one of its own, from 10 to 99, as anyrig --help lists them. 42 says that the
+  connection broke while the command ran, so nobody knows how it ends. In place of 1 and 2, which most
+  programs use themselves, it is 125.
+  A command can end with one of these too. With --json the answer says which it was: ok is true when the
+  command ran to its end, whatever its code.";
+
 const TEMPLATE: &str = "\
 {about}
 
@@ -82,13 +101,13 @@ pub(crate) fn command() -> Command {
                 "  {name:width$}  {about}\n  {:width$}    {example}",
                 ""
             );
-            let first = if *name == "up" {
-                format!("\n\n{FIRST}")
-            } else {
-                String::new()
+            let more = match *name {
+                "up" => format!("\n\n{FIRST}"),
+                "exec" => format!("\n\n{CODES}"),
+                _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {
-                its.after_help(format!("Example:\n  {example}{first}"))
+                its.after_help(format!("Example:\n  {example}{more}"))
             });
         }
         list.push('\n');

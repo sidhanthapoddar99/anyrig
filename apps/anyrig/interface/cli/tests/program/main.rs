@@ -4,9 +4,15 @@
 mod computer;
 mod life;
 mod lost;
+mod own_ssh;
+#[path = "../../../tui/src/testing/pty.rs"]
+#[expect(dead_code, reason = "the terminal UI's own tests use the rest of it")]
+mod pty;
 mod question;
 mod refusals;
+mod shell;
 mod stopped;
+mod work;
 
 use std::{
     fs,

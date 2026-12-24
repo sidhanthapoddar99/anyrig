@@ -250,11 +250,12 @@ fn report(
     };
     let mut says: Vec<_> = Vec::from_iter((!gone.is_empty()).then_some(gone));
     for (server, why) in &failed {
-        let why = why.message.trim_end_matches('.');
-        says.push(format!(
-            "{} is not confirmed as gone: {why}",
-            server.called()
-        ));
+        let message = why.message.trim_end_matches('.');
+        says.push(if why.cause == Cause::KeyLeft {
+            message.to_owned()
+        } else {
+            format!("{} is not confirmed as gone: {message}", server.called())
+        });
     }
     let fix = format!("Ask again for each that is left. {}", first.fix);
     Err(Refusal::new(first.cause, says.join(". "), fix))

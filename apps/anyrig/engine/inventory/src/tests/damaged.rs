@@ -81,6 +81,7 @@ fn a_command_that_cannot_be_read_costs_nothing() {
             server,
             command: vec!["true".to_owned()],
             ended_at: Some(at(TODAY)),
+            folder: None,
             exit_code: Some(0),
         }),
     );

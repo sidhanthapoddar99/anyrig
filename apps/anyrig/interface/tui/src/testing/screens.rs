@@ -51,7 +51,7 @@ fn the_pages_look_as_they_were_kept() {
 }
 
 #[test]
-fn a_new_computer_a_wrong_file_and_an_opened_server_look_as_they_were_kept() {
+fn a_new_computer_a_wrong_file_and_what_is_opened_look_as_they_were_kept() {
     check(
         "120x40-new-computer",
         &Stage::new(samples::empty(), (120, 40), "overview"),
@@ -63,6 +63,9 @@ fn a_new_computer_a_wrong_file_and_an_opened_server_look_as_they_were_kept() {
     let mut stage = Stage::new(samples::full(), (120, 40), "servers");
     stage.key(Enter);
     check("120x40-server", &stage);
+    let mut stage = Stage::new(samples::full(), (120, 40), "runs/commands");
+    stage.key(Enter);
+    check("120x40-command", &stage);
     let mut stage = Stage::new(samples::full(), (200, 60), "servers");
     stage.key(Down);
     check("200x60-servers-running", &stage);

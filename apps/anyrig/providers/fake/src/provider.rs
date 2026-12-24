@@ -1,6 +1,8 @@
 //! The fake cloud behind the interface that every provider fills in.
 
-use anyrig_provider_contract::{Abilities, Failure, Machine, Offer, Order, OwnEnd, Provider};
+use anyrig_provider_contract::{
+    Abilities, Address, Failure, Machine, Offer, Order, OwnEnd, Provider,
+};
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -41,6 +43,7 @@ impl Provider for Fake {
             own_end: OwnEnd::ByTimerInside,
             end_moves: true,
             bills_after_own_end: self.with(|cloud| cloud.disks_stay),
+            takes_keys: self.with(|cloud| !cloud.takes_no_keys),
         }
     }
 
@@ -77,6 +80,12 @@ impl Provider for Fake {
 
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
         self.call(Operation::Look, |cloud, _| cloud.look(id))
+    }
+
+    async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {
+        self.call(Operation::Address, |cloud, _| {
+            cloud.door_of(id).map(|door| door.address())
+        })
     }
 
     async fn prove_end(&self, id: &str) -> Result<Option<Timestamp>, Failure> {

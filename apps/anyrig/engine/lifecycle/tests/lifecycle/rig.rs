@@ -2,9 +2,10 @@
 
 use std::{collections::BTreeMap, path::Path};
 
+use anyrig_access::{LIMITS, Limits};
 use anyrig_base::{clock::Clock, files, home::Home, node::Node};
 use anyrig_config::Config;
-use anyrig_fake::{Fake, NAME, REGION, TYPE};
+use anyrig_fake::{Doors, Fake, NAME, REGION, TYPE};
 use anyrig_inventory::{
     Inventory, Program,
     view::{ProviderView, Snapshot},
@@ -23,6 +24,8 @@ pub(crate) const HOURS: i64 = 4;
 
 /// The account that every request names. A test that is about caps sets its own in front of it.
 pub(crate) const ACCOUNT: &str = "[accounts.test]\nprovider = \"fake\"\nprofile = \"test\"\n";
+/// The most servers that run at once in a test.
+const DOORS: usize = 6;
 /// Far above what any other test spends.
 const NO_MATTER: &str = "[caps]\nday = 1000\n";
 
@@ -33,6 +36,9 @@ pub(crate) struct Rig {
     pub(crate) node: NodeId,
     config: Config,
     pub(crate) zone: TimeZone,
+    pub(crate) limits: Limits,
+    /// Answers ssh for the servers. The parent of a child does it for that one too.
+    pub(crate) doors: Option<Doors>,
     /// Removed with everything in it at the end. Empty in a child, whose parent owns the folder.
     dir: Option<tempfile::TempDir>,
 }
@@ -42,6 +48,7 @@ impl Rig {
         let dir = tempfile::tempdir().expect("a folder");
         let mut rig = Self::at(&dir.path().join("home"));
         rig.dir = Some(dir);
+        rig.doors = Some(rig.fake.answer_ssh(DOORS));
         rig.configure(&format!("{NO_MATTER}{ACCOUNT}"));
         rig
     }
@@ -90,6 +97,8 @@ impl Rig {
             node,
             config,
             zone: TimeZone::UTC,
+            limits: LIMITS,
+            doors: None,
             dir: None,
         }
     }
@@ -109,6 +118,8 @@ impl Rig {
             clock: &self.fake,
             provider: &self.fake,
             patience: PATIENCE,
+            limits: self.limits,
+            progress: &|_| {},
         }
     }
 
@@ -176,6 +187,13 @@ impl Rig {
             assert!(!record.is_open(), "{record:?} is still open");
         }
         assert_eq!(self.home.proofs().expect("read"), [], "a proof is left");
+        assert_eq!(self.keys_left(), 0, "a key is left");
+    }
+
+    /// How many servers have a folder with keys.
+    pub(crate) fn keys_left(&self) -> usize {
+        let folder = self.home.root().join("keys");
+        std::fs::read_dir(folder).expect("read").count()
     }
 
     pub(crate) fn spent(&self) -> Usd {

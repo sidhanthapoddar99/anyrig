@@ -118,11 +118,16 @@ pub struct RunView {
     pub project: Option<String>,
     pub name: String,
     pub command: Vec<String>,
+    /// The folder on the server that was asked for. Without one it ran in the user's home there.
+    pub folder: Option<String>,
     #[schemars(with = "String")]
     pub started_at: Timestamp,
     #[schemars(with = "Option<String>")]
     pub ended_at: Option<Timestamp>,
     pub exit_code: Option<i32>,
+    /// The files on this computer with what it printed. Nothing when they are not here.
+    pub stdout: Option<String>,
+    pub stderr: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

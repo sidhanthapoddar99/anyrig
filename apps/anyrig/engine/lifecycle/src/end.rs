@@ -10,7 +10,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    record::Record,
+    record::{Body, Record},
     server::ServerState,
 };
 use jiff::Timestamp;
@@ -46,7 +46,7 @@ impl Lifecycle<'_> {
                 }
                 match server_mut(&mut record)?.state {
                     // A program may have stopped between closing the record and removing the proof.
-                    ServerState::Gone => self.remove_proof(id).map(|()| Ended::Before),
+                    ServerState::Gone => self.forget(id).await.map(|()| Ended::Before),
                     _ => self.finish(&mut record).await,
                 }
             }
@@ -61,7 +61,7 @@ impl Lifecycle<'_> {
         };
         let Some(made) = self.made(&mut proof).await? else {
             let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
-            self.close(record, gone_at, spent)?;
+            self.close(record, gone_at, spent).await?;
             return Ok(Ended::Before);
         };
         let still_runs = self.still_runs(&proof, &made).await?;
@@ -79,7 +79,7 @@ impl Lifecycle<'_> {
         } else {
             self.latest_end(record)?
         };
-        self.close(record, gone_at, None)?;
+        self.close(record, gone_at, None).await?;
         Ok(ended(still_runs))
     }
 
@@ -90,7 +90,7 @@ impl Lifecycle<'_> {
         if let Some(id) = &id {
             if self.provider.is_gone(id, &parts).await? {
                 let gone_at = self.latest_end(record)?;
-                self.close(record, gone_at, None)?;
+                self.close(record, gone_at, None).await?;
                 return Ok(Ended::Before);
             }
         } else if self.provider.find(&record.id).await?.is_empty() {
@@ -99,7 +99,7 @@ impl Lifecycle<'_> {
                 return Err(not_seen(&record.id));
             }
             let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
-            self.close(record, gone_at, spent)?;
+            self.close(record, gone_at, spent).await?;
             return Ok(Ended::Before);
         }
         let region = Some(server.region.as_str());
@@ -112,7 +112,7 @@ impl Lifecycle<'_> {
             return Err(another_computers(id, &damaged.owner));
         }
         if !damaged.open {
-            return self.remove_proof(id).map(|()| Ended::Before);
+            return self.forget(id).await.map(|()| Ended::Before);
         }
         let provider_id = damaged.provider_id.as_deref();
         let ended = if let Some(mut proof) = self.read_proof(id)? {
@@ -140,7 +140,7 @@ impl Lifecycle<'_> {
         self.store
             .write(|write| write.close_damaged(id, self.clock.now()))?;
         steps::reached("end.closed");
-        self.remove_proof(id)?;
+        self.forget(id).await?;
         Ok(ended)
     }
 
@@ -158,7 +158,7 @@ impl Lifecycle<'_> {
             }
         };
         let ended = self.end_by_proof(&mut proof).await?;
-        self.remove_proof(id)?;
+        self.forget(id).await?;
         Ok(ended)
     }
 
@@ -243,9 +243,10 @@ impl Lifecycle<'_> {
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked
-    /// out from the server's time when it is not given. The proof goes last: a program that stops in
-    /// between leaves a proof whose record is closed, and that one is safe to remove.
-    pub(crate) fn close(
+    /// out from the server's time when it is not given. Its commands end with it. The key goes after that and
+    /// the proof last: a program that stops in between leaves a proof whose record is closed, and what it
+    /// belongs to is safe to remove.
+    pub(crate) async fn close(
         &self,
         record: &mut Record,
         gone_at: Timestamp,
@@ -263,7 +264,17 @@ impl Lifecycle<'_> {
         record.changed_at = now;
         self.store.write(|write| {
             write.put(record)?;
-            let Some(mut reservation) = reservation_of(write.list(true)?.sound, &record.id) else {
+            let open = write.list(true)?.sound;
+            for mut run in open.iter().cloned() {
+                if let Body::Run(its) = &mut run.body
+                    && its.server == record.id
+                {
+                    its.ended_at = Some(gone_at.max(run.created_at));
+                    run.changed_at = now;
+                    write.put(&run)?;
+                }
+            }
+            let Some(mut reservation) = reservation_of(open, &record.id) else {
                 return Ok(());
             };
             if let Some(body) = reservation_mut(&mut reservation) {
@@ -273,7 +284,7 @@ impl Lifecycle<'_> {
             write.put(&reservation)
         })?;
         steps::reached("end.closed");
-        self.remove_proof(&record.id)
+        self.forget(&record.id).await
     }
 }
 

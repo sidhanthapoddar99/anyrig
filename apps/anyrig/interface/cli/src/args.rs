@@ -6,7 +6,7 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::{
-    commands::{down::Down, extend::Extend, history::History, up::Up},
+    commands::{down::Down, exec::Exec, extend::Extend, history::History, ssh::Ssh, up::Up},
     filter::Filter,
 };
 
@@ -38,6 +38,10 @@ pub(crate) enum Command {
     Extend(Extend),
     /// End a server now, and wait until its provider says that it is gone
     Down(Down),
+    /// Open a shell on a server, until you leave it. It says when the server ends soon
+    Ssh(Ssh),
+    /// Run one command on a server. It prints what the command prints, and ends with its exit code
+    Exec(Exec),
     /// List past servers, and what was run on them and copied
     History(History),
     /// Show this computer's anyrig: its home, its identity, the servers still open, and what is wrong

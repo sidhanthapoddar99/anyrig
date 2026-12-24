@@ -2,10 +2,12 @@
 
 pub(crate) mod config;
 pub(crate) mod down;
+pub(crate) mod exec;
 pub(crate) mod extend;
 pub(crate) mod history;
 pub(crate) mod ps;
 pub(crate) mod serve;
+pub(crate) mod ssh;
 pub(crate) mod status;
 pub(crate) mod tui;
 pub(crate) mod uninstall;

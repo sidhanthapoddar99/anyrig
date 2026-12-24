@@ -146,7 +146,7 @@ impl Lifecycle<'_> {
                 let (parts, end) = (server.parts.clone(), server.proved_end);
                 if self.provider.is_gone(&provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
-                    self.close(&mut record, gone_at, None)?;
+                    self.close(&mut record, gone_at, None).await?;
                     return Ok(None);
                 }
                 if end.is_none_or(|end| end <= self.clock.now()) {

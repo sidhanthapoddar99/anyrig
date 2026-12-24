@@ -207,8 +207,15 @@ pub(super) fn run_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         (run.started_at, run.ended_at),
         cx,
     ));
-    if let Some(project) = &run.project {
-        items.push(Item::Fact("Project", clean(project), Role::Text));
+    for (name, fact) in [
+        ("Folder there", &run.folder),
+        ("Project", &run.project),
+        ("Output", &run.stdout),
+        ("Errors", &run.stderr),
+    ] {
+        if let Some(fact) = fact {
+            items.push(Item::Fact(name, clean(fact), Role::Text));
+        }
     }
     items.push(Item::Fact("Record", run.id.to_string(), Role::Text));
     Some(Details {

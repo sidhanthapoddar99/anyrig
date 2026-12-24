@@ -60,10 +60,22 @@ impl Home {
         files::private_folder(&root)?;
         local_disk(&root)?;
         let home = Self { root };
-        for folder in [home.node(), home.locks(), home.backups(), home.servers()] {
+        for folder in home.folders() {
             files::private_folder(&folder)?;
         }
         Ok(home)
+    }
+
+    /// Every folder that is always there.
+    fn folders(&self) -> [PathBuf; 6] {
+        [
+            self.node(),
+            self.locks(),
+            self.backups(),
+            self.servers(),
+            self.all_keys(),
+            self.runs(),
+        ]
     }
 
     pub fn root(&self) -> &Path {
@@ -113,6 +125,32 @@ impl Home {
         Ok(files.into_iter().filter_map(id).collect())
     }
 
+    fn all_keys(&self) -> PathBuf {
+        self.root.join("keys")
+    }
+
+    /// The folder with everything that ssh needs for one server. It is there for as long as the proof is.
+    pub fn keys(&self, server: &RecordId) -> PathBuf {
+        self.all_keys().join(server.as_str())
+    }
+
+    fn runs(&self) -> PathBuf {
+        self.root.join("runs")
+    }
+
+    /// The folder with what one command printed on its server.
+    pub fn run(&self, run: &RecordId) -> PathBuf {
+        self.runs().join(run.as_str())
+    }
+
+    pub fn stdout(&self, run: &RecordId) -> PathBuf {
+        self.run(run).join("stdout")
+    }
+
+    pub fn stderr(&self, run: &RecordId) -> PathBuf {
+        self.run(run).join("stderr")
+    }
+
     /// The sign-in that a running service leaves for the program that takes its place in the same process.
     /// It is there only for that moment.
     pub fn web_sign_in(&self, process: u32) -> PathBuf {
@@ -152,13 +190,15 @@ impl Home {
                 }
             }
         }
-        for folder in [
-            self.node(),
-            self.locks(),
-            self.backups(),
-            self.servers(),
-            self.root.clone(),
-        ] {
+        for folder in [self.all_keys(), self.runs()] {
+            for path in inside(&folder)? {
+                let name = path.file_name().and_then(|name| name.to_str());
+                if name.is_some_and(|name| name.parse::<RecordId>().is_ok()) {
+                    gone(&path, fs::remove_dir_all)?;
+                }
+            }
+        }
+        for folder in self.folders().into_iter().chain([self.root.clone()]) {
             if inside(&folder)?.is_empty() {
                 gone(&folder, fs::remove_dir)?;
             }
@@ -262,13 +302,7 @@ mod tests {
     fn makes_a_home_only_its_owner_can_open() {
         let dir = tempfile::tempdir().expect("a folder");
         let home = Home::at(&dir.path().join("home")).expect("a home");
-        for folder in [
-            home.root().to_owned(),
-            home.node(),
-            home.locks(),
-            home.backups(),
-            home.servers(),
-        ] {
+        for folder in home.folders().into_iter().chain([home.root().to_owned()]) {
             assert_eq!(mode(&folder), 0o700, "{}", folder.display());
         }
         Home::at(home.root()).expect("the same home opens again");
@@ -290,12 +324,17 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("home");
         let home = Home::at(&root).expect("a home");
+        let id = RecordId::from_parts(1, [1; 10]);
+        for folder in [home.keys(&id), home.run(&id)] {
+            fs::create_dir(&folder).expect("made");
+            fs::write(folder.join("key"), "").expect("written");
+        }
         for path in [
             home.config(),
             home.database(),
             home.lock("setup"),
             home.web_sign_in(4711),
-            home.proof(&RecordId::from_parts(1, [1; 10])),
+            home.proof(&id),
             home.backups().join("anyrig-version-1.db"),
         ] {
             fs::write(path, "").expect("written");
@@ -305,13 +344,15 @@ mod tests {
 
         let home = Home::at(&root).expect("a home");
         let (photo, copy) = (root.join("photo.jpg"), home.backups().join("work.tar"));
-        fs::write(&photo, "").expect("written");
-        fs::write(&copy, "").expect("written");
+        let other = home.all_keys().join("of-my-own");
+        for path in [&photo, &copy, &other] {
+            fs::write(path, "").expect("written");
+        }
         assert_eq!(
             home.purge().expect("purged"),
-            [root.join("backups"), photo.clone()]
+            [root.join("backups"), root.join("keys"), photo.clone()]
         );
-        assert!(photo.exists() && copy.exists());
+        assert!(photo.exists() && copy.exists() && other.exists());
     }
 
     #[test]

@@ -3,6 +3,8 @@
 
 mod failure;
 
+use std::fmt;
+
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -30,6 +32,36 @@ pub struct Abilities {
     pub end_moves: bool,
     /// After its own end something still bills, such as a disk or an address, until anyrig deletes it.
     pub bills_after_own_end: bool,
+    /// A start can put the [`Keys`] on the server, so that ssh knows whom it reaches from the first
+    /// connection on. Without that nobody could tell the server from another one, and none is started.
+    pub takes_keys: bool,
+}
+
+/// What a server gets with its start, so that only anyrig comes in and no other server can take its place.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Keys {
+    /// The one public key that opens the server, as a line of `authorized_keys`.
+    pub login: String,
+    /// The private key by which the server shows who it is, as `ssh-keygen` writes one. The server has to
+    /// use it before it answers ssh for the first time.
+    pub host: String,
+}
+
+impl fmt::Debug for Keys {
+    /// Without the private one, which would otherwise stand in a log or in the message of a failed test.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Keys");
+        shown.field("login", &self.login).finish_non_exhaustive()
+    }
+}
+
+/// Where ssh answers on a server, and as whom to log in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Address {
+    /// An IP address or a name.
+    pub host: String,
+    pub port: u16,
+    pub user: String,
 }
 
 /// One type of server that can be started in a region, with its price.
@@ -53,6 +85,7 @@ pub struct Order {
     pub capacity: Capacity,
     /// When the server must have ended by itself.
     pub end: Timestamp,
+    pub keys: Keys,
 }
 
 /// A server as the provider describes it.
@@ -97,6 +130,9 @@ pub trait Provider: Send + Sync {
 
     /// The server with exactly this ID, while it runs.
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure>;
+
+    /// Where ssh answers on this server. `None` while it has no address yet.
+    async fn address(&self, id: &str) -> Result<Option<Address>, Failure>;
 
     /// Reads back, from the server or its provider, when it will end by itself. `None` when no end is
     /// set. It never repeats what anyrig asked for.

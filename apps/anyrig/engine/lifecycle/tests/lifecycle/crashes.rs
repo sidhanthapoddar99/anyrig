@@ -10,17 +10,25 @@ use jiff::SignedDuration;
 
 use crate::rig::{HOURS, Rig, request};
 
-const START: [&str; 7] = [
+const START: [&str; 9] = [
     "start.recorded",
     "start.proof-written",
+    "start.keys-made",
     "start.asked",
     "start.id-written",
     "start.pending",
+    "start.answered",
     "start.marked",
     "start.proved",
 ];
 const EXTEND: [&str; 3] = ["extend.reserved", "extend.moved", "extend.proved"];
-const END: [&str; 4] = ["end.recorded", "end.asked", "end.gone", "end.closed"];
+const END: [&str; 5] = [
+    "end.recorded",
+    "end.asked",
+    "end.gone",
+    "end.closed",
+    "end.key-deleted",
+];
 
 pub(crate) fn rig_of_the_parent() -> Option<Rig> {
     child::is_child().then(|| Rig::at(&PathBuf::from(env::var_os("TEST_HOME").expect("a home"))))
@@ -69,7 +77,10 @@ async fn a_start_killed_at_any_step_leaves_nothing_behind() {
         let id = rig.only_server();
         match (step, rig.recover().await.as_slice()) {
             // Nobody can tell yet whether the provider was asked, so the money stays reserved.
-            ("start.recorded" | "start.proof-written", [Outcome::Unsettled(refusal)]) => {
+            (
+                "start.recorded" | "start.proof-written" | "start.keys-made",
+                [Outcome::Unsettled(refusal)],
+            ) => {
                 assert_eq!(refusal.cause, Cause::CannotTell);
                 rig.fake
                     .pass_time(SignedDuration::from_hours(HOURS) + SignedDuration::from_mins(1));
@@ -78,7 +89,10 @@ async fn a_start_killed_at_any_step_leaves_nothing_behind() {
             ("start.proved", [Outcome::Fine]) => {
                 rig.life().end(&id).await.map(drop).expect("ended")
             }
-            ("start.asked" | "start.id-written" | "start.pending", [Outcome::Ended]) => {}
+            (
+                "start.asked" | "start.id-written" | "start.pending" | "start.answered",
+                [Outcome::Ended],
+            ) => {}
             // Its proof had passed and only the record did not say so.
             ("start.marked", [Outcome::Ended]) => {}
             (step, outcome) => panic!("{step}: {outcome:?}"),
@@ -116,8 +130,11 @@ async fn an_end_killed_at_any_step_is_finished_by_the_next_command() {
         rig.fake.pass_time(SignedDuration::from_hours(1));
         at(&rig, "ends", step).kill();
         rig.assert_nothing_lost();
-        if step == "end.closed" {
-            // All is done, and only the proof is still there.
+        // Nobody may lose the key of a server that may still run.
+        let has_key = rig.home.keys(&id).join("key").exists();
+        assert_eq!(has_key, step != "end.key-deleted", "{step}");
+        if ["end.closed", "end.key-deleted"].contains(&step) {
+            // The server is gone, and the proof still brings the next command back for the rest.
             assert_eq!(rig.server(&id).state, ServerState::Gone);
             assert!(rig.home.proof(&id).exists());
             assert_eq!(rig.recover().await, []);

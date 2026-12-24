@@ -124,7 +124,7 @@
           "const": "key-taken"
         },
         {
-          "description": "The server of this request key cannot be used, and it is not gone yet.",
+          "description": "The server cannot be used: its end is not proved or has passed, and it is not gone yet.",
           "type": "string",
           "const": "not-healthy"
         },
@@ -202,6 +202,36 @@
           "description": "The provider cannot do that.",
           "type": "string",
           "const": "unsupported"
+        },
+        {
+          "description": "The system's own ssh or ssh-keygen is missing.",
+          "type": "string",
+          "const": "no-ssh"
+        },
+        {
+          "description": "ssh could not reach the server, so nothing ran there.",
+          "type": "string",
+          "const": "no-connection"
+        },
+        {
+          "description": "The connection broke while the command ran. It may still run on the server.",
+          "type": "string",
+          "const": "connection-lost"
+        },
+        {
+          "description": "The server showed another host key than its own, so nothing was sent to it.",
+          "type": "string",
+          "const": "host-key"
+        },
+        {
+          "description": "The folder for the command is not on the server, so nothing ran.",
+          "type": "string",
+          "const": "no-folder"
+        },
+        {
+          "description": "The server is gone, and its key could not be deleted here.",
+          "type": "string",
+          "const": "key-left"
         },
         {
           "description": "The update could not be found, checked or installed.",

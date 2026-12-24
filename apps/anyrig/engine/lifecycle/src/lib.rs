@@ -8,6 +8,8 @@
 //!   lock proves that a start is no longer at work.
 //! - "I could not find out" is an error, never "it is gone".
 //! - Only a server that a proof on this computer names is ever ended or changed.
+//! - A start gives back only a server on which ssh works, with the host key it was given, and which has proved
+//!   that it ends by itself. Any other one is ended again.
 //!
 //! And one about money: it is set aside before the provider is asked, in the same change of the database
 //! that found room for it under every cap. Ending a server never asks for a cap.
@@ -16,6 +18,7 @@ mod end;
 mod extend;
 mod key;
 mod proof;
+mod reach;
 mod recover;
 mod request;
 mod start;
@@ -23,6 +26,7 @@ mod stop;
 
 use std::time::Duration;
 
+use anyrig_access::{Access, LIMITS, Limits};
 use anyrig_base::{clock::Clock, home::Home, lock::Lock};
 use anyrig_caps::{Book, Room};
 use anyrig_config::Config;
@@ -39,6 +43,7 @@ use jiff::{SignedDuration, tz::TimeZone};
 
 pub use end::Ended;
 pub use extend::Longer;
+pub use reach::Progress;
 pub use recover::{Outcome, Recovered};
 pub use request::{Quote, Request, SHORTEST};
 pub use start::Started;
@@ -49,8 +54,9 @@ const PAUSE: SignedDuration = SignedDuration::from_secs(10);
 const TRIES: u32 = 30;
 
 /// How long a repeated request should wait for the first one, which may still be at its start. Longer than
-/// a start takes that has to look for its server.
-pub const PATIENCE: Duration = Duration::from_mins(5);
+/// a start takes that has to look for its server and to wait until ssh works on it.
+pub const PATIENCE: Duration = Duration::from_mins(8);
+const _: () = assert!(PATIENCE.as_secs() > LIMITS.boot.as_secs().unsigned_abs());
 
 /// What every step needs: whose home and records these are, which caps hold, and which provider to ask.
 pub struct Lifecycle<'a> {
@@ -65,12 +71,20 @@ pub struct Lifecycle<'a> {
     pub provider: &'a dyn Provider,
     /// How long a request waits for the first one with the same key, in real time.
     pub patience: Duration,
+    /// How long ssh may take.
+    pub limits: Limits,
+    /// Hears how far a start is, because it can take minutes.
+    pub progress: &'a (dyn Fn(Progress) + Sync),
 }
 
 impl Lifecycle<'_> {
     /// Held through one server's start, extend, end or recovery.
     fn lock(&self, id: &str) -> Result<Lock, Refusal> {
         Lock::take_or_refuse(&self.home.lock(id), "changing this server")
+    }
+
+    fn access(&self, id: &RecordId) -> Access {
+        Access::new(self.home, id, self.limits)
     }
 
     /// Writes the server's record as it stands now.

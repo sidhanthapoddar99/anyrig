@@ -55,8 +55,13 @@ pub enum Body {
 pub struct Run {
     pub server: RecordId,
     pub command: Vec<String>,
+    /// The folder on the server that was named for it. Without one it ran in the user's home there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// When it ended, or when anyrig lost sight of it.
     #[schemars(with = "Option<String>")]
     pub ended_at: Option<Timestamp>,
+    /// Its own code. Nothing while it runs, and nothing when nobody saw how it ended.
     pub exit_code: Option<i32>,
 }
 

@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyrig_base::{home::Home, random, steps};
 use anyrig_config::{Account, Config};
-use anyrig_lifecycle::{Quote, Request, Started, Stop};
+use anyrig_lifecycle::{Lifecycle, Progress, Quote, Request, Started, Stop};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
@@ -21,7 +21,7 @@ use serde::Serialize;
 use crate::{
     ask::Consent,
     engine::{self, CapLeft, Engine, Settled, caps},
-    given,
+    find, given,
     output::{Answer, Output},
     signals,
     table::facts,
@@ -104,6 +104,8 @@ pub(crate) struct Rented {
     pub(crate) most_it_can_cost: Option<Usd>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub(crate) caps: Vec<CapLeft>,
+    /// The other open servers with the same name, so that only an ID tells them apart.
+    pub(crate) same_name: Vec<RecordId>,
     /// What earlier programs had left halfway. A plan settles nothing.
     pub(crate) settled: Vec<Settled>,
     /// The computer that asked for it.
@@ -118,7 +120,7 @@ pub(crate) enum Outcome {
     /// Nothing was started. With an ID, the request key has this server already, and asking for it gives it
     /// back when it still runs.
     Planned,
-    /// It was started, and it proved that it ends by itself.
+    /// It was started, ssh works on it, and it proved that it ends by itself.
     Started,
     /// The request key had this server already, and it still runs. Nothing was started.
     Reused,
@@ -143,7 +145,20 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         false => Some(Consent::of(up.yes, output)?),
     };
     let engine = Engine::open(home, config)?;
-    let life = engine.life(&*provider);
+    let say = |progress| {
+        if !output.json {
+            output.note(match progress {
+                Progress::Made => "the server is made. Waiting until ssh works on it",
+                Progress::Answered => {
+                    "ssh works. Asking the server to prove that it ends by itself"
+                }
+            });
+        }
+    };
+    let life = Lifecycle {
+        progress: &say,
+        ..engine.life(&*provider)
+    };
     engine::run(async {
         let Some(consent) = consent else {
             let quote = life.quote(&request).await?;
@@ -341,8 +356,11 @@ impl Rented {
             let what = format!("Record {} is no server", record.id);
             return Err(Refusal::internal(what));
         };
+        let mut same_name = find::open_with_name(engine, &record.name)?;
+        same_name.retain(|id| *id != record.id);
         Ok(Self {
             outcome: Outcome::Planned,
+            same_name,
             id: Some(record.id),
             name: record.name,
             description: record.description,
@@ -393,6 +411,16 @@ impl Rented {
         let most = most.map_or_else(|| "not known".to_owned(), cost);
         lines.push(("Most it can cost", most));
         lines.extend(caps(&self.caps));
+        if !self.same_name.is_empty() {
+            let ids: Vec<_> = self.same_name.iter().map(RecordId::as_str).collect();
+            let has = if ids.len() == 1 {
+                "an open server has this name already"
+            } else {
+                "open servers have this name already"
+            };
+            let what = format!("{has}, so use IDs to tell them apart: {}", ids.join(", "));
+            lines.push(("Same name", what));
+        }
         facts(&lines)
     }
 }
@@ -409,8 +437,8 @@ impl Answer for Rented {
                  nothing new starts.\n"
             ),
             Outcome::Started => format!(
-                "\n{name} was started. It proved that it ends by itself: {}.\nIts ID is {id}. End it sooner: \
-                 anyrig down {id}\n",
+                "\n{name} was started. It proved that it ends by itself: {}.\nIts ID is {id}.\nOpen a shell on \
+                 it: anyrig ssh {id}\nEnd it sooner: anyrig down {id}\n",
                 self.when(end)
             ),
             Outcome::Reused => format!(

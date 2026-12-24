@@ -10,19 +10,20 @@ use schemars::{Schema, schema_for};
 use serde::Serialize;
 
 use crate::commands::{
-    config::Settings, down::Downed, extend::Extended, history::Past, ps::Listed, serve::Serving,
-    status::Status, uninstall::Uninstalled, up::Rented, update::Updated,
+    config::Settings, down::Downed, exec::Executed, extend::Extended, history::Past, ps::Listed,
+    serve::Serving, status::Status, uninstall::Uninstalled, up::Rented, update::Updated,
 };
 
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 14] = [
+    let all: [(&str, Schema); 15] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
         ("extend", schema_for!(Envelope<Extended>)),
         ("down", schema_for!(Envelope<Downed>)),
+        ("exec", schema_for!(Envelope<Executed>)),
         ("history", schema_for!(Envelope<Past>)),
         ("status", schema_for!(Envelope<Status>)),
         ("config-show", schema_for!(Envelope<Settings>)),

@@ -306,6 +306,7 @@ impl Samples<'_> {
         let run = Run {
             server: id,
             command: command.iter().map(|word| (*word).to_owned()).collect(),
+            folder: Some(format!("~/{name}")),
             ended_at: ended.then(|| at(until - 2)),
             exit_code: ended.then_some(i32::from(work == 4)),
         };

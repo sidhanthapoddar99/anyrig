@@ -12,6 +12,7 @@ anyrig-provider-contract.workspace = true
 anyrig-types.workspace = true
 async-trait.workspace = true
 jiff.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

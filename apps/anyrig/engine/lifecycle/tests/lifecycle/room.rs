@@ -1,7 +1,7 @@
 //! What a start and an extension allow is exactly what the screens show as left, to the millionth of a
 //! dollar, whatever the records hold.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, thread};
 
 use anyrig_base::random;
 use anyrig_fake::{NAME, PRICE, REGION, TYPE};
@@ -16,9 +16,13 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
-use crate::rig::{Rig, request};
+use crate::{
+    races::wait_for,
+    rig::{Rig, request},
+};
 
 const ROUNDS: u64 = 300;
+const SIDE_BY_SIDE: usize = 8;
 const ZONES: [&str; 4] = ["UTC", "Asia/Kolkata", "America/New_York", "Pacific/Apia"];
 const HOUR: u64 = 3600;
 const DAY: u64 = 24 * HOUR;
@@ -28,6 +32,24 @@ const PROFILES: [&str; 3] = ["test", "other", "stray"];
 const ROWS: usize = 6;
 /// Those that cover the server of a request.
 const COVERING: [usize; 4] = [0, 1, 4, 5];
+
+/// How often each way was walked.
+#[derive(Debug, Default)]
+struct Counts {
+    through: u32,
+    refused: u32,
+    unknown: u32,
+}
+
+impl Counts {
+    fn and(self, other: Self) -> Self {
+        Self {
+            through: self.through + other.through,
+            refused: self.refused + other.refused,
+            unknown: self.unknown + other.unknown,
+        }
+    }
+}
 
 /// The same numbers on every run, for the same seed.
 struct Dice(u64);
@@ -141,6 +163,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
         server: id,
         command: vec!["true".to_owned()],
         ended_at: None,
+        folder: None,
         exit_code: None,
     };
     let run = put(rig, profile, created, changed, Body::Run(run));
@@ -238,66 +261,82 @@ fn exact(dice: &mut Dice, snapshot: &Snapshot, adds: Usd) -> ([Option<Usd>; ROWS
     (caps, target)
 }
 
-#[tokio::test]
-async fn a_start_and_an_extension_find_exactly_the_room_that_the_screens_show() {
-    let (mut through, mut refused, mut unknown) = (0, 0, 0);
-    for round in 1..=ROUNDS {
-        let mut dice = Dice(round.wrapping_mul(0x2545_f491_4f6c_dd1d));
-        let mut rig = Rig::new();
-        rig.zone = TimeZone::get(dice.of(&ZONES)).expect("a zone");
-        rig.fake.pass_time(dice.seconds(400 * DAY));
-        let now = rig.end_time(0);
-        for _ in 0..dice.below(9) {
-            old_server(&rig, &mut dice, now);
-        }
-        set_caps(&mut rig, [None; ROWS]);
-
-        let request = Request {
-            // An hour is the shortest that a server may be asked for, and a day the longest.
-            time: SignedDuration::from_hours(1) + dice.seconds(DAY - 3601),
-            ..request()
-        };
-
-        let adds = PRICE.per_hour_for(request.time).expect("a small sum");
-        let (mut caps, target) = exact(&mut dice, &rig.snapshot(), adds);
-
-        // A millionth less than it needs.
-        let fits = caps[target];
-        caps[target] = fits.map(|cap| cap.less(Usd::from_micros(1)));
-        set_caps(&mut rig, caps);
-        let before = rig.snapshot();
-        let promise = promised(&before, adds);
-        assert!(promise.is_err(), "round {round}");
-        assert_kept(&promise, &rig.life().start(&request).await, "too little");
-        assert_eq!(rig.fake.starts(), 0, "round {round}");
-
-        caps[target] = fits;
-        set_caps(&mut rig, caps);
-        let before = rig.snapshot();
-        let promise = promised(&before, adds);
-        let started = rig.life().start(&request).await;
-        assert_kept(&promise, &started, &format!("round {round}, just enough"));
-        let Ok(Started { record, .. }) = started else {
-            assert_ne!(promise, Err([Cause::CapReached].as_slice()), "it did fit");
-            unknown += 1;
-            continue;
-        };
-        let after = rig.snapshot();
-        for row in COVERING {
-            let (before, after) = (&before.limits[row], &after.limits[row]);
-            assert_eq!(taken(after), taken(before) + adds.micros(), "round {round}");
-        }
-        assert_eq!(after.limits[target].left, Some(Usd::ZERO), "round {round}");
-        through += 1;
-
-        refused += extend(&mut rig, &mut dice, &record, round).await;
-        rig.life().end(&record.id).await.expect("ended");
-    }
+#[test]
+fn a_start_and_an_extension_find_exactly_the_room_that_the_screens_show() {
+    // Each round has a home and a cloud of its own, so they can run side by side.
+    let counts = thread::scope(|scope| {
+        let all: Vec<_> = (0..SIDE_BY_SIDE)
+            .map(|which| {
+                scope.spawn(move || {
+                    let mut its = Counts::default();
+                    for number in (1..=ROUNDS).skip(which).step_by(SIDE_BY_SIDE) {
+                        wait_for(round(number, &mut its));
+                    }
+                    its
+                })
+            })
+            .collect();
+        let all = all.into_iter().map(|one| one.join().expect("no panic"));
+        all.fold(Counts::default(), Counts::and)
+    });
     // Every way is walked often, or this test proves little.
     assert!(
-        through > 120 && refused > 100 && unknown > 30,
-        "{through} {refused} {unknown}"
+        counts.through > 120 && counts.refused > 100 && counts.unknown > 30,
+        "{counts:?}"
     );
+}
+
+async fn round(round: u64, counts: &mut Counts) {
+    let mut dice = Dice(round.wrapping_mul(0x2545_f491_4f6c_dd1d));
+    let mut rig = Rig::new();
+    rig.zone = TimeZone::get(dice.of(&ZONES)).expect("a zone");
+    rig.fake.pass_time(dice.seconds(400 * DAY));
+    let now = rig.end_time(0);
+    for _ in 0..dice.below(9) {
+        old_server(&rig, &mut dice, now);
+    }
+    set_caps(&mut rig, [None; ROWS]);
+
+    let request = Request {
+        // An hour is the shortest that a server may be asked for, and a day the longest.
+        time: SignedDuration::from_hours(1) + dice.seconds(DAY - 3601),
+        ..request()
+    };
+
+    let adds = PRICE.per_hour_for(request.time).expect("a small sum");
+    let (mut caps, target) = exact(&mut dice, &rig.snapshot(), adds);
+
+    // A millionth less than it needs.
+    let fits = caps[target];
+    caps[target] = fits.map(|cap| cap.less(Usd::from_micros(1)));
+    set_caps(&mut rig, caps);
+    let before = rig.snapshot();
+    let promise = promised(&before, adds);
+    assert!(promise.is_err(), "round {round}");
+    assert_kept(&promise, &rig.life().start(&request).await, "too little");
+    assert_eq!(rig.fake.starts(), 0, "round {round}");
+
+    caps[target] = fits;
+    set_caps(&mut rig, caps);
+    let before = rig.snapshot();
+    let promise = promised(&before, adds);
+    let started = rig.life().start(&request).await;
+    assert_kept(&promise, &started, &format!("round {round}, just enough"));
+    let Ok(Started { record, .. }) = started else {
+        assert_ne!(promise, Err([Cause::CapReached].as_slice()), "it did fit");
+        counts.unknown += 1;
+        return;
+    };
+    let after = rig.snapshot();
+    for row in COVERING {
+        let (before, after) = (&before.limits[row], &after.limits[row]);
+        assert_eq!(taken(after), taken(before) + adds.micros(), "round {round}");
+    }
+    assert_eq!(after.limits[target].left, Some(Usd::ZERO), "round {round}");
+    counts.through += 1;
+
+    counts.refused += extend(&mut rig, &mut dice, &record, round).await;
+    rig.life().end(&record.id).await.expect("ended");
 }
 
 /// Extends the server with a millionth too little under one cap, and then with just enough. Gives how many

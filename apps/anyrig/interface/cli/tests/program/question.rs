@@ -1,14 +1,11 @@
 //! The question before anything that costs money, in a real terminal.
 
-// The terminal's own tests use the rest of it.
-#[allow(dead_code)]
-#[path = "../../../tui/src/testing/pty.rs"]
-mod pty;
-
 use anyrig_types::cause::Cause;
-use pty::Pty;
 
-use crate::computer::{CONFIG, Computer, text, write_config};
+use crate::{
+    computer::{CONFIG, Computer, text, write_config},
+    pty::Pty,
+};
 
 const SIZE: (u16, u16) = (160, 50);
 const ASKS: &str = "Type y for yes: ";
@@ -112,7 +109,8 @@ fn a_price_that_rises_behind_the_question_is_refused() {
 /// Somebody who has nothing but the help gets a server started and ended.
 #[test]
 fn the_help_alone_is_enough() {
-    let computer = Computer::new();
+    let mut computer = Computer::new();
+    computer.answers_ssh();
     let help = |words: &[&str]| text(&computer.run(words).stdout).to_owned();
     // The config as the help writes it, for the one provider and the one region that a test may use.
     let first = help(&["up", "--help"]);

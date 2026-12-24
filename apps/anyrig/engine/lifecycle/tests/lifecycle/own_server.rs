@@ -3,7 +3,7 @@
 
 use anyrig_lifecycle::Lifecycle;
 use anyrig_provider_contract::{
-    Abilities, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider,
+    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider,
 };
 use anyrig_types::{cause::Cause, id::RecordId};
 use async_trait::async_trait;
@@ -33,6 +33,7 @@ impl Provider for OwnServer {
             own_end: OwnEnd::Never,
             end_moves: false,
             bills_after_own_end: false,
+            takes_keys: false,
         }
     }
 
@@ -54,6 +55,10 @@ impl Provider for OwnServer {
 
     async fn look(&self, _id: &str) -> Result<Option<Machine>, Failure> {
         Ok(None)
+    }
+
+    async fn address(&self, _id: &str) -> Result<Option<Address>, Failure> {
+        cannot()
     }
 
     async fn prove_end(&self, _id: &str) -> Result<Option<Timestamp>, Failure> {

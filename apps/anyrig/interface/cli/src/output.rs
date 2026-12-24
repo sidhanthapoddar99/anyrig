@@ -1,12 +1,17 @@
 //! How an answer reaches a person or a program.
 
 use std::{
+    ffi::OsString,
     io::{self, IsTerminal, Write},
     process::ExitCode,
 };
 
 use anyrig_inventory::view::Problem;
-use anyrig_types::{answer::Envelope, cause::Refusal, words::clean};
+use anyrig_types::{
+    answer::Envelope,
+    cause::{Cause, Refusal},
+    words::clean,
+};
 use serde::Serialize;
 
 /// What a command found out: its fields are the JSON answer, and `text` is what a person reads.
@@ -14,12 +19,37 @@ pub(crate) trait Answer: Serialize {
     fn text(&self) -> String;
 }
 
+/// What `anyrig exec` ends with when anyrig itself was asked wrongly or is broken. Its own codes for that are
+/// 1 and 2, and nearly every other program uses those too.
+pub(crate) const NOT_THE_COMMAND: u8 = 125;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Output {
     pub(crate) json: bool,
+    /// The exit code is that of a command on a server, unless anyrig itself fails.
+    pub(crate) is_exec: bool,
 }
 
 impl Output {
+    /// What the words of the command line ask for. Those behind two dashes are for another program.
+    pub(crate) fn for_words(words: &[OsString]) -> Self {
+        let own = || words.iter().skip(1).take_while(|word| *word != "--");
+        Self {
+            json: own().any(|word| word == "--json"),
+            is_exec: own()
+                .find(|word| !word.as_encoded_bytes().starts_with(b"-"))
+                .is_some_and(|word| word == "exec"),
+        }
+    }
+
+    /// The exit code for this cause.
+    pub(crate) fn code(self, cause: Cause) -> u8 {
+        match cause {
+            Cause::Internal | Cause::Usage if self.is_exec => NOT_THE_COMMAND,
+            cause => cause.exit_code(),
+        }
+    }
+
     pub(crate) fn answer(self, answer: &impl Answer) -> Result<(), Refusal> {
         if self.json {
             self.print(&json(&Envelope::new(Ok(answer)))?);
@@ -31,7 +61,7 @@ impl Output {
 
     /// Says why, and gives the exit code for it.
     pub(crate) fn refuse(self, refusal: Refusal) -> ExitCode {
-        let code = ExitCode::from(refusal.cause.exit_code());
+        let code = ExitCode::from(self.code(refusal.cause));
         if self.json {
             if let Ok(text) = json(&Envelope::<()>::new(Err(refusal))) {
                 self.print(&text);
@@ -46,6 +76,11 @@ impl Output {
     /// One line beside the answer. It never goes where a program reads.
     pub(crate) fn note(self, text: &str) {
         let _ = writeln!(io::stderr(), "anyrig: {text}");
+    }
+
+    /// The same, while a shell on a server has the terminal.
+    pub(crate) fn note_in_a_shell(self, text: &str) {
+        let _ = write!(io::stderr(), "\r\nanyrig: {text}\r\n");
     }
 
     /// Whether a person sees both the answer and the notes.

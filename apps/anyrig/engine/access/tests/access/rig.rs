@@ -1,0 +1,229 @@
+//! One server at the fake provider with its record, as a start leaves it.
+
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    fs,
+    io::{self, Write},
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted};
+use anyrig_base::{clock::Clock, home::Home, node::Node, random, stop::Asked};
+use anyrig_fake::{Doors, Fake, NAME, Operation, PRICE, REGION, TYPE, Trouble};
+use anyrig_provider_contract::{Order, Provider};
+use anyrig_store::Store;
+use anyrig_types::{
+    cause::Refusal,
+    id::NodeId,
+    record::{Body, RECORD_VERSION, Record, Run},
+    server::{Account, Capacity, Server, ServerState},
+};
+use jiff::SignedDuration;
+
+/// Short, so that what never comes is given up within a test. A computer that runs many tests at once still
+/// answers well within them.
+const SHORT: Limits = Limits {
+    connect: Duration::from_secs(3),
+    answer: Duration::from_secs(1),
+    stop: Duration::from_millis(400),
+    ..LIMITS
+};
+
+pub(crate) struct Rig {
+    /// Ends before the folder goes.
+    pub(crate) doors: Doors,
+    pub(crate) home: Home,
+    pub(crate) store: Store,
+    pub(crate) fake: Fake,
+    pub(crate) node: NodeId,
+    pub(crate) record: Record,
+    pub(crate) limits: Limits,
+    /// The key that opens the server.
+    pub(crate) login: String,
+    _dir: tempfile::TempDir,
+}
+
+/// Everything that was written into it so far.
+#[derive(Clone, Default)]
+pub(crate) struct Heard(Arc<Mutex<Vec<u8>>>);
+
+impl Rig {
+    pub(crate) async fn new() -> Self {
+        Self::with(None).await
+    }
+
+    pub(crate) async fn with(trouble: Option<Trouble>) -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let fake = Fake::at(home.root());
+        let doors = fake.answer_ssh(1);
+        let store = Store::open(&home).expect("a database");
+        let node = Node::load(&home).expect("a node").id;
+        if let Some(trouble) = trouble {
+            fake.make_trouble(Operation::Start, trouble);
+        }
+        let (record, login) = rent(&home, &fake, &node).await;
+        store.write(|write| write.put(&record)).expect("written");
+        Self {
+            doors,
+            home,
+            store,
+            fake,
+            node,
+            record,
+            limits: SHORT,
+            login,
+            _dir: dir,
+        }
+    }
+
+    pub(crate) fn host(&self) -> Host<'_> {
+        Host {
+            home: &self.home,
+            store: &self.store,
+            node: &self.node,
+            clock: &self.fake,
+            record: &self.record,
+            limits: self.limits,
+        }
+    }
+
+    pub(crate) fn access(&self) -> Access {
+        Access::new(&self.home, &self.record.id, SHORT)
+    }
+
+    pub(crate) async fn try_run(&self, words: &[&str]) -> Result<Ran, Refusal> {
+        self.run_with(words, None, Ends::default(), &Asked::default())
+            .await
+    }
+
+    pub(crate) async fn run_with(
+        &self,
+        words: &[&str],
+        folder: Option<&str>,
+        ends: Ends,
+        asked: &Asked,
+    ) -> Result<Ran, Refusal> {
+        let command: Vec<OsString> = words.iter().map(OsString::from).collect();
+        let wanted = Wanted {
+            command: &command,
+            folder: folder.map(str::as_ref),
+        };
+        self.host().run(&wanted, ends, asked).await
+    }
+
+    /// Runs it, and gives its code with what it printed.
+    pub(crate) async fn run(&self, words: &[&str]) -> (u8, String, String) {
+        let ran = self.try_run(words).await.expect("it ran");
+        assert!(ran.is_whole);
+        (ran.exit_code, read(&ran.stdout), read(&ran.stderr))
+    }
+
+    /// The records of what ran, oldest first.
+    pub(crate) fn runs(&self) -> Vec<(Record, Run)> {
+        let all = self.store.list(false).expect("read").sound;
+        let run = |record: Record| match record.body.clone() {
+            Body::Run(run) => Some((record, run)),
+            _ => None,
+        };
+        all.into_iter().filter_map(run).collect()
+    }
+}
+
+/// What a start does, without its proofs.
+async fn rent(home: &Home, fake: &Fake, node: &NodeId) -> (Record, String) {
+    let now = fake.now();
+    let id = random::record_id(now).expect("an ID");
+    let access = Access::new(home, &id, SHORT);
+    let end = now + SignedDuration::from_hours(2);
+    let order = Order {
+        tag: id.clone(),
+        name: "demo".to_owned(),
+        server_type: TYPE.to_owned(),
+        region: REGION.to_owned(),
+        capacity: Capacity::OnDemand,
+        end,
+        keys: access.make_keys().await.expect("keys"),
+    };
+    let login = order.keys.login.clone();
+    let machine = fake.start(&order).await.expect("started");
+    let address = fake.address(&machine.id).await.expect("an answer");
+    access
+        .point_at(&address.expect("an address"))
+        .expect("written");
+    access.drop_host_key().expect("deleted");
+    let record = Record {
+        version: RECORD_VERSION,
+        id,
+        owner: node.clone(),
+        requester: node.clone(),
+        name: "demo".to_owned(),
+        description: String::new(),
+        project: Some("loom".to_owned()),
+        account: Account {
+            provider: NAME.to_owned(),
+            profile: "test".to_owned(),
+            account_id: "account-1".to_owned(),
+        },
+        labels: BTreeMap::new(),
+        created_at: now,
+        changed_at: now,
+        body: Body::Server(Server {
+            state: ServerState::Proved,
+            provider_id: Some(machine.id),
+            parts: machine.parts,
+            region: REGION.to_owned(),
+            server_type: TYPE.to_owned(),
+            capacity: Capacity::OnDemand,
+            price_per_hour: PRICE,
+            reserved_end: end,
+            proved_end: Some(end),
+            started_at: Some(machine.started_at),
+            gone_at: None,
+            request: None,
+        }),
+    };
+    (record, login)
+}
+
+pub(crate) fn read(path: &Path) -> String {
+    String::from_utf8(fs::read(path).expect("it is kept")).expect("text")
+}
+
+impl Heard {
+    pub(crate) fn end(&self) -> Option<Box<dyn Write + Send>> {
+        Some(Box::new(self.clone()))
+    }
+
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        self.0.lock().expect("no panic").clone()
+    }
+
+    /// Returns once this was written.
+    pub(crate) async fn hears(&self, text: &str) {
+        let has = |all: &[u8]| all.windows(text.len()).any(|part| part == text.as_bytes());
+        let looks = async {
+            while !has(&self.bytes()) {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        };
+        let most = Duration::from_secs(20);
+        tokio::time::timeout(most, looks)
+            .await
+            .unwrap_or_else(|_| panic!("{text:?} never came"));
+    }
+}
+
+impl Write for Heard {
+    fn write(&mut self, piece: &[u8]) -> io::Result<usize> {
+        self.0.lock().expect("no panic").extend_from_slice(piece);
+        Ok(piece.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}

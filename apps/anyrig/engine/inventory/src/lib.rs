@@ -9,7 +9,7 @@ mod spending;
 pub mod standing;
 pub mod view;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use anyrig_base::{clock::Clock, home::Home, node::Node, proof::Proof};
 use anyrig_caps::{Book, Cost, Money, sum};
@@ -141,7 +141,7 @@ impl Inventory {
                 newer: (self.program.newer)(&self.home),
                 home: self.home.root().display().to_string(),
             },
-            runs: runs(&records.sound, &names),
+            runs: runs(&records.sound, &names, &self.home),
             copies: copies(&records.sound, &names),
             spending: Spending {
                 at_least: spending.at_least || is_lost,
@@ -229,7 +229,8 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
     }
 }
 
-fn runs(records: &[Record], names: &BTreeMap<RecordId, String>) -> Vec<RunView> {
+fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> Vec<RunView> {
+    let kept = |path: PathBuf| path.exists().then(|| path.display().to_string());
     let mut out: Vec<_> = records
         .iter()
         .filter_map(|record| match &record.body {
@@ -240,9 +241,12 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>) -> Vec<RunView> 
                 project: record.project.clone(),
                 name: record.name.clone(),
                 command: run.command.clone(),
+                folder: run.folder.clone(),
                 started_at: record.created_at,
                 ended_at: run.ended_at,
                 exit_code: run.exit_code,
+                stdout: kept(home.stdout(&record.id)),
+                stderr: kept(home.stderr(&record.id)),
             }),
             _ => None,
         })

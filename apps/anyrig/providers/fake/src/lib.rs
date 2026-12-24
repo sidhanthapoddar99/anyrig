@@ -3,8 +3,11 @@
 //!
 //! Its whole cloud is one file, so a test can kill anyrig and then ask what the cloud still holds. Its
 //! clock moves only when a test moves it, or when anyrig waits.
+//!
+//! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
 mod cloud;
+mod doors;
 mod provider;
 
 use std::path::{Path, PathBuf};
@@ -16,6 +19,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
 pub use cloud::{Operation, Trouble};
+pub use doors::{Doors, PROMPT};
 
 pub const NAME: &str = "fake";
 pub const REGION: &str = "nowhere-1";
@@ -80,6 +84,20 @@ impl Fake {
         cloud.settle();
         self.save(&cloud);
         result
+    }
+
+    /// Answers ssh for this cloud's servers, for as long as the result lives. Up to `most` of them can run at
+    /// once. Without this no server ever gets an address, so no start succeeds.
+    pub fn answer_ssh(&self, most: usize) -> Doors {
+        let folder = self.file.with_file_name("fake-doors");
+        let doors = Doors::open(&folder, most);
+        self.with(|cloud| cloud.doors = doors.all());
+        doors
+    }
+
+    /// From now on it cannot give a server its keys with the start.
+    pub fn take_no_keys(&self) {
+        self.with(|cloud| cloud.takes_no_keys = true);
     }
 
     /// The next call of `on` runs into `trouble`. Several on one operation happen one after another.

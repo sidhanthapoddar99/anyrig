@@ -140,7 +140,7 @@
           "const": "key-taken"
         },
         {
-          "description": "The server of this request key cannot be used, and it is not gone yet.",
+          "description": "The server cannot be used: its end is not proved or has passed, and it is not gone yet.",
           "type": "string",
           "const": "not-healthy"
         },
@@ -220,6 +220,36 @@
           "const": "unsupported"
         },
         {
+          "description": "The system's own ssh or ssh-keygen is missing.",
+          "type": "string",
+          "const": "no-ssh"
+        },
+        {
+          "description": "ssh could not reach the server, so nothing ran there.",
+          "type": "string",
+          "const": "no-connection"
+        },
+        {
+          "description": "The connection broke while the command ran. It may still run on the server.",
+          "type": "string",
+          "const": "connection-lost"
+        },
+        {
+          "description": "The server showed another host key than its own, so nothing was sent to it.",
+          "type": "string",
+          "const": "host-key"
+        },
+        {
+          "description": "The folder for the command is not on the server, so nothing ran.",
+          "type": "string",
+          "const": "no-folder"
+        },
+        {
+          "description": "The server is gone, and its key could not be deleted here.",
+          "type": "string",
+          "const": "key-left"
+        },
+        {
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
@@ -238,7 +268,7 @@
           "const": "planned"
         },
         {
-          "description": "It was started, and it proved that it ends by itself.",
+          "description": "It was started, ssh works on it, and it proved that it ends by itself.",
           "type": "string",
           "const": "started"
         },
@@ -358,6 +388,13 @@
           "description": "The end that it was or would be asked for with. Money is set aside until then.",
           "type": "string"
         },
+        "same_name": {
+          "description": "The other open servers with the same name, so that only an ID tells them apart.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordId"
+          }
+        },
         "server_type": {
           "type": "string"
         },
@@ -382,6 +419,7 @@
         "price_per_hour",
         "reserved_end",
         "caps",
+        "same_name",
         "settled",
         "requester"
       ]
@@ -429,6 +467,11 @@
           "description": "It may still cost money. The next start tries again.",
           "type": "string",
           "const": "unsettled"
+        },
+        {
+          "description": "It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.",
+          "type": "string",
+          "const": "key-left"
         }
       ]
     },

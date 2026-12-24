@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use anyrig_base::{files, proof::Proof, random, steps};
 use anyrig_caps::Room;
-use anyrig_provider_contract::{Machine, Order};
+use anyrig_provider_contract::{Keys, Machine, Order};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -14,7 +14,7 @@ use anyrig_types::{
 };
 
 use crate::{
-    Lifecycle, PAUSE, Request, Stop, key, not_a_server,
+    Lifecycle, PAUSE, Progress, Request, Stop, key, not_a_server,
     proof::fits,
     request::{most, within},
     server_mut,
@@ -24,7 +24,7 @@ use crate::{
 /// How often a server is looked for after the answer to its start was lost.
 const SEARCHES: u32 = 6;
 
-/// A server that runs and has proved that it ends by itself.
+/// A server that answers ssh and has proved that it ends by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Started {
     pub record: Record,
@@ -37,8 +37,8 @@ pub struct Started {
 }
 
 impl Lifecycle<'_> {
-    /// Starts a server and returns its record once the server has proved that it ends by itself. A server
-    /// that cannot prove it is ended again. A request whose key has a server already gets that one.
+    /// Starts a server and returns its record once ssh works on it and it has proved that it ends by itself. A
+    /// server that does not do both is ended again. A request whose key has a server already gets that one.
     pub async fn start(&self, request: &Request) -> Result<Started, Refusal> {
         self.start_until(request, &Stop::default()).await
     }
@@ -102,17 +102,25 @@ impl Lifecycle<'_> {
             Ok(proof) => proof,
             Err(why) => {
                 // The provider was not asked, so nothing can run.
-                self.close(&mut record, self.clock.now(), Some(Usd::ZERO))?;
+                self.close_unasked(&mut record).await?;
                 return Err(why);
             }
         };
         steps::reached("start.proof-written");
+        let keys = match self.access(&record.id).make_keys().await {
+            Ok(keys) => keys,
+            Err(why) => {
+                self.close_unasked(&mut record).await?;
+                return Err(why);
+            }
+        };
+        steps::reached("start.keys-made");
         if stop.is_asked() {
-            self.close(&mut record, self.clock.now(), Some(Usd::ZERO))?;
+            self.close_unasked(&mut record).await?;
             return Err(nothing_started());
         }
 
-        let machine = self.ask(&mut record, &proof).await?;
+        let machine = self.ask(&mut record, &proof, keys).await?;
         steps::reached("start.asked");
         self.claim(&mut proof, &machine)?;
         steps::reached("start.id-written");
@@ -122,8 +130,20 @@ impl Lifecycle<'_> {
             return Err(self.end_stopped(&mut record).await);
         }
 
+        (self.progress)(Progress::Made);
+        if let Err(why) = self.reach(&record.id, &machine.id, stop).await {
+            return Err(if stop.is_asked() {
+                self.end_stopped(&mut record).await
+            } else {
+                self.end_unproved(&mut record, why.cause, why).await
+            });
+        }
+        steps::reached("start.answered");
+        (self.progress)(Progress::Answered);
         if let Err(why) = self.prove(&mut record, &machine).await {
-            return Err(self.end_unproved(&mut record, why).await);
+            return Err(self
+                .end_unproved(&mut record, Cause::EndNotProved, why)
+                .await);
         }
         steps::reached("start.proved");
         if stop.is_asked() {
@@ -162,7 +182,12 @@ impl Lifecycle<'_> {
     }
 
     /// Asks the provider for the server. When the answer is lost, it looks for the server by its tag.
-    async fn ask(&self, record: &mut Record, proof: &Proof) -> Result<Machine, Refusal> {
+    async fn ask(
+        &self,
+        record: &mut Record,
+        proof: &Proof,
+        keys: Keys,
+    ) -> Result<Machine, Refusal> {
         let tag = record.id.clone();
         let server = server_mut(record)?;
         let order = Order {
@@ -172,13 +197,14 @@ impl Lifecycle<'_> {
             region: server.region.clone(),
             capacity: server.capacity,
             end: server.reserved_end,
+            keys,
         };
         let failure = match self.provider.start(&order).await {
             Ok(machine) => return Ok(machine),
             Err(failure) => failure,
         };
         if !failure.may_have_happened() {
-            self.close(record, self.clock.now(), Some(Usd::ZERO))?;
+            self.close_unasked(record).await?;
             return Err(failure.into());
         }
         for _ in 0..SEARCHES {
@@ -230,11 +256,16 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// Ends a server that gave no proof, and says so whatever the end itself brings.
-    async fn end_unproved(&self, record: &mut Record, why: Refusal) -> Refusal {
+    /// Closes the record of a server that does not exist.
+    async fn close_unasked(&self, record: &mut Record) -> Result<(), Refusal> {
+        self.close(record, self.clock.now(), Some(Usd::ZERO)).await
+    }
+
+    /// Ends a server that cannot be used, for this cause, and says so whatever the end itself brings.
+    async fn end_unproved(&self, record: &mut Record, cause: Cause, why: Refusal) -> Refusal {
         match self.finish(record).await {
             Ok(_) => Refusal::new(
-                Cause::EndNotProved,
+                cause,
                 format!("{}. The server was ended", why.message),
                 why.fix,
             ),

@@ -322,6 +322,7 @@ fn a_run_names_its_server() {
             server,
             command: vec!["cargo".to_owned(), "test".to_owned()],
             ended_at: None,
+            folder: None,
             exit_code: None,
         }),
     );

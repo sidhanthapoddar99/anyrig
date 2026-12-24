@@ -24,6 +24,13 @@ pub(crate) struct Server {
     pub(crate) record: Option<Record>,
 }
 
+/// Which records to look through. A long history takes a while to read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Among {
+    Open,
+    All,
+}
+
 /// The servers with some labels.
 #[derive(Debug, Default)]
 pub(crate) struct Labelled {
@@ -52,6 +59,26 @@ impl Server {
             open: true,
             record: None,
         }
+    }
+
+    /// Its record, which a command on it needs, because only that says whether its end is proved.
+    pub(crate) fn on_record(self, engine: &Engine) -> Result<Record, Refusal> {
+        if let Some(record) = self.record {
+            return Ok(record);
+        }
+        if let Found::Whole(proof) = Proof::read(&engine.home, &self.id)?
+            && engine.store.get(&self.id)?.is_none()
+        {
+            return Err(proof.not_recorded());
+        }
+        Err(Refusal::new(
+            Cause::RecordDamaged,
+            format!(
+                "The record of server {} cannot be read, so nobody can tell whether it ends by itself",
+                self.id
+            ),
+            format!("End it by its ID: anyrig down {}", self.id),
+        ))
     }
 
     /// Its name with its ID, for a sentence.
@@ -94,10 +121,7 @@ fn by_id(engine: &Engine, id: &RecordId) -> Result<Server, Refusal> {
 /// error. That one never stands in for an open server whose name nobody can read, because "gone already" would
 /// then hide a server that still costs money.
 fn by_name(engine: &Engine, name: &str) -> Result<Server, Refusal> {
-    let mut all = all(engine)?;
-    all.known
-        .retain(|server| server.name.as_deref() == Some(name));
-    let (mut open, past): (Vec<_>, Vec<_>) = all.known.into_iter().partition(|one| one.open);
+    let mut open = called(engine, name, Among::Open)?.known;
     if open.len() > 1 {
         let ids: Vec<_> = open.iter().map(|one| one.id.to_string()).collect();
         return Err(Refusal::new(
@@ -113,9 +137,23 @@ fn by_name(engine: &Engine, name: &str) -> Result<Server, Refusal> {
     if let Some(server) = open.pop() {
         return Ok(server);
     }
-    let past = past.into_iter().max_by(|a, b| a.id.cmp(&b.id));
+    let all = called(engine, name, Among::All)?;
+    let past = all.known.into_iter().max_by(|a, b| a.id.cmp(&b.id));
     past.filter(|_| all.unknown.is_empty())
         .ok_or_else(|| none(&format!("No open server is called {name}"), &all.unknown))
+}
+
+fn called(engine: &Engine, name: &str, among: Among) -> Result<All, Refusal> {
+    let mut all = all(engine, among)?;
+    all.known
+        .retain(|server| server.name.as_deref() == Some(name));
+    Ok(all)
+}
+
+/// The IDs of the open servers with this name.
+pub(crate) fn open_with_name(engine: &Engine, name: &str) -> Result<Vec<RecordId>, Refusal> {
+    let all = called(engine, name, Among::Open)?.known.into_iter();
+    Ok(all.map(|server| server.id).collect())
 }
 
 /// The servers of this computer that carry every one of these labels.
@@ -123,7 +161,7 @@ pub(crate) fn labelled(
     engine: &Engine,
     labels: &BTreeMap<String, String>,
 ) -> Result<Labelled, Refusal> {
-    let all = all(engine)?;
+    let all = all(engine, Among::All)?;
     let mut found = Labelled {
         unknown: all.unknown,
         ..Labelled::default()
@@ -161,11 +199,18 @@ struct All {
 }
 
 /// Every server that this computer owns, from the records and from the proofs that have none.
-fn all(engine: &Engine) -> Result<All, Refusal> {
+fn all(engine: &Engine, among: Among) -> Result<All, Refusal> {
     // A start writes its record before its proof, so in this order none of them looks lost.
     let mut proofs = engine.home.proofs()?;
-    let records = engine.store.list(false)?;
+    let records = engine.store.list(among == Among::Open)?;
     proofs.retain(|id| !records.know(id));
+    if among == Among::Open {
+        // One whose record is closed is no open server.
+        let known = proofs.iter().map(|id| engine.store.get(id));
+        let known = known.collect::<Result<Vec<_>, _>>()?;
+        let mut known = known.into_iter();
+        proofs.retain(|_| known.next().flatten().is_none());
+    }
     let mut all = All {
         known: Vec::new(),
         unknown: Vec::new(),

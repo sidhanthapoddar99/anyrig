@@ -142,9 +142,18 @@ pub(super) fn runs() -> Vec<RunView> {
                 project: Some("loom".to_owned()),
                 name: name.to_owned(),
                 command: words.iter().map(|word| (*word).to_owned()).collect(),
+                folder: Some(format!("~/{name}")),
                 started_at: at(times.0),
                 ended_at: times.1.map(at),
                 exit_code: code,
+                stdout: Some(format!(
+                    "/home/me/.anyrig/runs/{}/stdout",
+                    record(100 + number)
+                )),
+                stderr: Some(format!(
+                    "/home/me/.anyrig/runs/{}/stderr",
+                    record(100 + number)
+                )),
             }
         };
     vec![

@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyrig_fake::Fake;
+use anyrig_fake::{Doors, Fake};
 use anyrig_types::{cause::Cause, record::Record};
 use serde_json::{Value, json};
 
@@ -30,10 +30,15 @@ region = \"nowhere-1\"
 day = 10
 ";
 
+/// The most servers that run at once in a test.
+const DOORS: usize = 6;
+
 /// Far longer than anything here takes, so only a real hang ends there.
 const LIMIT: Duration = Duration::from_secs(20);
 
 pub(crate) struct Computer {
+    /// Answers ssh for its servers. It has to end before its folder goes.
+    pub(crate) doors: Option<Doors>,
     pub(crate) dir: tempfile::TempDir,
     pub(crate) program: PathBuf,
 }
@@ -46,14 +51,25 @@ impl Computer {
         }
         let program = dir.path().join("bin/anyrig");
         copy(Path::new(env!("CARGO_BIN_EXE_anyrig")), &program);
-        Self { dir, program }
+        Self {
+            doors: None,
+            dir,
+            program,
+        }
     }
 
     /// One that can start servers at the fake provider.
     pub(crate) fn ready() -> Self {
-        let computer = Self::new();
+        let mut computer = Self::new();
         write_config(&computer, CONFIG);
+        computer.answers_ssh();
         computer
+    }
+
+    /// From now on ssh works on its servers.
+    pub(crate) fn answers_ssh(&mut self) {
+        self.result(&["status"]);
+        self.doors = Some(self.cloud().answer_ssh(DOORS));
     }
 
     /// The fake cloud, as somebody sees it who does not go through anyrig.
@@ -92,16 +108,8 @@ impl Computer {
         for old in [&reached, &go] {
             let _ = fs::remove_file(old);
         }
-        // Only the `env` of Linux can tell it, and it becomes the program.
-        let command = if cfg!(target_os = "linux") {
-            let mut env = Command::new("env");
-            env.arg(signals).arg(&self.program);
-            env
-        } else {
-            Command::new(&self.program)
-        };
         let process = self
-            .command_of(command, words)
+            .command_told(signals, words)
             .env("ANYRIG_STEP_FOLDER", &folder)
             .env("ANYRIG_STEP", step)
             .stdout(Stdio::piped())
@@ -115,6 +123,19 @@ impl Computer {
             reached.exists().then_some(())
         });
         paused
+    }
+
+    /// The program, told about its signals by the one that starts it.
+    pub(crate) fn command_told(&self, signals: &str, words: &[&str]) -> Command {
+        // Only the `env` of Linux can tell it, and it becomes the program.
+        let command = if cfg!(target_os = "linux") {
+            let mut env = Command::new("env");
+            env.arg(signals).arg(&self.program);
+            env
+        } else {
+            Command::new(&self.program)
+        };
+        self.command_of(command, words)
     }
 
     pub(crate) fn home(&self) -> PathBuf {

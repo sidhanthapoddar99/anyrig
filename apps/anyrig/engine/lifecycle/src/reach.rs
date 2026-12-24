@@ -1,0 +1,80 @@
+//! Waiting until ssh works on a server that has just been made.
+
+use std::time::Instant;
+
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+    words::span,
+};
+use jiff::SignedDuration;
+
+use crate::{Lifecycle, Stop, stop::nothing_started};
+
+/// How far a start is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// The provider has made the server. Now it has to boot and to answer ssh.
+    Made,
+    /// ssh works on it. Now it has to prove its end.
+    Answered,
+}
+
+impl Lifecycle<'_> {
+    /// Returns once a login over ssh has worked and the server has shown the host key that it was given. The
+    /// host key is deleted here then, because the server holds it.
+    ///
+    /// A server that shows another one is refused at once. Everything else may be a server that still boots,
+    /// so it is tried again until the limit.
+    pub(crate) async fn reach(
+        &self,
+        id: &RecordId,
+        provider_id: &str,
+        stop: &Stop,
+    ) -> Result<(), Refusal> {
+        let access = self.access(id);
+        let (from, began) = (self.clock.now(), Instant::now());
+        loop {
+            let tried = async {
+                match self.provider.address(provider_id).await? {
+                    None => Err(Refusal::new(
+                        Cause::NoConnection,
+                        "The provider gives no address for it yet",
+                        "Try again",
+                    )),
+                    Some(address) => {
+                        access.point_at(&address)?;
+                        access.answers().await
+                    }
+                }
+            };
+            let tried = tokio::select! {
+                tried = tried => tried,
+                () = stop.comes() => return Err(nothing_started()),
+            };
+            let why = match tried {
+                Ok(()) => return access.drop_host_key(),
+                Err(why) if why.cause == Cause::HostKey => return Err(why),
+                Err(why) => why,
+            };
+            // A test's clock stands still while the computer works, and the computer's own may be set.
+            let real = SignedDuration::try_from(began.elapsed()).unwrap_or(SignedDuration::MAX);
+            let waited = self.clock.now().duration_since(from).max(real);
+            if waited >= self.limits.boot {
+                return Err(Refusal::new(
+                    Cause::NoConnection,
+                    format!(
+                        "ssh did not work on the new server within {}: {}",
+                        span(self.limits.boot),
+                        why.message
+                    ),
+                    "Try again. If it stays, try another type or region",
+                ));
+            }
+            tokio::select! {
+                () = self.clock.sleep(self.limits.pause) => {}
+                () = stop.comes() => return Err(nothing_started()),
+            }
+        }
+    }
+}

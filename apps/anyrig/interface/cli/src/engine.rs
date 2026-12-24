@@ -1,5 +1,6 @@
 //! What a command needs that changes something: the home's records, the config, the clock and the provider.
 
+use anyrig_access::{Host, LIMITS};
 use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{CLOCKS, Config};
 use anyrig_inventory::view::Span;
@@ -10,7 +11,8 @@ use anyrig_types::{
     cause::Refusal,
     id::NodeId,
     money::Usd,
-    words::{Times, left},
+    record::Record,
+    words::{Times, left, span},
 };
 use jiff::{Timestamp, tz::TimeZone};
 use schemars::JsonSchema;
@@ -53,6 +55,8 @@ pub(crate) enum Settling {
     HadEnded,
     /// It may still cost money. The next start tries again.
     Unsettled,
+    /// It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.
+    KeyLeft,
 }
 
 impl Engine {
@@ -60,6 +64,13 @@ impl Engine {
     pub(crate) fn open(home: Home, config: Config) -> Result<Self, Refusal> {
         let store = Store::open(&home)?;
         Self::with(home, config, store)
+    }
+
+    /// For work on a server that runs already. An error in config.toml must not keep a person away from it.
+    pub(crate) fn to_look() -> Result<Self, Refusal> {
+        let home = Home::open()?;
+        let config = Config::read(&home.config(), anyrig_providers::NAMES).unwrap_or_default();
+        Self::open(home, config)
     }
 
     pub(crate) fn with(home: Home, config: Config, store: Store) -> Result<Self, Refusal> {
@@ -99,7 +110,30 @@ impl Engine {
             clock: &*self.clock,
             provider,
             patience: PATIENCE,
+            limits: LIMITS,
+            progress: &|_| {},
         }
+    }
+
+    /// The server with this record, to work on.
+    pub(crate) fn host<'a>(&'a self, record: &'a Record) -> Host<'a> {
+        Host {
+            home: &self.home,
+            store: &self.store,
+            node: &self.node,
+            clock: &*self.clock,
+            record,
+            limits: LIMITS,
+        }
+    }
+
+    /// Such as "demo ends by itself Fri 25 Dec 2026, 16:30, in 2h 00m".
+    pub(crate) fn runs_until(&self, name: &str, end: Timestamp) -> String {
+        let left = span(end.duration_since(self.now()));
+        format!(
+            "{name} ends by itself {}, in {left}",
+            self.times().whole(end)
+        )
     }
 
     /// Cleans up what a program that stopped halfway has left, at every provider this version can use. It
@@ -118,6 +152,7 @@ impl Engine {
                     Outcome::Ended => (Settling::Ended, None),
                     Outcome::HadEnded => (Settling::HadEnded, None),
                     Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
+                    Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
                 };
                 if settled.iter().all(|before| before.id != one.id) {
                     settled.push(Settled {
@@ -149,6 +184,9 @@ impl Settled {
     pub(crate) fn text(&self) -> String {
         let id = &self.id;
         match (&self.problem, self.outcome) {
+            (Some(why), Settling::KeyLeft) => {
+                format!("{}. {}", why.message.trim_end_matches('.'), why.fix)
+            }
             (Some(why), _) => format!(
                 "server {id} was left halfway, and it may still cost money. {}. To fix it: {}",
                 why.message.trim_end_matches('.'),

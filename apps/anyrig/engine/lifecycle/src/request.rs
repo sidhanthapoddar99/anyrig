@@ -108,6 +108,17 @@ impl Lifecycle<'_> {
                 "Name an account of a provider that rents servers",
             ));
         }
+        if !self.provider.abilities().takes_keys {
+            return Err(Refusal::new(
+                Cause::Unsupported,
+                format!(
+                    "{} cannot give a server its keys with the start, so nobody could tell it from another one",
+                    self.provider.name()
+                ),
+                "Name an account of another provider",
+            ));
+        }
+        anyrig_access::check_tools()?;
         let offers = self.provider.offers(&request.region).await?;
         offers
             .into_iter()
