@@ -1,0 +1,53 @@
+/*
+ * anyrig design tokens — the one place raw values live.
+ *
+ * globals.css maps them onto Tailwind's names, so components use utilities (bg-bg-1, text-fg-2) and
+ * never var(--…). Two themes, chosen by the system setting. Only colours differ between them.
+ */
+
+:root {
+  /* ─────────── Surfaces (grayscale) ─────────── */
+  --bg-1: #ffffff;
+  --bg-2: #fafafa;
+  --bg-3: #f0f0f0;
+
+  /* ─────────── Foreground (grayscale) ─────────── */
+  --fg-1: #0a0a0a;
+  --fg-2: #525252;
+  --fg-3: #a3a3a3;
+
+  /* ─────────── Borders ─────────── */
+  --border-1: #e5e5e5;
+  --border-2: #d4d4d4;
+
+  /* ─────────── Radius base (shadcn) — sm/md/lg/xl derived in @theme ─────────── */
+  --radius: 0.625rem;
+
+  /* ─────────── Typography families ─────────── */
+  --font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-family-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  /* ─────────── Border thickness ─────────── */
+  --border-thin: 1px;
+  --border-thick: 2px;
+
+  /* ─────────── Motion ─────────── */
+  --transition-fast: 120ms;
+  --transition-normal: 200ms;
+  --easing-standard: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-1: #0a0a0a;
+    --bg-2: #141414;
+    --bg-3: #1f1f1f;
+
+    --fg-1: #fafafa;
+    --fg-2: #a3a3a3;
+    --fg-3: #525252;
+
+    --border-1: #262626;
+    --border-2: #373737;
+  }
+}

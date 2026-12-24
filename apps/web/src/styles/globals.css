@@ -1,0 +1,29 @@
+/*
+ * Tailwind entry, and the one stylesheet the app imports. It maps the raw values of tokens.css onto
+ * Tailwind's names, so a utility such as bg-bg-1 or text-fg-2 follows the theme. Spacing and type sizes
+ * are Tailwind's own.
+ */
+
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./elements.css" layer(base);
+
+@theme inline {
+  --color-bg-1: var(--bg-1);
+  --color-bg-2: var(--bg-2);
+  --color-bg-3: var(--bg-3);
+  --color-fg-1: var(--fg-1);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-border-1: var(--border-1);
+  --color-border-2: var(--border-2);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+
+  --font-sans: var(--font-family-base);
+  --font-mono: var(--font-family-mono);
+
+  --ease-standard: var(--easing-standard);
+}
