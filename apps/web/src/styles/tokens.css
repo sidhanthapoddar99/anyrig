@@ -2,52 +2,106 @@
  * anyrig design tokens — the one place raw values live.
  *
  * globals.css maps them onto Tailwind's names, so components use utilities (bg-bg-1, text-fg-2) and
- * never var(--…). Two themes, chosen by the system setting. Only colours differ between them.
+ * never var(--…). Two themes. public/theme.js puts the one that counts on <html> before the first paint.
+ * tokens.test.ts checks that every text colour can be read on every ground it stands on.
  */
 
 :root {
-  /* ─────────── Surfaces (grayscale) ─────────── */
+  color-scheme: light;
+
+  /* ─────────── Grounds: the page, what lifts off it, what is pressed or chosen ─────────── */
   --bg-1: #ffffff;
-  --bg-2: #fafafa;
-  --bg-3: #f0f0f0;
+  --bg-2: #f7f7f7;
+  --bg-3: #ebebeb;
+  /* A menu, a dialog or a notice, which floats over the rest. */
+  --bg-float: #ffffff;
+  --bg-veil: rgb(0 0 0 / 0.4);
 
-  /* ─────────── Foreground (grayscale) ─────────── */
-  --fg-1: #0a0a0a;
-  --fg-2: #525252;
-  --fg-3: #a3a3a3;
+  /* ─────────── Text: the main one, the dim one, and marks that are no text ─────────── */
+  --fg-1: #000000;
+  --fg-2: #636363;
+  --fg-3: #8a8a8a;
 
-  /* ─────────── Borders ─────────── */
-  --border-1: #e5e5e5;
-  --border-2: #d4d4d4;
+  /* ─────────── Lines: between things, and around what can be used ─────────── */
+  --border-1: #e4e4e4;
+  --border-2: #cfcfcf;
 
-  /* ─────────── Radius base (shadcn) — sm/md/lg/xl derived in @theme ─────────── */
-  --radius: 0.625rem;
+  /* ─────────── The main button ─────────── */
+  --main: #000000;
+  --main-hover: #333333;
+  --on-main: #ffffff;
 
-  /* ─────────── Typography families ─────────── */
-  --font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-family-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  /* ─────────── State, as text and as the ground behind it ─────────── */
+  --good: #11702c;
+  --good-soft: #e3f5e7;
+  --warn: #855100;
+  --warn-soft: #fdf0d5;
+  --bad: #b3261e;
+  --bad-soft: #fde9e7;
+  --info: #0a58b0;
+  --info-soft: #e5f0fc;
 
-  /* ─────────── Border thickness ─────────── */
-  --border-thin: 1px;
-  --border-thick: 2px;
+  /* ─────────── Charts: one colour, and the lines behind it ─────────── */
+  --chart: #257de0;
+  --chart-lift: #1b64be;
+  --chart-track: #d5e6fa;
+  --chart-grid: #e2e2e2;
+
+  /* ─────────── Sizes ─────────── */
+  --radius: 0.5rem;
+  --radius-card: 0.75rem;
+  --page-overview: 60.5rem;
+  --page-settings: 48rem;
+
+  /* ─────────── Type: the sizes beside Tailwind's own xs, sm and base ─────────── */
+  --title-size: 1.5rem;
+  --title-line: 2rem;
+  --heading-size: 0.9375rem;
+  --heading-line: 1.25rem;
+  --number-size: 1.375rem;
+  --number-line: 1.75rem;
+  --weight-title: 500;
+  --weight-strong: 520;
+
+  --font-family-base: "Geist Variable", system-ui, sans-serif;
+  --font-family-mono: "Geist Mono Variable", ui-monospace, monospace;
 
   /* ─────────── Motion ─────────── */
   --transition-fast: 120ms;
-  --transition-normal: 200ms;
   --easing-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-1: #0a0a0a;
-    --bg-2: #141414;
-    --bg-3: #1f1f1f;
+[data-theme="dark"] {
+  color-scheme: dark;
 
-    --fg-1: #fafafa;
-    --fg-2: #a3a3a3;
-    --fg-3: #525252;
+  --bg-1: #000000;
+  --bg-2: #0f0f0f;
+  --bg-3: #212121;
+  --bg-float: #161616;
+  --bg-veil: rgb(0 0 0 / 0.65);
 
-    --border-1: #262626;
-    --border-2: #373737;
-  }
+  --fg-1: #ffffff;
+  --fg-2: #9b9b9b;
+  --fg-3: #707070;
+
+  --border-1: #232323;
+  --border-2: #3a3a3a;
+
+  --main: #ffffff;
+  --main-hover: #d6d6d6;
+  --on-main: #000000;
+
+  --good: #56c96f;
+  --good-soft: #0c2413;
+  --warn: #e6ac45;
+  --warn-soft: #2b1f08;
+  --bad: #ff7f76;
+  --bad-soft: #331210;
+  --info: #74b2ff;
+  --info-soft: #0c2138;
+
+  --chart: #338ced;
+  --chart-lift: #6aabf1;
+  --chart-track: #12304f;
+  --chart-grid: #262626;
 }

@@ -1,29 +1,61 @@
 /*
  * Tailwind entry, and the one stylesheet the app imports. It maps the raw values of tokens.css onto
- * Tailwind's names, so a utility such as bg-bg-1 or text-fg-2 follows the theme. Spacing and type sizes
- * are Tailwind's own.
+ * Tailwind's names, so a utility such as bg-bg-1 or text-fg-2 follows the theme. Spacing is Tailwind's own.
  */
 
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./fonts.css";
 @import "./elements.css" layer(base);
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-bg-1: var(--bg-1);
   --color-bg-2: var(--bg-2);
   --color-bg-3: var(--bg-3);
+  --color-bg-float: var(--bg-float);
+  --color-bg-veil: var(--bg-veil);
   --color-fg-1: var(--fg-1);
   --color-fg-2: var(--fg-2);
   --color-fg-3: var(--fg-3);
   --color-border-1: var(--border-1);
   --color-border-2: var(--border-2);
+  --color-main: var(--main);
+  --color-main-hover: var(--main-hover);
+  --color-on-main: var(--on-main);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-chart: var(--chart);
+  --color-chart-lift: var(--chart-lift);
+  --color-chart-track: var(--chart-track);
+  --color-chart-grid: var(--chart-grid);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
+  --radius-md: var(--radius);
+  --radius-card: var(--radius-card);
+
+  --container-overview: var(--page-overview);
+  --container-settings: var(--page-settings);
+
+  --text-title: var(--title-size);
+  --text-title--line-height: var(--title-line);
+  --text-title--font-weight: var(--weight-title);
+  --text-heading: var(--heading-size);
+  --text-heading--line-height: var(--heading-line);
+  --text-heading--font-weight: var(--weight-strong);
+  --text-number: var(--number-size);
+  --text-number--line-height: var(--number-line);
+  --text-number--font-weight: var(--weight-strong);
 
   --font-sans: var(--font-family-base);
   --font-mono: var(--font-family-mono);
 
-  --ease-standard: var(--easing-standard);
+  --default-transition-duration: var(--transition-fast);
+  --default-transition-timing-function: var(--easing-standard);
 }
