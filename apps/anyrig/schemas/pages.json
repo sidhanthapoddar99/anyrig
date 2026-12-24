@@ -193,6 +193,13 @@
       "description": "`GET /api/pages`: the menu, and what each page is for.",
       "type": "object",
       "properties": {
+        "phases": {
+          "description": "What each phase of the work is called. The first one is phase 1.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "sections": {
           "type": "array",
           "items": {
@@ -201,7 +208,8 @@
         }
       },
       "required": [
-        "sections"
+        "sections",
+        "phases"
       ]
     },
     "Part": {
