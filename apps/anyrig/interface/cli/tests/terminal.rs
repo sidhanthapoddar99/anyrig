@@ -13,6 +13,8 @@ const SIZE: (u16, u16) = (120, 40);
 /// The screen, then a paste as text.
 const TAKEN: &str = "\x1b[?1049h\x1b[?2004h";
 const MOUSE: &str = "\x1b[?1000h";
+/// The shell waits for a line, and takes a paste as text.
+const PROMPT: &str = "\x1b[?2004h";
 const PROGRAM: &str = env!("CARGO_BIN_EXE_anyrig");
 
 fn home() -> TempDir {
@@ -104,6 +106,8 @@ fn it_pauses_for_the_shell_and_takes_everything_again() {
     }
     pty.write("q");
     from = pty.wait_for("\x1b[?1049l", from);
+    // The program still reads keys until it has ended. Only then does the shell say that it listens.
+    from = pty.wait_for(PROMPT, from);
     pty.write("echo code-$?\n");
     pty.wait_for("code-0", from);
     pty.write("exit\n");
