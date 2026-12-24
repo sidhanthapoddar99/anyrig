@@ -21,6 +21,16 @@ export function capText(limit: Limit, known: boolean): string {
 export const takenText = (limit: Limit, cap: number) =>
   `${SPAN[limit.span]}: ${spent(limit.used, limit.at_least)} spent and ${money(limit.reserved)} set aside, of a cap of ${price(cap)}`;
 
+const FOR = { day: "in 24 hours", month: "a month" } as const;
+
+/** Every cap that is set, but for the one over all accounts for this time: `$25.00 in 24 hours for main`. */
+export const otherCaps = (limits: Limit[], span: Limit["span"]): string[] =>
+  limits.flatMap((limit) =>
+    limit.cap === null || (limit.account === null && limit.span === span)
+      ? []
+      : `${price(limit.cap)} ${FOR[limit.span]} for ${limit.account ?? "all accounts together"}`,
+  );
+
 export interface Taken {
   /** Parts of the cap in whole percent. Together they never pass 100. */
   used: number;

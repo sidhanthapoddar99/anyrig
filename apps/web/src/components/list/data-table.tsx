@@ -27,7 +27,7 @@ interface Props<Row> {
 }
 
 /**
- * A list. With too little room each row becomes a block of names and values, because a squeezed table breaks
+ * A list. With too little room each row becomes a block of names and values, side by side where they fit, because a squeezed table breaks
  * its prices and times. The roles are written out, because a table that is not laid out as one loses them.
  */
 export function DataTable<Row>({ label, columns, rows, rowId, even = false, needs = "some" }: Props<Row>) {
@@ -55,7 +55,7 @@ export function DataTable<Row>({ label, columns, rows, rowId, even = false, need
               <tr
                 key={rowId(row)}
                 role="row"
-                className="relative border-b border-border-1 transition-colors hover:bg-bg-2 stacked:block stacked:py-3"
+                className="relative border-b border-border-1 transition-colors hover:bg-bg-2 stacked:block stacked:py-3 beside:grid beside:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
               >
                 {columns.map(({ head, cell, number }, place) => (
                   <td
@@ -63,9 +63,10 @@ export function DataTable<Row>({ label, columns, rows, rowId, even = false, need
                     role="cell"
                     data-head={head}
                     className={cn(
-                      "px-3 py-2.5 align-top stacked:flex stacked:gap-4 stacked:px-1 stacked:py-0.5",
+                      "px-3 py-2.5 align-top stacked:flex stacked:gap-4 stacked:px-1 stacked:py-0.5 beside:gap-2 beside:pr-0",
+                      place === 0 && "beside:col-span-full",
                       place > 0 &&
-                        "stacked:before:w-24 stacked:before:shrink-0 stacked:before:text-fg-2 stacked:before:content-[attr(data-head)]",
+                        "stacked:before:w-24 stacked:before:shrink-0 stacked:before:text-fg-2 stacked:before:content-[attr(data-head)] beside:before:w-23",
                       number && "text-right tabular-nums stacked:text-left",
                     )}
                   >
