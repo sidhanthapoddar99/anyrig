@@ -64,7 +64,7 @@ export function Stopped({ error }: { error: ServiceError }) {
         {/* The button says it already. */}
         {error.fix !== RELOAD && (
           <p className="mt-1 text-fg-2">
-            {gone ? "Start it with this command. This page goes on by itself once it answers." : error.fix}
+            {gone ? "Start it with this command, and open the link it prints." : error.fix}
           </p>
         )}
       </div>
