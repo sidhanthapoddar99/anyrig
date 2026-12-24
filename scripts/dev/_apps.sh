@@ -13,12 +13,21 @@ app_port()  { case "$1" in
   *)         die "unknown app '$1' — one of: $(app_names | join_sp)" ;; esac; }
 # The service runs in a home of its own, so development never reads or changes the real ~/.anyrig.
 app_cmd()   { case "$1" in
-  service)   printf 'env ANYRIG_HOME=%q bun run scripts/dev/rust-watch.ts' "${DATA_DIR:-$CTL_ROOT/data}/dev-home" ;;
+  service)   printf 'env ANYRIG_HOME=%q cargo run --manifest-path apps/anyrig/Cargo.toml -p anyrig -- serve --port %q' \
+               "${DATA_DIR:-$CTL_ROOT/data}/dev-home" "$(app_port service)" ;;
   web)       printf 'bun --cwd apps/web run dev' ;;
   *)         die "unknown app '$1'" ;; esac; }
 
+# app_build_cmd APP — the build of an app that must compile before it runs; prints nothing for an app that
+# reloads its own source. `ctl dev` runs it once before a start, and `ctl dev --build` runs it after the
+# edits are done. Nothing watches the source, because a compile on every edit wears the disk and builds
+# half-finished work.
+app_build_cmd() { case "$1" in
+  service) printf 'cargo build --manifest-path apps/anyrig/Cargo.toml -p anyrig' ;;
+esac; }
+
 app_tools() { case "$1" in
-  service) printf '%s\n' cargo bun watchexec ;;
+  service) printf '%s\n' cargo ;;
   *) printf '%s\n' bun ;;
 esac; printf '%s\n' curl; }
 
@@ -27,5 +36,5 @@ app_ready_cmd() { case "$1" in
   *) printf 'curl --fail --silent --max-time 1 %q' "http://127.0.0.1:$(app_port "$1")/" ;;
 esac; }
 
-# The first start of the service compiles the whole workspace, SQLite included, so it gets minutes.
-app_ready_timeout() { case "$1" in service) printf '%s\n' 600 ;; *) printf '%s\n' 30 ;; esac; }
+# The build comes before the start and has no limit, so a start itself takes seconds.
+app_ready_timeout() { printf '%s\n' 30; }

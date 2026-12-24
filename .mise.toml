@@ -5,8 +5,7 @@
 # The Rust program; apps/anyrig/rust-toolchain.toml is the real pin. The lint needs both components, and
 # mise sets RUSTUP_TOOLCHAIN, which wins over that file, so they are named here too.
 rust = { version = "1.100.1", components = "clippy,rustfmt" }
-watchexec = "2.9.1"   # the Rust dev watcher (scripts/dev/rust-watch.ts)
-bun = "1.5.0"         # the web app and the Rust dev watcher
+bun = "1.5.0"         # the web app
 jq = "1.8.2"          # ctl itself: controller locks, stop, the crate rules
 # fastgate is not here: it is one program per user, shared by every project.
 

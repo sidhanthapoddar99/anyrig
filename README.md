@@ -21,7 +21,7 @@ mise trust
 WORKTREE_ONLY=0 ./ctl build      # writes bin/anyrig
 ```
 
-`./ctl dev` runs it with live reload, in a home folder of its own. `./ctl --help` lists the rest.
+`./ctl dev` builds and runs it, in a home folder of its own. After editing the Rust code, `./ctl dev --build` builds once more and restarts it. The web app reloads by itself. `./ctl --help` lists the rest.
 
 ## License
 

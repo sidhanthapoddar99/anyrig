@@ -30,7 +30,7 @@ if command -v mise >/dev/null 2>&1; then
 else
   err "mise — missing (install mise, then \`mise install\`)"; rc=1
 fi
-for t in cargo bun watchexec; do
+for t in cargo bun; do
   if command -v "$t" >/dev/null 2>&1; then ok "$t — $(tool_version "$t")"
   else printf '  %s%s — not installed%s\n' "$C_DIM" "$t" "$C_RESET"; fi
 done

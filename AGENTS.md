@@ -91,7 +91,6 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 - There is no `docker/` and no data core, because anyrig is a program on a person's own computer. The template's `docker/`, `scripts/container/`, `scripts/db/`, `scripts/admin/`, `scripts/test/`, their verbs, and the compose, image and migration rules of `ctl check` are deleted. Leave them out when you sync the template. `scripts/common/` stays whole, because `ctl check` compares it with the template.
 - The crate groups sit directly under `apps/anyrig/`, with no `crates/` folder between, because it only made every path longer.
 - `scripts/config/_crate-checks.sh` is an added rule of `ctl check`, over `apps/anyrig/dependencies.toml`.
-- `scripts/dev/rust-watch.ts` passes `--no-vcs-ignore` to watchexec, which the template does not. Without it the watcher obeys the main checkout's ignore files, which name `.worktrees/`, and sees no edit in a slot. Keep it when you sync the template.
 - `scripts/build/build.sh` is an added worker: `ctl build` builds one program here, not images.
 - There is no `apps/packages/`, because one frontend has nobody to share with.
 
@@ -101,15 +100,16 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 |---|---|
 | Program | Rust, pinned in `apps/anyrig/rust-toolchain.toml`; clap, tokio, axum, rusqlite with SQLite inside |
 | Web app | TypeScript, React, Vite, TanStack Router, Tailwind, zod; versions pinned in `apps/web/package.json` |
-| Development | mise, bun, watchexec, jq; versions pinned in `.mise.toml` |
+| Development | mise, bun, jq; versions pinned in `.mise.toml` |
 
 ## Commands
 
 `ctl --help` lists every verb, and `ctl <verb> --help` explains one. The list is not copied here, because a copy drifts.
 
-- `ctl dev` runs the service and the web app with reload. `ctl build` writes the one program to `bin/anyrig`.
+- `ctl dev` builds the service once and runs it, and runs the web app with reload. `ctl build` writes the one program to `bin/anyrig`.
 - `ctl check` proves the layout, the crate rules and this brief. It runs no test.
 - A plain `cargo build` works without the web app and shows a placeholder page. A release build stops when `apps/web/dist/` is missing.
+- No edit starts a Rust build. Finish every edit of a change first, then run `ctl dev --build` once, because each build in between rewrites whole binaries on disk and nobody can use a half-finished change. Never add a watcher that compiles, such as watchexec, cargo-watch or bacon.
 - Leave `CARGO_INCREMENTAL` on, and never share one `CARGO_TARGET_DIR` between checkouts, because they would rebuild each other's crates.
 
 ## Review passes

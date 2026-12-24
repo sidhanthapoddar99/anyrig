@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 
 usage() { print_help "dev stop" "Stop the ctl dev apps." 'dev stop [--dry-run] [-h]' \
-"Stops the host processes ctl started for this checkout: the dev apps and the Rust watcher.
+"Stops the host processes ctl started for this checkout: the dev apps.
 
 Options
   --dry-run, -n   list what would stop, stop nothing
