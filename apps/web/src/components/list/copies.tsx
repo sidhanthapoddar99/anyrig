@@ -33,5 +33,5 @@ const columns = (open: Set<string>): Column<Copy>[] => [
 /** Files that went to a server or came from one. */
 export function Copies({ copies }: { copies: Copy[] }) {
   const open = thereNow(useSnapshot());
-  return <DataTable label="Copies" columns={columns(open)} rows={copies} rowId={(copy) => copy.id} needs="much" />;
+  return <DataTable label="Copies" columns={columns(open)} rows={copies} rowId={(copy) => copy.id} needs="most" />;
 }

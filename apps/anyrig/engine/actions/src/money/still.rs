@@ -6,13 +6,10 @@ use std::{collections::BTreeSet, time::Duration};
 use anyrig_base::home::Home;
 use anyrig_caps::{Book, KeptMoney, ListPrice};
 use anyrig_config::Config;
-use anyrig_money::{Looked, StillBilling, Thing, still_billing as add_up};
+use anyrig_money::{Looked, NotSeen, StillBilling, Thing, still_billing as add_up};
 use anyrig_provider_contract::FailureKind;
 use anyrig_storage::{Lasting, list_price};
-use anyrig_types::{
-    cause::{Cause, Refusal},
-    kept::What,
-};
+use anyrig_types::{cause::Refusal, kept::What};
 
 use super::at_desk;
 use crate::{
@@ -44,11 +41,10 @@ pub fn still_billing(
     for its in &holdings {
         looked.looked_in.extend(its.looked_in());
         if let Some(why) = &its.problem {
-            looked.not_seen.push(its.not_seen());
-            // A provider that has nothing beside its servers to list is no failure of the network.
-            if why.cause != Cause::Unsupported || its.things.is_empty() {
-                looked.problems.push(why.clone());
-            }
+            looked.not_seen.push(NotSeen {
+                what: its.not_seen(),
+                why: why.clone(),
+            });
         }
     }
     let (mut things, mut others) = at_desk(providers, home, config, |_, _, book| {

@@ -283,6 +283,23 @@
         }
       ]
     },
+    "NotSeen": {
+      "description": "Where nobody could look.",
+      "type": "object",
+      "properties": {
+        "what": {
+          "description": "A whole account, or some of its regions, such as `eu-west-1 of work`.",
+          "type": "string"
+        },
+        "why": {
+          "$ref": "#/$defs/Refusal"
+        }
+      },
+      "required": [
+        "what",
+        "why"
+      ]
+    },
     "RecordId": {
       "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
       "type": "string"
@@ -332,7 +349,7 @@
           "description": "The accounts and regions that gave no answer, or have none to give. More may stand there.",
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/NotSeen"
           }
         },
         "per_hour": {
@@ -344,7 +361,7 @@
           "$ref": "#/$defs/Usd"
         },
         "problems": {
-          "description": "Why, and what to do about it.",
+          "description": "Why a price could not be asked, and what to do about it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Refusal"

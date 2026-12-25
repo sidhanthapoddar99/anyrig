@@ -1,5 +1,6 @@
 import { Coins } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { AccountTroubles } from "@/components/account-troubles";
 import { Asked } from "@/components/asked";
 import { Callout } from "@/components/callout";
 import { ConfigProblem } from "@/components/config-problem";
@@ -53,20 +54,15 @@ function Known({ said, onChanged }: { said: Said; onChanged: () => void }) {
             Type one in below when its provider does not tell it.
           </Empty>
         )}
-        {said.accounts.map(({ account, says, problem }) => (
-          <div key={account} className="flex flex-col gap-2 text-fg-2">
-            {says && (
-              <p>
-                {account}: {says}
-              </p>
-            )}
-            {problem && (
-              <Callout tone="bad" title={`${account}: ${problem.message}`}>
-                {problem.fix}
-              </Callout>
-            )}
-          </div>
+        {said.accounts.map(({ account, says }) => says && (
+          <p key={account} className="text-fg-2">
+            {account}: {says}
+          </p>
         ))}
+        <AccountTroubles
+          head="No answer about credit"
+          troubles={said.accounts.flatMap(({ account, problem }) => (problem ? [[account, problem]] : []))}
+        />
       </Part>
     </>
   );

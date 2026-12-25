@@ -111,7 +111,7 @@ impl Answer for Shown {
         }
         lines.extend(model.warnings.iter().map(|note| ("Soon", note.clone())));
         let job = model.job.as_ref();
-        lines.extend(job.map(|job| ("Output", format!("anyrig jobs show {job}"))));
+        lines.extend(job.map(|job| ("Output", format!("anyrig jobs output {job}"))));
         facts(&lines)
     }
 }

@@ -6,6 +6,7 @@ use std::{env, fs, path::Path};
 use crossterm::event::KeyCode::{Down, End, Enter, Esc, PageDown};
 
 use anyrig_actions::jobs::State;
+use anyrig_fleets::fleet::{FleetState, MemberState};
 
 use super::{
     samples::{self, alone, going, looks, work},
@@ -171,6 +172,25 @@ fn fleets_pools_and_models_look_as_they_were_kept() {
             check(&format!("{name}-one"), &stage);
         }
     }
+}
+
+/// It ended sooner than it was allowed to, so the end that it was given says nothing any more.
+#[test]
+fn a_fleet_that_is_gone_has_no_end_that_is_still_to_come() {
+    let mut listed = going::fleets();
+    let fleet = &mut listed.fleets[0];
+    fleet.state = FleetState::Gone;
+    for member in &mut fleet.members {
+        member.state = MemberState::Ended;
+    }
+    let mut stage = Stage::new(samples::full(), (120, 60), "servers/fleets");
+    stage.hears(Answer::Fleets(Ok(listed)));
+    assert!(!stage.has("2h 00m"), "{}", stage.text());
+    stage.key(Enter);
+    stage.shows("Never more than");
+    stage.shows("over");
+    assert!(!stage.has("2h 00m"), "{}", stage.text());
+    assert!(!stage.has("in 2 h"), "{}", stage.text());
 }
 
 /// Gives the answer to the question that these keys asked.

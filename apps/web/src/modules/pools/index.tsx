@@ -72,7 +72,7 @@ const COLUMNS: Column<Pool>[] = [
     ),
   },
   { head: "Turns off", number: true, cell: (one) => (one.end ? <Distance at={one.end} /> : "it is off") },
-  { head: "", cell: (one) => <Switch pool={one} /> },
+  { head: "Change", cell: (one) => <Switch pool={one} /> },
 ];
 
 export const All = ({ pools }: { pools: Pool[] }) =>

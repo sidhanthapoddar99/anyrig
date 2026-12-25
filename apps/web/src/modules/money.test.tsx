@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { type Bills, type Comparison, type Credits, type Page, type Report, type Snapshot, snapshotQuery, type StillBilling as Still } from "@/lib/api";
+import { AccountTroubles } from "@/components/account-troubles";
 import { net, signed } from "@/lib/net";
 import { Bill } from "./bill";
 import { CreditsPage } from "./credits";
@@ -166,12 +167,31 @@ test("a thing without a price says so and is in no sum", () => {
     per_month: 0,
     not_priced: 1,
     looked_in: ["us-west-2 of main"],
-    not_seen: ["eu-west-1 of main"],
+    not_seen: [{ what: "eu-west-1 of main", why: { cause: "unreachable", message: "No answer came.", fix: "Try again." } }],
     problems: [],
     at_least: true,
   };
   const text = draw(<StillBilling page={page} />, ["still-billing"], said);
-  for (const words of ["snap-1 snapshot not known not known 5 GB", "at least $0.00", "Looked in us-west-2 of main, and", "eu-west-1 of main was not seen"]) expect(text).toContain(words);
+  for (const words of ["snap-1 snapshot not known not known 5 GB", "at least $0.00", "Looked in us-west-2 of main, and", "there may be more eu-west-1 of main : No answer came. Try again."]) expect(text).toContain(words);
+});
+
+const cannot = (title: string) => ({ cause: "unsupported", message: `anyrig cannot use ${title} yet`, fix: "Update anyrig." });
+
+test("a trouble is told once for each account, and what a provider cannot do is a quiet note", () => {
+  const silent = { cause: "unreachable", message: "No answer came.", fix: "Try again." };
+  const troubled = (account: string, problem: Comparison["problem"]) =>
+    row({ account, state: "cannot", word: "cannot tell", says: problem?.message ?? "", fix: problem?.fix ?? null, problem });
+  const said = {
+    ...bills(row({})),
+    accounts: [troubled("gpu", cannot("Vast.ai")), troubled("spare", cannot("Akash")), troubled("main", silent)],
+  };
+  const text = draw(<Bill page={page} />, ["bills", ""], said);
+  for (const { message } of [cannot("Vast.ai"), cannot("Akash"), silent]) expect(text.split(message)).toHaveLength(2);
+  expect(text.split("Update anyrig.")).toHaveLength(2);
+  expect(text).toContain("gpu : anyrig cannot use Vast.ai yet spare : anyrig cannot use Akash yet Update anyrig.");
+  const box = (why: typeof silent) => renderToStaticMarkup(<AccountTroubles head="No answer" troubles={[["gpu", why]]} />);
+  expect(box(cannot("Vast.ai"))).not.toContain("bg-bad-soft");
+  expect(box(silent)).toContain("bg-bad-soft");
 });
 
 test("a report ends with the service's own total", () => {

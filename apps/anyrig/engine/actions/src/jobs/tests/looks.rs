@@ -336,7 +336,9 @@ fn still_billing_looks_where_a_server_ever_was_and_says_where() {
     files::write_private(&rig.home.config(), moved.as_bytes()).expect("written");
     let still = rig.jobs.still_billing().expect("an answer");
     assert_eq!(still.looked_in, ["nowhere-1 of work"]);
-    assert_eq!(still.not_seen, ["nowhere-2 of work"]);
+    let not_seen = still.not_seen.iter().map(|one| one.what.as_str());
+    assert_eq!(not_seen.collect::<Vec<_>>(), ["nowhere-2 of work"]);
+    assert!(still.problems.is_empty(), "its reason stands beside it");
     assert!(still.at_least);
     assert!(
         still

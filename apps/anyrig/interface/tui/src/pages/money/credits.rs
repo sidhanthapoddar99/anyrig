@@ -35,8 +35,10 @@ pub(in crate::pages) fn credits(cx: &Cx<'_>) -> View {
             let words = format!("{}: {}", clean(&its.account), clean(&its.says));
             items.push(Item::Words(words, Role::Dim));
         }
-        items.extend(its.problem.iter().map(|why| failed(&its.account, why)));
     }
+    let problems = all.accounts.iter();
+    let problems = problems.filter_map(|its| Some((its.account.as_str(), its.problem.as_ref()?)));
+    items.extend(failed("No answer about credit", problems));
     let columns = vec![
         Column::new("Credit", 12, 28, 0),
         Column::new("Left", 14, 58, 0),

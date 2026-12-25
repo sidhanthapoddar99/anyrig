@@ -14,7 +14,7 @@ export function Acts({ one }: { one: Kept }) {
   const { id, what, name } = one;
   if (!one.open) return null;
   return (
-    <div className="relative z-10 flex gap-2">
+    <div className="relative z-10 flex flex-wrap gap-2">
       <Button onClick={() => setOpen("keep")}>Keep longer</Button>
       <Button onClick={() => setOpen("delete")}>Delete</Button>
       {open === "keep" && (

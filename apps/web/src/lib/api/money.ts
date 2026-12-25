@@ -131,7 +131,8 @@ export const stillBilling = z.object({
   not_priced: z.number(),
   /** What answered. Nobody looked into any other region. */
   looked_in: z.array(z.string()),
-  not_seen: z.array(z.string()),
+  /** Where nobody could look, each with its reason. */
+  not_seen: z.array(z.object({ what: z.string(), why: refusal })),
   problems: z.array(refusal),
   at_least: z.boolean(),
 });

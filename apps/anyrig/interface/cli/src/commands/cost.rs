@@ -303,7 +303,12 @@ impl Answer for StillBilling {
             text += &format!("Looked in {}, and in no other region there.\n", clean(one));
         }
         for one in &self.not_seen {
-            text += &format!("Not seen, so there may be more: {}.\n", clean(one));
+            text += &format!(
+                "Not seen, so there may be more: {}. {}. To fix it: {}\n",
+                clean(&one.what),
+                clean(one.why.message.trim_end_matches('.')),
+                clean(&one.why.fix)
+            );
         }
         for why in &self.problems {
             text += &format!(

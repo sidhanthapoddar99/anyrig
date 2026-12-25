@@ -141,6 +141,11 @@ fn cut_off() -> Refusal {
     )
 }
 
+fn those_that_wait(number: usize) -> String {
+    let wait = if number == 1 { "waits" } else { "wait" };
+    format!("{} that {wait}", count(number, "server"))
+}
+
 fn off(name: &str, yes: bool, output: Output) -> Result<(), Refusal> {
     let consent = Consent::of(yes, output)?;
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
@@ -151,10 +156,7 @@ fn off(name: &str, yes: bool, output: Output) -> Result<(), Refusal> {
     if !output.json {
         output.print(&facts(&[
             ("Pool", view.name.clone()),
-            (
-                "This ends",
-                format!("{} that wait", count(view.waiting.len(), "server")),
-            ),
+            ("This ends", those_that_wait(view.waiting.len())),
             ("These go on", format!("{} in use", view.in_use)),
         ]));
         consent.ask("Turn it off?", "it stays on")?;
@@ -238,5 +240,23 @@ impl Answer for Listed {
             }
         }
         text + &wrong(&self.problems)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_server_waits_and_several_wait() {
+        let said = [0, 1, 2].map(those_that_wait);
+        assert_eq!(
+            said,
+            [
+                "0 servers that wait",
+                "1 server that waits",
+                "2 servers that wait"
+            ]
+        );
     }
 }

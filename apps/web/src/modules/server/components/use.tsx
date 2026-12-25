@@ -32,10 +32,11 @@ export function UseOfServer({ server: { id, open, mine, has_ssh } }: { server: S
 }
 
 function Now({ one, open }: { one: ServerUse; open: boolean }) {
-  const { stands, words, idle_in_all: all } = one;
+  const { words, idle_in_all: all } = one;
+  const { more } = saysOfUse(one);
   return (
     <>
-      {stands.why && <p className="text-fg-2">{stands.why}</p>}
+      {more && <p className="text-fg-2">{more}</p>}
       <Facts
         facts={[
           ["CPU", open ? words.cpu : null],

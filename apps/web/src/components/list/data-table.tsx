@@ -4,7 +4,7 @@ import { Button } from "../ui/button";
 
 const STEP = 50;
 
-const ROOM = { little: "@container/little", some: "@container/some", much: "@container/much" };
+const ROOM = { little: "@container/little", some: "@container/some", much: "@container/much", most: "@container/most" };
 
 export interface Column<Row> {
   head: string;

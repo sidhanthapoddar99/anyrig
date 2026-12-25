@@ -75,6 +75,16 @@ test("a fleet names a lost task and a server that holds results, and a cost that
   }
 });
 
+test("a fleet that is gone has no end that is still to come", () => {
+  const [one, two] = fleet.members;
+  const gone = { ...fleet, state: "gone" as const, members: [{ ...one!, state: "ended" as const }, two!] };
+  const text = draw(<FleetPage id="f1" />, ["fleet", "f1"], { read_at: at, fleet: gone });
+  expect(text.match(/ over /g)).toHaveLength(2);
+  expect(text).not.toContain("not proved");
+  // Only the head of the column is left of it.
+  expect(text.match(/ Ends /g)).toHaveLength(1);
+});
+
 const pool: Pool = {
   id: "p1",
   name: "ci",

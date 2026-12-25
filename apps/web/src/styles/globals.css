@@ -24,6 +24,9 @@
   @container much (width < 54rem) {
     @slot;
   }
+  @container most (width < 70rem) {
+    @slot;
+  }
 }
 
 /* A list that is stacked and still has room, as in half a screen: the facts of a row stand side by side. */
@@ -32,6 +35,9 @@
     @slot;
   }
   @container much (32rem <= width < 54rem) {
+    @slot;
+  }
+  @container most (32rem <= width < 70rem) {
     @slot;
   }
 }

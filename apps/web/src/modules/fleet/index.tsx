@@ -79,6 +79,12 @@ export function One({ fleet }: { fleet: Fleet }) {
   );
 }
 
+/** One that is gone ended sooner than it was allowed to live. */
+const ends = ({ state, proved_end }: Member) => {
+  if (state === "ended" || state === "lost") return "over";
+  return proved_end ? <Distance at={proved_end} /> : "not proved";
+};
+
 const MEMBERS: Column<Member>[] = [
   { head: "Server", cell: (one) => <RowLink to={`/server/${one.id}`}>{one.name}</RowLink> },
   {
@@ -95,7 +101,7 @@ const MEMBERS: Column<Member>[] = [
     ),
   },
   { head: "Task", number: true, cell: (one) => one.task ?? "none" },
-  { head: "Ends", number: true, cell: (one) => (one.proved_end ? <Distance at={one.proved_end} /> : "not proved") },
+  { head: "Ends", number: true, cell: ends },
 ];
 
 const TASKS: Column<Task>[] = [

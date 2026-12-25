@@ -1,5 +1,6 @@
 import { ReceiptText } from "lucide-react";
 import { useState } from "react";
+import { AccountTroubles } from "@/components/account-troubles";
 import { ConfigProblem } from "@/components/config-problem";
 import { Empty } from "@/components/empty";
 import { MonthSelect } from "@/components/month-select";
@@ -8,7 +9,7 @@ import { readBills } from "@/lib/api";
 import { useKeptLook } from "@/lib/hooks/use-kept-look";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import type { PageProps } from "@/lib/page-props";
-import { AccountBill } from "./components/account-bill";
+import { AccountBill, hasMore } from "./components/account-bill";
 import { AskBill } from "./components/ask-bill";
 import { BillTable } from "./components/bill-table";
 
@@ -36,7 +37,11 @@ export function Bill({ page }: PageProps) {
           <Part title={look.said.title}>
             <BillTable accounts={look.said.accounts} />
           </Part>
-          {look.said.accounts.map((one) => (
+          <AccountTroubles
+            head="No answer about the bill"
+            troubles={look.said.accounts.flatMap(({ account, problem }) => (problem ? [[account, problem]] : []))}
+          />
+          {look.said.accounts.filter(hasMore).map((one) => (
             <AccountBill key={one.account} one={one} />
           ))}
         </>

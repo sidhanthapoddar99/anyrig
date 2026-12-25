@@ -15,6 +15,17 @@ import type { PageProps } from "@/lib/page-props";
 import { length } from "@/lib/time";
 import { OneJob } from "./components/one-job";
 
+/** The word stands in the badge and the reason below it, because a badge never breaks. */
+function State({ job }: { job: BackgroundJob }) {
+  const [word, ...why] = job.state_words.split(": ");
+  return (
+    <>
+      <Badge tone={jobTone(job)}>{word}</Badge>
+      {why.length > 0 && <span className="mt-1 block text-xs text-fg-2">{why.join(": ")}</span>}
+    </>
+  );
+}
+
 /** The commands that go on without this computer. */
 export function BackgroundJobs({ page }: PageProps) {
   const look = useLook(["background"], (signal) => backgroundJobs(true, signal));
@@ -34,7 +45,7 @@ export function BackgroundJobs({ page }: PageProps) {
       head: "State",
       cell: (job) => (
         <>
-          <Badge tone={jobTone(job)}>{job.state_words}</Badge>
+          <State job={job} />
           {job.is_old && <span className="block text-xs text-fg-2">not seen lately</span>}
         </>
       ),

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { HourUse } from "./api";
-import { slots, VALUES } from "./use-state";
+import type { HourUse, ServerUse } from "./api";
+import { saysOfUse, slots, VALUES } from "./use-state";
 
 const hour = (at: string, cpu_percent: number | null): HourUse => ({
   hour: at,
@@ -17,4 +17,13 @@ test("an hour that nobody saw is a gap and never a quiet hour", () => {
   expect(all).toHaveLength(24);
   expect(all.slice(-3).map((slot) => slot.use?.cpu_percent ?? null)).toEqual([0, null, 80]);
   expect(all.slice(-3).map((slot) => VALUES.map(({ says }) => says(slot))[0])).toEqual(["0%", "not known", "80%"]);
+});
+
+const stands = (its: Pick<ServerUse["stands"], "is" | "word">) =>
+  saysOfUse({ stands: { ...its, why: null, fix: null, idle_since: null } } as unknown as ServerUse);
+
+test("a badge holds a short word, and how a server waits stands beside it", () => {
+  const waits = stands({ is: "waiting", word: "◌ waits in pool quick for 1h 02m" });
+  expect(waits).toEqual({ word: "waits", more: "in pool quick for 1h 02m", tone: "info" });
+  expect(stands({ is: "idle", word: "▲ idle 47m" })).toEqual({ word: "idle 47m", more: null, tone: "warn" });
 });

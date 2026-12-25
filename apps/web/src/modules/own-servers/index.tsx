@@ -25,7 +25,7 @@ export function OwnServers({ page }: PageProps) {
   const look = useLook(["own-servers"], checkOwnServers, servers.length > 0);
   const unknown = useConfigProblems().length > 0;
   return (
-    <Page title={page.title} question={page.question} width="overview">
+    <Page title={page.title} question={page.question}>
       <ConfigProblem />
       {unknown ? null : servers.length > 0 ? (
         <List servers={servers} />

@@ -3,6 +3,7 @@
 use anyrig_money::Thing;
 use anyrig_types::words::{clean, cost, price, span};
 
+use super::failed;
 use crate::{
     pages::{Cx, Details, View, asked, project_cell, refused, sum},
     theme::Role,
@@ -48,10 +49,8 @@ pub(in crate::pages) fn still(cx: &Cx<'_>) -> View {
         let words = format!("Looked in {}, and in no other region there.", clean(one));
         items.push(Item::Words(words, Role::Dim));
     }
-    for one in &all.not_seen {
-        let words = format!("▲ {} was not seen, so there may be more.", clean(one));
-        items.push(Item::Words(words, Role::Bad));
-    }
+    let not_seen = all.not_seen.iter().map(|one| (one.what.as_str(), &one.why));
+    items.extend(failed("Not seen, so there may be more", not_seen));
     items.extend(all.problems.iter().flat_map(refused));
     let columns = vec![
         Column::new("What", 8, 14, 0),

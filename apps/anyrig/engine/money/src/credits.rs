@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use anyrig_caps::{Book, Money, sum};
 use anyrig_store::money::{Of, USD};
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::cause::Refusal;
 use jiff::{Timestamp, civil::Date};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -156,14 +156,13 @@ impl Credits {
 }
 
 fn says(credits: &[CreditView], read_at: Option<Timestamp>, problem: Option<&Refusal>) -> String {
-    let is_silent = problem.is_some_and(|why| why.cause == Cause::Unsupported);
-    let text = match (credits.is_empty(), read_at, is_silent) {
-        (true, None, true) => "The provider tells no credit, and nobody entered one",
-        (true, None, false) => "Nobody has asked the provider yet, and nobody entered a credit",
-        (true, Some(_), _) => "The provider says that no credit is left, and nobody entered one",
-        (false, None, true) => "The provider tells no credit. These were entered by hand",
-        (false, None, false) => "Nobody has asked the provider yet. These were entered by hand",
-        (false, Some(_), _) => "",
+    let text = match (credits.is_empty(), read_at) {
+        // The problem says already why nothing is known.
+        (_, None) if problem.is_some() => "",
+        (true, None) => "Nobody has asked the provider yet, and nobody entered a credit",
+        (true, Some(_)) => "The provider says that no credit is left, and nobody entered one",
+        (false, None) => "Nobody has asked the provider yet. These were entered by hand",
+        (false, Some(_)) => "",
     };
     text.to_owned()
 }

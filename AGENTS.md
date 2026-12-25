@@ -164,7 +164,7 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 `ctl --help` lists every verb, and `ctl <verb> --help` explains one. The list is not copied here, because a copy drifts.
 
 - `ctl dev` builds the service once and runs it, and runs the web app with reload. `ctl build` writes the one program to `bin/anyrig`.
-- `ANYRIG_HOME=data/dev-home cargo run --manifest-path apps/anyrig/Cargo.toml -p anyrig-inventory --example samples` fills an empty development home with invented servers and costs, so the screens have something to show.
+- `ANYRIG_HOME=data/dev-home cargo run --manifest-path apps/anyrig/Cargo.toml -p anyrig --example samples` fills an empty development home with invented servers, work and costs, so the screens have something to show.
 - The terminal tests of `anyrig-tui` and `anyrig` need `python3`, because safe Rust cannot start a program in a terminal of its own.
 - `ctl check` proves the layout, the crate rules and this brief. It runs no test.
 - A plain `cargo build` works without the web app and shows a placeholder page. A release build stops when `apps/web/dist/` is missing.

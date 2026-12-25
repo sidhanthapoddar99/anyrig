@@ -269,6 +269,13 @@ fn end(word: &str, dry_run: bool, yes: bool, output: Output) -> Result<(), Refus
     };
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
     let before = shown(&engine, word)?;
+    if before.fleet.state == FleetState::Gone {
+        output.answer(&before)?;
+        if !output.json {
+            output.note("it was gone already, so nothing was ended");
+        }
+        return Ok(());
+    }
     if !output.json || consent.is_none() {
         output.answer(&before)?;
     }
@@ -278,11 +285,9 @@ fn end(word: &str, dry_run: bool, yes: bool, output: Output) -> Result<(), Refus
         }
         return Ok(());
     };
-    if before.fleet.state != FleetState::Gone {
-        consent.ask("End all of them?", "nothing was ended")?;
-        if !output.json {
-            output.note("ending. This returns once the provider says that all are gone");
-        }
+    consent.ask("End all of them?", "nothing was ended")?;
+    if !output.json {
+        output.note("ending. This returns once the provider says that all are gone");
     }
     anyrig_actions::run(async {
         let id = before.fleet.id.clone();

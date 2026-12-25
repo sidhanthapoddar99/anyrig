@@ -31,7 +31,7 @@ pub use credits::{
 pub use export::{Format, Rows, export, write_file};
 pub use month::Month;
 pub use report::{Ask, By, HoursSeen, Idle, Report, ReportRow, Sort, UnitsUsed, Waiting};
-pub use still::{Looked, StillBilling, Thing, still_billing};
+pub use still::{Looked, NotSeen, StillBilling, Thing, still_billing};
 pub use view::{Net, Shown};
 pub use warn::notices;
 

@@ -16,15 +16,16 @@ const THINGS: Column<ThingBill>[] = [
   { head: "Billed", number: true, cell: ({ billed }) => (billed === null ? "no line" : money(billed)) },
 ];
 
+/** Whether its sentence is only the problem, which stands above for all accounts. */
+const isTold = ({ says, problem }: Comparison) => says === problem?.message;
+
+/** Whether there is anything to say about an account beside its problem. */
+export const hasMore = (one: Comparison) => !isTold(one) || one.gaps.length > 0 || one.things.length > 0;
+
 /** Where the difference of one account comes from, in the service's own sentences. */
 export const AccountBill = ({ one }: { one: Comparison }) => (
   <Part title={one.account}>
-    <p className="text-fg-2">{one.says}</p>
-    {one.problem && (
-      <Callout tone="bad" title={one.problem.message}>
-        {one.problem.fix}
-      </Callout>
-    )}
+    {!isTold(one) && <p className="text-fg-2">{one.says}</p>}
     {one.fix && !one.problem && <Callout tone="warn" title={one.fix} />}
     {one.gaps.length > 0 && (
       <dl className="flex flex-col gap-2">

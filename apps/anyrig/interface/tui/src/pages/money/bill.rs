@@ -38,9 +38,9 @@ pub(in crate::pages) fn bill(cx: &Cx<'_>) -> View {
         );
         items.push(Item::Words(words, Role::Dim));
     }
-    for one in &bills.accounts {
-        items.extend(one.problem.iter().map(|why| failed(&one.account, why)));
-    }
+    let problems = bills.accounts.iter();
+    let problems = problems.filter_map(|one| Some((one.account.as_str(), one.problem.as_ref()?)));
+    items.extend(failed("No answer about the bill", problems));
     View {
         blocks: vec![
             Block::Boxed(Boxed::new("", items)),

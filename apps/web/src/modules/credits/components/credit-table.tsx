@@ -3,6 +3,7 @@ import { type Column, DataTable } from "@/components/list/data-table";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { asServiceError, type Credit, removeCredit } from "@/lib/api";
+import { joined } from "@/lib/joined";
 import { say } from "@/lib/stores/notice";
 import { length } from "@/lib/time";
 
@@ -49,7 +50,7 @@ export function CreditTable({ rows, onChanged }: Props) {
       cell: (one) => (
         <>
           {one.state !== "live" && <span className="block text-fg-2">{one.state.replaceAll("-", " ")}</span>}
-          {one.expires_text}
+          {joined(one.expires_text)}
           {one.expiring && <span className="block text-xs text-fg-2">{one.expiring.text} of it</span>}
         </>
       ),

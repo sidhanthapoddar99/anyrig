@@ -281,8 +281,10 @@ fn fleet(its: &FleetView, cx: &Cx<'_>) -> Details {
             "Price",
             &format!("{} for all that run", price(its.price_per_hour)),
         ),
-        fact("Ends", &cx.times.when(its.end, cx.now)),
     ]);
+    if its.state != FleetState::Gone {
+        items.push(fact("Ends", &cx.times.when(its.end, cx.now)));
+    }
     let holds = its.members.iter().filter(|one| one.holds_results);
     items.extend(holds.map(|one| {
         let says = format!(
@@ -310,7 +312,10 @@ fn fleet(its: &FleetView, cx: &Cx<'_>) -> Details {
                 Cell::words(one.state.word(), role),
                 Cell::words(&one.name, Role::Accent),
                 one.task.map_or_else(|| Cell::missing("—"), number),
-                ends_cell(one.proved_end, cx),
+                match one.state {
+                    MemberState::Ended | MemberState::Lost => Cell::missing("over"),
+                    _ => ends_cell(one.proved_end, cx),
+                },
             ],
             also: Vec::new(),
         }

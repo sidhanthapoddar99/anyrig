@@ -1,6 +1,8 @@
 //! Fleets as text.
 
-use anyrig_fleets::fleet::{FleetView, Listed, Shown, TaskState};
+use anyrig_fleets::fleet::{
+    FleetState, FleetView, Listed, MemberState, MemberView, Shown, TaskState,
+};
 use anyrig_types::{
     cause::Refusal,
     money::Usd,
@@ -70,6 +72,15 @@ pub(crate) fn known(amount: Option<Usd>) -> String {
     amount.map_or_else(|| "not known".to_owned(), cost)
 }
 
+/// Nothing for one that is gone, because its end was sooner than the one it was given.
+fn left_of(member: &MemberView, now: Timestamp) -> String {
+    if matches!(member.state, MemberState::Ended | MemberState::Lost) {
+        return NONE.to_owned();
+    }
+    let end = member.proved_end;
+    end.map_or_else(|| "not proved".to_owned(), |end| left(end, now))
+}
+
 fn row(fleet: &FleetView, now: Timestamp) -> [String; 9] {
     [
         fleet.name.clone(),
@@ -79,7 +90,11 @@ fn row(fleet: &FleetView, now: Timestamp) -> [String; 9] {
         fleet.work_left(),
         known(fleet.cost_so_far),
         cost(fleet.max_usd),
-        left(fleet.end, now),
+        if fleet.state == FleetState::Gone {
+            NONE.to_owned()
+        } else {
+            left(fleet.end, now)
+        },
         fleet.id.to_string(),
     ]
 }
@@ -113,8 +128,10 @@ impl Answer for Shown {
                 "Price",
                 format!("{} for all that run", price(fleet.price_per_hour)),
             ),
-            ("Ends in", left(fleet.end, self.read_at)),
         ]);
+        if fleet.state != FleetState::Gone {
+            lines.push(("Ends in", left(fleet.end, self.read_at)));
+        }
         let holds = fleet.members.iter().filter(|one| one.holds_results);
         let holds: Vec<_> = holds.map(|one| clean(&one.name)).collect();
         if !holds.is_empty() {
@@ -144,8 +161,7 @@ impl Answer for Shown {
                     one.state.word().to_owned(),
                     one.task
                         .map_or_else(|| "-".to_owned(), |task| task.to_string()),
-                    one.proved_end
-                        .map_or_else(|| "not proved".to_owned(), |end| left(end, self.read_at)),
+                    left_of(one, self.read_at),
                     one.id.to_string(),
                 ]
             })

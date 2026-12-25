@@ -67,8 +67,16 @@ function List({ label, what, rows }: { label: string; what: Kept["what"]; rows: 
     },
     { head: "State", cell: ({ state }) => <Badge tone={KEPT_SAYS[state].tone}>{KEPT_SAYS[state].word}</Badge> },
     { head: "Size", number: true, cell: sizeOf },
-    { head: "Costs per month", number: true, cell: (one) => money(one.per_month) },
-    { head: "Cost so far", number: true, cell: (one) => money(one.cost_so_far) },
+    {
+      head: "Costs per month",
+      number: true,
+      cell: (one) => (
+        <>
+          {money(one.per_month)}
+          <span className="block text-xs text-fg-2">{money(one.cost_so_far)} so far</span>
+        </>
+      ),
+    },
     { head: rows.some((one) => one.open) ? "Date" : "Gone", cell: (one) => <Dated one={one} /> },
     own,
     {
@@ -83,9 +91,9 @@ function List({ label, what, rows }: { label: string; what: Kept["what"]; rows: 
       ),
     },
     { head: "Made", cell: (one) => <Moment at={one.created_at} /> },
-    { head: "", cell: (one) => <Acts one={one} /> },
+    { head: "Change", cell: (one) => <Acts one={one} /> },
   ];
-  return <DataTable label={label} columns={columns} rows={rows} rowId={(one) => one.id} needs="much" />;
+  return <DataTable label={label} columns={columns} rows={rows} rowId={(one) => one.id} needs="most" />;
 }
 
 interface KindProps extends PageProps {

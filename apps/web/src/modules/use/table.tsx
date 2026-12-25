@@ -2,6 +2,7 @@ import { Badge } from "@/components/badge";
 import { type Column, DataTable } from "@/components/list/data-table";
 import { RowLink } from "@/components/list/row-link";
 import type { ServerUse } from "@/lib/api";
+import { joined } from "@/lib/joined";
 import { saysOfUse } from "@/lib/use-state";
 
 const COLUMNS: Column<ServerUse>[] = [
@@ -13,16 +14,16 @@ const COLUMNS: Column<ServerUse>[] = [
       return (
         <>
           <Badge tone={says.tone}>{says.word}</Badge>
-          {one.stands.why && <span className="mt-1 block text-xs text-fg-2">{one.stands.why}</span>}
+          {says.more && <span className="mt-1 block text-xs text-fg-2">{says.more}</span>}
         </>
       );
     },
   },
   { head: "CPU", number: true, cell: (one) => one.words.cpu },
-  { head: "Memory", number: true, cell: (one) => one.words.memory },
-  { head: "GPU", number: true, cell: (one) => one.words.gpu },
-  { head: "Disk", number: true, cell: (one) => one.words.disk },
-  { head: "Network", number: true, cell: (one) => one.words.network },
+  { head: "Memory", number: true, cell: (one) => joined(one.words.memory) },
+  { head: "GPU", number: true, cell: (one) => joined(one.words.gpu) },
+  { head: "Disk", number: true, cell: (one) => joined(one.words.disk) },
+  { head: "Network", number: true, cell: (one) => joined(one.words.network) },
   { head: "Per hour", number: true, cell: (one) => one.price },
   { head: "Looked", number: true, cell: (one) => one.words.looked },
 ];

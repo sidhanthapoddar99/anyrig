@@ -43,7 +43,10 @@ fn a_request_takes_a_ready_server_and_the_pool_fills_up_again() {
         "{pool}"
     );
     // Turning it off leaves alone what somebody has.
-    ready.off();
+    let off = ready.computer.run(&["pools", "off", "ci", "--yes"]);
+    assert!(off.status.success(), "{off:?}");
+    let said = String::from_utf8_lossy(&off.stdout);
+    assert!(said.contains("2 servers that wait"), "{said}");
     assert_eq!(ready.servers().len(), 1);
     ready.computer.result(&["down", "mine"]);
     ready.is_over("off");

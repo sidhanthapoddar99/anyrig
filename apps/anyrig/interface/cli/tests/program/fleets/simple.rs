@@ -129,6 +129,20 @@ fn a_fleet_without_work_is_ended_by_its_name() {
     let ended = many.computer.result(&["fleets", "end", "bench", "--yes"]);
     assert_eq!(ended["fleet"]["state"], "gone", "{ended}");
     many.is_over("the end");
+    // What is gone has no time left, and a second end says once that there is nothing to do.
+    let again = many.computer.run(&["fleets", "end", "bench", "--yes"]);
+    let said = text(&again.stdout);
+    assert!(again.status.success(), "{again:?}");
+    assert_eq!(
+        said.matches("State ").count(),
+        2,
+        "one fleet and one list: {said}"
+    );
+    assert!(!said.contains("Ends in") && !said.contains("1h"), "{said}");
+    assert!(
+        text(&again.stderr).contains("it was gone already"),
+        "{again:?}"
+    );
     // Its name is free again.
     many.computer.result(&words);
     many.computer.result(&["fleets", "end", "bench", "--yes"]);

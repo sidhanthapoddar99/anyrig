@@ -4,11 +4,15 @@ import type { Tone } from "./server-state";
 
 const TONES: Record<ServerUse["stands"]["is"], Tone> = { busy: "good", idle: "warn", waiting: "info", "not-known": "plain" };
 
-/** The service's word begins with its own sign. A badge has one already. */
-export const saysOfUse = ({ stands }: ServerUse): { word: string; tone: Tone } => ({
-  word: stands.word.replace(/^[^\p{L}\p{N}]+/u, ""),
-  tone: TONES[stands.is],
-});
+/** The service's word begins with its own sign. A badge has one already. How a server waits is too long for a badge,
+ * because a pool can have a long name. */
+export function saysOfUse({ stands }: ServerUse): { word: string; more: string | null; tone: Tone } {
+  const said = stands.word.replace(/^[^\p{L}\p{N}]+/u, "");
+  const tone = TONES[stands.is];
+  if (stands.is !== "waiting") return { word: said, more: stands.why ?? null, tone };
+  const [word = said, ...more] = said.split(" ");
+  return { word, more: more.join(" ") || null, tone };
+}
 
 export interface Slot {
   /** When the hour begins. */

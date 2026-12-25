@@ -21,11 +21,19 @@ pub struct StillBilling {
     /// The accounts and regions that answered. Nobody looked into any other one, so what stands there is not here.
     pub looked_in: Vec<String>,
     /// The accounts and regions that gave no answer, or have none to give. More may stand there.
-    pub not_seen: Vec<String>,
-    /// Why, and what to do about it.
+    pub not_seen: Vec<NotSeen>,
+    /// Why a price could not be asked, and what to do about it.
     pub problems: Vec<Refusal>,
     /// True when more may bill than the sums say.
     pub at_least: bool,
+}
+
+/// Where nobody could look.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct NotSeen {
+    /// A whole account, or some of its regions, such as `eu-west-1 of work`.
+    pub what: String,
+    pub why: Refusal,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
@@ -89,7 +97,7 @@ impl Thing {
 #[derive(Debug, Default)]
 pub struct Looked {
     pub looked_in: Vec<String>,
-    pub not_seen: Vec<String>,
+    pub not_seen: Vec<NotSeen>,
     pub problems: Vec<Refusal>,
     /// Whether something that this computer keeps cannot be read here.
     pub may_miss: bool,
@@ -100,9 +108,11 @@ pub fn still_billing(mut things: Vec<Thing>, looked: Looked) -> Result<StillBill
     let Looked {
         looked_in,
         not_seen,
-        problems,
+        mut problems,
         may_miss,
     } = looked;
+    // Where nobody could look, the reason stands beside the place.
+    problems.retain(|why| not_seen.iter().all(|one| one.why != *why));
     things.sort_by(|a, b| {
         b.per_month
             .cmp(&a.per_month)
@@ -123,6 +133,8 @@ pub fn still_billing(mut things: Vec<Thing>, looked: Looked) -> Result<StillBill
 
 #[cfg(test)]
 mod tests {
+    use anyrig_types::cause::Cause;
+
     use super::*;
 
     #[test]
@@ -142,10 +154,21 @@ mod tests {
         assert!(all.at_least, "one of them is in no sum");
         assert_eq!(all.things[1].per_month, None);
         assert!(all.things[0].at_most && !all.things[1].at_most);
-        let nobody = Looked {
-            not_seen: vec!["work".to_owned()],
+    }
+
+    #[test]
+    fn a_reason_stands_once_beside_what_nobody_saw() {
+        let why = |text: &str| Refusal::new(Cause::Unreachable, text, "Try again");
+        let looked = Looked {
+            not_seen: vec![NotSeen {
+                what: "work".to_owned(),
+                why: why("no answer"),
+            }],
+            problems: vec![why("no answer"), why("no prices")],
             ..Looked::default()
         };
-        assert!(still_billing(Vec::new(), nobody).expect("a sum").at_least);
+        let all = still_billing(Vec::new(), looked).expect("a sum");
+        assert!(all.at_least, "nobody knows what stands there");
+        assert_eq!(all.problems, [why("no prices")]);
     }
 }
