@@ -320,6 +320,13 @@ pub trait Provider: Send + Sync {
     /// alone never proves whose server it is.
     async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure>;
 
+    /// Whether a start with this tag can still bring a server that [`Provider::find`] does not show yet, because
+    /// the provider has not finished with it. A record closes only when this says no, so a provider that cannot
+    /// tell fails or says yes, until enough time has passed that none can come any more.
+    async fn may_still_come(&self, _tag: &RecordId, _region: &str) -> Result<bool, Failure> {
+        Ok(false)
+    }
+
     /// The server with exactly this ID, while it runs.
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure>;
 
@@ -336,6 +343,17 @@ pub trait Provider: Send + Sync {
     /// to say.
     async fn move_end(&self, _id: &str, _end: Timestamp) -> Result<(), Failure> {
         Err(self.cannot("move a server's end"))
+    }
+
+    /// Whether the account can pay for a server that runs since `since` until this later end, and may let it run so
+    /// long. It is asked before an end is moved. A provider without a limit of its own always says yes.
+    async fn may_extend(
+        &self,
+        _id: &str,
+        _since: Timestamp,
+        _end: Timestamp,
+    ) -> Result<(), Failure> {
+        Ok(())
     }
 
     /// With [`OwnEnd::ByTimerInside`]: true only when the provider shows that a server which turns itself off

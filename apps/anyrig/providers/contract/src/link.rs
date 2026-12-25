@@ -37,10 +37,12 @@ pub enum Part {
 pub trait Link: Send + Sync {
     /// Runs Python in an interpreter of its own and hands over what it prints, as it comes. A connection that
     /// breaks is a [`Failure`], because the code may still run.
+    ///
+    /// The lifetime of `out` is written out, because `async_trait` would otherwise tie each piece to the call.
     async fn code(
         &self,
         code: &str,
-        out: &mut (dyn FnMut(&[u8]) + Send),
+        out: &mut (dyn for<'a> FnMut(&'a [u8]) + Send),
     ) -> Result<Outcome, Failure>;
 
     /// Stops the code that this link runs.

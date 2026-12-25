@@ -10,7 +10,7 @@ These bind every agent on every change.
 
 ### Money and safety
 
-- Never start, extend or end anything on a real cloud account without Sid's yes for that run, because it spends real money. Tests use the fake provider and the stand-in for AWS on 127.0.0.1, and never read a login of this computer.
+- Never start, extend or end anything on a real cloud account without Sid's yes for that run, because it spends real money. Tests use the fake provider and the stand-ins for AWS and Google Colab on 127.0.0.1, and never read a login of this computer.
 - Every test sets `ANYRIG_HOME` to a temporary folder, because the real `~/.anyrig` holds a person's servers and keys. `ctl dev` uses `data/dev-home/` for the same reason.
 - A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds.
 - When the code cannot be sure of an answer, it returns an error or "cannot tell", because a wrong answer that looks right hides a running server.
@@ -40,6 +40,9 @@ These bind every agent on every change.
 - The feature `aws`, off by default, builds that provider in. It stays off until a run on a real account has proved it. The tests turn on its feature `only-here`, with which it reaches no address but 127.0.0.1 and takes a login only from files that are named. A release build with `only-here` does not compile.
 - `providers/aws/policy.json` holds the rights that a login needs. A test fails when a call needs one more or one less.
 - Only tests use `providers/aws-stand-in/`. It answers as AWS documents it, and the engine's own tests run over it a second time.
+- Only tests use `providers/google-colab-stand-in/`. It answers as Google documents its API, and its sessions run real `python3` in a folder, because only that proves the programs inside a session. It knows nothing of the provider, and a request that it does not know fails the test.
+- A Colab session answers 404 for an old token too. `providers/google-colab/src/jupyter/` says "there is none" only after a second 404 with a new token, because the file may be there.
+- No program lifts a sign that Google may have blocked an account. `providers/google-colab/src/start/guard.rs` stops every start until a person has looked at the account and deleted the note, because more requests can only make a block worse.
 - Only tests use `providers/fake/`. It never ships in a release. `cargo test` builds the program with it and with the step points, through the dev-dependencies of `interface/cli/`; `cargo build` never does. A home with a fake cloud in it runs on that cloud's clock, because the fake decides by it whether a server has ended.
 - A command that costs money or ends a server shows first what it would do, with the numbers of `engine/caps/`, and only `y` goes on. `--yes` and `--json` go on without a question, because a program has nobody to answer. Without a terminal and without either it refuses, because no answer is no yes.
 - Only `engine/access/` calls `ssh`, always with the config that it writes for that one server, because the person's own `~/.ssh` may send a connection elsewhere. It is the system's own program, because an ssh library would be one more thing to keep safe.
@@ -94,7 +97,7 @@ These bind every agent on every change.
 
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity; `http/` sends one request at a time for the providers that write their own.
 - `apps/anyrig/data/`: `config/` reads the config file and a project's `anyrig.toml`; `store/` owns the database.
-- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `google-cloud/`, `azure/`, `vast-ai/`, `akash/`, `google-colab/` and `own-servers/` are each behind a feature of their own that is off; `fake/` and `aws-stand-in/` are for tests.
+- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `google-cloud/`, `azure/`, `vast-ai/`, `akash/`, `google-colab/` and `own-servers/` are each behind a feature of their own that is off; `fake/`, `aws-stand-in/` and `google-colab-stand-in/` are for tests.
 - `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), what is kept without a server (`storage/`), work that goes on alone (`jobs/`), many servers as one (`fleets/`), bills and credit (`money/`), every type and where to run (`catalog/`), how busy a server is (`usage/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. The parts of a start, an extension and an end that several modules need are in `components/act/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.

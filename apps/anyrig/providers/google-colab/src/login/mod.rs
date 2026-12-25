@@ -1,0 +1,222 @@
+//! Whose account it is. gcloud, Google's own tool, holds the login. anyrig asks it for a short token each time
+//! and keeps that in memory only.
+//!
+//! The person signs in with an OAuth client of their own, because Google wants to know by it which program
+//! asks. anyrig never uses the client of gcloud or of another program for that.
+
+pub(crate) mod programs;
+pub(crate) mod sign_in;
+
+use std::{env, path::PathBuf, time::Duration};
+
+use anyrig_provider_contract::{Failure, FailureKind};
+use jiff::{SignedDuration, Timestamp};
+use serde_json::Value;
+use tokio::sync::{Mutex, OnceCell};
+
+use crate::{
+    google::refused::short,
+    login::programs::{Programs, place, run},
+};
+
+/// A profile with this name means the folder that gcloud uses by itself.
+const USUAL: &str = "default";
+const LIMIT: Duration = Duration::from_secs(20);
+/// Google's tokens last an hour. One that is half as old is not used any more, so that none runs out on the way.
+const FRESH: SignedDuration = SignedDuration::from_mins(30);
+
+/// It has no `Debug`, because it opens the account.
+struct Token {
+    text: String,
+    since: Timestamp,
+    /// Google's own ID of the account, once it was asked for. It never changes, unlike a mail address.
+    owner: Option<String>,
+}
+
+pub(crate) struct Login {
+    pub(crate) profile: String,
+    pub(crate) client_file: Option<PathBuf>,
+    pub(crate) programs: Programs,
+    token: Mutex<Option<Token>>,
+    pub(crate) project: OnceCell<String>,
+    /// The person's home folder, once it was looked up.
+    pub(crate) home: Option<PathBuf>,
+}
+
+impl Login {
+    pub(crate) fn new(profile: String, client_file: Option<PathBuf>, programs: Programs) -> Self {
+        Self {
+            profile,
+            client_file,
+            programs,
+            token: Mutex::new(None),
+            project: OnceCell::new(),
+            home: env::home_dir().filter(|home| home.is_absolute()),
+        }
+    }
+
+    /// gcloud's folder for this profile. `None` is the one that gcloud uses by itself.
+    pub(crate) fn folder(&self) -> Result<Option<PathBuf>, Failure> {
+        if self.profile == USUAL {
+            return Ok(None);
+        }
+        let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+        if self.profile.is_empty() || !self.profile.bytes().all(is_plain) {
+            let why = format!(
+                "The profile {:?} of the Google Colab account is no name",
+                self.profile
+            );
+            return Err(Failure::new(FailureKind::NotSetUp, why).with_fix(
+                "Use letters, digits and dashes for `profile` in config.toml, such as colab",
+            ));
+        }
+        let home = self.home.as_ref().ok_or_else(|| {
+            let why = "Nobody could tell where the home folder is, so gcloud's folder is not known";
+            Failure::new(FailureKind::NotSetUp, why).with_fix("Set HOME, then try again")
+        })?;
+        let name = format!("gcloud-{}", self.profile);
+        Ok(Some(home.join(".config").join(name)))
+    }
+
+    pub(crate) fn gcloud(&self) -> Result<PathBuf, Failure> {
+        place(self.programs.gcloud.as_deref(), "gcloud").ok_or_else(|| {
+            let why = "gcloud, Google's own program that holds the login, is not on this computer";
+            Failure::new(FailureKind::NoLogin, why).with_fix(
+                "Install it as https://cloud.google.com/sdk/docs/install says, then sign in",
+            )
+        })
+    }
+
+    /// The token of right now. With `old`, the one that Google has just refused, another one is asked for.
+    pub(crate) async fn token(&self, now: Timestamp, old: Option<&str>) -> Result<String, Failure> {
+        let mut kept = self.token.lock().await;
+        let is_good = |token: &&Token| {
+            now.duration_since(token.since).abs() < FRESH && old != Some(token.text.as_str())
+        };
+        if let Some(token) = kept.as_ref().filter(is_good) {
+            return Ok(token.text.clone());
+        }
+        // Whatever was known belongs to the old token. Somebody may have signed in as another person.
+        *kept = None;
+        let text = self.ask().await?;
+        *kept = Some(Token {
+            text: text.clone(),
+            since: now,
+            owner: None,
+        });
+        Ok(text)
+    }
+
+    /// Whose token this is, when somebody has asked that for it already.
+    pub(crate) async fn owner(&self) -> Option<String> {
+        let kept = self.token.lock().await;
+        kept.as_ref().and_then(|token| token.owner.clone())
+    }
+
+    /// Keeps whose token it is, as long as it is still that token.
+    pub(crate) async fn belongs_to(&self, text: &str, owner: String) {
+        let mut kept = self.token.lock().await;
+        if let Some(token) = kept.as_mut().filter(|token| token.text == text) {
+            token.owner = Some(owner);
+        }
+    }
+
+    async fn ask(&self) -> Result<String, Failure> {
+        let gcloud = self.gcloud()?;
+        let folder = self.folder()?;
+        // Without a client of the person's own, whatever login is there came through the client of gcloud, and
+        // nobody at Google has said that another program may use that one. A login that was made before the person
+        // had the file looks the same here, because gcloud does not say through which client it came. So the
+        // message about the missing file asks for a new sign-in.
+        if let Some(lacks) = self.lacks_client() {
+            return Err(lacks);
+        }
+        let words = [
+            "auth",
+            "application-default",
+            "print-access-token",
+            "--quiet",
+        ];
+        let printed = run(&gcloud, &words, folder.as_deref(), LIMIT).await?;
+        if !printed.is_good {
+            return Err(self.no_token(&printed.error));
+        }
+        // More than one word is a message and no token. Only its length may be told.
+        let text = printed.out.trim();
+        let is_token = text.len() >= 20 && text.bytes().all(|byte| byte.is_ascii_graphic());
+        if !is_token {
+            let why = format!(
+                "gcloud printed {} letters that are no token of a login",
+                text.chars().count()
+            );
+            return Err(Failure::new(FailureKind::NoLogin, why).with_fix(self.how_to_log_in()));
+        }
+        Ok(text.to_owned())
+    }
+
+    fn no_token(&self, error: &str) -> Failure {
+        let small = error.to_ascii_lowercase();
+        let has = |words: &[&str]| words.iter().any(|word| small.contains(word));
+        let (kind, why) = if has(&[
+            "invalid_grant",
+            "expired",
+            "revoked",
+            "reauthentication",
+            "refreshing your current auth tokens",
+        ]) {
+            let why = "The Google login has run out. In Testing, Google ends the login of an own client after \
+                       7 days";
+            (FailureKind::LoginExpired, why)
+        } else if has(&[
+            "credentials were not found",
+            "could not automatically determine",
+            "do not currently have",
+            "no credentials",
+        ]) {
+            (
+                FailureKind::NoLogin,
+                "Nobody has signed in to Google for this account yet",
+            )
+        } else {
+            (FailureKind::Unreachable, "gcloud gave no token")
+        };
+        let failure = Failure::new(kind, format!("{why}. gcloud says: {}", short(error)));
+        failure.with_fix(self.how_to_log_in())
+    }
+
+    /// The project that the requests count against. It is read once, because each look starts gcloud.
+    pub(crate) async fn project(&self) -> Result<String, Failure> {
+        let project = self.project.get_or_try_init(async || {
+            let gcloud = self.gcloud()?;
+            let folder = self.folder()?;
+            let words = ["config", "list", "--format=json", "--quiet"];
+            let printed = run(&gcloud, &words, folder.as_deref(), LIMIT).await?;
+            if !printed.is_good {
+                let why = format!(
+                    "gcloud did not say which project it uses: {}",
+                    short(&printed.error)
+                );
+                return Err(
+                    Failure::new(FailureKind::Unreachable, why).with_fix(self.how_to_set_up())
+                );
+            }
+            let settings: Value = serde_json::from_str(&printed.out).map_err(|why| {
+                let why = format!("gcloud's settings cannot be read: {why}");
+                Failure::new(FailureKind::Unreachable, why).with_fix(self.how_to_set_up())
+            })?;
+            let project = settings.pointer("/core/project").and_then(Value::as_str);
+            // It goes into a header of each request.
+            let is_name = |name: &&str| {
+                let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-.:_".contains(&byte);
+                !name.is_empty() && name.len() <= 100 && name.bytes().all(plain)
+            };
+            let project = project.filter(is_name).ok_or_else(|| {
+                let why =
+                    "Google counts each request against a project, and gcloud's settings name none";
+                Failure::new(FailureKind::NotSetUp, why).with_fix(self.how_to_set_up())
+            })?;
+            Ok(project.to_owned())
+        });
+        project.await.cloned()
+    }
+}

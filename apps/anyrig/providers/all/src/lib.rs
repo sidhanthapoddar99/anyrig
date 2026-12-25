@@ -72,6 +72,10 @@ pub fn policy(name: &str) -> Option<&'static str> {
     if name == anyrig_aws::NAME {
         return Some(anyrig_aws::POLICY);
     }
+    #[cfg(feature = "google-colab")]
+    if name == anyrig_google_colab::NAME {
+        return Some(anyrig_google_colab::POLICY);
+    }
     let _ = name;
     None
 }
@@ -88,7 +92,8 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
 }
 
 /// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps nothing
-/// but its public price list, and the fake one keeps its cloud there.
+/// but its public price list, and among the locks what it has to know after a crash, and never a login. The fake
+/// one keeps its cloud there.
 #[allow(
     unused_variables,
     reason = "a program without any provider uses neither"
@@ -150,6 +155,9 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
     if name == anyrig_google_colab::NAME {
         return anyrig_google_colab::open(anyrig_google_colab::Settings {
             profile: profile.to_owned(),
+            // Beside the folder of gcloud that the profile names.
+            client_file: None,
+            programs: anyrig_google_colab::Programs::default(),
             place: anyrig_http::Place::Real,
             home: home.to_owned(),
             clock: clock(home),
