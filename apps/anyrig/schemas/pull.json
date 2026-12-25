@@ -240,6 +240,11 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
         }
       ]
     },
@@ -283,8 +288,11 @@
           "$ref": "#/$defs/RecordId"
         },
         "server_ends_at": {
-          "description": "When the server ends by itself.",
-          "type": "string"
+          "description": "When the server ends by itself. Nothing for one of the person's own servers, which has no end.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "server_name": {
           "type": "string"
@@ -306,8 +314,7 @@
         "files",
         "bytes",
         "left_out",
-        "started_at",
-        "server_ends_at"
+        "started_at"
       ]
     },
     "LeftOut": {

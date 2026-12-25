@@ -80,12 +80,9 @@ fn a_command_that_cannot_be_read_costs_nothing() {
         "tests",
         TODAY,
         Body::Run(Run {
-            server,
-            command: vec!["true".to_owned()],
             ended_at: Some(at(TODAY)),
-            folder: None,
             exit_code: Some(0),
-            sampled: None,
+            ..Run::new(server, vec!["true".to_owned()])
         }),
     );
     rig.damage(&run, "body = '{}'");

@@ -1,6 +1,9 @@
 //! The samples of a run: when they are asked for, and what is said about them.
 
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    record::EndedBy,
+};
 use crossterm::event::KeyCode::{Down, End, Enter, Esc, Home, PageDown};
 use jiff::SignedDuration;
 
@@ -99,6 +102,33 @@ fn a_run_that_goes_on_is_asked_for_again_and_one_that_ended_is_not() {
     all.ended_at = Some(samples::now());
     hears(&mut stage, number, Answer::Samples(Ok(Box::new(all))));
     assert_eq!(asked(&stage.app.take(later(900))), None);
+}
+
+/// The time in its record is only when somebody found out that it is over.
+#[test]
+fn a_run_whose_end_nobody_saw_has_no_end_and_no_length() {
+    let mut home = samples::full();
+    home.runs.truncate(1);
+    let run = &mut home.runs[0];
+    (run.exit_code, run.ended_at) = (None, None);
+    run.may_still_run = true;
+    let mut stage = Stage::new(home.clone(), (120, 40), "runs/commands");
+    stage.shows("? may run");
+    stage.shows("not known");
+    // Its samples stay as they are, so they are asked for once.
+    stage.key(Enter);
+    let much_later = Msg::Tick(samples::now() + SignedDuration::from_mins(15));
+    assert_eq!(asked(&stage.app.take(much_later)), None);
+
+    let run = &mut home.runs[0];
+    run.may_still_run = false;
+    run.ended_by = Some(EndedBy::Restart);
+    run.ended_at = Some(home.read_at);
+    let stage = Stage::new(home, (120, 40), "runs/commands");
+    let line = stage.text();
+    let line = line.lines().find(|line| line.contains("? not known"));
+    let line = line.expect("its line");
+    assert_eq!(line.matches("not known").count(), 2, "{line}");
 }
 
 #[test]

@@ -15,6 +15,7 @@ use anyrig_actions::{
     everything::Holding,
     form::{Field, Form, Wrong},
     jobs::{EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    own::check::Trouble,
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
@@ -59,6 +60,7 @@ pub(crate) enum Ask {
     /// These four change nothing.
     Types,
     Accounts,
+    OwnServers,
     Everything,
     Samples(RecordId),
 }
@@ -74,6 +76,7 @@ pub(crate) enum Answer {
     Told(Result<(), Refusal>),
     Types(Result<Listing, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
+    OwnServers(Result<Vec<Trouble>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
     Samples(Result<Box<RunSamples>, Refusal>),
 }

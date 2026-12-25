@@ -2,17 +2,7 @@
 // server there are, and everything that costs money there.
 import { z } from "zod";
 import { ask, refusal } from "./client";
-import { maybe, time, usd } from "./snapshot";
-
-const gpus = z.object({ count: z.number(), model: maybe(z.string()), memory_mib: maybe(z.number()) });
-
-/** Null for what nobody knows. */
-export const specs = z.object({
-  cpus: maybe(z.number()),
-  memory_mib: maybe(z.number()),
-  gpus: maybe(gpus),
-  arch: maybe(z.enum(["x86_64", "arm64"])),
-});
+import { maybe, specs, time, usd } from "./snapshot";
 
 export const offered = z.object({
   account: z.string(),
@@ -97,6 +87,9 @@ export const holding = z.object({
 });
 export type Holding = z.infer<typeof holding>;
 
+export const trouble = z.object({ name: z.string(), why: refusal });
+export type Trouble = z.infer<typeof trouble>;
+
 export interface Search {
   account?: string;
   region?: string;
@@ -106,6 +99,10 @@ export interface Search {
 
 export const checkAccounts = (signal?: AbortSignal) =>
   ask({ path: "/api/accounts/check", body: {}, result: z.array(checked), signedIn: true, signal });
+
+/** Asks the person's own servers how they are. The snapshot shows what they say, and this what went wrong. */
+export const checkOwnServers = (signal?: AbortSignal) =>
+  ask({ path: "/api/own-servers/check", body: {}, result: z.array(trouble), signedIn: true, signal });
 
 /** The types of every account, cheapest first. */
 export const listTypes = (search: Search, signal?: AbortSignal) =>

@@ -14,7 +14,6 @@ azure = ["anyrig-providers/azure"]
 vast-ai = ["anyrig-providers/vast-ai"]
 akash = ["anyrig-providers/akash"]
 google-colab = ["anyrig-providers/google-colab"]
-own-servers = ["anyrig-providers/own-servers"]
 
 [dependencies]
 anyrig-access.workspace = true

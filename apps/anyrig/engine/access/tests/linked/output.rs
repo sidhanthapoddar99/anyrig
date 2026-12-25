@@ -93,7 +93,7 @@ async fn a_connection_that_comes_back_brings_the_rest() {
     let (ran, ()) = tokio::join!(rig.run_with(&words, None, ends, &asked), async {
         for line in ["line 2", "line 5"] {
             heard.hears(line).await;
-            rig.cut();
+            rig.doors.cut();
             sleep(Duration::from_millis(250)).await;
             rig.mend();
         }
@@ -109,7 +109,7 @@ async fn a_connection_that_comes_back_brings_the_rest() {
 async fn a_command_goes_on_from_one_call_to_the_next() {
     let rig = Rig::new().await;
     // A turn is over after a second then.
-    rig.fake.hurry(rig.machine(), 300);
+    rig.fake.hurry(&rig.more.id, 300);
     let script = "for i in 1 2 3 4 5 6 7; do echo $i; sleep 0.5; done; exit 3";
     let (code, out, _) = rig.run(&["sh", "-c", script]).await;
     assert_eq!((code, out.as_str()), (3, "1\n2\n3\n4\n5\n6\n7\n"));
@@ -121,10 +121,10 @@ async fn a_command_goes_on_from_one_call_to_the_next() {
 async fn without_anybody_there_a_step_ends_and_a_command_goes_on() {
     let copies = Copies::with_a_copy().await;
     let rig = &copies.rig;
-    rig.fake.hurry(rig.machine(), 100);
+    rig.fake.hurry(&rig.more.id, 100);
     let (begun, done) = (
-        rig.home_there().join("begun"),
-        rig.home_there().join("done"),
+        rig.doors.home().join("begun"),
+        rig.doors.home().join("done"),
     );
     let script = format!("sleep 3; echo x >'{}'", done.display());
     let words = ["sh", "-c", &script];
@@ -138,7 +138,7 @@ async fn without_anybody_there_a_step_ends_and_a_command_goes_on() {
     );
     let gone = async {
         until("the stream", || begun.exists()).await;
-        rig.cut();
+        rig.doors.cut();
     };
     // Given up from outside, as when the program is killed.
     let killed = timeout(Duration::from_secs(4), async {

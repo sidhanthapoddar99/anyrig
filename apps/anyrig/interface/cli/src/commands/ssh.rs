@@ -38,10 +38,15 @@ pub(crate) fn run(ssh: &Ssh, output: Output) -> Result<u8, Refusal> {
         ));
     }
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
-    let record = find::one(&engine, &ssh.server)?.on_record(&engine)?;
+    let record = find::to_work_on(&engine, &ssh.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let mut watch = Watch::over(&host, &engine, output)?;
     engine.find_again(&record);
+    let home = if record.own_server().is_some() {
+        "your home there"
+    } else {
+        "the home there"
+    };
     anyrig_actions::run(async {
         let stands = match host.stands().await {
             Ok(stands) => stands,
@@ -52,13 +57,18 @@ pub(crate) fn run(ssh: &Ssh, output: Output) -> Result<u8, Refusal> {
             // Somebody has to be able to look at what is wrong there.
             Err(why) => {
                 output.note(&format!(
-                    "the shell opens in the home there and not in the folder of the last push. {}",
+                    "the shell opens in {home} and not in the folder of the last push. {}",
                     why.message
                 ));
                 Stands::InTheHome
             }
         };
-        host.shell(&stands, || watch.look()).await
+        host.shell(&stands, || {
+            if let Some(watch) = &mut watch {
+                watch.look();
+            }
+        })
+        .await
     })
 }
 
@@ -73,18 +83,23 @@ struct Watch<'e> {
 }
 
 impl<'e> Watch<'e> {
-    fn over(host: &Host<'_>, engine: &'e Engine, output: Output) -> Result<Self, Refusal> {
-        let (end, now) = (host.end()?, engine.now());
+    /// Nothing for one of the person's own servers, which has no end.
+    fn over(host: &Host<'_>, engine: &'e Engine, output: Output) -> Result<Option<Self>, Refusal> {
         let name = clean(&host.record.name);
+        let now = engine.now();
+        let Some(end) = host.end()? else {
+            output.note(&format!("{name} is your own server, so it has no end"));
+            return Ok(None);
+        };
         output.note(&engine.runs_until(&name, end));
-        Ok(Self {
+        Ok(Some(Self {
             engine,
             output,
             id: host.record.id.to_string(),
             name,
             end,
             is_told: end.duration_since(now) <= WARN,
-        })
+        }))
     }
 
     fn look(&mut self) {

@@ -1,5 +1,7 @@
 //! Google Colab through the real program, as a stand-in on this computer answers for it.
 
+#[cfg(target_os = "linux")]
+mod beside;
 mod jobs;
 
 use std::{fs, thread, time::Duration};

@@ -11,7 +11,7 @@ use toml_edit::{Document, Item, TableLike};
 use crate::{Amount, Config, FIELDS, Field, Kind, MOST_DOLLARS, error, text_of};
 
 /// How often a change starts over because the file changed under it.
-const TRIES: usize = 5;
+pub(crate) const TRIES: usize = 5;
 
 impl Config {
     /// Writes one setting, or removes it when `new` is null, so that anyrig's default counts again. The
@@ -150,13 +150,13 @@ fn last_of(entries: &dyn TableLike, place: &Item) -> Option<(usize, bool)> {
     }
 }
 
-fn put(text: &str, at: Range<usize>, new: &str) -> Option<String> {
+pub(crate) fn put(text: &str, at: Range<usize>, new: &str) -> Option<String> {
     Some([text.get(..at.start)?, new, text.get(at.end..)?].concat())
 }
 
 /// Puts whole lines at `at`, which is the start of a line or the end of the file. They end as the other
 /// lines of the file do.
-fn with_lines(text: &str, at: usize, lines: &str) -> String {
+pub(crate) fn with_lines(text: &str, at: usize, lines: &str) -> String {
     let (before, after) = text.split_at(at);
     let open = !before.is_empty() && !before.ends_with('\n');
     let new = format!("{}{lines}\n", if open { "\n" } else { "" });
@@ -171,7 +171,7 @@ fn with_lines(text: &str, at: usize, lines: &str) -> String {
     [before, &new, after].concat()
 }
 
-fn start_of_line(text: &str, at: usize) -> usize {
+pub(crate) fn start_of_line(text: &str, at: usize) -> usize {
     // The mark that some editors put before the first line belongs to the file and not to that line.
     let first = if text.starts_with('\u{feff}') {
         '\u{feff}'.len_utf8()
@@ -182,7 +182,7 @@ fn start_of_line(text: &str, at: usize) -> usize {
 }
 
 /// The start of the next line, or the end of the file.
-fn end_of_line(text: &str, at: usize) -> usize {
+pub(crate) fn end_of_line(text: &str, at: usize) -> usize {
     text[at..].find('\n').map_or(text.len(), |end| at + end + 1)
 }
 

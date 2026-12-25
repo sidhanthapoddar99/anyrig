@@ -4,15 +4,20 @@
 #[path = "../access/copies/mod.rs"]
 mod copies;
 mod idle;
+#[path = "../access/limits.rs"]
+mod limits;
 mod output;
+#[path = "../access/rented.rs"]
+mod rented;
 #[path = "../access/rig.rs"]
-#[expect(dead_code, reason = "the tests over ssh use the rest of it")]
 mod rig;
 #[path = "../access/runs.rs"]
 mod runs;
 #[path = "../access/samples.rs"]
 mod samples;
+mod server;
+mod stopping;
 #[path = "../access/stops.rs"]
 mod stops;
 
-const IS_LINKED: bool = true;
+use server::{IS_LINKED, IS_OWN};

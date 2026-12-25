@@ -124,7 +124,9 @@ impl Access {
             format!("{BOTH}\n{RUN}"),
         );
         let begin = code(RUN, "begin", &words).map_err(Failed::ForGood)?;
-        let first = (&there, &inbox, [0, 0], MOST, true, false);
+        // A command says when it began before it says that it waits, and a step only that it waits.
+        let marks = if is_command { 2 } else { 1 };
+        let first = (&there, &inbox, [0, 0], MOST, marks, false);
         let first = code("", "follow", &first).map_err(Failed::ForGood)?;
         // The second call only adds its last line, because the functions are there by then.
         let first = first.lines().last().unwrap_or_default().to_owned();
@@ -240,14 +242,7 @@ impl Carried {
         loop {
             taken(to).await;
             let before = places;
-            let words = (
-                &self.there,
-                &self.inbox,
-                places,
-                MOST,
-                false,
-                range.is_open(),
-            );
+            let words = (&self.there, &self.inbox, places, MOST, 0, range.is_open());
             let code = code(RUN, "follow", &words).ok()?;
             let stopped = match follow(&self.over, &code, &mut places, to).await {
                 Ok(Stopped::More(files)) => {

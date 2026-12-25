@@ -39,6 +39,12 @@ pub(crate) enum Event {
     NoFolder,
     /// Files are being put into place in the folder, or that stopped halfway.
     Moving,
+    /// When the script started, in the server's own words.
+    Born(String),
+    /// The server cannot end the command after its limit, so nothing ran.
+    NoLimit,
+    /// The limit ended the command. Its code comes behind that.
+    Late,
     /// The command ended with this code.
     Code(u8),
     /// What the server itself does while the command runs.
@@ -64,6 +70,8 @@ pub(crate) struct Session {
     pub(crate) events: UnboundedReceiver<Event>,
     /// The process of the script on the server.
     pub(crate) process: u32,
+    /// When that process started. Nothing when the server cannot say it.
+    pub(crate) born: Option<String>,
     input: Option<File>,
     out: Sender<Sink>,
     err: Sender<Sink>,
@@ -142,6 +150,8 @@ impl Access {
         if let Way::Link(over) = &self.way {
             return self.begin_linked(over, secret, script, is_command).await;
         }
+        // Before the open connection is looked at, because that one may lead to where the server was before.
+        self.follow_config().await.map_err(Failed::ForGood)?;
         let begin = |over, most| self.begin_over(over, most, secret, script);
         let mut is_silent = false;
         if self.is_open() {
@@ -239,6 +249,7 @@ impl Session {
             carrier,
             events,
             process: 0,
+            born: None,
             input: Some(streams.input),
             out: out.0,
             err: err.0,
@@ -262,6 +273,11 @@ impl Session {
                  begins in the folder of the last push",
             ))),
             Ok(Some(Event::Moving)) => Err(Failed::Moving),
+            Ok(Some(Event::NoLimit)) => Err(Failed::ForGood(Refusal::new(
+                Cause::Unsupported,
+                format!("Server {server} cannot end a command after a limit, so nothing ran"),
+                "Run it without --limit, and end it yourself: anyrig stop",
+            ))),
             Ok(_) => Err(Failed::Broken(self.said())),
         }
     }
@@ -269,8 +285,10 @@ impl Session {
     /// The first thing that the script says, or nothing when both streams end before.
     async fn first(&mut self) -> Option<Event> {
         while let Some(event) = self.events.recv().await {
-            if !matches!(event, Event::Closed(_)) {
-                return Some(event);
+            match event {
+                Event::Closed(_) => {}
+                Event::Born(born) => self.born = Some(born).filter(|born| !born.is_empty()),
+                event => return Some(event),
             }
         }
         None
@@ -380,6 +398,9 @@ impl Event {
                 .and_then(|code| u8::try_from(code).ok())
                 .map(Self::Code),
             Some(("h" | "s" | "g" | "e", _)) => Some(Self::Reading(word.to_owned())),
+            Some(("born", born)) => Some(Self::Born(born.trim().to_owned())),
+            None if word == "no-limit" => Some(Self::NoLimit),
+            None if word == "late" => Some(Self::Late),
             None if word == "no-folder" => Some(Self::NoFolder),
             None if word == "moving" => Some(Self::Moving),
             _ => None,

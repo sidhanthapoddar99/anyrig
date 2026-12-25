@@ -9,6 +9,7 @@ use crate::{
     Access, Host,
     copy::Stands,
     keys::NAME,
+    link::no_shell,
     script,
     tools::{SSH, not_started},
 };
@@ -21,17 +22,22 @@ impl Host<'_> {
     /// called every second meanwhile.
     pub async fn shell(&self, stands: &Stands, mut look: impl FnMut()) -> Result<u8, Refusal> {
         self.end()?;
-        let access = self.over_ssh().await?;
+        let access = self.over_ssh(no_shell).await?;
         access.connect().await?;
         let mut command = access.ssh();
         let log = "shell.log";
         command.args(["-E", log]);
-        if let Stands::In(folder) = stands {
+        let script = match stands {
+            Stands::In(folder) => Some(script::shell_in(folder)),
+            Stands::AtWork(folder) => Some(script::shell_at_work(folder)),
+            Stands::InTheHome => None,
+        };
+        if let Some(script) = script {
             // Only a login without a command gets a terminal by itself.
             if std::io::stdin().is_terminal() {
                 command.arg("-t");
             }
-            Access::remote(&mut command, &script::shell_in(folder));
+            Access::remote(&mut command, &script);
         } else {
             command.arg(NAME);
         }

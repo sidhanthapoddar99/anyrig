@@ -35,7 +35,8 @@ pub(crate) struct Push {
     /// The folder on this computer, or one file
     #[arg(value_name = "LOCAL")]
     local: PathBuf,
-    /// The folder on the server. The default is ~/work/ and the name of the folder here
+    /// The folder on the server. The default is ~/work/ and the name of the folder here. On your own server it is
+    /// that name in the folder of this computer there
     #[arg(value_name = "REMOTE")]
     remote: Option<OsString>,
     /// Write over files that no push has put there. Nothing is removed then
@@ -74,14 +75,14 @@ pub(crate) struct Sent {
     pub(crate) started_at: Option<Timestamp>,
     #[schemars(with = "Option<String>")]
     pub(crate) ended_at: Option<Timestamp>,
-    /// When the server ends by itself.
-    #[schemars(with = "String")]
-    pub(crate) server_ends_at: Timestamp,
+    /// When the server ends by itself. Nothing for one of the person's own servers, which has no end.
+    #[schemars(with = "Option<String>")]
+    pub(crate) server_ends_at: Option<Timestamp>,
 }
 
 pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
-    let record = find::one(&engine, &push.server)?.on_record(&engine)?;
+    let record = find::to_work_on(&engine, &push.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
     engine.find_again(&record);
@@ -130,7 +131,7 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
 
 impl Sent {
     /// Before anything went.
-    pub(crate) fn of(picked: &Picked, server: &Record, end: Timestamp) -> Self {
+    pub(crate) fn of(picked: &Picked, server: &Record, end: Option<Timestamp>) -> Self {
         Self {
             id: None,
             is_dry_run: false,

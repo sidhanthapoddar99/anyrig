@@ -11,7 +11,7 @@ use anyrig_types::{
     record::Record,
 };
 
-use crate::engine::Engine;
+use crate::{engine::Engine, own};
 
 /// One server that this computer knows of.
 #[derive(Clone, Debug)]
@@ -94,8 +94,58 @@ impl Server {
     }
 }
 
-/// The one server that this name or ID means. An ID needs no record: the server's proof is enough.
+/// The one server that this name or ID means, for work on it: a rented one, or one of the person's own.
+pub fn to_work_on(engine: &Engine, word: &str) -> Result<Server, Refusal> {
+    let own = match own::find(engine, word) {
+        Ok(own) => own,
+        Err(why) => {
+            // A rented one with the same name is meant then, because nothing works on the other yet.
+            return match open_with_name(engine, word)?.is_empty() {
+                true => Err(why),
+                false => rented(engine, word),
+            };
+        }
+    };
+    let Some(own) = own else {
+        return rented(engine, word);
+    };
+    let is_name = word.parse::<RecordId>().is_err();
+    let rented = if is_name {
+        open_with_name(engine, word)?
+    } else {
+        Vec::new()
+    };
+    if rented.is_empty() {
+        return Ok(Server::of_record(own));
+    }
+    let ids: Vec<_> = rented.iter().map(ToString::to_string).collect();
+    Err(Refusal::new(
+        Cause::Usage,
+        format!(
+            "Your own server and a rented one are both called {word}: {} and {}",
+            own.id,
+            ids.join(", ")
+        ),
+        "Name the one you mean by its ID",
+    ))
+}
+
+/// The one rented server that this name or ID means. An ID needs no record: the server's proof is enough. One of
+/// the person's own is refused, because whoever asks here may extend or end what it gets.
 pub fn one(engine: &Engine, word: &str) -> Result<Server, Refusal> {
+    match rented(engine, word) {
+        Err(why) if why.cause == Cause::NotFound && own::is_own(engine, word)? => {
+            Err(own::neither_starts_nor_ends(word))
+        }
+        // A rented one from before with the same name. "Gone already" would sound as if the own one were gone.
+        Ok(past) if !past.open && own::is_own(engine, word)? => {
+            Err(own::neither_starts_nor_ends(word))
+        }
+        found => found,
+    }
+}
+
+fn rented(engine: &Engine, word: &str) -> Result<Server, Refusal> {
     match word.parse() {
         Ok(id) => by_id(engine, &id),
         Err(_) => by_name(engine, word),

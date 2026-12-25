@@ -46,6 +46,8 @@ export const sampled = z.object({
   command: z.array(z.string()),
   started_at: time,
   ended_at: maybe(time),
+  ended_by: maybe(z.enum(["limit", "stop", "restart", "not-seen"])),
+  may_still_run: z.boolean(),
   /** The moment that the seconds are counted from. */
   from: time,
   step_seconds: z.number(),

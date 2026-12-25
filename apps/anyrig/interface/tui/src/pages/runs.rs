@@ -6,7 +6,7 @@ use anyrig_types::{
     record::{CopyOutcome, Direction},
     words::{self, clean},
 };
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::{Cx, Details, View, project_cell, samples, time_cell};
 use crate::{
@@ -46,6 +46,7 @@ fn result(run: &RunView) -> (String, Role, i128) {
         (_, Some(0)) => ("✓ done".to_owned(), Role::Good, 0),
         (_, Some(code)) => (format!("✗ exit {code}"), Role::Bad, 3),
         (Some(_), None) => ("? not known".to_owned(), Role::Warn, 2),
+        (None, None) if run.may_still_run => ("? may run".to_owned(), Role::Warn, 2),
         (None, None) => ("● running".to_owned(), Role::Info, 1),
     }
 }
@@ -63,7 +64,7 @@ fn run_table<'a>(
     let mut columns = vec![
         Column::new("Result", 12, 12, 0),
         Column::new("Command", 14, 60, 0),
-        Column::new("Took", 8, 8, 1).right(),
+        Column::new("Took", 9, 9, 1).right(),
         Column::new("Started", 18, 18, 2),
     ];
     if with_server {
@@ -72,7 +73,6 @@ fn run_table<'a>(
     }
     let entries = runs.map(|run| {
         let (word, role, order) = result(run);
-        let took = took(run.started_at, run.ended_at, cx);
         let mut cells = vec![
             Cell {
                 text: word,
@@ -80,7 +80,10 @@ fn run_table<'a>(
                 by: By::Number(order),
             },
             Cell::words(&command(run), Role::Text),
-            Cell::number(words::span(took), took.as_secs(), Role::Text),
+            run.took(cx.now).map_or_else(
+                || Cell::missing("not known"),
+                |took| Cell::number(words::span(took), took.as_secs(), Role::Text),
+            ),
             time_cell(run.started_at, cx),
         ];
         if with_server {
@@ -98,10 +101,6 @@ fn run_table<'a>(
         }
     });
     Table::new(title, columns, NO_RUNS[usize::from(with_server)]).entries(entries.collect())
-}
-
-fn took(from: Timestamp, to: Option<Timestamp>, cx: &Cx<'_>) -> jiff::SignedDuration {
-    to.unwrap_or(cx.now).duration_since(from)
 }
 
 fn server_cell(name: Option<&str>) -> Cell {
@@ -193,19 +192,21 @@ fn copy_table<'a>(
 fn shared(
     server: &RecordId,
     name: Option<&str>,
-    (from, to): (Timestamp, Option<Timestamp>),
+    from: Timestamp,
+    (end, took): (Result<Timestamp, &str>, Option<SignedDuration>),
     cx: &Cx<'_>,
 ) -> Vec<Item> {
     let (name, role) = name.map_or_else(
         || (format!("{server}, which has no record any more"), Role::Dim),
         |name| (clean(name), Role::Text),
     );
-    let ended = to.map_or_else(|| "not yet".to_owned(), |at| cx.times.whole(at));
+    let ended = end.map_or_else(ToOwned::to_owned, |at| cx.times.whole(at));
+    let took = took.map_or_else(|| "not known".to_owned(), words::span);
     vec![
         Item::Fact("Server", name, role),
         Item::Fact("Started", cx.times.whole(from), Role::Text),
         Item::Fact("Ended", ended, Role::Text),
-        Item::Fact("Took", words::span(took(from, to, cx)), Role::Text),
+        Item::Fact("Took", took, Role::Text),
     ]
 }
 
@@ -218,12 +219,19 @@ pub(super) fn run_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         Item::Fact("Command", command(run), Role::Text),
     ];
     let name = run.server_name.as_deref();
-    items.extend(shared(
-        &run.server,
-        name,
-        (run.started_at, run.ended_at),
-        cx,
-    ));
+    let end = (run.end(), run.took(cx.now));
+    items.extend(shared(&run.server, name, run.started_at, end, cx));
+    if let Some(why) = run.why() {
+        items.push(Item::Fact("What happened", why.to_owned(), Role::Text));
+    }
+    if let Some(end) = run.ends_at.filter(|_| run.ended_at.is_none()) {
+        items.push(Item::Fact("Its limit", cx.times.whole(end), Role::Text));
+    }
+    if run.is_own() {
+        let cost = run.cost.map_or_else(|| "not known".to_owned(), words::cost);
+        let cost = format!("{cost}, by your own price. No provider bills it");
+        items.push(Item::Fact("Cost", cost, Role::Text));
+    }
     for (name, fact) in [
         ("Folder there", &run.folder),
         ("Project", &run.project),
@@ -270,12 +278,12 @@ pub(super) fn copy_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         items.push(Item::Fact("Files", files.to_string(), Role::Text));
     }
     let name = copy.server_name.as_deref();
-    items.extend(shared(
-        &copy.server,
-        name,
-        (copy.started_at, copy.ended_at),
-        cx,
-    ));
+    let took = copy
+        .ended_at
+        .unwrap_or(cx.now)
+        .duration_since(copy.started_at);
+    let end = (copy.ended_at.ok_or("not yet"), Some(took));
+    items.extend(shared(&copy.server, name, copy.started_at, end, cx));
     if let Some(project) = &copy.project {
         items.push(Item::Fact("Project", clean(project), Role::Text));
     }

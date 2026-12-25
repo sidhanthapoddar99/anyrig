@@ -36,7 +36,7 @@ async fn run_until_up(
 
 /// How many programs on this computer, which is the server, belong to the run. Only Linux says it.
 #[cfg(target_os = "linux")]
-fn left(run: &RecordId) -> usize {
+pub(crate) fn left(run: &RecordId) -> usize {
     let mark = format!("ANYRIG_RUN={run}");
     let all = fs::read_dir("/proc").expect("Linux").flatten();
     let has = |one: &fs::DirEntry| {
@@ -99,7 +99,7 @@ async fn the_second_word_gives_up_at_once_and_says_what_may_run() {
     let mut told = Instant::now();
     let ran = run_until_up(&rig, "echo up; sleep 100", &asked, async || {
         // Nobody on the server can hear the first one.
-        rig.freeze();
+        rig.doors.freeze();
         asked.ask();
         tokio::time::sleep(Duration::from_millis(100)).await;
         told = Instant::now();
@@ -119,7 +119,7 @@ async fn a_server_that_does_not_answer_is_not_said_to_have_ended_it() {
     rig.limits.connect = Duration::from_millis(500);
     let asked = Asked::default();
     let ran = run_until_up(&rig, "echo up; sleep 100", &asked, async || {
-        rig.freeze();
+        rig.doors.freeze();
         asked.ask();
     });
     let refusal = ran.await.expect_err("stopped");
@@ -129,13 +129,11 @@ async fn a_server_that_does_not_answer_is_not_said_to_have_ended_it() {
 
 #[tokio::test]
 async fn told_before_it_began_nothing_runs() {
-    let trouble = (!crate::IS_LINKED).then_some(Trouble::Silent);
-    let rig = Rig::with(trouble).await;
-    rig.freeze();
+    let rig = Rig::with(Some(Trouble::Silent)).await;
     let asked = Asked::default();
     let ran = rig.run_with(&["true"], None, Ends::default(), &asked);
     let told = async {
-        while !crate::IS_LINKED && rig.doors.taken() == 0 {
+        while rig.doors.taken() == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

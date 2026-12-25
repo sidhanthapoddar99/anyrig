@@ -13,6 +13,7 @@ mod inside;
 mod limits;
 mod link;
 mod linked;
+mod own;
 mod provider;
 mod trouble;
 mod types;
@@ -30,6 +31,7 @@ pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
 pub use limits::Limits;
 pub use linked::{Machines, UNIT, UNITS};
+pub use own::{Agent, OwnServers, Setup};
 pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";

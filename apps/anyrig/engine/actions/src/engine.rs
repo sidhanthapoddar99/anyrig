@@ -2,7 +2,7 @@
 
 use std::{path::Path, time::Duration};
 
-use anyrig_access::{Host, LIMITS, Reach};
+use anyrig_access::{Host, LIMITS, Route};
 use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{Account, CLOCKS, Config};
 use anyrig_lifecycle::{Lifecycle, PATIENCE};
@@ -15,6 +15,8 @@ use anyrig_types::{
     words::{Times, span},
 };
 use jiff::{Timestamp, tz::TimeZone};
+
+use crate::own;
 
 /// Opens a provider by its name, with this login and for this home. The third is the file of the person's own OAuth
 /// client, where the config names one.
@@ -143,23 +145,38 @@ impl Engine {
             clock: &*self.clock,
             record,
             limits: LIMITS,
-            reach: Reach::of(|| self.provider(&record.account.provider, &record.account.profile)),
+            route: match record.own_server() {
+                Some(_) => Route::own(own::entry(self, record)),
+                None => {
+                    let account = &record.account;
+                    Route::rented(|| self.provider(&account.provider, &account.profile))
+                }
+            },
         }
     }
 
     /// Asks the provider where ssh answers on this server now, before work on it, when its machines can get another
     /// address. Without an answer the one from before stays, because it may still be right.
+    ///
+    /// One of the person's own servers has no provider, and its address stands in config.toml. One without ssh has
+    /// no address that is kept here: its provider is asked for the way each time that something goes there.
     pub fn find_again(&self, record: &Record) {
+        let server = record.server().filter(|server| !server.is_linked);
+        let Some(id) = server.and_then(|server| server.provider_id.as_ref()) else {
+            return;
+        };
         let account = &record.account;
         let Ok(provider) = self.provider(&account.provider, &account.profile) else {
             return;
         };
-        let id = record
-            .server()
-            .and_then(|server| server.provider_id.as_ref());
-        if let Some(id) = id.filter(|_| provider.address_moves()) {
+        if provider.address_moves() {
             let _ = run(self.life(&*provider).find_again(&record.id, id));
         }
+    }
+
+    /// The names of the providers that the config may use.
+    pub(crate) const fn names(&self) -> &'static [&'static str] {
+        self.providers.names
     }
 
     /// Such as "demo ends by itself Fri 25 Dec 2026, 16:30, in 2h 00m".

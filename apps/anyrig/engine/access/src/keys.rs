@@ -4,7 +4,10 @@ use std::{fs, io, time::Duration};
 
 use anyrig_base::files;
 use anyrig_provider_contract::{Address, Keys};
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    own::is_plain,
+};
 use tokio::process::Command;
 
 use crate::{Access, tools};
@@ -79,7 +82,8 @@ impl Access {
         files::remove(&self.folder.join(HOST_KEY))
     }
 
-    /// Closes the connection and deletes everything here. Only for a server that is gone.
+    /// Closes the connection and deletes everything here. Only for a server that is gone, or for an own one that
+    /// the person takes out of anyrig. The person's own login key does not stand here, so it stays.
     pub async fn forget(&self) -> Result<(), Refusal> {
         self.close().await;
         match fs::remove_dir_all(&self.folder) {
@@ -95,13 +99,6 @@ impl Access {
 fn config(server: &str, address: &Address) -> Result<String, Refusal> {
     let Address { host, port, user } = address;
     // Each stands on a line of its own, and what a provider sends must not become a line that runs a program.
-    let is_plain = |text: &str, also: &str| {
-        !text.is_empty()
-            && !text.starts_with('-')
-            && text
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || also.contains(c))
-    };
     if !is_plain(host, ".:-_") || !is_plain(user, ".-_") || *port == 0 {
         return Err(Refusal::new(
             Cause::NoConnection,

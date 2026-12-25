@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, path::Path};
 use anyrig_inventory::view::{CopyView, Problem, RunView, ServerView, Snapshot};
 use anyrig_types::{
     cause::Refusal,
-    id::RecordId,
+    id::{NodeId, RecordId},
     record::{CopyOutcome, Direction},
     words::{Times, bytes, cost, span},
 };
@@ -44,6 +44,9 @@ pub(crate) struct Past {
     pub(crate) problems: Vec<Problem>,
     #[serde(skip)]
     times: Times,
+    /// This computer, to say who asked for a run.
+    #[serde(skip)]
+    node: NodeId,
 }
 
 pub(crate) fn run(history: &History, output: Output) -> Result<(), Refusal> {
@@ -56,6 +59,7 @@ pub(crate) fn run(history: &History, output: Output) -> Result<(), Refusal> {
         mut runs,
         mut copies,
         problems,
+        computer,
         ..
     } = inventory.read()?;
     let since = history.since.map(|since| since.at(read_at, &times.zone));
@@ -79,6 +83,7 @@ pub(crate) fn run(history: &History, output: Output) -> Result<(), Refusal> {
         copies,
         problems,
         times,
+        node: computer.id,
     })
 }
 
@@ -102,6 +107,7 @@ impl Past {
                 one.name.clone(),
                 one.project.clone().unwrap_or_default(),
                 one.server_type.clone(),
+                one.provider.clone(),
                 one.account_or_profile().to_owned(),
                 self.ran(one.begin(), one.gone_at),
                 one.cost_so_far.map_or_else(|| "not known".to_owned(), cost),
@@ -113,6 +119,7 @@ impl Past {
             ("Server", false),
             ("Project", false),
             ("Type", false),
+            ("Provider", false),
             ("Account", false),
             ("Ran for", true),
             ("Cost", true),
@@ -128,13 +135,31 @@ impl Past {
                 (Some(_), None) => "not known".to_owned(),
                 (None, None) => String::new(),
             };
+            let ran = match one.took(self.read_at) {
+                _ if one.may_still_run => "may still run".to_owned(),
+                _ if one.ended_at.is_none() => "still going".to_owned(),
+                Some(took) => span(took),
+                None => "not known".to_owned(),
+            };
             [
                 self.when(one.started_at),
                 one.server_name
                     .clone()
                     .unwrap_or_else(|| one.server.to_string()),
-                self.ran(one.started_at, one.ended_at),
+                one.provider.clone(),
+                ran,
                 ended,
+                // What a run on a rented server cost stands with its server.
+                match (one.is_own(), one.cost) {
+                    (false, _) => String::new(),
+                    (true, Some(amount)) => cost(amount),
+                    (true, None) => "not known".to_owned(),
+                },
+                if one.requester == self.node {
+                    "this computer".to_owned()
+                } else {
+                    one.requester.to_string()
+                },
                 one.command.join(" "),
                 // Both files stand in one folder.
                 one.stdout
@@ -146,8 +171,11 @@ impl Past {
         let columns = [
             ("Started", false),
             ("On", false),
+            ("Provider", false),
             ("Ran for", true),
             ("Exit code", true),
+            ("Own cost", true),
+            ("Asked by", false),
             ("Command", false),
             ("Output kept in", false),
         ];

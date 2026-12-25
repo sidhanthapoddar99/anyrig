@@ -8,9 +8,11 @@ mod account;
 mod edit;
 mod fields;
 mod money;
+pub mod own;
 mod place;
 mod project;
 mod secret;
+mod table;
 
 use std::{
     collections::BTreeMap,
@@ -28,6 +30,7 @@ use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
 pub use money::{OWN_RATE, Rates};
+pub use own::OwnServer;
 pub use project::{Place, Project};
 
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
@@ -148,19 +151,6 @@ pub struct Account {
     /// stays where it is, and of what stands in it only the public ID of the client is ever read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_file: Option<PathBuf>,
-}
-
-/// One of the person's own servers. anyrig never starts or ends it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OwnServer {
-    /// The name of the host in `~/.ssh/config`.
-    pub ssh: String,
-    #[serde(default)]
-    pub description: String,
-    /// What an hour costs the person. Free when it is left out.
-    #[serde(default, deserialize_with = "dollars")]
-    pub usd_per_hour: Option<Usd>,
 }
 
 /// One value in force, and where it came from.
@@ -301,6 +291,19 @@ impl Config {
         Ok(config)
     }
 
+    /// Whether the file would still be right with one more own server.
+    pub fn with_server(
+        &self,
+        name: &str,
+        server: &OwnServer,
+        path: &Path,
+        providers: &[&str],
+    ) -> Result<(), Refusal> {
+        let mut config = self.clone();
+        config.servers.insert(name.to_owned(), server.clone());
+        config.check(path, providers)
+    }
+
     /// What the file's shape alone cannot say.
     fn check(&self, path: &Path, providers: &[&str]) -> Result<(), Refusal> {
         let wrong = |key: &str, what: String, fix: String| {
@@ -331,6 +334,9 @@ impl Config {
                 let fix = format!("Keep one of the two: [accounts.{first}] or [accounts.{name}]");
                 return wrong(&key, what, fix);
             }
+        }
+        if let Some((key, what, fix)) = self.wrong_server() {
+            return wrong(&key, what, fix);
         }
         if let Some(name) = &self.defaults.account
             && !self.accounts.contains_key(name)

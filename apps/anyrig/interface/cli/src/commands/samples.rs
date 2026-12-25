@@ -7,6 +7,7 @@ use anyrig_inventory::{
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    record::EndedBy,
     words::{Times, span},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -126,10 +127,14 @@ impl Answer for Sampled {
             .server_name
             .clone()
             .unwrap_or_else(|| all.server.to_string());
-        let ended = all.ended_at.map_or_else(
-            || "still going".to_owned(),
-            |end| format!("ran for {}", span(end.duration_since(all.started_at))),
-        );
+        let ended = match all.ended_at {
+            None if all.may_still_run => "may still run".to_owned(),
+            None => "still going".to_owned(),
+            Some(_) if all.ended_by.is_some_and(EndedBy::was_not_seen) => {
+                "and nobody saw when it ended".to_owned()
+            }
+            Some(end) => format!("ran for {}", span(end.duration_since(all.started_at))),
+        };
         let mut text = facts(&[
             ("Command", all.command.join(" ")),
             ("Server", server),

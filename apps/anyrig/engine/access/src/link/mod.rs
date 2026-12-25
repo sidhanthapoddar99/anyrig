@@ -53,11 +53,24 @@ impl fmt::Debug for Over {
     }
 }
 
-/// The refusal for something that has no meaning without ssh.
-pub(crate) fn no_ssh(server: &RecordId) -> Refusal {
+/// The refusal for a shell and for every other program that needs ssh.
+pub(crate) fn no_shell(server: &RecordId) -> Refusal {
     Refusal::new(
         Cause::Unsupported,
         format!("The provider of server {server} has no ssh that other programs may use"),
         format!("Run one command instead: anyrig exec {server} -- <command>"),
+    )
+}
+
+/// The refusal for a port. A link carries commands and files, and nothing that stays open for another program.
+pub(crate) fn no_port(server: &RecordId, port: u16) -> Refusal {
+    Refusal::new(
+        Cause::Unsupported,
+        format!(
+            "The provider of server {server} has no ssh, and its own connection carries no port to this computer"
+        ),
+        format!(
+            "Ask the port on the server itself: anyrig exec {server} -- curl http://127.0.0.1:{port}"
+        ),
     )
 }

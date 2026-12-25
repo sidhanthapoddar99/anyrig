@@ -34,8 +34,10 @@ Rules for the crates in this folder, beside those of the root brief. Each one is
 
 - One session at a time and few starts in an hour (`limits()`), because Google blocks accounts that ask for more. A start is one request that nothing repeats, `all/src/polite.rs` neither.
 - Each new Google login is checked at `tokeninfo`: it has to come from the person's own OAuth client. Without that answer nothing starts, is extended or runs, but an end goes on. An end is refused only when the answer names another client, because the session is then not this login's work.
+- Commands, their limits, `stop`, `push` and `pull` go over the session's own link. A shell and `forward` need ssh and are refused, and so is `clean`, because a session goes with all its folders.
 - Only a person lifts a sign of a block, with `anyrig unblock` at a terminal, because more requests make a block worse.
 
 ## The fake
 
 - `Fake::be_a_market` makes it rent strangers' machines as containers. The first process of such a container is the real text that anyrig sends, and it runs for real over the files of that server, so its tests run only on Linux. It ends with its server and, when a test was killed, by itself.
+- `own.rs` stands in for a person's own servers: `sshd` doors with a home, a host key and an agent of the test's own. There the scripts of `engine/access/` read `/proc` through `ANYRIG_TEST_PROC`, so that a test can show them a restart or a number that was given out anew.

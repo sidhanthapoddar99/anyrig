@@ -57,9 +57,25 @@ impl Copies {
         self.here.path().join(path)
     }
 
-    /// A path in the home of the server's user.
+    /// A path in the home of the server's user. On an own server this computer has a folder of its own under
+    /// `work`, and that one is meant.
     pub(crate) fn there(&self, path: &str) -> PathBuf {
-        self.rig.home_there().join(path)
+        let home = self.rig.doors.home();
+        match path.strip_prefix("work") {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                home.join(self.app().replace("/app", rest))
+            }
+            _ => home.join(path),
+        }
+    }
+
+    /// Where a push without a folder puts the project `app`, below the home there.
+    pub(crate) fn app(&self) -> String {
+        if crate::IS_OWN {
+            format!("work/{}/app", self.rig.node)
+        } else {
+            "work/app".to_owned()
+        }
     }
 
     /// Files of the project `app`, by their path and their content.
@@ -131,16 +147,23 @@ impl Copies {
     /// What anyrig has left on the server beside the folder `app`. Only the list and the number of the folder
     /// may stay.
     pub(crate) fn assert_only_the_list_is_left(&self) {
-        let mut left: Vec<_> = tree(&self.there("work/.app.anyrig")).into_keys().collect();
-        left.sort();
-        assert_eq!(left, [Path::new("last"), Path::new("node")]);
+        assert_eq!(names(&self.there("work/.app.anyrig")), Self::beside());
         let beside: Vec<_> = names(&self.there("work"));
         assert_eq!(beside, [".app.anyrig", "app"]);
     }
 
+    /// The names of what stays there. On an own server that also says who made the folder, for a later clean.
+    pub(crate) const fn beside() -> &'static [&'static str] {
+        if crate::IS_OWN {
+            &["last", "node", "owner"]
+        } else {
+            &["last", "node"]
+        }
+    }
+
     /// Puts a program before the system's own one on the server. `$real` is the one that it stands for.
     pub(crate) fn program(&self, name: &str, script: &str) {
-        let path = self.rig.programs_there().join(name);
+        let path = self.rig.doors.programs().join(name);
         let real = ["/usr/bin", "/bin"].map(|folder| Path::new(folder).join(name));
         let real = real
             .into_iter()
@@ -152,7 +175,7 @@ impl Copies {
     }
 
     pub(crate) fn no_program(&self, name: &str) {
-        fs::remove_file(self.rig.programs_there().join(name)).expect("removed");
+        fs::remove_file(self.rig.doors.programs().join(name)).expect("removed");
     }
 }
 

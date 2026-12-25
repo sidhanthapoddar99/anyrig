@@ -33,7 +33,7 @@ const run = (more: Partial<Run>) =>
 
 function draw(what: ReactNode, snapshot: Partial<Snapshot>, samples?: Sampled): string {
   const client = new QueryClient();
-  client.setQueryData(snapshotQuery.queryKey, { servers: [], runs: [], groups: [], providers: [], ...snapshot } as Snapshot);
+  client.setQueryData(snapshotQuery.queryKey, { servers: [], own_servers: [], runs: [], groups: [], providers: [], ...snapshot } as Snapshot);
   if (samples) client.setQueryData(["samples", samples.run, true], samples);
   return renderToStaticMarkup(<QueryClientProvider client={client}>{what}</QueryClientProvider>);
 }

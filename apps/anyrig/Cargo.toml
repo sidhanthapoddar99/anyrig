@@ -43,7 +43,6 @@ anyrig-inventory = { path = "engine/inventory" }
 anyrig-jobs = { path = "engine/jobs" }
 anyrig-lifecycle = { path = "engine/lifecycle" }
 anyrig-money = { path = "engine/money" }
-anyrig-own-servers = { path = "providers/own-servers" }
 anyrig-pages = { path = "interface/pages" }
 anyrig-provider-contract = { path = "providers/contract" }
 anyrig-providers = { path = "providers/all" }

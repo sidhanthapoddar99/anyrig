@@ -4,7 +4,7 @@ use anyrig_store::{Row, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    record::{Body, Record, Run},
+    record::{Body, EndedBy, Record, Run},
     sample::{Sample, Sampled, gaps, put_together},
 };
 use jiff::Timestamp;
@@ -24,6 +24,10 @@ pub struct RunSamples {
     pub started_at: Timestamp,
     #[schemars(with = "Option<String>")]
     pub ended_at: Option<Timestamp>,
+    /// Why it ended, when it did not end by itself.
+    pub ended_by: Option<EndedBy>,
+    /// Nobody follows it any more, and it may still run on the person's own server.
+    pub may_still_run: bool,
     /// The moment that the seconds below are counted from, by the clock of this computer.
     #[schemars(with = "String")]
     pub from: Timestamp,
@@ -209,6 +213,8 @@ fn view(
         command: run.command.clone(),
         started_at: record.created_at,
         ended_at: run.ended_at,
+        ended_by: run.ended_by,
+        may_still_run: run.ended_at.is_none() && run.lost_at.is_some(),
         from: sampled.from,
         step_seconds: sampled.step,
         cores: sampled.cores,
@@ -221,10 +227,15 @@ fn view(
     }
 }
 
-/// The time between the last sample and the end of a run that nobody saw to its end.
+/// The time between the last sample and the end of a run that nobody saw to its end. For one on an own server it
+/// goes to when anyrig lost sight of it, because nobody knows more.
 fn unseen_end(run: &Run, sampled: &Sampled, samples: &[Sample]) -> Option<(u32, u32)> {
     let last = samples.last()?.second;
-    let end = run.ended_at?.duration_since(sampled.from).as_secs();
+    let end = run
+        .lost_at
+        .or(run.ended_at)?
+        .duration_since(sampled.from)
+        .as_secs();
     let end = u32::try_from(end).ok()?;
     (end > last.saturating_add(sampled.step * 2 + LATE)).then_some((last, end))
 }

@@ -105,7 +105,7 @@ impl Access {
     pub async fn mark(&self, mark: &Mark) -> Result<(), Refusal> {
         match &self.way {
             Way::Link(over) => over.mark(mark).await,
-            Way::Ssh => Ok(()),
+            Way::Rented | Way::Own(_) => Ok(()),
         }
     }
 

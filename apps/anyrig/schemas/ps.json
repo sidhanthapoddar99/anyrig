@@ -256,6 +256,36 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
+        }
+      ]
+    },
+    "EndedBy": {
+      "description": "What ended a run that did not end by itself.",
+      "oneOf": [
+        {
+          "description": "The limit that it was given.",
+          "type": "string",
+          "const": "limit"
+        },
+        {
+          "description": "Somebody who told it to stop.",
+          "type": "string",
+          "const": "stop"
+        },
+        {
+          "description": "The server started again meanwhile.",
+          "type": "string",
+          "const": "restart"
+        },
+        {
+          "description": "Nobody saw it. The server said later that nothing of it is left.",
+          "type": "string",
+          "const": "not-seen"
         }
       ]
     },
@@ -468,6 +498,13 @@
           "format": "uint",
           "minimum": 0
         },
+        "own_runs": {
+          "description": "The commands of anyrig that are open on the person's own servers, newest first. Those servers have no end\nand no provider bills them, so they are not in `servers`. Empty when only some servers were asked for.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunView"
+          }
+        },
         "problems": {
           "description": "What needs a person. Empty when all is well.",
           "type": "array",
@@ -490,6 +527,7 @@
         "read_at",
         "servers",
         "open_servers",
+        "own_runs",
         "problems"
       ]
     },
@@ -605,6 +643,130 @@
         "cause",
         "message",
         "fix"
+      ]
+    },
+    "RunView": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cost": {
+          "description": "What it cost on an own server, by the price that the person set. No provider bills it. Nothing when that\nis not known, and on a rented server, whose cost stands with the server.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended_by": {
+          "description": "Why it ended, when it did not end by itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ends_at": {
+          "description": "When the server ends it, because somebody gave it a limit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
+        "folder": {
+          "description": "The folder on the server that it ran in. Nothing for the user's home there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "is_sampled": {
+          "description": "Whether there are samples of what its server did meanwhile.",
+          "type": "boolean"
+        },
+        "may_still_run": {
+          "description": "Nobody follows it any more, and it may still run on the person's own server.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "description": "The word of the server's provider, and `own` for one of the person's own servers.",
+          "type": "string"
+        },
+        "requester": {
+          "description": "The computer that asked for it.",
+          "$ref": "#/$defs/NodeId"
+        },
+        "server": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "server_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stdout": {
+          "description": "The files on this computer with what it printed. Nothing when they are not here.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "server",
+        "name",
+        "command",
+        "started_at",
+        "provider",
+        "requester",
+        "may_still_run",
+        "is_sampled"
       ]
     },
     "ServerState": {

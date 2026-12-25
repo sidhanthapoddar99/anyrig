@@ -265,11 +265,12 @@ def files(inbox, name, place):
 
 
 # Hands over what the script has printed from these two places on, until `most` bytes are out, the script has ended or
-# the turn is over. With `first` it stops at the first mark, which has a zero byte at both ends. With `far` it only
-# names the files where there is much, and the other side fetches them, because what is printed goes slowly.
+# the turn is over. With `marks` it stops once so many marks have come, and each has a zero byte at both ends. With
+# `far` it only names the files where there is much, and the other side fetches them, because what is printed goes
+# slowly.
 #
 # It never follows for ever. When whoever called it is gone, nobody asks again, and the script is alone.
-def follow(there, inbox, places, most, first, far):
+def follow(there, inbox, places, most, marks, far):
     names, sent, zeros, pause = ("out", "err"), 0, 0, 0.01
     for name, place in zip(names, places):
         for at in range(place // SIZE - 1, -1, -1):
@@ -305,7 +306,7 @@ def follow(there, inbox, places, most, first, far):
                 places[which] += len(piece)
                 sent, moved = sent + len(piece), True
                 zeros += piece.count(b"\0") if which else 0
-        if named or sent >= most or first and zeros >= 2 or time.monotonic() - begun > TURN:
+        if named or sent >= most or marks and zeros >= 2 * marks or time.monotonic() - begun > TURN:
             return say("more")
         if moved:
             pause = 0.01

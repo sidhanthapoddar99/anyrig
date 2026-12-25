@@ -7,9 +7,10 @@ use crate::cause::Refusal;
 
 /// The version of the JSON answers this anyrig writes. It goes up when a field changes its meaning or
 /// goes away. A new field does not raise it, so a client must ignore fields it does not know.
-pub const SCHEMA: u32 = 1;
-/// The oldest version of the answers this anyrig still speaks.
-pub const SCHEMA_MIN: u32 = 1;
+pub const SCHEMA: u32 = 2;
+/// The oldest version of the answers this anyrig still speaks. In version 1 every server had an end and every own
+/// server an address. Whoever reads only that would take a server without an end for a broken answer.
+pub const SCHEMA_MIN: u32 = 2;
 
 /// Every `--json` answer is one of these: `result` when `ok`, `error` when not.
 #[derive(Debug, Serialize, JsonSchema)]

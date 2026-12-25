@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyrig_access::{
-    Ends, Fetch, Host, LIMITS, Picked, Progress, Pulled, Pushed, Reach, Target, Wanted,
+    Ends, Fetch, Host, LIMITS, Picked, Progress, Pulled, Pushed, Route, Target, Wanted,
 };
 use anyrig_base::{clock::Clock, files, home::Home, node::Node, stop::Asked};
 use anyrig_config::Config;
@@ -200,7 +200,7 @@ impl Rig {
             clock: &self.clock,
             record: &record,
             limits: LIMITS,
-            reach: Reach::of(|| Ok(Box::new(colab(&self.folder)))),
+            route: Route::rented(|| Ok(Box::new(colab(&self.folder)))),
         };
         work(host).await
     }
@@ -217,6 +217,7 @@ impl Rig {
                 command: &command,
                 folder: None,
                 samples: false,
+                limit: None,
             };
             host.run(&wanted, Ends::default(), &Asked::default()).await
         });

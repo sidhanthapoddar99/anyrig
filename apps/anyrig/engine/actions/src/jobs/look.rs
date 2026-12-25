@@ -6,7 +6,7 @@ use anyrig_types::cause::{Cause, Refusal};
 use serde::Deserialize;
 
 use super::{Jobs, Shared};
-use crate::{accounts, everything, types};
+use crate::{accounts, everything, own, types};
 
 /// What was typed into the search of the types. An empty field was left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -56,6 +56,14 @@ impl Jobs {
         let (providers, home) = (self.0.providers, &self.0.home);
         let config = self.0.own_config()?;
         Ok(accounts::check(providers, home, &config, accounts::LIMIT))
+    }
+
+    /// Asks the person's own servers how they are and keeps what they say. The snapshot shows it from then on. It
+    /// gives back what went wrong, and a server that is off is part of that.
+    pub fn own_servers(&self) -> Result<Vec<own::check::Trouble>, Refusal> {
+        let troubles = own::check::check(self.0.providers, &self.0.home, &[]);
+        (self.0.changed)();
+        troubles
     }
 
     /// The types that the accounts can have, cheapest first.

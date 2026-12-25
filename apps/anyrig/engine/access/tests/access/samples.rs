@@ -144,13 +144,13 @@ async fn a_broken_connection_ends_the_samples_where_the_last_one_was_seen() {
     let home = home_there(&rig).await;
     let cut = async {
         has_kept(&rig).await;
-        rig.cut();
+        rig.doors.cut();
     };
     let (words, asked) = (["sleep", "100"], Asked::default());
     let (ran, ()) = tokio::join!(rig.run_sampled(&words, &asked), cut);
     assert_eq!(ran.expect_err("it broke").cause, Cause::ConnectionLost);
     let (run, samples) = kept(&rig).expect("some");
-    assert!(run.exit_code.is_none() && run.ended_at.is_some());
+    Rig::assert_nobody_saw_its_end(&run);
     // Each one that is kept was seen, up to the last one that came.
     let seen: u32 = samples.iter().map(|one| one.seen).sum();
     let lost: u32 = gaps(&samples, 1).iter().map(|(from, to)| to - from).sum();

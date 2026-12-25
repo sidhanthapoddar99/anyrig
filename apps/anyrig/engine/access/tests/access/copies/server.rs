@@ -90,7 +90,7 @@ async fn a_connection_that_breaks_leaves_the_last_copy() {
     );
     let (pushed, ()) = tokio::join!(copies.push(), async {
         until("the stream", || mark.exists()).await;
-        copies.rig.cut();
+        copies.rig.doors.cut();
     });
     assert_cause(pushed, Cause::CopyBroken);
     copies.rig.mend();
@@ -118,7 +118,7 @@ async fn files_take_their_place_without_a_connection() {
     );
     let (pushed, ()) = tokio::join!(copies.push(), async {
         until("the files move", || begun.exists()).await;
-        copies.rig.cut();
+        copies.rig.doors.cut();
         sleep(Duration::from_millis(300)).await;
         write(&go, "");
         copies.rig.mend();
@@ -334,7 +334,7 @@ async fn a_stream_that_the_server_reads_too_late_is_worth_nothing() {
     );
     let (pushed, ()) = tokio::join!(copies.push(), async {
         until("the stream", || begun.exists()).await;
-        copies.rig.cut();
+        copies.rig.doors.cut();
     });
     if crate::IS_LINKED {
         // The script there does not go with a connection, and all of it had arrived. So nobody says that the copy
@@ -351,7 +351,7 @@ async fn a_stream_that_the_server_reads_too_late_is_worth_nothing() {
     write(go, "");
     until("the end of tar", || read.exists()).await;
     let beside = copies.there("work/.app.anyrig");
-    until("the end of the step", || names(&beside) == ["last", "node"]).await;
+    until("the end of the step", || names(&beside) == Copies::beside()).await;
     copies.assert_the_last_one_stands("too late");
     assert_eq!(copies.outcomes(), [WHOLE, BROKEN]);
 }

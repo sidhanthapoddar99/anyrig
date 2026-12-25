@@ -6,6 +6,7 @@ mod groups;
 mod limits;
 mod lost;
 pub mod measure;
+mod own;
 mod problems;
 pub mod samples;
 mod spending;
@@ -32,8 +33,8 @@ use crate::{
     problems::stuck,
     spending::{Calendar, add_up},
     view::{
-        AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
-        ServerView, ServiceView, SettingView, Settings, Snapshot, Spending,
+        AccountView, Computer, CopyView, Limit, Problem, ProviderView, RunView, ServerView,
+        ServiceView, SettingView, Settings, Snapshot, Spending,
     },
 };
 
@@ -156,6 +157,7 @@ impl Inventory {
         let names: BTreeMap<_, _> = costs
             .iter()
             .map(|(server, _)| (server.id.clone(), server.name.clone()))
+            .chain(own::names(&records.sound))
             .collect();
         let damaged = &records.damaged;
         let stated: Vec<_> = book.stated().collect();
@@ -185,7 +187,7 @@ impl Inventory {
                 home: self.home.root().display().to_string(),
             },
             groups,
-            runs: runs(&records.sound, &names, &self.home),
+            runs: runs(&records.sound, &names, &self.home, now),
             copies: copies(&records.sound, &names),
             spending: Spending {
                 at_least: spending.at_least
@@ -199,7 +201,7 @@ impl Inventory {
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
             providers: self.program.providers.clone(),
             accounts: accounts(&config, &costs, &stated, &calendar, damaged, &lost.proofs)?,
-            own_servers: own_servers(&config),
+            own_servers: own::own_servers(&config, &records.sound, now),
             settings: self.settings(&config),
             project: config.project,
             open_servers,
@@ -288,7 +290,12 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
     }
 }
 
-fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> Vec<RunView> {
+fn runs(
+    records: &[Record],
+    names: &BTreeMap<RecordId, String>,
+    home: &Home,
+    now: Timestamp,
+) -> Vec<RunView> {
     let kept = |path: PathBuf| path.exists().then(|| path.display().to_string());
     let mut out: Vec<_> = records
         .iter()
@@ -297,6 +304,8 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> 
                 id: record.id.clone(),
                 server: run.server.clone(),
                 server_name: names.get(&run.server).cloned(),
+                provider: record.account.provider.clone(),
+                requester: record.requester.clone(),
                 project: record.project.clone(),
                 name: record.name.clone(),
                 command: run.command.clone(),
@@ -304,6 +313,10 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> 
                 started_at: record.created_at,
                 ended_at: run.ended_at,
                 exit_code: run.exit_code,
+                ends_at: run.ends_at,
+                ended_by: run.ended_by,
+                may_still_run: run.ended_at.is_none() && run.lost_at.is_some(),
+                cost: own::cost_of(record, run, now),
                 stdout: kept(home.stdout(&record.id)),
                 stderr: kept(home.stderr(&record.id)),
                 is_sampled: run.sampled.is_some(),
@@ -382,19 +395,6 @@ fn accounts(
                         .filter(|its| *its == (&account.provider, &account.profile))
                         .count(),
             })
-        })
-        .collect()
-}
-
-fn own_servers(config: &Config) -> Vec<OwnServerView> {
-    config
-        .servers
-        .iter()
-        .map(|(name, server)| OwnServerView {
-            name: name.clone(),
-            ssh: server.ssh.clone(),
-            description: server.description.clone(),
-            price_per_hour: server.usd_per_hour,
         })
         .collect()
 }

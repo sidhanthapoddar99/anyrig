@@ -240,6 +240,11 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
         }
       ]
     },
@@ -274,13 +279,21 @@
             "type": "string"
           }
         },
+        "own_servers": {
+          "description": "The person's own servers that this anyrig knew. They run on, and nothing on them was changed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "program": {
           "type": "string"
         }
       },
       "required": [
         "program",
-        "kept"
+        "kept",
+        "own_servers"
       ]
     }
   }

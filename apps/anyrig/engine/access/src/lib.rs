@@ -1,5 +1,5 @@
-//! How a person and a program reach a rented server: its keys, the one open connection, a shell, and a
-//! command with what it prints.
+//! How a person and a program reach a server, rented or their own: its keys, the one open connection, a shell,
+//! and a command with what it prints.
 //!
 //! Where the provider's servers answer ssh, all of it goes through the system's own `ssh`. For each server it
 //! gets a config of anyrig's own, with one key and one known host, and it never looks at the person's own ssh
@@ -14,14 +14,18 @@
 //! - What the command printed, its code and a broken connection are told apart by marks that the server
 //!   sends, never by a guess from `ssh`'s own code.
 
+mod clean;
 mod connection;
 mod copy;
 mod end;
+mod forward;
 mod host;
 mod host_key;
 mod keys;
+mod left;
 mod link;
 mod marks;
+mod own;
 mod run;
 mod samples;
 mod script;
@@ -29,6 +33,7 @@ mod session;
 mod shell;
 mod step;
 mod tools;
+mod way;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -36,14 +41,19 @@ use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
 
+pub use clean::{Cleaned, Folder, Kept as KeptFolder};
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
 pub use end::{boot, container_boot};
-pub use host::{Host, Reach};
+pub use forward::{Forward, Ports};
+pub use host::{Entry, Host, Route};
+pub use left::{Remains, StopRun, leave_run};
+pub use own::{check::Checkup, scan::first_look};
 pub use run::{Ends, NotRun, Ran, Wanted};
 pub use samples::Sampling;
 pub use tools::check as check_tools;
+pub use way::{Known, Login, Own, not_confirmed};
 
 /// How long each step may take.
 #[derive(Clone, Copy, Debug)]
@@ -92,11 +102,15 @@ pub struct Access {
     found: Option<link::Found>,
 }
 
-/// How the scripts of anyrig get to a server and back. Nothing outside this crate knows the difference.
+/// How the scripts of anyrig get to a machine and back. There are three kinds of machine, and [`Host`] and
+/// [`Access`] settle here which one it is. Whoever works on one asks nothing about that.
 #[derive(Clone, Debug)]
 pub(crate) enum Way {
-    Ssh,
-    /// The provider's own connection, to a machine that no ssh reaches.
+    /// Over ssh to a rented one, by what its start wrote down.
+    Rented,
+    /// Over ssh to one of the person's own, by what config.toml says.
+    Own(Arc<Own>),
+    /// Over the provider's own connection, to a rented one that no ssh reaches.
     Link(Arc<link::Over>),
 }
 
@@ -107,8 +121,16 @@ impl Access {
             server: server.clone(),
             folder: home.keys(server),
             limits,
-            way: Way::Ssh,
+            way: Way::Rented,
             found: None,
+        }
+    }
+
+    /// The way to one of the person's own servers.
+    pub fn to_own(home: &Home, own: &Own, limits: Limits) -> Self {
+        Self {
+            way: Way::Own(Arc::new(own.clone())),
+            ..Self::new(home, &own.alias, limits)
         }
     }
 }

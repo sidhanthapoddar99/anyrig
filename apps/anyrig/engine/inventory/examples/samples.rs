@@ -12,8 +12,10 @@ use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
     money::Usd,
+    own::{Asked, Checked, OWN, OwnServer, Reach},
     record::{Body, Copy, CopyOutcome, Direction, RECORD_VERSION, Record, Reservation, Run},
     server::{Account, Capacity, Server, ServerState},
+    specs::{Gpus, Specs},
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -43,13 +45,21 @@ provider = "vast-ai"
 profile = "sample-gpu"
 
 [servers.homelab]
-ssh = "homelab"
+ssh = "sid@homelab"
 description = "Workstation in the office, 32 cores and one GPU"
 usd_per_hour = "0.12"
 
 [servers.attic]
-ssh = "attic"
+ssh = "sid@attic"
 description = "Old server for long downloads"
+
+[servers.studio]
+ssh = "sid@studio:2222"
+description = "It got a new system last week"
+
+[servers.garage]
+ssh = "sid@garage"
+description = "Written by hand, and nobody has confirmed its host key yet"
 "#;
 
 /// Account ID, provider, profile, region, machine type, dollars per hour.
@@ -163,7 +173,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 dice: Dice(0x2545_f491_4f6c_dd1d),
             };
             samples.past(now)?;
-            samples.now(now)
+            samples.now(now)?;
+            samples.own(now)
         })
         .map_err(|e| e.message)?;
     println!("Filled {}", home.root().display());
@@ -215,6 +226,89 @@ impl Samples<'_> {
             self.server(now, machine, work, &times)?;
         }
         Ok(())
+    }
+
+    /// One of the person's own servers that is on, one that is off and one that shows another host key.
+    fn own(&mut self, now: Timestamp) -> Result<(), Refusal> {
+        let at = |minutes: i64| now + SignedDuration::from_mins(minutes);
+        for (name, reach, answered) in [
+            ("homelab", Reach::Reachable, -2),
+            ("attic", Reach::NotReachable, -3 * 24 * 60),
+            ("studio", Reach::AnotherHostKey, -8 * 24 * 60),
+        ] {
+            let is_big = name == "homelab";
+            let checked = Checked {
+                at: at(answered),
+                system: Some("Linux, Ubuntu 26.04 LTS".to_owned()),
+                specs: Specs {
+                    cpus: Some(if is_big { 32 } else { 4 }),
+                    memory_mib: Some(if is_big { 131_072 } else { 8_192 }),
+                    // Nobody can tell for the last one, and the screens say so.
+                    gpus: (name != "studio").then_some(Gpus::NONE),
+                    arch: None,
+                },
+                free_memory_mib: Some(if is_big { 97_400 } else { 5_120 }),
+                free_disk_mib: Some(if is_big { 1_404_000 } else { 61_000 }),
+                load_percent: is_big.then_some(231),
+                tools_missing: Some(Vec::new()),
+                clock_off_seconds: Some(0),
+            };
+            let own = OwnServer {
+                host_key: format!("ssh-ed25519 sample-of-{name}"),
+                fingerprint: format!("SHA256:sample-of-{name}"),
+                confirmed_at: at(-20 * 24 * 60),
+                asked: Some(Asked { at: at(-2), reach }),
+                checked: Some(checked),
+                forgotten_at: None,
+            };
+            let id = self.put_own(name, name, at(-20 * 24 * 60), Body::OwnServer(own))?;
+            if !is_big {
+                continue;
+            }
+            for (started, ended) in [(-26 * 60, Some(-22 * 60)), (-35, None)] {
+                let run = Run {
+                    folder: Some("~/anyrig-work/loom".to_owned()),
+                    ended_at: ended.map(at),
+                    exit_code: ended.map(|_| 0),
+                    price_per_hour: Usd::parse("0.12"),
+                    ..Run::new(id.clone(), vec!["cargo".to_owned(), "test".to_owned()])
+                };
+                self.put_own(name, "loom", at(started), Body::Run(run))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn put_own(
+        &mut self,
+        server: &str,
+        name: &str,
+        created_at: Timestamp,
+        body: Body,
+    ) -> Result<RecordId, Refusal> {
+        let mut random = [0; 10];
+        random[..8].copy_from_slice(&self.dice.below(u64::MAX).to_be_bytes());
+        let millis = u64::try_from(created_at.as_millisecond()).unwrap_or(0);
+        let id = RecordId::from_parts(millis, random);
+        self.write.put(&Record {
+            version: RECORD_VERSION,
+            id: id.clone(),
+            owner: self.node.clone(),
+            requester: self.node.clone(),
+            name: name.to_owned(),
+            description: String::new(),
+            project: None,
+            account: Account {
+                provider: OWN.to_owned(),
+                profile: server.to_owned(),
+                account_id: self.node.to_string(),
+            },
+            labels: BTreeMap::new(),
+            created_at,
+            changed_at: created_at,
+            body,
+        })?;
+        Ok(id)
     }
 
     fn pick(&mut self, most: i64) -> i64 {
@@ -309,16 +403,15 @@ impl Samples<'_> {
             bytes: Some(48_213_991),
             outcome: Some(CopyOutcome::Whole),
             ended_at: Some(at(times.started + 3)),
+            cleaned_at: None,
         };
         put(times.started + 2, name, Body::Copy(copied))?;
         let ended = times.gone.is_some() || times.state == ServerState::Ending;
         let run = Run {
-            server: id,
-            command: command.iter().map(|word| (*word).to_owned()).collect(),
             folder: Some(format!("~/{name}")),
             ended_at: ended.then(|| at(until - 2)),
             exit_code: ended.then_some(i32::from(work == 4)),
-            sampled: None,
+            ..Run::new(id, command.iter().map(|word| (*word).to_owned()).collect())
         };
         put(times.started + 4, name, Body::Run(run)).map(drop)
     }

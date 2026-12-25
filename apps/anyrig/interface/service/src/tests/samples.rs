@@ -33,11 +33,6 @@ fn sampled(rig: &Rig, seconds: u32) -> RecordId {
         created_at: begin,
         changed_at: begin,
         body: Its::Run(Run {
-            server: RecordId::from_parts(1, [9; 10]),
-            command: vec!["make".to_owned()],
-            folder: None,
-            ended_at: None,
-            exit_code: None,
             sampled: is_sampled.then_some(Sampled {
                 from: begin,
                 step: 1,
@@ -46,6 +41,7 @@ fn sampled(rig: &Rig, seconds: u32) -> RecordId {
                 gpus: None,
                 gpu_memory: None,
             }),
+            ..Run::new(RecordId::from_parts(1, [9; 10]), vec!["make".to_owned()])
         }),
     };
     let samples: Vec<_> = (1..=seconds)

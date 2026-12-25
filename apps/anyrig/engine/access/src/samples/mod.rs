@@ -308,14 +308,7 @@ mod tests {
             labels: Default::default(),
             created_at: now,
             changed_at: now,
-            body: Body::Run(Run {
-                server: id,
-                command: vec!["make".to_owned()],
-                folder: None,
-                ended_at: None,
-                exit_code: None,
-                sampled: None,
-            }),
+            body: Body::Run(Run::new(id, vec!["make".to_owned()])),
         };
         store.write(|write| write.put(&record)).expect("written");
         (store, record)

@@ -26,6 +26,9 @@ const AGAIN: Duration = Duration::from_millis(200);
 pub enum Stands {
     /// Nothing was ever pushed to it, so it begins in the user's home there.
     InTheHome,
+    /// Nothing was pushed to this own server, so it begins in the folder of this computer there. The first use
+    /// makes it. The person's home is full of their own things, and a stray command could harm them.
+    AtWork(String),
     /// In the folder of the last push.
     In(String),
 }
@@ -40,7 +43,7 @@ impl Host<'_> {
         let mut pushes = self.pushes()?.into_iter();
         let Some((last, copy)) = pushes.next() else {
             return match self.damaged_copy()? {
-                None => Ok(Stands::InTheHome),
+                None => Ok(self.work_folder().map_or(Stands::InTheHome, Stands::AtWork)),
                 Some(_) => Err(cannot_tell(&self.record.name)),
             };
         };
@@ -104,11 +107,12 @@ impl Host<'_> {
     }
 
     /// The folder of the last push, also of one that broke off. One that is still on its way counts only when
-    /// there is no other.
+    /// there is no other. On an own server without any it is the folder of this computer.
     pub(crate) fn last_folder(&self) -> Result<Option<String>, Refusal> {
         let pushes = self.pushes()?;
         let ended = pushes.iter().find(|(_, copy)| copy.outcome.is_some());
-        Ok(ended.or(pushes.first()).map(|(_, copy)| copy.to.clone()))
+        let last = ended.or(pushes.first()).map(|(_, copy)| copy.to.clone());
+        Ok(last.or_else(|| self.work_folder()))
     }
 }
 

@@ -134,7 +134,7 @@ impl Session {
                         open_streams -= 1;
                         is_whole &= closed == Closed::Whole;
                     }
-                    Event::At(_) | Event::NoFolder | Event::Moving | Event::Reading(_) => {}
+                    _ => {}
                 },
                 code = self.carrier.ends(), if !has_ended => {
                     is_whole &= !self.carrier.has_lost(code);

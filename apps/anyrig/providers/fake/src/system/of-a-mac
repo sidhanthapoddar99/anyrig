@@ -1,0 +1,1 @@
+awk basename bash cat chmod cmp comm cp cut date dd df dirname du echo env expr false find getconf git grep gzip head hostname id kill ln ls lsof mkdir mkfifo mktemp mount mv od paste perl printf ps pwd readlink rm rmdir sed sleep sort stat tail tar tee test touch tr true tty uniq wc which whoami xargs zsh

@@ -5,13 +5,17 @@ mod connections;
 mod containers;
 mod copies;
 mod ends;
+mod gone;
 mod host_keys;
+#[cfg(target_os = "linux")]
+mod limits;
 mod refusals;
+mod rented;
 mod rig;
 mod runs;
 #[cfg(target_os = "linux")]
 mod samples;
+mod server;
 mod stops;
 
-/// Whether the servers of these tests have no ssh, and anyrig works on them over the provider's own connection.
-const IS_LINKED: bool = false;
+use server::{IS_LINKED, IS_OWN};

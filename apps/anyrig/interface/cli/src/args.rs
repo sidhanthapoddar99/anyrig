@@ -6,9 +6,10 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, history::History, login::Login,
-    ps::Ps, pull::Pull, push::Push, run::Run, samples::Samples, service::ServiceCommand, ssh::Ssh,
-    status::Status, types::Types, unblock::Unblock, up::Up,
+    clean::Clean, cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, forward::Forward,
+    history::History, login::Login, ps::Ps, pull::Pull, push::Push, run::Run, samples::Samples,
+    server::Server, service::ServiceCommand, ssh::Ssh, status::Status, stop::Stop, types::Types,
+    unblock::Unblock, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -49,6 +50,15 @@ pub(crate) enum Command {
     Exec(Exec),
     /// Run one command on a server of its own: start it, push, run, pull, and end it whatever happens
     Run(Box<Run>),
+    /// End a command that was left running on a server, with everything it started. It asks first
+    Stop(Stop),
+    /// Reach a port inside a server from this computer, until you stop it with Ctrl+C
+    Forward(Forward),
+    /// Add, list and check your own servers. anyrig neither starts nor ends them
+    #[command(subcommand)]
+    Server(Server),
+    /// Delete the folders that pushes made on your own server. It shows them first, and asks
+    Clean(Clean),
     /// List past servers, and what was run on them and copied
     History(History),
     /// Show what a server did while a command ran on it: CPU, memory, disks, network and GPUs

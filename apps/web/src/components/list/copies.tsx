@@ -1,6 +1,7 @@
 import type { Copy } from "@/lib/api";
 import { copySays } from "@/lib/copy-state";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
+import { thereNow } from "@/lib/run-state";
 import { size } from "@/lib/size";
 import { Badge } from "../badge";
 import { Moment } from "../moment";
@@ -31,6 +32,6 @@ const columns = (open: Set<string>): Column<Copy>[] => [
 
 /** Files that went to a server or came from one. */
 export function Copies({ copies }: { copies: Copy[] }) {
-  const open = new Set(useSnapshot().servers.flatMap((server) => (server.open ? [server.id] : [])));
+  const open = thereNow(useSnapshot());
   return <DataTable label="Copies" columns={columns(open)} rows={copies} rowId={(copy) => copy.id} needs="much" />;
 }

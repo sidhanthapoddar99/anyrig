@@ -1,6 +1,6 @@
 //! The system's own `ssh` and `ssh-keygen`. anyrig brings none and has no cryptography for them either.
 
-use std::{env, io, os::unix::fs::PermissionsExt, process::Stdio, time::Duration};
+use std::{env, io, os::unix::fs::PermissionsExt, path::PathBuf, process::Stdio, time::Duration};
 
 use anyrig_types::cause::{Cause, Refusal};
 use tokio::process::Command;
@@ -8,17 +8,20 @@ use tokio::process::Command;
 pub(crate) const SSH: &str = "ssh";
 pub(crate) const KEYGEN: &str = "ssh-keygen";
 
+/// The first program with this name in the person's `PATH`.
+pub(crate) fn find(name: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let mut all = env::split_paths(&path).map(|folder| folder.join(name));
+    all.find(|file| {
+        let its = file.metadata();
+        its.is_ok_and(|its| its.is_file() && its.permissions().mode() & 0o111 != 0)
+    })
+}
+
 /// Refuses when one of the two is missing, before anything is started that needs them.
 pub fn check() -> Result<(), Refusal> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let is_there = |name: &str| {
-        env::split_paths(&path).any(|folder| {
-            let file = folder.join(name).metadata();
-            file.is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-        })
-    };
     for name in [SSH, KEYGEN] {
-        if !is_there(name) {
+        if find(name).is_none() {
             return Err(missing(name));
         }
     }

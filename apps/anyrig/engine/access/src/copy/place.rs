@@ -26,10 +26,10 @@ use super::names::INSIDE;
 use crate::script::{place, quoted, word};
 
 /// A step that moves files carries this word, so that another program with its number is not taken for it.
-const MARK: &str = ": anyrig-placing\n";
+pub(crate) const MARK: &str = ": anyrig-placing\n";
 
 /// What more than one step needs. The word is looked for as `placin[g]`, which does not find itself.
-const COMMON: &str = r#"
+pub(crate) const COMMON: &str = r#"
 node() { set -- $(ls -di -- "$1"); echo "$1"; }
 its() { i=; [ ! -f "$m/last" ] || read -r _ _ i <"$m/last"; echo "$i"; }
 at_work() {
@@ -62,6 +62,8 @@ pub(crate) struct There {
     pub(crate) beside: String,
     /// The list that is there, by the ID of its push. It counts only for a folder that is [`State::Ours`].
     pub(crate) id: String,
+    /// It runs macOS, whose usual disk does not tell `A` from `a`.
+    pub(crate) is_a_mac: bool,
     pub(crate) last: Last,
 }
 
@@ -137,7 +139,7 @@ else
   elif [ -z "$(ls -A -- "$t" | sed '/^{INSIDE}$/d' | head -n 1)" ]; then s=empty
   fi
 fi
-say "$s" "$t" "$m" "$(its)"
+say "$s" "$t" "$m" "$(its)" "$(uname -s)"
 {list}"#,
         folder = whole(folder),
     )
@@ -145,7 +147,7 @@ say "$s" "$t" "$m" "$(its)"
 
 /// Reads what the look said.
 pub(crate) fn seen(said: &[u8]) -> Result<There, NoFolder> {
-    let words: Vec<_> = said.splitn(5, |byte| *byte == 0).collect();
+    let words: Vec<_> = said.splitn(6, |byte| *byte == 0).collect();
     let word = |at: usize| words.get(at).copied().unwrap_or_default();
     let path = |at| {
         let text = std::str::from_utf8(word(at)).ok()?;
@@ -173,7 +175,7 @@ pub(crate) fn seen(said: &[u8]) -> Result<There, NoFolder> {
     };
     let (folder, beside) = path(1).zip(path(2)).ok_or(NoFolder::Strange)?;
     let id = String::from_utf8_lossy(word(3)).trim().to_owned();
-    let last = match word(4) {
+    let last = match word(5) {
         [] => Last::default(),
         list => Last::read(list).ok_or(NoFolder::Strange)?,
     };
@@ -182,6 +184,7 @@ pub(crate) fn seen(said: &[u8]) -> Result<There, NoFolder> {
         folder,
         beside,
         id,
+        is_a_mac: word(4) == b"Darwin",
         last,
     })
 }

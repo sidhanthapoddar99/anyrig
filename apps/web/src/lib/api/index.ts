@@ -18,6 +18,7 @@ export {
   type Asked,
   type Checked,
   checkAccounts,
+  checkOwnServers,
   everything,
   type Held,
   type Holding,
@@ -26,6 +27,7 @@ export {
   type Offered,
   offers,
   type Search,
+  type Trouble,
 } from "./looks";
 export { type Menu, menuQuery, type Page, type Part, type Plan, type Row, type Section } from "./menu";
 export { type Sampled, samplesOf, type SampleView } from "./samples";
@@ -38,6 +40,7 @@ export {
   type Field,
   type Group,
   type Limit,
+  type OwnServer,
   type Problem,
   type Project,
   type Run,

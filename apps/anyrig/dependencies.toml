@@ -26,7 +26,6 @@ anyrig-azure = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-c
 anyrig-vast-ai = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-akash = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-google-colab = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
-anyrig-own-servers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 # It answers as Google does, on this computer and for tests only. It knows nothing of the provider, so that a wrong
 # request finds no friend here. Only its own tests know both.
 anyrig-google-colab-stand-in = ["anyrig-base", "dev:anyrig-types", "dev:anyrig-http", "dev:anyrig-provider-contract", "dev:anyrig-google-colab"]
@@ -35,7 +34,7 @@ anyrig-google-colab-stand-in = ["anyrig-base", "dev:anyrig-types", "dev:anyrig-h
 anyrig-aws-stand-in = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws"]
 # It gives the program its clock too, because the fake brings its own. With the fake it also knows the stand-in for
 # Google Colab, so that the tests of the whole program reach that one. No release has either.
-anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws", "anyrig-google-cloud", "anyrig-azure", "anyrig-vast-ai", "anyrig-akash", "anyrig-google-colab", "anyrig-google-colab-stand-in", "anyrig-own-servers"]
+anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws", "anyrig-google-cloud", "anyrig-azure", "anyrig-vast-ai", "anyrig-akash", "anyrig-google-colab", "anyrig-google-colab-stand-in"]
 # The one place that adds up what counts against a cap. What the faces show and what refuses a start both
 # use it, so no screen shows room that a start does not find.
 anyrig-caps = ["anyrig-types", "anyrig-config", "anyrig-store"]

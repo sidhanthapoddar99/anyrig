@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use anyrig_base::stop::Asked;
-use anyrig_fake::Operation;
 
 use crate::{
     rig::Rig,
@@ -15,7 +14,7 @@ use crate::{
 async fn calls(has_samples: bool) -> usize {
     let rig = Rig::new().await;
     let home = home_there(&rig).await;
-    rig.fake.count();
+    let before = rig.doors.taken();
     let words = ["sleep", "3"];
     let ran = if has_samples {
         rig.run_sampled(&words, &Asked::default()).await
@@ -24,12 +23,12 @@ async fn calls(has_samples: bool) -> usize {
     };
     let kept = ran.expect("it ran").samples.map_or(0, |its| its.count);
     assert_eq!(kept >= 2, has_samples, "{kept}");
-    let calls = rig.fake.calls(Operation::Link);
-    assert!(calls > 0, "it was counted");
+    let calls = rig.doors.taken();
+    assert!(calls > before, "it was counted");
     goes_away(&home).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
-    assert_eq!(rig.fake.calls(Operation::Link), calls, "it was idle");
-    calls
+    assert_eq!(rig.doors.taken(), calls, "it was idle");
+    calls - before
 }
 
 #[tokio::test]

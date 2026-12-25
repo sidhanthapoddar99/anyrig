@@ -28,6 +28,8 @@ pub(crate) struct Placing<'p> {
     pub(crate) keeps_the_rest: bool,
     /// Write also over what no push has put there.
     pub(crate) overwrites: bool,
+    /// Who made the folder, for a later clean on an own server. A rented one goes with all its folders.
+    pub(crate) owner: Option<String>,
 }
 
 /// The files of anyrig's own that go behind the others in the stream.
@@ -87,6 +89,16 @@ fn names_of(id: &RecordId, there: &There, stands_in: &str) -> String {
 }
 
 impl Placing<'_> {
+    /// Writes down who made the folder.
+    fn owned(&self) -> String {
+        self.owner.as_ref().map_or_else(String::new, |owner| {
+            format!(
+                "printf %s {} >\"$m/owner\" || fail 'the list of the copy could not be written'\n",
+                word(owner)
+            )
+        })
+    }
+
     pub(crate) fn own(&self) -> Own {
         let new: BTreeMap<&Path, Its> = self
             .entries
@@ -198,6 +210,7 @@ impl Placing<'_> {
              if [ -L \"$t\" ] || [ -e \"$t\" ]; then fail \"something else stands at $t by now\"; fi\n  \
              mv -- \"$s\" \"$t\" || fail 'the folder could not be moved into its place'\nfi\n",
         );
+        text.push_str(&self.owned());
         text.push_str(DONE);
         text.into_bytes()
     }
@@ -253,6 +266,7 @@ impl Placing<'_> {
             }
             text.extend(calls.done());
         }
+        text.extend(self.owned().bytes());
         text.extend(DONE.bytes());
         text
     }
@@ -283,6 +297,7 @@ for o in "$m"/new-*; do [ ! -d "$o" ] || mv -- "$o" "$m/old-${{o##*/}}"; done
 rm -rf -- "$m"/old-*
 mkdir -- "$n" && cd -- "$n" || out closed
 EXTRACT_UNSAFE_SYMLINKS=1; export EXTRACT_UNSAFE_SYMLINKS
+COPYFILE_DISABLE=1; export COPYFILE_DISABLE
 tar -xof - 2>err; c=$?
 w=; [ ! -f whole ] || read -r w <whole
 if [ $c -ne 0 ] || [ "$w" != {secret} ]; then cat err >&2; out cut; fi

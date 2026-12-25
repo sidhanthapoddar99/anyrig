@@ -84,6 +84,13 @@
         "open_servers"
       ]
     },
+    "Arch": {
+      "type": "string",
+      "enum": [
+        "x86_64",
+        "arm64"
+      ]
+    },
     "Capacity": {
       "description": "How the capacity is bought.",
       "oneOf": [
@@ -302,6 +309,11 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
         }
       ]
     },
@@ -465,6 +477,31 @@
         "pull"
       ]
     },
+    "EndedBy": {
+      "description": "What ended a run that did not end by itself.",
+      "oneOf": [
+        {
+          "description": "The limit that it was given.",
+          "type": "string",
+          "const": "limit"
+        },
+        {
+          "description": "Somebody who told it to stop.",
+          "type": "string",
+          "const": "stop"
+        },
+        {
+          "description": "The server started again meanwhile.",
+          "type": "string",
+          "const": "restart"
+        },
+        {
+          "description": "Nobody saw it. The server said later that nothing of it is left.",
+          "type": "string",
+          "const": "not-seen"
+        }
+      ]
+    },
     "Fact": {
       "description": "A name and what stands behind it.",
       "type": "object",
@@ -524,6 +561,37 @@
         "project",
         "labels",
         "max_usd"
+      ]
+    },
+    "Gpus": {
+      "description": "The graphics processors of a type.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "0 when the provider says that it has none.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "memory_mib": {
+          "description": "The memory of each one.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "model": {
+          "description": "Such as `A10G`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "count"
       ]
     },
     "Group": {
@@ -863,13 +931,30 @@
       "description": "One of the person's own servers. anyrig never starts or ends it.",
       "type": "object",
       "properties": {
-        "description": {
-          "type": "string"
+        "asked_at": {
+          "description": "When it was last asked how it is.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "name": {
-          "type": "string"
+        "checked_at": {
+          "description": "When it last answered that. All facts below are from then, and each is nothing when it is not known.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "price_per_hour": {
+        "clock_off_seconds": {
+          "description": "How far its clock is ahead of this computer's.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cost": {
+          "description": "What that time cost by the person's own price. It is in no total and in no cap.",
           "anyOf": [
             {
               "$ref": "#/$defs/Usd"
@@ -879,14 +964,195 @@
             }
           ]
         },
-        "ssh": {
+        "description": {
           "type": "string"
+        },
+        "folder": {
+          "description": "The folder there under which anyrig works.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "free_disk_mib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "free_memory_mib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "has": {
+          "description": "The same as a person reads it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host_key_fingerprint": {
+          "description": "The confirmed host key, as people compare it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The ID of its record. Nothing before somebody confirmed its host key.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "load_percent": {
+          "description": "How many processes wanted to run at once over the last minute, in hundredths.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "next": {
+          "description": "The command that a person types next, such as the one that confirms its host key. Nothing when all is\nwell. No screen does it for them, because a host key has to be compared.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "open_runs": {
+          "description": "Commands of anyrig that are open on it.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "price_per_hour": {
+          "description": "What an hour costs the person. Nothing when they set none, and then it is free.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seconds_used": {
+          "description": "How long at least one command of anyrig ran on it, over all time. Nothing when it is not known.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "specs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Specs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ssh": {
+          "description": "Where it answers, as config.toml says. Nothing when it stands there no more.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/OwnState"
+        },
+        "system": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tools_missing": {
+          "description": "Tools that a copy or a run needs and that are not there.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "tunnel": {
+          "description": "The program through which it is reached.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "via": {
+          "description": "The own server through which it is reached.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "name",
-        "ssh",
-        "description"
+        "state",
+        "description",
+        "open_runs"
+      ]
+    },
+    "OwnState": {
+      "description": "How one of the person's own servers is, as far as anybody has asked.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "reachable",
+            "login-refused"
+          ]
+        },
+        {
+          "description": "It is off, or nothing leads to it from here.",
+          "type": "string",
+          "const": "not-reachable"
+        },
+        {
+          "description": "Something answers there with another host key than the confirmed one.",
+          "type": "string",
+          "const": "another-host-key"
+        },
+        {
+          "description": "Nobody has asked it yet.",
+          "type": "string",
+          "const": "not-asked"
+        },
+        {
+          "description": "Nobody has confirmed its host key yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
+        },
+        {
+          "description": "anyrig knows it, and config.toml names it no more.",
+          "type": "string",
+          "const": "not-in-the-file"
+        }
       ]
     },
     "Problem": {
@@ -1065,7 +1331,36 @@
             "type": "string"
           }
         },
+        "cost": {
+          "description": "What it cost on an own server, by the price that the person set. No provider bills it. Nothing when that\nis not known, and on a rented server, whose cost stands with the server.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended_by": {
+          "description": "Why it ended, when it did not end by itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ends_at": {
+          "description": "When the server ends it, because somebody gave it a limit.",
           "type": [
             "string",
             "null"
@@ -1092,6 +1387,10 @@
           "description": "Whether there are samples of what its server did meanwhile.",
           "type": "boolean"
         },
+        "may_still_run": {
+          "description": "Nobody follows it any more, and it may still run on the person's own server.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -1100,6 +1399,14 @@
             "string",
             "null"
           ]
+        },
+        "provider": {
+          "description": "The word of the server's provider, and `own` for one of the person's own servers.",
+          "type": "string"
+        },
+        "requester": {
+          "description": "The computer that asked for it.",
+          "$ref": "#/$defs/NodeId"
         },
         "server": {
           "$ref": "#/$defs/RecordId"
@@ -1133,6 +1440,9 @@
         "name",
         "command",
         "started_at",
+        "provider",
+        "requester",
+        "may_still_run",
         "is_sampled"
       ]
     },
@@ -1778,6 +2088,48 @@
           "const": "month"
         }
       ]
+    },
+    "Specs": {
+      "description": "Every field is nothing while nobody knows it.",
+      "type": "object",
+      "properties": {
+        "arch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Arch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "gpus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Gpus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory_mib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
     },
     "Spending": {
       "description": "What it cost. A day and a month begin at midnight in this computer's time zone. A cap counts its day\notherwise, so hold a cap only against its own row in `limits`.",

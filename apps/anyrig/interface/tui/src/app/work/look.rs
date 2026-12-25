@@ -1,7 +1,7 @@
 //! What a page asks when it opens: the providers what they have, and this computer what a server did while a
 //! command ran. It changes nothing there, and each answer stays until the person asks again.
 
-use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
+use anyrig_actions::{accounts::Checked, everything::Holding, own::check::Trouble, types::Listing};
 use anyrig_inventory::{samples::RunSamples, view::RunView};
 use anyrig_types::{cause::Refusal, id::RecordId};
 use jiff::{SignedDuration, Timestamp};
@@ -25,6 +25,8 @@ pub(crate) struct Look<T> {
 pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
+    /// What went wrong. What the servers said about themselves is in the snapshot.
+    pub(crate) own_servers: Look<Vec<Trouble>>,
     pub(crate) everything: Look<Vec<Holding>>,
     /// Of the run that was opened last.
     samples: Look<Box<RunSamples>>,
@@ -45,7 +47,8 @@ impl Looks {
             self.samples = Look::default();
             self.samples_of = Some(run.id.clone());
         }
-        let has_ended = run.ended_at.is_some();
+        // One that lost its connection brings none any more, and it may stay open for ever.
+        let has_ended = !run.is_followed();
         // Once more when it ended, for what came last. A refusal does not hurry the next question.
         let is_old = self.samples_asked.is_some_and(|(at, had_ended)| {
             !had_ended && (has_ended || now.duration_since(at) >= OLD)
@@ -125,6 +128,9 @@ impl App {
             }
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
+            ("accounts", "own-servers") => {
+                (looks.own_servers.begins(again, number), Ask::OwnServers)
+            }
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
             _ => return Vec::new(),
         };
@@ -141,6 +147,7 @@ impl App {
         match answer {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
+            Answer::OwnServers(said) => looks.own_servers.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
             Answer::Samples(said) => looks.samples.heard(number, said, now),
             other => return Some(other),
