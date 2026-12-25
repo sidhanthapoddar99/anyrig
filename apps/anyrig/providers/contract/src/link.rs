@@ -3,7 +3,7 @@
 //! A link carries code and files and decides nothing. What comes from there is hostile until the engine has
 //! checked it.
 
-use std::path::PathBuf;
+use std::{ops::Range, path::PathBuf};
 
 use async_trait::async_trait;
 use jiff::SignedDuration;
@@ -51,8 +51,8 @@ pub trait Link: Send + Sync {
     /// `None` when there is no such file.
     async fn size(&self, path: &str) -> Result<Option<u64>, Failure>;
 
-    /// A whole file, and a failure when it is larger than `most`.
-    async fn read(&self, path: &str, most: u64) -> Result<Vec<u8>, Failure>;
+    /// The raw bytes of `range`, fewer at the end of the file, and a failure when more come.
+    async fn read(&self, path: &str, range: Range<u64>) -> Result<Vec<u8>, Failure>;
 
     async fn remove(&self, path: &str) -> Result<(), Failure>;
 }
