@@ -17,16 +17,14 @@ anyrig-http.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-types.workspace = true
 async-trait.workspace = true
-base64.workspace = true
 jiff.workspace = true
-ring.workspace = true
-serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
-tokio.workspace = true
 
 [dev-dependencies]
+# So that a test can reach a stand-in on this computer, and nobody else.
+anyrig-http = { workspace = true, features = ["only-here"] }
 tempfile.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

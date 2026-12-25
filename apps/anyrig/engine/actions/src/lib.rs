@@ -22,6 +22,7 @@ pub mod jobs;
 pub mod need;
 pub mod project;
 pub mod start;
+pub mod strangers;
 pub mod types;
 
 pub use engine::{Engine, Open, Providers, Settled, Settling, run};

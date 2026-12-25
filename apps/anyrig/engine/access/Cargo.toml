@@ -11,6 +11,7 @@ anyrig-base.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-store.workspace = true
 anyrig-types.workspace = true
+base64.workspace = true
 jiff.workspace = true
 rustix.workspace = true
 schemars.workspace = true

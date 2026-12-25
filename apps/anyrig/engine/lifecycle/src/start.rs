@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use anyrig_base::{files, proof::Proof, random, steps};
 use anyrig_caps::Room;
-use anyrig_provider_contract::{Keys, Machine, Order, OwnEnd};
+use anyrig_provider_contract::{Keys, Machine, Order, Wishes};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -132,6 +132,10 @@ impl Lifecycle<'_> {
             return Err(self.end_stopped(&mut record).await);
         }
 
+        if let Err(why) = not_dearer(&mut record, &machine) {
+            return Err(self.end_unproved(&mut record, why.cause, why).await);
+        }
+
         (self.progress)(Progress::Made);
         if let Err(why) = self.reach(&record.id, &machine.id, stop).await {
             return Err(if stop.is_asked() {
@@ -191,6 +195,14 @@ impl Lifecycle<'_> {
         keys: Keys,
     ) -> Result<Machine, Refusal> {
         let (tag, project) = (record.id.clone(), record.project.clone());
+        let end = server_mut(record)?.reserved_end;
+        let boot = match self.boot_text(&tag, &keys, end) {
+            Ok(boot) => boot,
+            Err(why) => {
+                self.close_unasked(record).await?;
+                return Err(why);
+            }
+        };
         let server = server_mut(record)?;
         let order = Order {
             tag: tag.clone(),
@@ -200,14 +212,13 @@ impl Lifecycle<'_> {
             region: server.region.clone(),
             capacity: server.capacity,
             end: server.reserved_end,
-            boot: anyrig_access::boot(
-                &tag,
-                &keys,
-                (self.provider.abilities().own_end == OwnEnd::ByTimerInside)
-                    .then_some(server.reserved_end),
-            ),
+            boot,
             keys,
-            wishes: anyrig_provider_contract::Wishes::default(),
+            wishes: Wishes {
+                // The money for the whole time is set aside at this price, so nothing dearer may start.
+                most_per_hour: Some(server.price_per_hour),
+                ..Wishes::default()
+            },
         };
         let failure = match self.provider.start(&order).await {
             Ok(machine) => return Ok(machine),
@@ -246,11 +257,13 @@ impl Lifecycle<'_> {
 
     /// Reads the server's own end back. Only an end that is no later than the money reaches counts.
     async fn prove(&self, record: &mut Record, machine: &Machine) -> Result<(), Refusal> {
+        let price = server_mut(record)?.price_per_hour;
         let proved = self
             .own_end(Made {
                 id: &record.id,
                 provider_id: &machine.id,
                 parts: &machine.parts,
+                price,
             })
             .await?;
         let reserved = server_mut(record)?.reserved_end;
@@ -320,6 +333,21 @@ impl Lifecycle<'_> {
                 format!("End it now: anyrig down {id}. {}", why.fix),
             ),
         }
+    }
+}
+
+/// Refuses a server for which the provider took more than the money that was set aside for it. It counts most
+/// for one that was found again after a lost answer, because then nobody has compared the two. A price that is not
+/// known yet is compared before the end is proved, with [`anyrig_provider_contract::Provider::lasts_until`].
+fn not_dearer(record: &mut Record, machine: &Machine) -> Result<(), Refusal> {
+    let agreed = server_mut(record)?.price_per_hour;
+    match machine.price_per_hour.filter(|price| *price > agreed) {
+        None => Ok(()),
+        Some(price) => Err(Refusal::new(
+            Cause::CapReached,
+            format!("The server costs {price} an hour, and {agreed} was agreed to"),
+            "Look at the prices again, then try again",
+        )),
     }
 }
 

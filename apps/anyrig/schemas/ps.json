@@ -276,7 +276,7 @@
           ]
         },
         "planned_end": {
-          "description": "The end that its start planned, as its tag says. An extension does not change it.",
+          "description": "The end that its start planned, as its tag says. An extension does not always change it.",
           "type": [
             "string",
             "null"

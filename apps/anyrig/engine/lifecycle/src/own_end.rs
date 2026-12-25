@@ -1,9 +1,11 @@
 //! The server's own end, wherever it sits: at the provider, or in a timer on the server.
 
-use anyrig_provider_contract::OwnEnd;
+use anyrig_access::Access;
+use anyrig_provider_contract::{Boot, Keys, OwnEnd};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    money::Usd,
 };
 use jiff::Timestamp;
 
@@ -15,6 +17,8 @@ pub(crate) struct Made<'a> {
     pub(crate) id: &'a RecordId,
     pub(crate) provider_id: &'a str,
     pub(crate) parts: &'a [String],
+    /// What was agreed to for an hour.
+    pub(crate) price: Usd,
 }
 
 impl Lifecycle<'_> {
@@ -22,14 +26,18 @@ impl Lifecycle<'_> {
     pub(crate) async fn own_end(&self, made: Made<'_>) -> Result<Option<Timestamp>, Refusal> {
         match self.provider.abilities().own_end {
             OwnEnd::Never => Ok(None),
-            // Nothing sets that timer yet, so no such server is ever taken as proved.
             OwnEnd::ByCallFromInside => {
-                Err(self.provider.cannot("end a server from inside").into())
+                self.ends_from_inside(made).await?;
+                let end = self.access_now(made).await.called_end(self.clock).await?;
+                // A server that is only stopped before then never makes that call.
+                self.lasts_until(made, end).await?;
+                Ok(Some(end))
             }
             OwnEnd::ByProvider => Ok(self.provider.prove_end(made.provider_id).await?),
             OwnEnd::ByTimerInside => {
                 self.ends_when_off(made).await?;
-                self.access(made.id).own_end(self.clock).await.map(Some)
+                let access = self.access_now(made).await;
+                access.own_end(self.clock).await.map(Some)
             }
         }
     }
@@ -40,15 +48,79 @@ impl Lifecycle<'_> {
             return self.own_end(made).await;
         }
         self.ends_when_off(made).await?;
-        let access = self.access(made.id);
+        let access = self.access_now(made).await;
         access.settle_own_end(self.clock).await.map(Some)
     }
 
     /// Gives the server a later end. Whether it was moved is for the two above to say.
     pub(crate) async fn move_end(&self, made: Made<'_>, end: Timestamp) -> Result<(), Refusal> {
+        self.lasts_until(made, end).await?;
+        self.provider.note_end(made.provider_id, end).await?;
         match self.provider.abilities().own_end {
-            OwnEnd::ByTimerInside => self.access(made.id).move_own_end(end).await,
+            OwnEnd::ByTimerInside => self.access_now(made).await.move_own_end(end).await,
+            OwnEnd::ByCallFromInside => self.access_now(made).await.move_called_end(end).await,
             _ => Ok(self.provider.move_end(made.provider_id, end).await?),
+        }
+    }
+
+    async fn lasts_until(&self, made: Made<'_>, end: Timestamp) -> Result<(), Refusal> {
+        let lasts = self.provider.lasts_until(made.provider_id, end, made.price);
+        Ok(lasts.await?)
+    }
+
+    /// The way to the server at the address that it has now.
+    async fn access_now(&self, made: Made<'_>) -> Access {
+        // Without an answer the one from before stays, and ssh says whether it still leads there.
+        let _ = self.find_again(made.id, made.provider_id).await;
+        self.access(made.id)
+    }
+
+    /// A call from inside is an end only while the provider shows that it would take it.
+    async fn ends_from_inside(&self, made: Made<'_>) -> Result<(), Refusal> {
+        if self.provider.ends_from_inside(made.provider_id).await? {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::EndNotProved,
+            format!(
+                "{} does not show that server {} runs and can end itself",
+                self.provider.name(),
+                made.provider_id
+            ),
+            "Try again. If it stays, report it",
+        ))
+    }
+
+    /// The text that the server runs at its first boot, in the form that the provider takes. It sets the end that
+    /// sits inside. A provider whose end and whose form do not go together is refused, because nothing would
+    /// set that end.
+    pub(crate) fn boot_text(
+        &self,
+        id: &RecordId,
+        keys: &Keys,
+        end: Timestamp,
+    ) -> Result<String, Refusal> {
+        let (own_end, form) = (
+            self.provider.abilities().own_end,
+            self.provider.boots_with(),
+        );
+        match (own_end, form, self.provider.inside()) {
+            (OwnEnd::ByCallFromInside, Boot::Shell, Some(inside)) => {
+                Ok(anyrig_access::container_boot(id, keys, Some((end, inside))))
+            }
+            (OwnEnd::ByTimerInside, Boot::CloudConfig, _) => {
+                Ok(anyrig_access::boot(id, keys, Some(end)))
+            }
+            (OwnEnd::ByProvider | OwnEnd::Never, Boot::CloudConfig, _) => {
+                Ok(anyrig_access::boot(id, keys, None))
+            }
+            (OwnEnd::ByProvider, Boot::Shell, _) => {
+                Ok(anyrig_access::container_boot(id, keys, None))
+            }
+            _ => Err(self
+                .provider
+                .cannot("set the end of a server inside it")
+                .into()),
         }
     }
 

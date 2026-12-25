@@ -1,0 +1,9 @@
+{
+  "api": {
+    "misc": {},
+    "user_read": {},
+    "instance_read": {},
+    "instance_write": {},
+    "billing_read": {}
+  }
+}

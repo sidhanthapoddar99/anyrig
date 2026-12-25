@@ -25,7 +25,7 @@ pub const NAMES: &[&str] = &[
 ];
 
 /// How long one request is asked again while a provider says that there are too many.
-#[cfg(feature = "aws")]
+#[cfg(any(feature = "aws", feature = "vast-ai"))]
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// What people call a provider.
@@ -71,6 +71,10 @@ pub fn policy(name: &str) -> Option<&'static str> {
     #[cfg(feature = "aws")]
     if name == anyrig_aws::NAME {
         return Some(anyrig_aws::POLICY);
+    }
+    #[cfg(feature = "vast-ai")]
+    if name == anyrig_vast_ai::NAME {
+        return Some(anyrig_vast_ai::RIGHTS);
     }
     let _ = name;
     None
@@ -132,9 +136,11 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
     if name == anyrig_vast_ai::NAME {
         return anyrig_vast_ai::open(anyrig_vast_ai::Settings {
             profile: profile.to_owned(),
+            key_file: None,
             place: anyrig_http::Place::Real,
-            home: home.to_owned(),
+            only_data_centers: false,
             clock: clock(home),
+            patience: PATIENCE,
         });
     }
     #[cfg(feature = "akash")]

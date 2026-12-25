@@ -4,6 +4,7 @@ use anyrig_base::{
     lock::Lock,
     proof::{Found, Proof, unreadable},
 };
+use anyrig_provider_contract::OwnEnd;
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -155,6 +156,7 @@ impl Lifecycle<'_> {
                 self.same_account(&record.account.account_id).await?;
                 let (parts, reserved, proved) =
                     (server.parts.clone(), server.reserved_end, server.proved_end);
+                let price = server.price_per_hour;
                 if self.is_gone(id, &provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None).await?;
@@ -169,6 +171,11 @@ impl Lifecycle<'_> {
                     let region = Some(server.region.as_str());
                     return Err(self.no_proof(id, &record.account, region, Some(&provider_id)));
                 }
+                if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
+                    && !self.provider.ends_from_inside(&provider_id).await?
+                {
+                    return Err(self.stopped(id, &provider_id));
+                }
                 // An end can sit in whole seconds, and then it is that much sooner.
                 let is_moved = proved
                     .is_none_or(|end| reserved.duration_since(end) >= SignedDuration::from_secs(1));
@@ -178,6 +185,7 @@ impl Lifecycle<'_> {
                         id,
                         provider_id: &provider_id,
                         parts: &parts,
+                        price,
                     };
                     let end = self.settled_end(made).await?;
                     let end = end.filter(|end| *end <= reserved);
@@ -189,5 +197,19 @@ impl Lifecycle<'_> {
             }
             _ => self.finish(&mut record).await.map(|_| Outcome::Ended),
         }
+    }
+
+    /// The refusal for a server that has stopped before its end and can end itself only while it runs. It is named
+    /// and not ended, because the work of a person lies on it.
+    fn stopped(&self, id: &RecordId, provider_id: &str) -> Refusal {
+        Refusal::new(
+            Cause::EndNotProved,
+            format!(
+                "{} does not show that {provider_id} runs, so it cannot end itself at its time, and its disk may \
+                 bill on",
+                self.provider.name()
+            ),
+            format!("End it now, with every file on it: anyrig down {id}"),
+        )
     }
 }

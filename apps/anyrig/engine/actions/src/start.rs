@@ -24,6 +24,7 @@ use crate::{
     form::{Field, Wrong},
     given, project,
     room::{Line, Say, caps},
+    strangers,
 };
 
 /// Said to whoever stops a start, before what was started is ended.
@@ -84,6 +85,9 @@ pub struct Rented {
     pub requester: NodeId,
     #[serde(skip)]
     view: View,
+    /// Whether its owner is a stranger. A person hears that before they agree.
+    #[serde(skip)]
+    is_strangers: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -289,7 +293,12 @@ impl Rented {
         };
         let mut same_name = find::open_with_name(engine, &record.name)?;
         same_name.retain(|id| *id != record.id);
+        // It only adds a line to a plan, so it never keeps back what was just started.
+        let login = &record.account;
+        let is_strangers = engine.is_strangers(&login.provider, &login.profile);
+        let is_strangers = is_strangers.unwrap_or_default();
         Ok(Self {
+            is_strangers,
             outcome: Outcome::Planned,
             same_name,
             id: Some(record.id),
@@ -338,6 +347,9 @@ impl Rented {
             ("Where", format!("{} at {}", self.region, self.provider)),
             ("Account", self.account.clone()),
         ]);
+        if self.is_strangers {
+            lines.push(("Whose it is", strangers::NOTE.to_owned()));
+        }
         lines.extend(self.project.iter().map(|name| ("Project", name.clone())));
         if !self.labels.is_empty() {
             let labels = self.labels.iter();

@@ -50,11 +50,12 @@ impl Lifecycle<'_> {
         steps::reached("extend.reserved");
         // Even a lost answer is settled by reading the end back.
         let server = server_mut(&mut longer.record)?;
-        let parts = server.parts.clone();
+        let (parts, price) = (server.parts.clone(), server.price_per_hour);
         let made = Made {
             id,
             provider_id: &provider_id,
             parts: &parts,
+            price,
         };
         let moved = self.move_end(made, end).await;
         steps::reached("extend.moved");

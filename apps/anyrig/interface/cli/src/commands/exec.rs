@@ -72,6 +72,7 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
     let record = find::one(&engine, &exec.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
+    engine.find_again(&record);
     // Whoever reads the errors of the command in a file gets nothing but those.
     let has_a_reader = !output.json && io::stderr().is_terminal();
     if has_a_reader {

@@ -36,7 +36,7 @@ use jiff::SignedDuration;
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
-pub use end::boot;
+pub use end::{boot, container_boot};
 pub use host::Host;
 pub use run::{Ends, Ran, Wanted};
 pub use tools::check as check_tools;
