@@ -15,6 +15,7 @@
 //! that found room for it under every cap. Ending a server never asks for a cap.
 
 mod end;
+mod ends;
 mod extend;
 mod key;
 mod own_end;
@@ -50,9 +51,8 @@ pub use request::{Quote, Request, SHORTEST};
 pub use start::Started;
 pub use stop::Stop;
 
-/// The time between two questions to a provider that has not finished yet, and how many are asked.
+/// The time between two questions to a provider that has not finished yet.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
-const TRIES: u32 = 30;
 
 /// How long a repeated request should wait for the first one, which may still be at its start. Longer than
 /// a start takes that has to look for its server and to wait until ssh works on it.

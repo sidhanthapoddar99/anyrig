@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use anyrig_base::random;
 use anyrig_caps::{Room, cost_of};
+use anyrig_provider_contract::Offer;
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
     server::{Account, Capacity, RequestKey, Server, ServerState},
 };
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{Lifecycle, key, not_a_server, reservation_mut, reservation_of};
 
@@ -54,11 +55,11 @@ impl Lifecycle<'_> {
     /// Says what a start would do and refuses what a start would refuse. It writes nothing, and asks the
     /// provider only for its prices. All of it can be different a moment later, so the start asks again.
     pub async fn quote(&self, request: &Request) -> Result<Quote, Refusal> {
-        let price = self.price(request).await?;
+        let offer = self.offer(request).await?;
         let proofs = self.home.proofs()?;
         let records = self.store.list(false)?;
         // Which account the login opens is for the start to find out.
-        let mut record = self.plan(request, String::new(), price)?;
+        let mut record = self.plan(request, String::new(), &offer)?;
         if let Some(first) = key::holder(&records, &record) {
             record
                 .account
@@ -86,8 +87,9 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// What the provider wants for an hour of what is asked for. Refuses a request that no server fits.
-    pub(crate) async fn price(&self, request: &Request) -> Result<Usd, Refusal> {
+    /// What the provider offers for what is asked for. Refuses a request that no server fits, and an end that the
+    /// provider cannot hold.
+    pub(crate) async fn offer(&self, request: &Request) -> Result<Offer, Refusal> {
         if let Some(key) = &request.key {
             key::check(key)?;
         }
@@ -118,6 +120,7 @@ impl Lifecycle<'_> {
                 "Name an account of another provider",
             ));
         }
+        self.can_hold(self.end_after(request.time)?)?;
         anyrig_access::check_tools()?;
         let offers = self.provider.offers(&request.region).await?;
         offers
@@ -125,7 +128,6 @@ impl Lifecycle<'_> {
             .find(|offer| {
                 offer.server_type == request.server_type && offer.capacity == request.capacity
             })
-            .map(|offer| offer.price_per_hour)
             .ok_or_else(|| {
                 Refusal::new(
                     Cause::WrongRegion,
@@ -138,17 +140,23 @@ impl Lifecycle<'_> {
             })
     }
 
+    /// The end that a server started now would have, as its provider keeps it.
+    fn end_after(&self, time: SignedDuration) -> Result<Timestamp, Refusal> {
+        let end = self.clock.now().checked_add(time);
+        let end = end
+            .map_err(|_| Refusal::new(Cause::Usage, "That time is too long", "Give fewer hours"))?;
+        Ok(self.kept(end))
+    }
+
     /// The record of what will be asked for.
     pub(crate) fn plan(
         &self,
         request: &Request,
         account_id: String,
-        price_per_hour: Usd,
+        offer: &Offer,
     ) -> Result<Record, Refusal> {
         let now = self.clock.now();
-        let end = now
-            .checked_add(request.time)
-            .map_err(|_| Refusal::new(Cause::Usage, "That time is too long", "Give fewer hours"))?;
+        let end = self.end_after(request.time)?;
         Ok(Record {
             version: RECORD_VERSION,
             id: random::record_id(now)?,
@@ -172,7 +180,8 @@ impl Lifecycle<'_> {
                 region: request.region.clone(),
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
-                price_per_hour,
+                price_per_hour: offer.price_per_hour,
+                after_end_per_hour: offer.more.after_end_per_hour,
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,

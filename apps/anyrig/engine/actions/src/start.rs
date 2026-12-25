@@ -83,6 +83,8 @@ pub struct Rented {
     /// The computer that asked for it.
     pub requester: NodeId,
     #[serde(skip)]
+    after_end_per_hour: Option<Usd>,
+    #[serde(skip)]
     view: View,
 }
 
@@ -310,6 +312,7 @@ impl Rented {
             caps: Vec::new(),
             settled: Vec::new(),
             requester: record.requester,
+            after_end_per_hour: server.after_end_per_hour,
             view: engine.view(),
         })
     }
@@ -352,6 +355,14 @@ impl Rented {
                 .map(|file| ("Project file", file.clone())),
         );
         lines.extend(self.numbers(say));
+        // The most that it can cost ends with the server, so what is not in there has to be said.
+        lines.extend(self.after_end_per_hour.map(|hour| {
+            let what = format!(
+                "{} for what stays of it, until anyrig deletes that. A computer with anyrig has to be on",
+                price(hour)
+            );
+            ("After its end", what)
+        }));
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));
         }

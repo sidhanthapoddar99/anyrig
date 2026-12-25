@@ -72,6 +72,10 @@ pub fn policy(name: &str) -> Option<&'static str> {
     if name == anyrig_aws::NAME {
         return Some(anyrig_aws::POLICY);
     }
+    #[cfg(feature = "azure")]
+    if name == anyrig_azure::NAME {
+        return Some(anyrig_azure::ROLE);
+    }
     let _ = name;
     None
 }
@@ -126,6 +130,7 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
             place: anyrig_http::Place::Real,
             home: home.to_owned(),
             clock: clock(home),
+            az: None,
         });
     }
     #[cfg(feature = "vast-ai")]

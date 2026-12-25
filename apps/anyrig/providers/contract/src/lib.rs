@@ -367,6 +367,12 @@ pub trait Provider: Send + Sync {
         }
     }
 
+    /// How long before a server's end that end can still be moved. Closer to it the provider would take the
+    /// change too late, so it is refused before a person agrees to it.
+    fn moves_before(&self) -> SignedDuration {
+        SignedDuration::ZERO
+    }
+
     /// How long a price list may be kept.
     fn offers_stay(&self) -> SignedDuration {
         SignedDuration::from_hours(24)

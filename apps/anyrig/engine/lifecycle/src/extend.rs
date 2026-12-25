@@ -34,6 +34,7 @@ impl Lifecycle<'_> {
     /// Says what a later end would take, and refuses what [`Lifecycle::extend`] would refuse without asking
     /// the provider. It writes nothing.
     pub fn quote_extension(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
+        let end = self.kept(end);
         let (record, _) = self.in_use(id, end)?;
         let proofs = self.home.proofs()?;
         self.longer(record, end, proofs, &self.store.list(false)?)
@@ -43,6 +44,7 @@ impl Lifecycle<'_> {
     /// proved end changes only when the server was read back to hold the new one.
     pub async fn extend(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
         let _lock = self.lock(id.as_str())?;
+        let end = self.kept(end);
         let (record, provider_id) = self.in_use(id, end)?;
         self.same_account(&record.account.account_id).await?;
         self.still_ours(&record).await?;
@@ -124,6 +126,8 @@ impl Lifecycle<'_> {
                 "Give a later end",
             ));
         }
+        self.can_still_move(proved)?;
+        self.can_hold(end)?;
         let provider_id = provider_id.clone();
         Ok((record, provider_id))
     }

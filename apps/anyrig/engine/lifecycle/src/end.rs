@@ -4,19 +4,19 @@ use anyrig_base::{
     proof::{Found, Made, Proof, unreadable},
     steps,
 };
-use anyrig_caps::cost_of;
+use anyrig_caps::{cost_of, sum};
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
     record::{Body, CopyOutcome, Record},
-    server::ServerState,
+    server::{LATE, ServerState},
 };
 use jiff::Timestamp;
 
 use crate::{
-    Lifecycle, PAUSE, TRIES, asked_at, not_a_server,
+    Lifecycle, PAUSE, asked_at, not_a_server,
     proof::{fits, not_certain},
     reservation_mut, reservation_of, server_mut,
 };
@@ -65,7 +65,12 @@ impl Lifecycle<'_> {
             return Ok(Ended::Before);
         };
         let still_runs = self.still_runs(&proof, &made).await?;
+        let now = self.clock.now();
         self.keep(record, |server| {
+            if still_runs && now.duration_since(server.reserved_end) > LATE {
+                // Its own end did not work, so if this one breaks off, nobody can tell later how long it ran.
+                server.after_end_per_hour = None;
+            }
             server.state = ServerState::Ending;
             server.provider_id = Some(made.id.clone());
             server.parts.clone_from(&made.parts);
@@ -226,7 +231,8 @@ impl Lifecycle<'_> {
         provider_id: &str,
         parts: &[String],
     ) -> Result<(), Refusal> {
-        for attempt in 0..TRIES {
+        let (begun, takes) = (self.clock.now(), self.provider.ends().takes);
+        for attempt in 0..self.tries() {
             // Asked again each time: a lost answer and a deletion that hangs look the same from here.
             let asked = self.provider.end(provider_id, parts).await;
             if attempt == 0 {
@@ -240,6 +246,10 @@ impl Lifecycle<'_> {
                 return Ok(());
             }
             self.clock.sleep(PAUSE).await;
+            // The answers take their time too, and nobody holds a server's lock for longer than this.
+            if self.clock.now().duration_since(begun) >= takes {
+                break;
+            }
         }
         Err(Refusal::new(
             Cause::CannotTell,
@@ -262,19 +272,25 @@ impl Lifecycle<'_> {
 
     /// The latest moment a server that ended by itself can have run to. Its reserved end and not its proved
     /// one, because a program that died in the middle of an extend may have moved the end already.
-    /// Where something bills on after that end, it is the moment that was gone, so the cost written down is
-    /// too high rather than too low.
+    /// Where something bills on after that end, the provider gets a while to carry the end out, because the
+    /// server bills in full until then. Without a price for what stays it is this moment, so the cost written
+    /// down is too high rather than too low.
     pub(crate) fn latest_end(&self, record: &mut Record) -> Result<Timestamp, Refusal> {
-        if self.provider.abilities().bills_after_own_end {
-            return Ok(self.clock.now());
-        }
-        Ok(server_mut(record)?.reserved_end.min(self.clock.now()))
+        let (now, server) = (self.clock.now(), server_mut(record)?);
+        let end = if !self.provider.abilities().bills_after_own_end {
+            server.reserved_end
+        } else if server.after_end_per_hour.is_some() {
+            server.reserved_end.checked_add(LATE).unwrap_or(now)
+        } else {
+            now
+        };
+        Ok(end.min(now))
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked
-    /// out from the server's time when it is not given. Its commands and copies end with it. The key goes after that and
-    /// the proof last: a program that stops in between leaves a proof whose record is closed, and what it
-    /// belongs to is safe to remove.
+    /// out from the server's time when it is not given, with what stayed of it since `gone_at`. Its commands
+    /// and copies end with it. The key goes after that and the proof last: a program that stops in between
+    /// leaves a proof whose record is closed, and what it belongs to is safe to remove.
     pub(crate) async fn close(
         &self,
         record: &mut Record,
@@ -285,7 +301,13 @@ impl Lifecycle<'_> {
         let server = server_mut(record)?;
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
-            (None, Some(started_at)) => cost_of(server.price_per_hour, started_at, gone_at)?,
+            (None, Some(started_at)) => {
+                let ran = cost_of(server.price_per_hour, started_at, gone_at)?;
+                // What stayed of it has billed on until this moment.
+                let stayed = server.after_end_per_hour.filter(|_| now > gone_at);
+                let stayed = stayed.map(|hour| cost_of(hour, gone_at, now)).transpose()?;
+                sum([ran, stayed.unwrap_or(Usd::ZERO)].into_iter())?
+            }
             (None, None) => Usd::ZERO,
         };
         server.state = ServerState::Gone;

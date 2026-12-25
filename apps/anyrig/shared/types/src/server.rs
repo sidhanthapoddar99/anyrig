@@ -71,6 +71,10 @@ pub struct Server {
     pub server_type: String,
     pub capacity: Capacity,
     pub price_per_hour: Usd,
+    /// What bills on in an hour after its own end, such as a disk, until anyrig deletes it. Nothing when nothing
+    /// does or when nobody knows it. Then the whole time counts at the full price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_end_per_hour: Option<Usd>,
     /// The latest end that money is reserved for.
     #[schemars(with = "String")]
     pub reserved_end: Timestamp,

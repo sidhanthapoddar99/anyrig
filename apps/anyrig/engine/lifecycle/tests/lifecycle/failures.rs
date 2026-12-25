@@ -2,7 +2,7 @@
 
 use anyrig_fake::{Operation, Trouble};
 use anyrig_lifecycle::Outcome;
-use anyrig_types::{cause::Cause, money::Usd, server::ServerState};
+use anyrig_types::{cause::Cause, money::Usd, record::Body, server::ServerState};
 use jiff::SignedDuration;
 
 use crate::rig::{HOURS, Rig, request};
@@ -303,4 +303,26 @@ async fn a_disk_that_stays_after_the_own_end_is_deleted_and_counted() {
     assert_eq!(rig.recover().await, [Outcome::Ended]);
     // This checks too that no less was written down than was billed.
     rig.assert_settled();
+}
+
+/// A computer that was off for days must not fill a cap with a server that ran for hours.
+#[tokio::test]
+async fn what_stays_after_the_own_end_counts_at_its_own_price() {
+    let rig = Rig::new();
+    let id = rig.start(&request()).await;
+    let mut records = rig.records().into_iter();
+    let mut record = records.find(|record| record.id == id).expect("a record");
+    let Body::Server(server) = &mut record.body else {
+        panic!("{record:?} is no server")
+    };
+    server.after_end_per_hour = Some(Usd::from_micros(20_000));
+    let hour = server.price_per_hour;
+    let written = rig.store.write(|write| write.put(&record));
+    written.expect("written");
+    rig.fake.let_disks_stay();
+    rig.fake.pass_time(SignedDuration::from_hours(HOURS + 30));
+    assert_eq!(rig.recover().await, [Outcome::Ended]);
+    rig.assert_settled();
+    let most = hour.per_hour_for(SignedDuration::from_hours(HOURS + 10));
+    assert!(Some(rig.spent()) < most, "{} was written down", rig.spent());
 }
