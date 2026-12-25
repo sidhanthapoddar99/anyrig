@@ -170,6 +170,8 @@ impl<P: Page> Service<P> {
 struct Doing {
     servers: Option<oneshot::Receiver<Result<Looked, Refusal>>>,
     prices: Option<oneshot::Receiver<Result<Priced, Refusal>>>,
+    /// How busy the servers are. It rides on each look and has no time of its own.
+    usage: Option<oneshot::Receiver<Result<(), Refusal>>>,
     looked: Option<Result<Looked, Refusal>>,
     priced: Option<Result<Priced, Refusal>>,
 }
@@ -187,12 +189,14 @@ impl Doing {
             priced = of(&mut self.prices) => {
                 (self.prices, self.priced) = (None, Some(priced.unwrap_or_else(broke)));
             }
+            // What went wrong there is told by `anyrig usage`, and nothing that this service watches depends on it.
+            _ = of(&mut self.usage) => self.usage = None,
         }
     }
 
     /// Waits for a look at the servers that is under way.
     async fn last(&mut self, most: Duration) {
-        self.prices = None;
+        (self.prices, self.usage) = (None, None);
         if self.servers.is_some() {
             let _ = timeout(most, self.comes()).await;
         }
@@ -342,6 +346,7 @@ impl<P: Page> Watch<P> {
                 }
                 self.seen = looked.open.iter().map(|one| one.id.clone()).collect();
                 self.open = Ok(looked.open);
+                self.sees_the_use();
             } else {
                 self.log.say(now, &says);
             }
@@ -364,6 +369,21 @@ impl<P: Page> Watch<P> {
             (prices.last, prices.next) = (Some(now), Some(next));
             (prices.says, prices.is_well) = (says, is_well);
             self.write();
+        }
+    }
+
+    /// Looks how busy the servers are, right after a look that says which of them are still there. It asks no
+    /// provider. One that takes longer than until the next look goes on, and none begins beside it. It wakes no
+    /// service either, because this one may have been told to stop meanwhile.
+    fn sees_the_use(&mut self) {
+        if self.work.usage.is_none() {
+            let home = self.its.home.clone();
+            let providers = Providers {
+                wake: |_| {},
+                ..self.its.providers
+            };
+            let round = move || anyrig_usage::watch::round(providers, &home);
+            self.work.usage = Some(look::beside(round));
         }
     }
 

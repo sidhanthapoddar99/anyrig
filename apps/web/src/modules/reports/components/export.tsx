@@ -21,12 +21,12 @@ function save(name: string, content: string) {
   URL.revokeObjectURL(address);
 }
 
-/** The same month as a file. */
-export function Export({ month, by }: { month: string; by: string }) {
+/** The same month as a file, in the same order. */
+export function Export({ month, by, sort }: { month: string; by: string; sort: string }) {
   const id = useId();
   const [rows, setRows] = useState("groups");
   const file = useMutation({
-    mutationFn: (format: string) => reportFile({ month, by, rows, format }),
+    mutationFn: (format: string) => reportFile({ month, by, sort, rows, format }),
     onSuccess: ({ name, content }) => save(name, content),
   });
   return (

@@ -112,9 +112,9 @@ pub(crate) fn problems(problems: &[Problem]) -> String {
     problems.iter().map(text).collect()
 }
 
-/// What a person should know in time, below any other text.
+/// What is worth a word although nothing is wrong, below any other text.
 pub(crate) fn notices(notices: &[Notice]) -> String {
-    let text = |notice: &Notice| format!("\nNote: {}\n", clean(&notice.says));
+    let text = |its: &Notice| format!("\nNote: {}. {}\n", clean(&its.message), clean(&its.fix));
     notices.iter().map(text).collect()
 }
 

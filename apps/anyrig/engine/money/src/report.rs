@@ -5,6 +5,7 @@
 //! one of the cost page.
 
 mod group;
+mod idle;
 mod single;
 
 use anyrig_caps::Book;
@@ -20,7 +21,10 @@ use serde::Serialize;
 
 use crate::{Desk, Net};
 
-pub(crate) use single::{Cell, Lines, cost, days, money, runs, servers, text};
+pub use idle::{HoursSeen, Idle};
+pub(crate) use single::{
+    Cell, IDLE, Lines, cost, days, idle as idle_cells, money, runs, servers, text,
+};
 
 /// What a row stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,7 +104,31 @@ pub enum Sort {
     #[default]
     Cost,
     Hours,
+    /// The one that did nothing for longest first, and last those of which nobody knows it.
+    Idle,
+    /// The same by what that cost.
+    IdleCost,
     Name,
+}
+
+impl Sort {
+    /// The words that people type.
+    pub const WORDS: [&str; 5] = ["cost", "hours", "idle", "idle-cost", "name"];
+}
+
+impl std::str::FromStr for Sort {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        Ok(match text {
+            "cost" => Self::Cost,
+            "hours" => Self::Hours,
+            "idle" => Self::Idle,
+            "idle-cost" => Self::IdleCost,
+            "name" => Self::Name,
+            _ => return Err(format!("use one of: {}", Self::WORDS.join(", "))),
+        })
+    }
 }
 
 /// What a report is about.
@@ -154,9 +182,9 @@ pub struct ReportRow {
     pub server: Option<RecordId>,
     pub servers: usize,
     pub seconds: u64,
-    /// How much of that time its servers did nothing. Nothing when nobody knows it, which is not the same as 0. No
-    /// report knows it so far.
-    pub idle_seconds: Option<u64>,
+    /// The part of that time in which its servers did nothing. Nothing when nobody knows it, which is not the same as
+    /// 0.
+    pub idle: Option<Idle>,
     pub cost: Usd,
     /// True when the cost of a server in this row cannot be told, so `cost` is only the least it can be.
     pub at_least: bool,
@@ -203,7 +231,13 @@ impl UnitsUsed {
 }
 
 impl Report {
-    pub fn make(desk: Desk<'_>, book: &Book<'_>, ask: &Ask) -> Result<Self, Refusal> {
+    /// `seen` is what somebody saw of the servers, from the beginning of the report on.
+    pub fn make(
+        desk: Desk<'_>,
+        book: &Book<'_>,
+        ask: &Ask,
+        seen: &HoursSeen,
+    ) -> Result<Self, Refusal> {
         if ask.from >= ask.to {
             return Err(Refusal::new(
                 Cause::Usage,
@@ -211,7 +245,7 @@ impl Report {
                 "Give an earlier start or a later end",
             ));
         }
-        let picked = group::Picked::of(book, ask);
+        let picked = group::Picked::of(book, ask, seen);
         let mut rows = if ask.by.is_time() {
             picked.by_time(desk, ask)?
         } else {
@@ -229,6 +263,14 @@ impl Report {
             Sort::Hours => {
                 rows.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.name.cmp(&b.name)));
             }
+            Sort::Idle => {
+                let time = |row: &ReportRow| row.idle.as_ref().map(|its| its.seconds);
+                rows.sort_by(|a, b| time(b).cmp(&time(a)).then_with(|| a.name.cmp(&b.name)));
+            }
+            Sort::IdleCost => {
+                let worth = |row: &ReportRow| row.idle.as_ref().map(|its| its.worth);
+                rows.sort_by(|a, b| worth(b).cmp(&worth(a)).then_with(|| a.name.cmp(&b.name)));
+            }
             Sort::Name => rows.sort_by(|a, b| a.name.cmp(&b.name)),
         }
         rows.truncate(ask.top.unwrap_or(usize::MAX));
@@ -237,6 +279,7 @@ impl Report {
             None,
             (ask.from, ask.to),
             Some(ask.before(desk.now)),
+            desk.now,
         )?;
         Ok(Self {
             from: ask.from,

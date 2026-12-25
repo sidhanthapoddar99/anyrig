@@ -132,7 +132,8 @@ impl Credits {
         for (name, account) in &desk.config.accounts {
             let (known, read_at) = known(desk, book, name)?;
             let problem = problems.remove(name);
-            warnings.extend(warn::sentences(desk, book, name, &known));
+            let told = warn::sentences(desk, book, name, &known).into_iter();
+            warnings.extend(told.map(|its| its.text));
             let mut credits: Vec<_> = known.into_iter().map(|one| one.view).collect();
             credits.sort_by_key(|one| {
                 (

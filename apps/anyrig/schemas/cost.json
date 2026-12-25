@@ -248,6 +248,54 @@
         }
       ]
     },
+    "Idle": {
+      "description": "The time in which the servers of a row did nothing. It is a part of what they cost anyway, and never beside it.",
+      "type": "object",
+      "properties": {
+        "at_least": {
+          "description": "True when nobody saw some of the time that they ran. That time is neither idle nor busy, so everything here\nis only the least it can be.",
+          "type": "boolean"
+        },
+        "cost": {
+          "description": "What it cost on the servers that are paid in dollars. Nothing when all of them are paid in units.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_words": {
+          "description": "Such as `at least $3.00 and 12.5 compute units`. Dollars that come from units never stand in it.",
+          "type": "string"
+        },
+        "seconds": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "time_words": {
+          "description": "Such as `at least 212h 10m`.",
+          "type": "string"
+        },
+        "units": {
+          "description": "What it used of units that are no dollars.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnitsUsed"
+          }
+        }
+      },
+      "required": [
+        "seconds",
+        "at_least",
+        "units",
+        "time_words",
+        "cost_words"
+      ]
+    },
     "Net": {
       "description": "An amount of dollars that can go either way, such as a difference, or a month whose credits were larger than\nits bill. Money elsewhere has no sign, because a cap must never meet a negative number.",
       "type": "object",
@@ -364,14 +412,16 @@
         "cost": {
           "$ref": "#/$defs/Usd"
         },
-        "idle_seconds": {
-          "description": "How much of that time its servers did nothing. Nothing when nobody knows it, which is not the same as 0. No\nreport knows it so far.",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "minimum": 0
+        "idle": {
+          "description": "The part of that time in which its servers did nothing. Nothing when nobody knows it, which is not the same as\n0.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Idle"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "name": {
           "type": "string"

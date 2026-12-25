@@ -2,11 +2,9 @@
 //! end. It works from what is kept and from the clock and asks nobody, so it also speaks without a network.
 
 use anyrig_caps::Book;
-use anyrig_config::Config;
-use anyrig_inventory::view::Notice;
-use anyrig_store::Store;
+use anyrig_inventory::{Seen, view::Notice};
 use anyrig_types::{cause::Refusal, words::span};
-use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
     credits::{self, CreditState, Known},
@@ -64,13 +62,20 @@ fn lost(lots: &[(usize, Lot)], pace: Pace, now: Timestamp) -> Vec<Part> {
         .collect()
 }
 
+/// One thing to say about a credit.
+pub(crate) struct Warning {
+    /// The same for as long as it is about the same credit and the same date.
+    pub(crate) id: String,
+    pub(crate) text: String,
+}
+
 /// Everything there is to say about the credits of one account.
 pub(crate) fn sentences(
     desk: crate::Desk<'_>,
     book: &Book<'_>,
     name: &str,
     known: &[Known],
-) -> Vec<String> {
+) -> Vec<Warning> {
     let mut out = Vec::new();
     let most = SignedDuration::from_hours(i64::from(desk.config.credits.warn_days) * 24);
     let live = known.iter();
@@ -114,16 +119,22 @@ pub(crate) fn sentences(
                     view.left.same_unit(lost).short()
                 )
             };
-            out.push(format!(
-                "{at_most}{what} of {} on account {name} expires {about}{}, {when}. {end}{old}",
-                view.name,
-                day.strftime("%-d %b %Y"),
-            ));
+            out.push(Warning {
+                id: format!("credit-{name}-{}-{}", view.id, at.as_second()),
+                text: format!(
+                    "{at_most}{what} of {} on account {name} expires {about}{}, {when}. {end}{old}",
+                    view.name,
+                    day.strftime("%-d %b %Y"),
+                ),
+            });
         }
-        out.extend(runs_out(desk, book, name, one).map(|text| text + &old));
+        out.extend(runs_out(desk, book, name, one).map(|text| Warning {
+            id: format!("credit-{name}-{}-runs-out", view.id),
+            text: text + &old,
+        }));
     }
     // Each one begins a sentence.
-    for text in &mut out {
+    for Warning { text, .. } in &mut out {
         if let Some(rest) = text.strip_prefix("at most") {
             *text = format!("At most{rest}");
         }
@@ -164,17 +175,18 @@ fn runs_out(desk: crate::Desk<'_>, book: &Book<'_>, name: &str, one: &Known) -> 
 }
 
 /// What every overview shows, for all accounts.
-pub fn notices(
-    store: &Store,
-    config: &Config,
-    book: &Book<'_>,
-    now: Timestamp,
-    zone: &TimeZone,
-) -> Result<Vec<Notice>, Refusal> {
+pub fn notices(seen: &Seen<'_>) -> Result<Vec<Notice>, Refusal> {
+    let Seen {
+        store,
+        config,
+        book,
+        zone,
+        ..
+    } = *seen;
     let desk = crate::Desk {
         store,
         config,
-        now,
+        now: seen.snapshot.read_at,
         zone,
         // No warning is about a bill.
         lost: &[],
@@ -182,15 +194,16 @@ pub fn notices(
     let mut out = Vec::new();
     for name in config.accounts.keys() {
         let (known, _) = credits::known(desk, book, name)?;
-        out.extend(
-            sentences(desk, book, name, &known)
-                .into_iter()
-                .map(|says| Notice {
-                    account: Some(name.clone()),
-                    says,
-                    page: PAGE.to_owned(),
-                }),
-        );
+        let told = sentences(desk, book, name, &known).into_iter();
+        out.extend(told.map(|Warning { id, text }| Notice {
+            id,
+            message: text.trim_end_matches('.').to_owned(),
+            fix: "See all credits: anyrig credits".to_owned(),
+            account: Some(name.clone()),
+            server: None,
+            page: Some(PAGE.to_owned()),
+            since: None,
+        }));
     }
     Ok(out)
 }

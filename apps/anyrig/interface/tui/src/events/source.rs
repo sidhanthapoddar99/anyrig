@@ -13,6 +13,7 @@ use anyrig_actions::jobs::{BillSearch, CreditSearch, Job, Jobs, ReportSearch, Se
 use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_money::Report;
 use anyrig_types::cause::Refusal;
+use anyrig_usage as usage;
 use serde_json::Value;
 
 use super::threads::{Mail, start};
@@ -91,6 +92,16 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Credits(ask) => Answer::Credits(jobs.credits(CreditSearch { ask })),
         Ask::StillBilling => Answer::StillBilling(jobs.still_billing()),
         Ask::Reports => Answer::Reports(reports(jobs)),
+        Ask::Usage { now } => {
+            let asked = usage::Asked::default();
+            Answer::Usage(usage::ask::servers(
+                jobs.providers(),
+                inventory,
+                &asked,
+                now,
+            ))
+        }
+        Ask::Runs => Answer::Runs(usage::ask::runs(inventory.home())),
     }
 }
 
@@ -99,10 +110,11 @@ const GROUPED: [&str; 3] = ["project", "server", "day"];
 
 fn reports(jobs: &Jobs) -> Result<Vec<Report>, Refusal> {
     let by = |by: &str| {
-        jobs.report(&ReportSearch {
+        let search = ReportSearch {
             by: by.to_owned(),
             ..ReportSearch::default()
-        })
+        };
+        jobs.report(&search, usage::hours_seen)
     };
     GROUPED.into_iter().map(by).collect()
 }

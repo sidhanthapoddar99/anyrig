@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 import { PageLink } from "@/components/page-link";
 import type { ReactNode } from "react";
-import type { Problem as ProblemData } from "@/lib/api";
+import type { Notice as NoticeData, Problem as ProblemData } from "@/lib/api";
 import type { Tone } from "@/lib/server-state";
 import { TONE_ICON } from "./badge";
 
@@ -54,3 +54,18 @@ export const Problem = ({ problem, here = false }: ProblemProps) => (
     )}
   </Callout>
 );
+
+/** What is worth a word although nothing is wrong. It never calls for haste, so it stands below the problems. */
+export function Notice({ notice: { message, fix, server, page } }: { notice: NoticeData }) {
+  const more = server ? `/server/${server}` : page && `/${page}`;
+  return (
+    <Callout tone="warn" title={message}>
+      <p>{fix}</p>
+      {more && (
+        <PageLink to={more} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
+          {server ? "See the server" : "See more"}
+        </PageLink>
+      )}
+    </Callout>
+  );
+}

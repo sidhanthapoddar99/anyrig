@@ -16,7 +16,9 @@ use anyrig_types::{
     sample::{Sample, Sampled, put_together},
 };
 
-use rates::{Rates, Word};
+use rates::Rates;
+
+use crate::counters::{Size, Word};
 
 /// The most samples that one run keeps, which is one a second for two hours. A longer run puts two of them
 /// together, then four, and so on. So a run of days still shows all of its time, in less than a megabyte.
@@ -42,7 +44,7 @@ pub(crate) struct Samples<'r> {
     rates: Rates,
     kept: Kept,
     /// The size of the server, which is the first thing that it says.
-    size: Option<(Option<u32>, u64)>,
+    size: Option<Size>,
     has_begun: bool,
 }
 
@@ -74,10 +76,11 @@ impl<'r> Samples<'r> {
     /// Takes one word of the script.
     pub(crate) fn take(&mut self, word: &str) {
         match Word::of(word) {
-            Some(Word::Size(cores, memory)) => {
-                self.rates.has_memory(memory);
-                self.size = Some((cores, memory));
+            Some(Word::Size(size)) => {
+                self.rates.has_size(size);
+                self.size = Some(size);
             }
+            Some(Word::Gpus(word)) => self.rates.has_gpus(word),
             Some(Word::Gpu(index, one)) => self.rates.has_gpu(index, one),
             Some(Word::Counts(counts, is_last)) => {
                 let sample = self.rates.next(counts, is_last);
@@ -115,7 +118,7 @@ impl<'r> Samples<'r> {
 
     /// Says in the record what the samples are. True when that is new.
     fn describe(&mut self) -> bool {
-        let (Some((cores, memory)), Body::Run(run)) = (self.size, &mut self.record.body) else {
+        let (Some(size), Body::Run(run)) = (self.size, &mut self.record.body) else {
             return false;
         };
         self.has_begun = true;
@@ -124,14 +127,18 @@ impl<'r> Samples<'r> {
         let known = before.unwrap_or_else(|| Sampled {
             from: self.rates.begin(self.clock.now()),
             step: 1,
-            cores,
-            memory,
+            cores: size.cores(),
+            memory: size.memory(),
+            is_of_the_host: size.is_of_the_host(),
             gpus: None,
             gpu_memory: None,
         });
+        let its_memory = gpus.filter(|gpus| gpus.count > 0);
         run.sampled = Some(Sampled {
-            gpus: gpus.map(|(count, _)| count).or(known.gpus),
-            gpu_memory: gpus.map(|(_, memory)| memory).or(known.gpu_memory),
+            gpus: gpus.map(|gpus| gpus.count).or(known.gpus),
+            gpu_memory: its_memory
+                .map(|gpus| gpus.memory.total)
+                .or(known.gpu_memory),
             ..known
         });
         before != run.sampled
@@ -339,7 +346,7 @@ mod tests {
         let (store, mut record) = run(&home);
         let id = record.clone();
         let mut samples = Samples::new(&store, &SystemClock, &mut record);
-        samples.take("h 4 100");
+        samples.take("h 4 100 whole");
         samples.take(&word(0));
         let known = sampled(&store, &id).expect("said at once");
         assert_eq!(
@@ -374,7 +381,7 @@ mod tests {
         let id = record.clone();
         let mut samples = Samples::new(&store, &SystemClock, &mut record);
         samples.kept = Kept::new(6);
-        samples.take("h 4 100");
+        samples.take("h 4 100 whole");
         for second in 0..=40 {
             samples.take(&word(second));
             let step = sampled(&store, &id).expect("there").step;
@@ -405,7 +412,7 @@ mod tests {
             "{problem}"
         );
         assert_eq!(sampled(&store, &id), None);
-        let (count, problem) = end(&["h 4 100", &word(0)]);
+        let (count, problem) = end(&["h 4 100 whole", &word(0)]);
         assert_eq!(
             (count, problem.contains("too soon")),
             (0, true),
@@ -413,7 +420,7 @@ mod tests {
         );
         // Somebody else wrote where these samples belong.
         let mut samples = Samples::new(&store, &SystemClock, &mut record);
-        samples.take("h 4 100");
+        samples.take("h 4 100 whole");
         (0..=5).for_each(|second| samples.take(&word(second)));
         store
             .write(|write| write.add_samples(&id.id, &[sample(8)]))

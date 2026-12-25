@@ -14,7 +14,9 @@ use serde_json::{Map, Value};
 
 use crate::{
     Desk, Report,
-    report::{Ask, Cell, Lines, cost, days, money, runs, servers, text},
+    report::{
+        Ask, Cell, HoursSeen, IDLE, Lines, cost, days, idle_cells, money, runs, servers, text,
+    },
 };
 
 /// What a program can read. Every table program reads the first, and every other program the second.
@@ -102,19 +104,20 @@ pub fn export(
     records: &Records,
     book: &Book<'_>,
     ask: &Ask,
+    seen: &HoursSeen,
     (rows, format): (Rows, Format),
 ) -> Result<String, Refusal> {
     let lines = match rows {
         Rows::Groups => {
-            let report = Report::make(desk, book, ask)?;
+            let report = Report::make(desk, book, ask, seen)?;
             if format == Format::Json {
                 return json(&report);
             }
             groups(&report)
         }
-        Rows::Servers => servers(book, ask),
-        Rows::Runs => runs(records, book, ask),
-        Rows::Days => days(desk, book, ask)?,
+        Rows::Servers => servers(book, ask, seen)?,
+        Rows::Runs => runs(records, book, ask, seen),
+        Rows::Days => days(desk, book, ask, seen)?,
     };
     match format {
         Format::Csv => Ok(csv(&lines)),
@@ -126,7 +129,7 @@ fn groups(report: &Report) -> Lines {
     let row = |row: &crate::ReportRow| {
         let units: Vec<_> = row.units.iter().map(|its| its.text.clone()).collect();
         let [amount, at_least] = cost(row);
-        vec![
+        let mut cells = vec![
             text(&row.name),
             text(row.server.as_ref().map_or("", |id| id.as_str())),
             Cell::Number(row.servers.to_string()),
@@ -136,10 +139,10 @@ fn groups(report: &Report) -> Lines {
             row.before
                 .map_or_else(|| text(""), |before| money(before.micros())),
             text(units.join(" + ")),
-            row.idle_seconds
-                .map_or_else(|| text(""), |its| Cell::Number(its.to_string())),
-            text("USD"),
-        ]
+        ];
+        cells.extend(idle_cells(row.idle.as_ref()));
+        cells.push(text("USD"));
+        cells
     };
     Lines {
         head: vec![
@@ -151,7 +154,10 @@ fn groups(report: &Report) -> Lines {
             "cost_is_at_least",
             "before_usd",
             "units",
-            "idle_seconds",
+            IDLE[0],
+            IDLE[1],
+            IDLE[2],
+            IDLE[3],
             "currency",
         ],
         rows: report.rows.iter().map(row).collect(),

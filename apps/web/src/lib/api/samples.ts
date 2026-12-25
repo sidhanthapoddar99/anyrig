@@ -13,10 +13,11 @@ export const sample = z.object({
   /** Of all cores together. */
   cpu_percent: z.number(),
   memory_bytes: z.number(),
-  disk_read_bytes_per_second: z.number(),
-  disk_written_bytes_per_second: z.number(),
-  received_bytes_per_second: z.number(),
-  sent_bytes_per_second: z.number(),
+  /** Null for what the server does not count, here and in the next three. */
+  disk_read_bytes_per_second: maybe(z.number()),
+  disk_written_bytes_per_second: maybe(z.number()),
+  received_bytes_per_second: maybe(z.number()),
+  sent_bytes_per_second: maybe(z.number()),
   /** Null without a GPU, and when one of them did not answer. */
   gpu_percent: maybe(z.number()),
   gpu_memory_bytes: maybe(z.number()),
@@ -31,10 +32,10 @@ export const figures = z.object({ average: z.number(), highest: z.number() });
 export const summary = z.object({
   cpu_percent: figures,
   memory_bytes: figures,
-  disk_read_bytes_per_second: figures,
-  disk_written_bytes_per_second: figures,
-  received_bytes_per_second: figures,
-  sent_bytes_per_second: figures,
+  disk_read_bytes_per_second: maybe(figures),
+  disk_written_bytes_per_second: maybe(figures),
+  received_bytes_per_second: maybe(figures),
+  sent_bytes_per_second: maybe(figures),
   gpu_percent: maybe(figures),
   gpu_memory_bytes: maybe(figures),
 });
@@ -53,12 +54,15 @@ export const sampled = z.object({
   step_seconds: z.number(),
   cores: maybe(z.number()),
   memory_total_bytes: z.number(),
+  /** 0 when it has none, and null when nobody can tell. */
   gpus: maybe(z.number()),
   gpu_memory_total_bytes: maybe(z.number()),
   /** Of all samples, also when there are too many to send each one. Null while there is none. */
   summary: maybe(summary),
   samples: z.array(sample),
   gaps: z.array(gap),
+  /** What the server does not say, in sentences. */
+  not_known: z.array(z.string()),
 });
 export type Sampled = z.infer<typeof sampled>;
 

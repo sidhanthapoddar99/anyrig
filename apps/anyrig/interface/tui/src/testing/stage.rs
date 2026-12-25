@@ -101,6 +101,12 @@ impl Stage {
                     .filter(|it| (1..=u64::from(most)).contains(it));
                 hours.map(|it| json!(it))
             }
+            (Kind::Minutes { least, most }, value) => {
+                let minutes = value
+                    .as_u64()
+                    .filter(|it| (u64::from(least)..=u64::from(most)).contains(it));
+                minutes.map(|it| json!(it))
+            }
             (_, value) => Some(value.clone()),
         };
         let done = match new {

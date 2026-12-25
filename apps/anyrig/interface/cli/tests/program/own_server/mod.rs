@@ -5,6 +5,7 @@ mod asked;
 mod broken_off;
 mod limits;
 mod money;
+mod usage;
 mod wrong;
 
 use std::{

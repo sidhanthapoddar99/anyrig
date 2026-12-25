@@ -19,7 +19,13 @@ use anyrig_types::{
     id::RecordId,
     own::Checked,
     record::Body,
+    used::RunUse,
     words::{clean, count},
+};
+use anyrig_usage::{
+    advice::advise,
+    alongside::{after, alongside},
+    fit::Verdict,
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -96,7 +102,7 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         output.note(&engine.runs_until(&clean(&record.name), end));
     }
     let ends = ends(output);
-    let ran = anyrig_actions::run(async {
+    let (ran, used) = anyrig_actions::run(async {
         let asked = Arc::new(Asked::default());
         let told = asked.clone();
         signals::watch(output, move || {
@@ -117,7 +123,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
                 .limit
                 .map(|limit| Duration::try_from(limit).unwrap_or(Duration::MAX)),
         };
-        host.run(&wanted, ends, &asked).await
+        let ran = alongside(&engine, &record.id, host.run(&wanted, ends, &asked)).await?;
+        let took = ran.ended_at.duration_since(ran.record.created_at);
+        let used = after(&engine, &record.id, &ran.record.id, took).await;
+        Ok::<_, Refusal>((ran, used))
     })?;
     let code = ran.exit_code;
     if let Some(news) = host.news().filter(|_| has_a_reader) {
@@ -134,6 +143,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             output.note(
                 "a Mac gives a command over ssh a short PATH. For the programs of Homebrew: -- zsh -lc '<command>'",
             );
+        }
+        // One line, and only for a person, once nothing of the command comes any more.
+        if let Some(used) = used {
+            tell(&engine, &used, output);
         }
     }
     Ok(code)
@@ -201,6 +214,20 @@ pub(crate) fn ends(output: Output) -> Ends {
         input,
         out: copy_of(io::stdout()),
         err: copy_of(io::stderr()),
+    }
+}
+
+/// What the command used, when somebody can tell which machine would have done.
+fn tell(engine: &Engine, used: &RunUse, output: Output) {
+    let Ok(others) = engine.store.run_uses() else {
+        return;
+    };
+    let advice = advise(used, &others, None);
+    if [Verdict::Smaller, Verdict::Bigger].contains(&advice.verdict) {
+        output.note(&format!(
+            "{} More: anyrig usage {} --look",
+            advice.text, used.run
+        ));
     }
 }
 

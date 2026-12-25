@@ -12,8 +12,8 @@ use anyrig_base::{
 use anyrig_caps::Book;
 use anyrig_config::{Account, Config};
 use anyrig_money::{
-    Bills, Comparison, CreditChanged, Credits, Desk, Format, Month, NewCredit, Report, Rows,
-    add_credit, export,
+    Bills, Comparison, CreditChanged, Credits, Desk, Format, HoursSeen, Month, NewCredit, Report,
+    Rows, add_credit, export,
     fetch::{self, How},
     remove_credit,
 };
@@ -312,16 +312,23 @@ pub fn forget_credit(
     })
 }
 
+/// Reads what somebody saw of the servers from this moment on. The crate that keeps it builds on this one, so each
+/// face hands its function in, and all of them hand in the same.
+pub type ReadHours = fn(&Store, &Records, &Config, Timestamp) -> Result<HoursSeen, Refusal>;
+
 /// Where the time and the money went, from the records alone. `ask` gets this moment and this computer's zone, and
 /// says from them what the report is about.
 pub fn report(
     providers: Providers,
     home: &Home,
     config: &Config,
+    hours: ReadHours,
     ask: impl FnOnce(Timestamp, &TimeZone) -> Result<anyrig_money::Ask, Refusal>,
 ) -> Result<Report, Refusal> {
-    at_desk(providers, home, config, |desk, _, book| {
-        Report::make(desk, book, &ask(desk.now, desk.zone)?)
+    at_desk(providers, home, config, |desk, records, book| {
+        let ask = ask(desk.now, desk.zone)?;
+        let seen = hours(desk.store, records, config, ask.from)?;
+        Report::make(desk, book, &ask, &seen)
     })
 }
 
@@ -330,10 +337,13 @@ pub fn report_file(
     providers: Providers,
     home: &Home,
     config: &Config,
+    hours: ReadHours,
     ask: impl FnOnce(Timestamp, &TimeZone) -> Result<anyrig_money::Ask, Refusal>,
     what: (Rows, Format),
 ) -> Result<String, Refusal> {
     at_desk(providers, home, config, |desk, records, book| {
-        export(desk, records, book, &ask(desk.now, desk.zone)?, what)
+        let ask = ask(desk.now, desk.zone)?;
+        let seen = hours(desk.store, records, config, ask.from)?;
+        export(desk, records, book, &ask, &seen, what)
     })
 }

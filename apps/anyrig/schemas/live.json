@@ -897,7 +897,7 @@
       "type": "string"
     },
     "Notice": {
-      "description": "Something to know in time. It has no cause and no exit code, because nothing is wrong.",
+      "description": "Something that is worth a word, and what a person can do about it. It has no cause and no exit code, because\nnothing is wrong.",
       "type": "object",
       "properties": {
         "account": {
@@ -907,17 +907,48 @@
             "null"
           ]
         },
-        "page": {
-          "description": "The page with more about it, such as `spending/credits`.",
+        "fix": {
+          "description": "What to do about it, or where more of it stands.",
           "type": "string"
         },
-        "says": {
+        "id": {
+          "description": "The same for as long as it is about the same thing, so that nobody is told twice.",
           "type": "string"
+        },
+        "message": {
+          "description": "It has no full stop at its end.",
+          "type": "string"
+        },
+        "page": {
+          "description": "The page with more about it, such as `spending/credits`, when that is not the server's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "description": "The server it is about, when it is one of `servers`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "description": "Since when it is so, when that is known.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
-        "says",
-        "page"
+        "id",
+        "message",
+        "fix"
       ]
     },
     "OwnPrice": {
@@ -1891,6 +1922,31 @@
           ]
         },
         {
+          "description": "A whole number of minutes.",
+          "type": "object",
+          "properties": {
+            "is": {
+              "type": "string",
+              "const": "minutes"
+            },
+            "least": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "most": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "is",
+            "least",
+            "most"
+          ]
+        },
+        {
           "description": "US dollars, such as `20` or `0.35`. Nothing means no limit.",
           "type": "object",
           "properties": {
@@ -2018,7 +2074,7 @@
           }
         },
         "notices": {
-          "description": "What a person should know in time, such as a credit that expires. Nothing here is a failure.",
+          "description": "What is worth a word although nothing is wrong, such as a credit that expires or a server that does nothing.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Notice"

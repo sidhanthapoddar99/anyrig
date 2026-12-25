@@ -9,10 +9,10 @@
 │       │ ╭ Updates ──────────────────────────────────────────────────────────╮
 │ 5     │ │ Look for updates                                             ● on │
 │ 6     │ ╰───────────────────────────────────────────────────────────────────╯
-│       │
-│       │
-│ 7     │
-│ 8   ↑ │
+│       │ ╭ Watching ─────────────────────────────────────────────────────────╮
+│       │ │ Watch the servers                                            ● on │
+│ 7     │ │ Idle after                                             60 minutes │
+│ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
 │ 9     │ ╭ Colours ────────────────────────────────────────────── tui.theme ─╮
 │       │ │ The colours of the terminal UI. Auto follows the background of    │
 │       │ │ your terminal. The web page has a switch of its own.              │

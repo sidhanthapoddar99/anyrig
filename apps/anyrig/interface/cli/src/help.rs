@@ -56,6 +56,7 @@ const GROUPS: [(&str, &[Example]); 7] = [
         "See what runs, what ran and what it costs",
         &[
             ("ps", "anyrig ps"),
+            ("usage", "anyrig usage --idle"),
             ("history", "anyrig history --since 7d"),
             ("samples", "anyrig samples --csv"),
             ("tui", "anyrig tui spending"),

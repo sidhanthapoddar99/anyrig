@@ -11,6 +11,7 @@ anyrig-actions.workspace = true
 anyrig-base.workspace = true
 anyrig-config.workspace = true
 anyrig-types.workspace = true
+anyrig-usage.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true

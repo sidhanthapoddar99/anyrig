@@ -103,8 +103,9 @@ fn a_need_takes_the_free_place_and_says_that_it_is_not_the_cheapest() {
     let words = text(&output.stdout).to_owned() + text(&output.stderr);
     assert!(words.contains("goes before c7g.8xlarge"), "{words}");
     // The last answer is all there is now, and since then others may have taken the place.
+    // A refusal for too many calls would hold the prices back too.
     for _ in 0..20 {
-        cloud.make_trouble(Operation::Reservations, Trouble::TooManyRequests);
+        cloud.make_trouble(Operation::Reservations, Trouble::Offline);
     }
     assert_eq!(computer.result(&plan)["server_type"], "c7g.8xlarge");
 }

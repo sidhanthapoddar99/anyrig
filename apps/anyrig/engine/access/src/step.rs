@@ -88,8 +88,14 @@ impl Access {
 
     /// Runs a step to its end. A broken connection is a refusal.
     pub(crate) async fn step(&self, body: &str) -> Result<Said, Refusal> {
+        self.step_up_to(MOST, body).await
+    }
+
+    /// The same for one that has little to say. No more than `most` bytes of it are ever kept here, because a
+    /// server can print without an end.
+    pub(crate) async fn step_up_to(&self, most: usize, body: &str) -> Result<Said, Refusal> {
         let mut session = self.begin_step(body).await?;
-        let (out, err) = (Kept::new(MOST), Kept::errors());
+        let (out, err) = (Kept::new(most), Kept::errors());
         session.go(None, out.sink(), err.sink());
         if !session.ends().await {
             return Err(self.why(&session.said()));

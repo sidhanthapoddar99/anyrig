@@ -35,6 +35,7 @@ pub(crate) mod unblock;
 pub(crate) mod uninstall;
 pub(crate) mod up;
 pub(crate) mod update;
+pub(crate) mod usage;
 pub(crate) mod version;
 pub(crate) mod web;
 
@@ -84,7 +85,7 @@ fn inventory_of(home: Home, place: Option<Place>) -> Inventory {
         providers,
         newer,
         service: service::view,
-        notices: anyrig_money::notices,
+        notices: &[anyrig_money::notices, anyrig_usage::notices],
     };
     let clock = anyrig_providers::clock(home.root());
     let inventory = Inventory::new(home, program, clock, None::<TimeZone>);

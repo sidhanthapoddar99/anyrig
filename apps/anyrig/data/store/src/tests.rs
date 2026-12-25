@@ -288,10 +288,19 @@ fn a_change_of_shape_keeps_the_records_and_a_copy() {
     assert_eq!(refusal.cause, Cause::DatabaseNewer);
 }
 
-/// The step for money is new to both, also to the one that ran every step while some of them were empty.
+/// It begins at the shape right before each of these tables. The steps are found by what they make, because no home but
+/// those of tests exists so far: until the first release a step that was only a place may still be filled and all of them
+/// may be numbered anew. One that ran such a place while it was empty is made anew, and nothing here promises more.
 #[test]
 fn a_database_from_before_the_bills_keeps_its_records_and_can_hold_a_bill() {
-    for before in [5, 10] {
+    let holds = |table: &str| {
+        let made = format!("CREATE TABLE {table} ");
+        let step = migrate::STEPS.iter().position(|step| step.contains(&made));
+        step.unwrap_or_else(|| panic!("no step makes {table}"))
+    };
+    // Where the first step makes all of them there is no shape before it.
+    let steps = ["samples", "looks", "bill_reads"].map(holds);
+    for before in steps.into_iter().filter(|before| *before > 0) {
         let (_dir, home) = home();
         let old = record("old");
         let store = Store::open_with(&home, &migrate::STEPS[..before]).expect("the old shape");

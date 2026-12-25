@@ -30,7 +30,7 @@ pub use credits::{
 };
 pub use export::{Format, Rows, export, write_file};
 pub use month::Month;
-pub use report::{Ask, By, Report, ReportRow, Sort, UnitsUsed};
+pub use report::{Ask, By, HoursSeen, Idle, Report, ReportRow, Sort, UnitsUsed};
 pub use still::{Price, StillBilling, Thing, price_of, still_billing};
 pub use view::{Net, Shown};
 pub use warn::notices;

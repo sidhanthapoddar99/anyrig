@@ -233,6 +233,7 @@ const field = z.intersection(
     z.object({ is: z.literal("switch") }),
     z.object({ is: z.literal("choice"), of: z.array(z.string()) }),
     z.object({ is: z.literal("hours"), most: z.number() }),
+    z.object({ is: z.literal("minutes"), least: z.number(), most: z.number() }),
     z.object({ is: z.literal("dollars") }),
     z.object({ is: z.literal("account") }),
   ]),
@@ -269,6 +270,18 @@ const service = z.object({
   ),
 });
 
+/** Something worth a word, although nothing is wrong. */
+const notice = z.object({
+  id: z.string(),
+  message: z.string(),
+  fix: z.string(),
+  account: maybe(z.string()),
+  server: maybe(z.string()),
+  /** Its address in the menu, such as `spending/credits`. */
+  page: maybe(z.string()),
+  since: maybe(time),
+});
+
 export const snapshot = z.object({
   read_at: time,
   service,
@@ -296,12 +309,13 @@ export const snapshot = z.object({
   settings: z.object({ file: z.string(), fields: z.array(field), in_force: z.array(setting) }),
   project: maybe(project),
   problems: z.array(refusal.extend({ server: maybe(z.string()) })),
-  /** What to know in time, such as a credit that expires. `page` is its address in the menu. */
-  notices: z.array(z.object({ account: maybe(z.string()), says: z.string(), page: z.string() })),
+  /** What is worth a word although nothing is wrong, such as a server that does nothing or a credit that expires. */
+  notices: z.array(notice),
 });
 
 export type Snapshot = z.infer<typeof snapshot>;
 export type Problem = Snapshot["problems"][number];
+export type Notice = z.infer<typeof notice>;
 export type Server = z.infer<typeof server>;
 export type Group = z.infer<typeof group>;
 export type Run = z.infer<typeof run>;

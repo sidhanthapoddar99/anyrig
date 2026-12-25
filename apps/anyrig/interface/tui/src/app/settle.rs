@@ -70,9 +70,12 @@ impl App {
             shape.keeps_foot = true;
             layout = Layout::of(self.terminal.size, shape);
         }
+        let top = level.top;
         level.settle(&main, usize::from(layout.body.height));
         let foot = self.foot(level, usize::from(layout.body.width), theme);
         if !foot.lines.is_empty() {
+            // Without its foot the page may have fitted, and that took its place away.
+            level.top = top;
             shape.foot = u16::try_from(foot.lines.len()).unwrap_or(u16::MAX);
             layout = Layout::of(self.terminal.size, shape);
             level.settle(&main, usize::from(layout.body.height));

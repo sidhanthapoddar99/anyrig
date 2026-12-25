@@ -2,8 +2,8 @@
 
 use anyrig_config::Config;
 use anyrig_money::{
-    Ask, Bills, By, CreditChanged, Credits, Format, Month, NewCredit, Report, Rows, Sort,
-    StillBilling, fetch::How,
+    Ask, Bills, By, CreditChanged, Credits, Format, Month, NewCredit, Report, Rows, StillBilling,
+    fetch::How,
 };
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -14,7 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Jobs;
-use crate::money::{self, Asked, LIMIT, Whose};
+use crate::money::{self, Asked, LIMIT, ReadHours, Whose};
 
 /// Whether a provider is asked, for the screens. A page that opens never asks for what costs money.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -65,6 +65,8 @@ pub struct ReportSearch {
     pub by: String,
     pub project: String,
     pub account: String,
+    /// What comes first, such as `idle`. The cost when it is empty.
+    pub sort: String,
     /// For a file: `groups`, `servers`, `runs` or `days`, and `csv` or `json`.
     pub rows: String,
     pub format: String,
@@ -101,7 +103,7 @@ impl ReportSearch {
             from,
             to,
             by: typed("grouping", &self.by)?.unwrap_or(By::Project),
-            sort: Sort::Cost,
+            sort: typed("order", &self.sort)?.unwrap_or_default(),
             top: None,
             project: given(&self.project),
             account: given(&self.account),
@@ -159,15 +161,15 @@ impl Jobs {
     }
 
     /// Where the time and the money went. It asks no provider.
-    pub fn report(&self, search: &ReportSearch) -> Result<Report, Refusal> {
+    pub fn report(&self, search: &ReportSearch, hours: ReadHours) -> Result<Report, Refusal> {
         let (providers, home) = (self.0.providers, &self.0.home);
-        money::report(providers, home, &self.person()?, |now, zone| {
+        money::report(providers, home, &self.person()?, hours, |now, zone| {
             search.ask(now, zone)
         })
     }
 
     /// The same as a file for the page to save.
-    pub fn report_file(&self, search: &ReportSearch) -> Result<Saved, Refusal> {
+    pub fn report_file(&self, search: &ReportSearch, hours: ReadHours) -> Result<Saved, Refusal> {
         let (providers, home) = (self.0.providers, &self.0.home);
         let rows: Rows = typed("rows", &search.rows)?.unwrap_or_default();
         let format = typed("format", &search.format)?.unwrap_or(Format::Csv);
@@ -185,7 +187,8 @@ impl Jobs {
             name = format!("anyrig-{month}-{what}.{}", format.word());
             Ok(ask)
         };
-        let content = money::report_file(providers, home, &self.person()?, ask, (rows, format))?;
+        let content =
+            money::report_file(providers, home, &self.person()?, hours, ask, (rows, format))?;
         Ok(Saved { name, content })
     }
 }

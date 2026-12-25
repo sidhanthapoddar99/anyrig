@@ -3,13 +3,17 @@
 use anyrig_base::{clock::Clock, random};
 use anyrig_fake::{BILL_CREDIT, DISK_PRICE, Operation, PRICE, PRICE_OF_ASKING, TRAFFIC, Trouble};
 use anyrig_money::{
-    Ask, By, Comparison, Format, Month, Name, Net, Report, Rows, Sort, State, export, fetch::How,
+    Ask, By, Comparison, Format, HoursSeen, Month, Name, Net, Report, Rows, Sort, State, export,
+    fetch::How,
 };
 use anyrig_store::money::KeptLine;
 use anyrig_types::{cause::Cause, id::RecordId, money::Usd};
 use jiff::{Timestamp, tz::TimeZone};
 
 use crate::rig::Rig;
+
+/// Nobody saw anything of any server.
+const NOBODY: HoursSeen = HoursSeen::new();
 
 fn month(text: &str) -> Month {
     text.parse().expect("a month")
@@ -309,20 +313,22 @@ fn a_server_whose_cost_nobody_knows_stands_first_and_not_at_zero() {
         account: None,
     };
     rig.at_desk(|desk, book| {
-        let report = Report::make(desk, book, &ask).expect("a report");
+        let report = Report::make(desk, book, &ask, &NOBODY).expect("a report");
         let rows = report.rows.iter();
         let rows: Vec<_> = rows.map(|row| (row.name.as_str(), row.at_least)).collect();
         assert_eq!(rows, [("no answer", true), ("one", false)]);
         assert!(report.at_least && report.total.at_least);
         let records = desk.store.list(false).expect("read");
         let what = (Rows::Groups, Format::Csv);
-        let file = export(desk, &records, book, &ask, what).expect("a file");
+        let file = export(desk, &records, book, &ask, &NOBODY, what).expect("a file");
         let line = file.lines().find(|line| line.starts_with("no answer"));
         // Nothing stands where nobody knows it.
         assert!(line.expect("a line").contains(",0,,true,"), "{file}");
-        // Nobody measures so far how long a server did nothing.
-        assert_eq!(report.total.idle_seconds, None);
-        assert!(file.starts_with("name,") && file.contains(",units,idle_seconds,currency\r\n"));
+        // Nobody looked at any of them.
+        assert_eq!(report.total.idle, None);
+        let head = ",units,idle_seconds,idle_is_at_least,idle_cost_usd,idle_units,currency\r\n";
+        assert!(file.starts_with("name,") && file.contains(head), "{file}");
+        assert!(file.contains(",,true,,,USD\r\n"), "{file}");
     });
 }
 
@@ -342,7 +348,8 @@ fn an_own_server_is_in_no_report() {
         project: None,
         account: None,
     };
-    let report = rig.at_desk(|desk, book| Report::make(desk, book, &ask).expect("a report"));
+    let report =
+        rig.at_desk(|desk, book| Report::make(desk, book, &ask, &NOBODY).expect("a report"));
     let names: Vec<_> = report.rows.iter().map(|row| row.name.as_str()).collect();
     assert_eq!((names.as_slice(), report.total.servers), (&["one"][..], 1));
     assert!(!report.at_least);
@@ -365,7 +372,8 @@ fn units_that_nobody_knows_are_not_known_and_make_the_sum_the_least() {
     rig.pays_in_units("known", Some(5));
     rig.pays_in_units("lost", None);
     rig.pass(1);
-    let report = rig.at_desk(|desk, book| Report::make(desk, book, &ask).expect("a report"));
+    let report =
+        rig.at_desk(|desk, book| Report::make(desk, book, &ask, &NOBODY).expect("a report"));
     let units = |row: &anyrig_money::ReportRow| {
         let its = &row.units[0];
         (its.text.clone(), its.amount.clone())
@@ -407,7 +415,7 @@ fn the_hour_of_a_server_that_ended_at_once_is_in_one_month_in_dollars_and_in_uni
             project: None,
             account: None,
         };
-        rig.at_desk(|desk, book| Report::make(desk, book, &ask).expect("a report"))
+        rig.at_desk(|desk, book| Report::make(desk, book, &ask, &NOBODY).expect("a report"))
     };
     let january = report("2026-01").total;
     assert_eq!(january.cost, PRICE);
@@ -444,7 +452,7 @@ fn every_grouping_has_the_same_total() {
             project: None,
             account: None,
         };
-        let report = rig.at_desk(|desk, book| Report::make(desk, book, &ask).expect(by));
+        let report = rig.at_desk(|desk, book| Report::make(desk, book, &ask, &NOBODY).expect(by));
         let sum: u64 = report.rows.iter().map(|row| row.cost.micros()).sum();
         assert_eq!(sum, 35 * anyrig_fake::PRICE.micros(), "{by}");
         assert_eq!(report.total.cost.micros(), sum, "{by}");

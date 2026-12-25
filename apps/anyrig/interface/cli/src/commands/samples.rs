@@ -83,6 +83,11 @@ fn csv(all: &RunSamples) -> String {
         .fold(head, |text, (_, line)| text + &line.join(",") + "\n")
 }
 
+/// What is not known is an empty field and never a zero.
+fn or_empty(number: Option<impl ToString>) -> String {
+    number.map_or_else(String::new, |its| its.to_string())
+}
+
 fn line(one: &SampleView) -> (u32, [String; FIELDS.len()]) {
     let line = [
         one.at.to_string(),
@@ -90,14 +95,12 @@ fn line(one: &SampleView) -> (u32, [String; FIELDS.len()]) {
         one.seen_seconds.to_string(),
         one.cpu_percent.to_string(),
         one.memory_bytes.to_string(),
-        one.disk_read_bytes_per_second.to_string(),
-        one.disk_written_bytes_per_second.to_string(),
-        one.received_bytes_per_second.to_string(),
-        one.sent_bytes_per_second.to_string(),
-        one.gpu_percent
-            .map_or_else(String::new, |its| its.to_string()),
-        one.gpu_memory_bytes
-            .map_or_else(String::new, |its| its.to_string()),
+        or_empty(one.disk_read_bytes_per_second),
+        or_empty(one.disk_written_bytes_per_second),
+        or_empty(one.received_bytes_per_second),
+        or_empty(one.sent_bytes_per_second),
+        or_empty(one.gpu_percent),
+        or_empty(one.gpu_memory_bytes),
     ];
     (one.second, line)
 }
@@ -167,6 +170,9 @@ impl Answer for Sampled {
             let long = span(gap.to.duration_since(gap.from));
             let from = times.when(gap.from, all.started_at);
             text += &format!("  from {from}, for {long}\n");
+        }
+        for what in &all.not_known {
+            text += &format!("\nNot known: {what}\n");
         }
         text
     }

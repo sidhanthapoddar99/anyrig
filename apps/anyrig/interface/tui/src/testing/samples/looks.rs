@@ -34,10 +34,10 @@ pub(crate) fn samples(has_gpu: bool) -> RunSamples {
             seen_seconds: 1,
             cpu_percent: share,
             memory_bytes: 2_000_000_000 + amount,
-            disk_read_bytes_per_second: 0,
-            disk_written_bytes_per_second: amount / 100,
-            received_bytes_per_second: amount / 9,
-            sent_bytes_per_second: 1200,
+            disk_read_bytes_per_second: Some(0),
+            disk_written_bytes_per_second: Some(amount / 100),
+            received_bytes_per_second: Some(amount / 9),
+            sent_bytes_per_second: Some(1200),
             gpu_percent: has_gpu.then_some(100.0 - share),
             gpu_memory_bytes: has_gpu.then_some(7_000_000_000),
         }
@@ -57,15 +57,15 @@ pub(crate) fn samples(has_gpu: bool) -> RunSamples {
         step_seconds: 1,
         cores: Some(8),
         memory_total_bytes: 32_000_000_000,
-        gpus: has_gpu.then_some(1),
+        gpus: Some(has_gpu.into()),
         gpu_memory_total_bytes: has_gpu.then_some(24_000_000_000),
         summary: Some(Summary {
             cpu_percent: share(43.5, 87.0),
             memory_bytes: amount(7_800_000_000, 13_600_000_000),
-            disk_read_bytes_per_second: amount(0, 0),
-            disk_written_bytes_per_second: amount(58_000_000, 116_000_000),
-            received_bytes_per_second: amount(644_000_000, 1_288_888_888),
-            sent_bytes_per_second: amount(1200, 1200),
+            disk_read_bytes_per_second: Some(amount(0, 0)),
+            disk_written_bytes_per_second: Some(amount(58_000_000, 116_000_000)),
+            received_bytes_per_second: Some(amount(644_000_000, 1_288_888_888)),
+            sent_bytes_per_second: Some(amount(1200, 1200)),
             gpu_percent: has_gpu.then(|| share(56.5, 100.0)),
             gpu_memory_bytes: has_gpu.then(|| amount(7_000_000_000, 7_000_000_000)),
         }),
@@ -76,6 +76,7 @@ pub(crate) fn samples(has_gpu: bool) -> RunSamples {
             after_second: 50,
             seconds: 20,
         }],
+        not_known: Vec::new(),
     }
 }
 

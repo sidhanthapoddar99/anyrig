@@ -51,13 +51,24 @@ pub struct Program {
     pub newer: fn(&Home) -> Option<String>,
     /// Says how the background service stands.
     pub service: fn(&Home) -> ServiceView,
-    /// Gives what a person should know in time about the money of their accounts. It asks nobody.
-    pub notices: Notices,
+    /// What a person should know although nothing is wrong. None of these asks anybody.
+    pub notices: &'static [Notices],
 }
 
-/// It gets the home's database, the config, and every server's money at this moment in this zone.
-pub type Notices =
-    fn(&Store, &Config, &Book<'_>, Timestamp, &TimeZone) -> Result<Vec<Notice>, Refusal>;
+/// Says what is worth a word in this home. The crates that know such things build on this one, so the program hands
+/// them in.
+pub type Notices = fn(&Seen<'_>) -> Result<Vec<Notice>, Refusal>;
+
+/// A home as it was just read. Whoever has something to say about it works from the same records, the same moment
+/// and the same count of the money as every face.
+pub struct Seen<'a> {
+    pub home: &'a Home,
+    pub store: &'a Store,
+    pub config: &'a Config,
+    pub book: &'a Book<'a>,
+    pub zone: &'a TimeZone,
+    pub snapshot: &'a Snapshot,
+}
 
 /// Reads one home. It opens the files anew each time, so it holds nothing between two looks.
 pub struct Inventory {
@@ -152,12 +163,6 @@ impl Inventory {
             &book.hidden,
             calendar.oldest,
         ));
-        // A note about a credit that cannot be read hides no server.
-        let notices = (self.program.notices)(&store, &config, &book, now, &zone);
-        let notices = notices.unwrap_or_else(|why| {
-            problems.push(why.into());
-            Vec::new()
-        });
         let mut costs: Vec<_> = book
             .servers
             .iter()
@@ -185,7 +190,7 @@ impl Inventory {
         if open_servers > 0 && !service.runs {
             service.note = Some(NOT_WATCHED.to_owned());
         }
-        Ok(Snapshot {
+        let mut snapshot = Snapshot {
             read_at: now,
             computer: Computer {
                 id: node.id,
@@ -221,13 +226,30 @@ impl Inventory {
             accounts: accounts(&config, &costs, &stated, &calendar, damaged, &lost.proofs)?,
             own_servers: own::own_servers(&config, &records.sound, now),
             settings: self.settings(&config),
-            project: config.project,
+            project: config.project.clone(),
             open_servers,
             service,
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
-            notices,
-        })
+            notices: Vec::new(),
+        };
+        let seen = Seen {
+            home: &self.home,
+            store: &store,
+            config: &config,
+            book: &book,
+            zone: &zone,
+            snapshot: &snapshot,
+        };
+        let told: Vec<_> = self.program.notices.iter().map(|its| its(&seen)).collect();
+        for its in told {
+            match its {
+                Ok(notices) => snapshot.notices.extend(notices),
+                // A note that cannot be read hides no server.
+                Err(why) => snapshot.problems.push(why.into()),
+            }
+        }
+        Ok(snapshot)
     }
 
     fn provider_names(&self) -> Vec<&str> {

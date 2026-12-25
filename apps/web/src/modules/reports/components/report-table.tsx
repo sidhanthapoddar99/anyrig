@@ -21,6 +21,13 @@ export function ReportTable({ said }: { said: Report }) {
     { head: "Cost", number: true, cell: (row) => spent(row.cost, row.at_least) },
   ];
   // A column that would say nothing in any line is left out.
+  const knowsIdle = said.rows.some((row) => row.idle !== null);
+  if (knowsIdle) {
+    columns.push(
+      { head: "Idle", number: true, cell: ({ idle }) => idle?.time_words ?? "not known" },
+      { head: "Idle cost", number: true, cell: ({ idle }) => idle?.cost_words ?? "not known" },
+    );
+  }
   if (rows.some((row) => row.before !== null)) {
     columns.push({ head: "The time before", number: true, cell: ({ before }) => (before === null ? "–" : money(before)) });
   }
@@ -32,10 +39,13 @@ export function ReportTable({ said }: { said: Report }) {
   }
   return (
     <div className="flex flex-col gap-3">
-      <DataTable label={`Cost by ${said.by}`} columns={columns} rows={rows} rowId={(row) => row.server ?? row.name} needs="some" />
+      <DataTable label={`Cost by ${said.by}`} columns={columns} rows={rows} rowId={(row) => row.server ?? row.name} needs="much" />
       <p className="text-fg-2">
-        Days and months are cut in {said.zone}. How long the servers stood idle is{" "}
-        {said.total.idle_seconds === null ? "not known" : hours(said.total.idle_seconds)}.
+        Days and months are cut in {said.zone}.
+        {!knowsIdle && " How long the servers stood idle is not known."}
+        {knowsIdle &&
+          said.total.idle?.at_least !== false &&
+          " Nobody saw some of the time. It counts neither as idle nor as busy, so the servers may have stood idle for longer."}
         {said.at_least && " The cost of some server cannot be told, so the sum is the least it can be. To see the past ones: anyrig cost --not-known"}
       </p>
     </div>

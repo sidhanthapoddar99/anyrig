@@ -77,6 +77,7 @@ fn whatever_could_send_a_login_or_work_elsewhere_is_refused_with_its_line() {
         ("capz.day = 5", 1, "is no key"),
         ("caps = 5", 1, "is no key"),
         ("[labels]\nrun = 7", 2, "is no text"),
+        ("[labels]\nidle-ok = \"yes\"", 2, "may not stand"),
         ("[labels.deep]\nrun = \"7\"", 1, "is no text"),
         ("name = \"\"", 1, "is empty"),
         ("name = [\"a\"]", 1, "is no text"),

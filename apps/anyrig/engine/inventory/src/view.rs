@@ -53,18 +53,29 @@ pub struct Snapshot {
     pub service: ServiceView,
     /// What needs a person. Empty when all is well.
     pub problems: Vec<Problem>,
-    /// What a person should know in time, such as a credit that expires. Nothing here is a failure.
+    /// What is worth a word although nothing is wrong, such as a credit that expires or a server that does nothing.
     pub notices: Vec<Notice>,
 }
 
-/// Something to know in time. It has no cause and no exit code, because nothing is wrong.
+/// Something that is worth a word, and what a person can do about it. It has no cause and no exit code, because
+/// nothing is wrong.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Notice {
+    /// The same for as long as it is about the same thing, so that nobody is told twice.
+    pub id: String,
+    /// It has no full stop at its end.
+    pub message: String,
+    /// What to do about it, or where more of it stands.
+    pub fix: String,
     /// The account's name in the config, when it is about one.
     pub account: Option<String>,
-    pub says: String,
-    /// The page with more about it, such as `spending/credits`.
-    pub page: String,
+    /// The server it is about, when it is one of `servers`.
+    pub server: Option<RecordId>,
+    /// The page with more about it, such as `spending/credits`, when that is not the server's own.
+    pub page: Option<String>,
+    /// Since when it is so, when that is known.
+    #[schemars(with = "Option<String>")]
+    pub since: Option<Timestamp>,
 }
 
 /// Something that needs a person, and what to do about it.

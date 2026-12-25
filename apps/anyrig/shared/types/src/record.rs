@@ -131,6 +131,16 @@ impl EndedBy {
     pub const fn was_not_seen(self) -> bool {
         matches!(self, Self::Restart | Self::NotSeen)
     }
+
+    /// Whether somebody saw the moment of the end of a run that is over: it has its code, or a reason that was seen
+    /// to come. The record of one whose anyrig died is closed by whoever comes next, maybe hours later, and it has
+    /// neither.
+    pub const fn is_end_seen(code: Option<i32>, why: Option<Self>) -> bool {
+        match why {
+            Some(why) => !why.was_not_seen(),
+            None => code.is_some(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

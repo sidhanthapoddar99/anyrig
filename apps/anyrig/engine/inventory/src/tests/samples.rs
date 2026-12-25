@@ -22,6 +22,7 @@ fn sampled(rig: &Rig, begin: &str, ended: Option<i64>, step: u32, seconds: &[u32
                 step,
                 cores: Some(4),
                 memory: 8_000_000_000,
+                is_of_the_host: false,
                 gpus: Some(1),
                 gpu_memory: Some(16_000_000_000),
             }),
@@ -33,7 +34,8 @@ fn sampled(rig: &Rig, begin: &str, ended: Option<i64>, step: u32, seconds: &[u32
         seen: step,
         cpu: 100 * (second % 3),
         memory: 1_000_000_000 * u64::from(second % 5),
-        sent: 5000,
+        received: Some(0),
+        sent: Some(5000),
         gpu: (second.is_multiple_of(2)).then_some(Gpu {
             busy: 55,
             memory: 7,
@@ -90,6 +92,12 @@ fn the_figures_count_what_was_seen() {
     assert_eq!(Measure::Gpu.of(&all.samples[0]), None);
     assert_eq!(Measure::Gpu.of(&all.samples[1]), Some(5.5));
     assert_eq!(rhythm(&all), "3 samples, one a second");
+    // It never said what its disks do, and that is no zero.
+    assert_eq!(Measure::DiskRead.figures(&summary), None);
+    assert_eq!(
+        all.not_known,
+        ["It does not say what its disks read and write."]
+    );
 }
 
 #[test]
@@ -142,7 +150,7 @@ fn a_chart_ends_at_what_there_can_be_or_at_a_round_number() {
     assert_eq!(top(Measure::Memory, &all), "8.0 GB");
     assert_eq!(top(Measure::Sent, &all), "5.0 kB/s");
     assert_eq!(top(Measure::Received, &all), "1.0 kB/s");
-    all.samples[1].sent_bytes_per_second = 5001;
+    all.samples[1].sent_bytes_per_second = Some(5001);
     assert_eq!(top(Measure::Sent, &all), "10.0 kB/s");
     assert_eq!(unseen(&all), None);
 }

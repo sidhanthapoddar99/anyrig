@@ -17,6 +17,7 @@ use anyrig_store::{
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
+    money::Usd,
     own::OwnServer,
     record::{Body, RECORD_VERSION, Record, Reservation},
     server::{self, Capacity, Server, ServerState},
@@ -105,7 +106,7 @@ impl Rig {
     }
 
     /// One whose account pays in units, 3.6 of them an hour. Without hours nobody knows how long it ran.
-    pub(crate) fn pays_in_units(&self, name: &str, hours: Option<i64>) {
+    pub(crate) fn pays_in_units(&self, name: &str, hours: Option<i64>) -> Option<RecordId> {
         let in_units = |its: &mut Server| {
             its.own_price = Some(Box::new(OwnPrice {
                 unit: UNITS.to_owned(),
@@ -114,14 +115,23 @@ impl Rig {
             }));
         };
         if let Some(hours) = hours {
-            self.ran_as(name, (hours, 0), in_units);
-            return;
+            return Some(self.ran_as(name, (hours, 0), in_units));
         }
         let now = self.fake.now();
         let mut server = wanted(now);
         in_units(&mut server);
         let id = random::record_id(now).expect("an ID");
         self.write(name, id, now, Body::Server(server));
+        None
+    }
+
+    /// The same as [`Self::ran`] at another price for an hour.
+    pub(crate) fn ran_at(&self, name: &str, hours: i64, price: Usd) -> RecordId {
+        self.ran_as(name, (hours, 0), |its| its.price_per_hour = price)
+    }
+
+    pub(crate) fn now(&self) -> Timestamp {
+        self.fake.now()
     }
 
     /// An own server, as adding one writes it down.
@@ -165,7 +175,7 @@ impl Rig {
         let time = gone
             .duration_since(started)
             .max(SignedDuration::from_hours(1));
-        let spent = PRICE.per_hour_for(time);
+        let spent = server.price_per_hour.per_hour_for(time);
         let spent = spent.expect("a small sum");
         self.write(name, tag.clone(), started, Body::Server(server));
         let aside = Reservation {

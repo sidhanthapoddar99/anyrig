@@ -4,7 +4,7 @@ use anyrig_inventory::{standing::OwnState, view::OwnServerView};
 use anyrig_types::words::{self, clean};
 use jiff::{SignedDuration, Timestamp};
 
-use super::{Cx, Details, View, asked, config_warning, lines_for_the_file, refused};
+use super::{Cx, Details, View, asked, config_warning, lines_for_the_file, refused, usage};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, Cell, Column, Entry, Item, Table},
@@ -37,7 +37,7 @@ pub(super) fn list(cx: &Cx<'_>) -> View {
         Column::new("Checked", 9, 14, 2).right(),
     ];
     let entries = cx.snapshot.own_servers.iter().map(|server| Entry {
-        id: format!("{OWN}{}", server.name),
+        id: row_of(&server.name),
         cells: vec![
             Cell::words(&server.name, Role::Accent),
             Cell::words(&server.state.text(), own_role(server.state)),
@@ -124,6 +124,11 @@ fn answers(cx: &Cx<'_>) -> Option<Block> {
     Some(Block::Boxed(Boxed::new("Do they answer?", items)))
 }
 
+/// The row of the own server with this name. It opens the same page from every list.
+pub(super) fn row_of(name: &str) -> String {
+    format!("{OWN}{name}")
+}
+
 pub(super) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
     let name = id.strip_prefix(OWN)?;
     let mut servers = cx.snapshot.own_servers.iter();
@@ -196,8 +201,12 @@ fn own_server(server: &OwnServerView, cx: &Cx<'_>) -> Details {
     if let Some(next) = &server.next {
         items.push(Item::Fact("Next", clean(next), Role::Accent));
     }
+    let mut blocks = vec![Block::Boxed(Boxed::new("Own server", items))];
+    if let Some(id) = &server.id {
+        blocks.extend(usage::of_server(id.as_str(), cx));
+    }
     Details {
         title: clean(&server.name),
-        blocks: vec![Block::Boxed(Boxed::new("Own server", items))],
+        blocks,
     }
 }

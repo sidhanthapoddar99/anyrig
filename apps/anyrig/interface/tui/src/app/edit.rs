@@ -75,7 +75,9 @@ impl Edit {
                 let names = snapshot.accounts.iter().map(|account| json!(account.name));
                 pick(names.chain([Value::Null]).collect(), &setting.value)
             }
-            Kind::Hours { .. } | Kind::Dollars => What::Text(typed(kind, &setting.value)),
+            Kind::Hours { .. } | Kind::Minutes { .. } | Kind::Dollars => {
+                What::Text(typed(kind, &setting.value))
+            }
         };
         Self::with(setting, what)
     }
@@ -118,7 +120,9 @@ impl Edit {
                 let text = text.strip_prefix('$').unwrap_or(text).trim();
                 match self.field.kind {
                     _ if text.is_empty() => Value::Null,
-                    Kind::Hours { .. } => text.parse::<u64>().map_or(json!(text), |it| json!(it)),
+                    Kind::Hours { .. } | Kind::Minutes { .. } => {
+                        text.parse::<u64>().map_or(json!(text), |it| json!(it))
+                    }
                     _ => json!(text),
                 }
             }

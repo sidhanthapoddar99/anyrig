@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use anyrig_actions::jobs::{BillSearch, CreditSearch, ReportSearch};
 use anyrig_money::NewCredit;
+use anyrig_usage::hours_seen;
 use axum::{Router, routing::post};
 use serde::Deserialize;
 
@@ -51,13 +52,17 @@ pub(crate) fn routes() -> Router<Arc<App>> {
         )
         .route(
             "/api/report",
-            post(|app, body| act(app, body, |jobs, its: ReportSearch| Ok(jobs.report(&its)?))),
+            post(|app, body| {
+                act(app, body, |jobs, its: ReportSearch| {
+                    Ok(jobs.report(&its, hours_seen)?)
+                })
+            }),
         )
         .route(
             "/api/report/file",
             post(|app, body| {
                 act(app, body, |jobs, its: ReportSearch| {
-                    Ok(jobs.report_file(&its)?)
+                    Ok(jobs.report_file(&its, hours_seen)?)
                 })
             }),
         )

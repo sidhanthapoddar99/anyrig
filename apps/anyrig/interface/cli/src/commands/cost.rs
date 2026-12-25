@@ -13,8 +13,9 @@ use anyrig_money::{Bills, By, Comparison, Month, Net, Sort, StillBilling, fetch:
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
-    words::{clean, cost, price, span},
+    words::{clean, cost, price},
 };
+use anyrig_usage::hours_seen;
 
 use crate::{
     ask::Consent,
@@ -82,18 +83,24 @@ pub(crate) fn run(asked: &Cost, output: Output) -> Result<(), Refusal> {
         )?);
     }
     let (month, since) = (asked.month, asked.since);
-    output.answer(&money::report(PROVIDERS, &home, &config, |now, zone| {
-        let (from, to) = report::times(month, since, now, zone)?;
-        Ok(anyrig_money::Ask {
-            from,
-            to,
-            by: asked.by.clone(),
-            sort: Sort::Cost,
-            top: None,
-            project: None,
-            account: asked.account.clone(),
-        })
-    })?)
+    output.answer(&money::report(
+        PROVIDERS,
+        &home,
+        &config,
+        hours_seen,
+        |now, zone| {
+            let (from, to) = report::times(month, since, now, zone)?;
+            Ok(anyrig_money::Ask {
+                from,
+                to,
+                by: asked.by.clone(),
+                sort: Sort::Cost,
+                top: None,
+                project: None,
+                account: asked.account.clone(),
+            })
+        },
+    )?)
 }
 
 /// Shows what is kept when that is new enough. Before a question that costs money it says how much, and only a yes
@@ -303,15 +310,4 @@ impl Answer for StillBilling {
         }
         text
     }
-}
-
-/// Such as `212h 10m`, because a month of servers is counted in hours.
-pub(super) fn hours(seconds: u64) -> String {
-    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
-    if hours == 0 {
-        return span(jiff::SignedDuration::from_secs(
-            i64::try_from(seconds).unwrap_or(i64::MAX),
-        ));
-    }
-    format!("{hours}h {minutes:02}m")
 }

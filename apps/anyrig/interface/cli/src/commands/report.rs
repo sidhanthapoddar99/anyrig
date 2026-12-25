@@ -5,20 +5,21 @@ use std::path::PathBuf;
 use anyrig_actions::money;
 use anyrig_base::home::Home;
 use anyrig_config::Config;
-use anyrig_money::{Ask, By, Format, Month, Net, ReportRow, Rows, Sort, write_file};
+use anyrig_money::{Ask, By, Format, Idle, Month, Net, ReportRow, Rows, Sort, write_file};
 use anyrig_types::{
     cause::Refusal,
-    words::{clean, cost},
+    words::{clean, cost, hours},
 };
+use anyrig_usage::hours_seen;
 use jiff::{Timestamp, tz::TimeZone};
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    commands::{PROVIDERS, cost::hours},
+    commands::PROVIDERS,
     output::{Answer, Output},
     since::{Since, since},
-    table::table,
+    table::{NONE, table_of_used},
 };
 
 #[derive(Debug, clap::Args)]
@@ -33,9 +34,9 @@ pub(crate) struct Report {
     /// label:<name>
     #[arg(long, value_name = "WHAT", default_value = "project")]
     by: By,
-    /// What comes first
-    #[arg(long, value_enum, value_name = "WHAT", default_value = "cost")]
-    sort: First,
+    /// What comes first: cost, hours, idle, idle-cost or name
+    #[arg(long, value_name = "WHAT", default_value = "cost")]
+    sort: Sort,
     /// Only so many lines. The total still counts all of them
     #[arg(long, value_name = "NUMBER")]
     top: Option<usize>,
@@ -60,13 +61,6 @@ pub(crate) struct Report {
     /// Write over a file that is there already
     #[arg(long, requires = "export")]
     force: bool,
-}
-
-#[derive(Clone, Copy, Debug, clap::ValueEnum)]
-enum First {
-    Cost,
-    Hours,
-    Name,
 }
 
 /// The file that was written.
@@ -98,22 +92,18 @@ pub(crate) fn run(asked: &Report, output: Output) -> Result<(), Refusal> {
             from,
             to,
             by: asked.by.clone(),
-            sort: match asked.sort {
-                First::Cost => Sort::Cost,
-                First::Hours => Sort::Hours,
-                First::Name => Sort::Name,
-            },
+            sort: asked.sort,
             top: asked.top,
             project: asked.project.clone(),
             account: asked.account.clone(),
         })
     };
     let Some(file) = &asked.export else {
-        return output.answer(&money::report(PROVIDERS, &home, &config, ask)?);
+        return output.answer(&money::report(PROVIDERS, &home, &config, hours_seen, ask)?);
     };
     // Its name is looked at first, so that a wrong one costs no work.
     let what = (asked.rows, Format::of(file)?);
-    let content = money::report_file(PROVIDERS, &home, &config, ask, what)?;
+    let content = money::report_file(PROVIDERS, &home, &config, hours_seen, ask, what)?;
     write_file(file, &content, asked.force)?;
     output.answer(&Exported {
         file: file.display().to_string(),
@@ -127,15 +117,23 @@ impl Answer for Exported {
     }
 }
 
-fn row(row: &ReportRow) -> [String; 7] {
+/// Each cell of a line. `knows_idle` is false when nobody knows it of any line, and a sentence says so instead.
+fn row(row: &ReportRow, knows_idle: bool) -> [String; 9] {
     let units: Vec<_> = row.units.iter().map(|its| its.text.clone()).collect();
-    let or_none = |text: Option<String>| text.unwrap_or_else(|| "-".to_owned());
+    let or_none = |text: Option<String>| text.unwrap_or_else(|| NONE.to_owned());
     let at_least = if row.at_least { "at least " } else { "" };
+    let idle = |words: fn(&Idle) -> &String| match &row.idle {
+        Some(its) => words(its).clone(),
+        None if knows_idle => "not known".to_owned(),
+        None => NONE.to_owned(),
+    };
     [
         row.name.clone(),
         row.servers.to_string(),
         hours(row.seconds),
         format!("{at_least}{}", cost(row.cost)),
+        idle(|its| &its.time_words),
+        idle(|its| &its.cost_words),
         or_none(row.before.map(cost)),
         or_none(Some(units.join(" + ")).filter(|text| !text.is_empty())),
         or_none(row.billed.map(Net::text)),
@@ -157,29 +155,28 @@ impl Answer for anyrig_money::Report {
             ("Servers", true),
             ("Time", true),
             ("Cost", true),
+            ("Idle", true),
+            ("Idle cost", true),
             ("The time before", true),
             ("Units", true),
             ("The bill", true),
         ];
-        let mut rows: Vec<_> = self.rows.iter().map(row).collect();
-        rows.push(row(&self.total));
-        // A column that says nothing in any line is left out.
-        let is_used = |at: usize| rows.iter().any(|row| row[at] != "-");
-        let mut text = if is_used(5) || is_used(6) {
-            table(columns, &rows)
-        } else {
-            let short =
-                |row: &[String; 7]| -> [String; 5] { std::array::from_fn(|at| row[at].clone()) };
-            let rows: Vec<_> = rows.iter().map(short).collect();
-            table(std::array::from_fn::<_, 5, _>(|at| columns[at]), &rows)
-        };
+        let knows_idle = self.rows.iter().any(|one| one.idle.is_some());
+        let all = self.rows.iter().chain([&self.total]);
+        let rows: Vec<_> = all.map(|one| row(one, knows_idle)).collect();
+        let mut text = table_of_used(columns, &rows);
         if self.at_least {
             text += "\nThe cost of some server cannot be told, so the sums are the least it can be. To see the past \
                      ones: anyrig cost --not-known\n";
         }
-        if self.total.idle_seconds.is_none() {
-            text += "\nHow long the servers stood idle is not known.\n";
-        }
+        text += match &self.total.idle {
+            _ if !knows_idle => "\nHow long the servers stood idle is not known.\n",
+            Some(its) if !its.at_least => "",
+            _ => {
+                "\nNobody saw some of the time. It counts neither as idle nor as busy, so the servers may have stood \
+                 idle for longer.\n"
+            }
+        };
         text
     }
 }

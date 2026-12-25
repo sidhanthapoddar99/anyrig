@@ -150,7 +150,7 @@ fn no_chart_leaves_its_box_in_any_window() {
     let mut huge = whole.clone();
     huge.memory_total_bytes = 1;
     for one in &mut huge.samples {
-        one.sent_bytes_per_second = u64::MAX;
+        one.sent_bytes_per_second = Some(u64::MAX);
         one.memory_bytes = u64::MAX;
         one.cpu_percent = 100_000.0;
     }

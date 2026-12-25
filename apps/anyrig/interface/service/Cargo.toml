@@ -14,6 +14,7 @@ anyrig-inventory.workspace = true
 anyrig-money.workspace = true
 anyrig-pages.workspace = true
 anyrig-types.workspace = true
+anyrig-usage.workspace = true
 axum.workspace = true
 futures-core.workspace = true
 jiff.workspace = true

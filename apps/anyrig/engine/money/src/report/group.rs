@@ -7,7 +7,7 @@ use anyrig_store::money::Of;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, words::plain};
 use jiff::{Timestamp, ToSpan};
 
-use super::{Ask, By, ReportRow, UnitsUsed};
+use super::{Ask, By, HoursSeen, ReportRow, UnitsUsed, idle::Sum};
 use crate::{
     Desk, Month, Net,
     compare::{Whom, compare},
@@ -22,13 +22,14 @@ pub(crate) struct Picked<'a, 'b> {
     /// The same for one that may belong to another project or account than the one that is asked about.
     unsure: Vec<Cost>,
     book: &'a Book<'b>,
+    seen: &'a HoursSeen,
 }
 
 /// The row for what a person said. The records of these servers do not say what else they were.
 const STATED: &str = "servers with a damaged record";
 
 impl<'a, 'b> Picked<'a, 'b> {
-    pub(crate) fn of(book: &'a Book<'b>, ask: &Ask) -> Self {
+    pub(crate) fn of(book: &'a Book<'b>, ask: &Ask, seen: &'a HoursSeen) -> Self {
         let is_meant = |one: &&Money<'_>| {
             let project = ask.project.as_deref();
             let account = ask.account.as_deref();
@@ -49,6 +50,7 @@ impl<'a, 'b> Picked<'a, 'b> {
             stated,
             unsure,
             book,
+            seen,
         }
     }
 
@@ -63,17 +65,16 @@ impl<'a, 'b> Picked<'a, 'b> {
         server: Option<RecordId>,
         (from, to): (Timestamp, Timestamp),
         before: Option<Timestamp>,
+        now: Timestamp,
     ) -> Result<ReportRow, Refusal> {
-        let mut row = row(
-            &self.servers,
-            &self.stated,
-            name,
-            server,
-            (from, to),
-            before,
-        )?;
-        row.at_least |= self.may_miss(from, to);
-        Ok(row)
+        let who = Who {
+            servers: &self.servers,
+            stated: &self.stated,
+            // Nothing is missing in a time that is still to come.
+            may_miss: from <= now && self.may_miss(from, to),
+            seen: self.seen,
+        };
+        who.row(name, server, (from, to), before)
     }
 
     /// Whether a server may be missing that cost something in this time.
@@ -107,7 +108,7 @@ impl<'a, 'b> Picked<'a, 'b> {
             };
             // The first and the last one may be cut, and the parts still add up to the whole.
             let from = from.max(ask.from);
-            let mut row = self.row(name, None, (from, to.min(ask.to)), None)?;
+            let mut row = self.row(name, None, (from, to.min(ask.to)), None, desk.now)?;
             // Nothing is missing in a day that is still to come.
             row.at_least &= from <= desk.now;
             rows.push(row);
@@ -127,33 +128,30 @@ impl<'a, 'b> Picked<'a, 'b> {
         }
         let mut rows = Vec::new();
         for ((name, server), servers) in groups {
-            let mut row = row(
-                &servers,
-                &[],
-                name,
-                server,
-                (ask.from, ask.to),
-                Some(before),
-            )?;
+            let who = Who {
+                servers: &servers,
+                stated: &[],
+                // The missing one may belong to any of these. A row for one server is about no other.
+                may_miss: ask.by != By::Server && self.may_miss(ask.from, ask.to),
+                seen: self.seen,
+            };
+            let mut row = who.row(name, server, (ask.from, ask.to), Some(before))?;
             if row.servers == 0 {
                 continue;
             }
-            // The missing one may belong to any of these. A row for one server is about no other.
-            row.at_least |= ask.by != By::Server && self.may_miss(ask.from, ask.to);
             if ask.by == By::Account {
                 row.billed = self.billed(desk, ask, servers[0])?;
             }
             rows.push(row);
         }
         let times = (ask.from, ask.to);
-        let stated = row(
-            &[],
-            &self.stated,
-            STATED.to_owned(),
-            None,
-            times,
-            Some(before),
-        )?;
+        let who = Who {
+            servers: &[],
+            stated: &self.stated,
+            may_miss: false,
+            seen: self.seen,
+        };
+        let stated = who.row(STATED.to_owned(), None, times, Some(before))?;
         if stated.servers > 0 {
             rows.push(stated);
         }
@@ -187,74 +185,105 @@ impl<'a, 'b> Picked<'a, 'b> {
     }
 }
 
-/// What these servers did in this time. A server counts when it ran or cost something in it.
-pub(super) fn row(
-    servers: &[&Money<'_>],
-    stated: &[Cost],
-    name: String,
-    server: Option<RecordId>,
-    (from, to): (Timestamp, Timestamp),
-    before: Option<Timestamp>,
-) -> Result<ReportRow, Refusal> {
-    let was_there = |one: &Money<'_>, from: Timestamp, to: Timestamp| {
-        one.record.created_at < to && one.server.gone_at.is_none_or(|gone| gone >= from)
-    };
-    let mut out = ReportRow {
-        name,
-        server,
-        ..ReportRow::default()
-    };
-    let hides = |one: &Money<'_>, from, to| one.cost.is_none() && was_there(one, from, to);
-    if let Some(before) = before
-        && !servers.iter().any(|one| hides(one, before, from))
-    {
-        let known = servers.iter().filter_map(|one| one.cost);
-        let known = known.chain(stated.iter().copied());
-        out.before = Some(sum(known.map(|cost| cost.between(before, from)))?);
-    }
-    let mut costs = Vec::new();
-    // The units of each kind, and whether some server's are missing in them.
-    let mut units: BTreeMap<&str, (u64, bool)> = BTreeMap::new();
-    for one in servers {
-        let unit = one.server.own_price.as_ref().map(|own| own.unit.as_str());
-        let Some(cost) = one.cost else {
-            if hides(one, from, to) {
-                // It ran all the same.
-                out.servers += 1;
-                out.at_least = true;
-                if let Some(unit) = unit {
-                    units.entry(unit).or_default().1 = true;
+/// Those that one row is about.
+struct Who<'a, 'b> {
+    servers: &'a [&'a Money<'b>],
+    stated: &'a [Cost],
+    /// Whether a server may be missing here that cost something in this time.
+    may_miss: bool,
+    seen: &'a HoursSeen,
+}
+
+impl Who<'_, '_> {
+    /// What these servers did in this time. A server counts when it ran or cost something in it.
+    fn row(
+        &self,
+        name: String,
+        server: Option<RecordId>,
+        (from, to): (Timestamp, Timestamp),
+        before: Option<Timestamp>,
+    ) -> Result<ReportRow, Refusal> {
+        let mut out = ReportRow {
+            name,
+            server,
+            at_least: self.may_miss,
+            before: before
+                .map(|before| self.known_cost(before, from))
+                .transpose()?
+                .flatten(),
+            ..ReportRow::default()
+        };
+        let mut costs = Vec::new();
+        // The units of each kind, and whether some server's are missing in them.
+        let mut units: BTreeMap<&str, (u64, bool)> = BTreeMap::new();
+        let mut idle = Sum::default();
+        if self.may_miss {
+            idle.miss();
+        }
+        for one in self.servers {
+            let unit = one.server.own_price.as_ref().map(|own| own.unit.as_str());
+            let Some(cost) = one.cost else {
+                if hides(one, from, to) {
+                    // It ran all the same.
+                    out.servers += 1;
+                    out.at_least = true;
+                    idle.miss();
+                    if let Some(unit) = unit {
+                        units.entry(unit).or_default().1 = true;
+                    }
+                }
+                continue;
+            };
+            let (amount, seconds) = (cost.between(from, to), cost.seconds_between(from, to));
+            if amount == Usd::ZERO && seconds == 0 {
+                continue;
+            }
+            out.servers += 1;
+            out.seconds += seconds;
+            costs.push(amount);
+            let seen = self.seen.get(&one.record.id).map_or(&[][..], Vec::as_slice);
+            idle.add(one, cost, seen, (from, to));
+            if let Some(unit) = unit {
+                let sum = units.entry(unit).or_default();
+                match one.units_since(from).zip(one.units_since(to)) {
+                    Some((all, later)) => sum.0 = sum.0.saturating_add(all.saturating_sub(later)),
+                    None => sum.1 = true,
                 }
             }
-            continue;
-        };
-        let (amount, seconds) = (cost.between(from, to), cost.seconds_between(from, to));
-        if amount == Usd::ZERO && seconds == 0 {
-            continue;
         }
-        out.servers += 1;
-        out.seconds += seconds;
-        costs.push(amount);
-        if let Some(unit) = unit {
-            let sum = units.entry(unit).or_default();
-            match one.units_since(from).zip(one.units_since(to)) {
-                Some((all, later)) => sum.0 = sum.0.saturating_add(all.saturating_sub(later)),
-                None => sum.1 = true,
-            }
+        let told = self.stated.iter().map(|one| one.between(from, to));
+        let told = told.filter(|amount| *amount > Usd::ZERO);
+        for amount in told {
+            out.servers += 1;
+            costs.push(amount);
+            // Its record says no longer when it ran.
+            idle.miss();
         }
+        out.cost = sum(costs.into_iter())?;
+        let units = units.into_iter().filter(|(_, sum)| *sum != (0, false));
+        out.units = units
+            .map(|(unit, (used, at_least))| UnitsUsed::of(unit, used, at_least))
+            .collect();
+        out.idle = idle.told()?;
+        Ok(out)
     }
-    let told = stated.iter().map(|one| one.between(from, to));
-    let told = told.filter(|amount| *amount > Usd::ZERO);
-    for amount in told {
-        out.servers += 1;
-        costs.push(amount);
+
+    /// What they cost in this time. Nothing when it cannot be told for one of them.
+    fn known_cost(&self, from: Timestamp, to: Timestamp) -> Result<Option<Usd>, Refusal> {
+        if self.servers.iter().any(|one| hides(one, from, to)) {
+            return Ok(None);
+        }
+        let known = self.servers.iter().filter_map(|one| one.cost);
+        let known = known.chain(self.stated.iter().copied());
+        sum(known.map(|cost| cost.between(from, to))).map(Some)
     }
-    out.cost = sum(costs.into_iter())?;
-    let units = units.into_iter().filter(|(_, sum)| *sum != (0, false));
-    out.units = units
-        .map(|(unit, (used, at_least))| UnitsUsed::of(unit, used, at_least))
-        .collect();
-    Ok(out)
+}
+
+/// Whether it was there in this time and nobody can tell what it cost.
+fn hides(one: &Money<'_>, from: Timestamp, to: Timestamp) -> bool {
+    one.cost.is_none()
+        && one.record.created_at < to
+        && one.server.gone_at.is_none_or(|gone| gone >= from)
 }
 
 /// The row that a server stands in. Each one has exactly one value for each of these, so no server counts twice.

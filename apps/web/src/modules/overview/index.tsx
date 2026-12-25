@@ -1,6 +1,6 @@
 import { PageLink } from "@/components/page-link";
 import { CircleCheck } from "lucide-react";
-import { Callout, Problem } from "@/components/callout";
+import { Callout, Notice, Problem } from "@/components/callout";
 import { Card } from "@/components/card";
 import { Days } from "@/components/chart/days";
 import { Runs } from "@/components/list/runs";
@@ -16,7 +16,7 @@ import { FirstSteps } from "./components/first-steps";
 import { Numbers } from "./components/numbers";
 
 const FEW = 5;
-/** The rest stand on the pages that they are about. */
+/** All of them stand on the page of the problems. */
 const FEW_NOTICES = 3;
 
 /** Work that failed, and whether something of it may still cost money. */
@@ -55,13 +55,13 @@ export function Overview({ page }: PageProps) {
           ))}
         </Part>
       )}
-      {notices.slice(0, FEW_NOTICES).map(({ says, page: address }) => (
-        <Callout key={says} tone="warn" title={says}>
-          <PageLink to={`/${address}`} className="text-fg-1 underline underline-offset-2">
-            See more
-          </PageLink>
-        </Callout>
-      ))}
+      {notices.length > 0 && (
+        <Part title="Worth a look" side={notices.length > FEW_NOTICES && <More to="/health/problems" />}>
+          {notices.slice(0, FEW_NOTICES).map((notice) => (
+            <Notice key={notice.id} notice={notice} />
+          ))}
+        </Part>
+      )}
       {computer.newer && (
         <Callout tone="info" title={`anyrig ${computer.newer} is out. This is ${computer.version}.`}>
           Update with: anyrig update

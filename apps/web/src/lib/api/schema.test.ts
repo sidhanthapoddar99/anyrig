@@ -13,12 +13,14 @@ import liveSchema from "../../../../anyrig/schemas/live.json";
 import offersSchema from "../../../../anyrig/schemas/offers.json";
 import ownServersSchema from "../../../../anyrig/schemas/own-servers.json";
 import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
+import runUseSchema from "../../../../anyrig/schemas/run-use.json";
 import samplesSchema from "../../../../anyrig/schemas/samples.json";
 import snapshotSchema from "../../../../anyrig/schemas/snapshot.json";
 import savedSchema from "../../../../anyrig/schemas/report-saved.json";
 import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
 import stillBillingSchema from "../../../../anyrig/schemas/still-billing.json";
 import typesSchema from "../../../../anyrig/schemas/types.json";
+import usageSchema from "../../../../anyrig/schemas/usage.json";
 import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
 import { called, checked, held, holding, listing, offered, trouble } from "./looks";
@@ -26,6 +28,7 @@ import { menu } from "./menu";
 import { accountCredits, bills, comparison, credit, creditChanged, credits, gap as billGap, net, report, reportRow, saved, serverBill, shown, stillBilling, thing } from "./money";
 import { figures, gap, sample, sampled, summary } from "./samples";
 import { project, snapshot, specs, together } from "./snapshot";
+import { hour, runReport, serversUse, serverUse } from "./usage";
 
 const $defs = snapshotSchema.$defs as object as Record<string, { properties?: object }>;
 const { shape } = snapshot;
@@ -110,6 +113,19 @@ test.each([
 ])("reads every value of %s", (name, schema, read) => {
   expect(values(schema, name)).not.toEqual([]);
   expect(Object.keys(read).toSorted()).toEqual(values(schema, name));
+});
+
+// These have more for programs than a page shows, such as every value in bytes beside its words.
+test.each([
+  ["ServersUse", usageSchema, serversUse.shape],
+  ["ServerUse", usageSchema, serverUse.shape],
+  ["Stands", usageSchema, serverUse.shape.stands.shape],
+  ["Words", usageSchema, serverUse.shape.words.shape],
+  ["HourView", usageSchema, hour.shape],
+  ["HourWords", usageSchema, hour.shape.words.shape],
+  ["RunReport", runUseSchema, runReport.shape],
+])("reads no value that %s does not have", (name, schema, read) => {
+  expect(values(schema, name)).toEqual(expect.arrayContaining(Object.keys(read)));
 });
 
 const without = (names: string[]) => names.filter((name) => name !== "plan");

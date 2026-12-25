@@ -21,7 +21,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use toml::de::{DeTable, DeValue};
 
-use crate::{Amount, MOST_DOLLARS, MOST_HOURS, place, secret};
+use crate::{Amount, IDLE_OK, MOST_DOLLARS, MOST_HOURS, place, secret};
 
 pub(crate) const FILE: &str = "anyrig.toml";
 /// Far more than anybody writes into it.
@@ -261,6 +261,16 @@ impl Reader<'_> {
                 let Some(name) = label.filter(|_| value.as_str().is_some()) else {
                     return unknown(key, label.is_some());
                 };
+                if name == IDLE_OK.0 {
+                    return wrong(
+                        "may not stand in a project file, because nobody would be told of a server that does \
+                         nothing and costs money",
+                        format!(
+                            "Remove it. Give it to a server yourself: anyrig up --label {}={}",
+                            IDLE_OK.0, IDLE_OK.1
+                        ),
+                    );
+                }
                 let is_plain = !name.trim().is_empty() && !name.chars().any(is_unseen);
                 if !is_plain || name.len() > LONGEST || project.labels.len() >= LABELS {
                     let fix = format!("Use at most {LABELS} labels, each with a short name");

@@ -8,6 +8,7 @@ use anyrig_actions::{
 use anyrig_inventory::{samples::RunSamples, view::RunView};
 use anyrig_money::{Bills, Credits, Report, StillBilling};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
+use anyrig_usage::view::{RunReport, ServersUse};
 use jiff::{SignedDuration, Timestamp};
 
 use super::{Answer, Ask};
@@ -18,6 +19,8 @@ const BILL: (&str, &str) = ("spending", "bill");
 
 /// The samples of a run that goes on are asked for again after this long.
 const OLD: SignedDuration = SignedDuration::from_secs(5);
+/// What is kept on this computer is read again after this time while its page is open. That asks nobody.
+const KEPT: SignedDuration = SignedDuration::from_secs(15);
 
 /// One such question, and what was said to it last.
 #[derive(Debug)]
@@ -47,6 +50,8 @@ pub(crate) struct Looks {
     samples_of: Option<RecordId>,
     /// When they were asked for, and whether the run had ended by then.
     samples_asked: Option<(Timestamp, bool)>,
+    pub(crate) usage: Look<ServersUse>,
+    pub(crate) runs: Look<Vec<RunReport>>,
 }
 
 impl Looks {
@@ -103,6 +108,12 @@ impl<T> Look<T> {
         begins
     }
 
+    /// Whether what is kept here was read too long ago.
+    fn is_old(&self, now: Timestamp) -> bool {
+        let last = self.said.as_ref().filter(|_| self.refusal.is_none());
+        last.is_some_and(|(_, at)| now.duration_since(*at) >= KEPT)
+    }
+
     fn heard(&mut self, number: u64, answer: Result<T, Refusal>, now: Timestamp) {
         if self.waits_for != Some(number) {
             return;
@@ -137,6 +148,7 @@ impl App {
         }
         let run = self.opened_run().cloned();
         let number = self.desk.number();
+        let now = self.now;
         let looks = &mut self.desk.looks;
         let (begins, ask) = match page {
             _ if let Some(run) = run => {
@@ -167,6 +179,18 @@ impl App {
             }
             ("spending", "still-billing") => (looks.still.begins(again, number), Ask::StillBilling),
             ("spending", "reports") => (looks.report.begins(again, number), Ask::Reports),
+            // Only the person's own r opens a connection to the servers.
+            ("servers", "use" | "running") => {
+                let begins = again || looks.usage.is_old(now);
+                let ask = Ask::Usage {
+                    now: again && page.1 == "use",
+                };
+                (looks.usage.begins(begins, number), ask)
+            }
+            ("runs", "commands") => {
+                let begins = again || looks.runs.is_old(now);
+                (looks.runs.begins(begins, number), Ask::Runs)
+            }
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -218,6 +242,8 @@ impl App {
             Answer::Credits(said) => looks.credits.heard(number, said, now),
             Answer::StillBilling(said) => looks.still.heard(number, said, now),
             Answer::Reports(said) => looks.report.heard(number, said, now),
+            Answer::Usage(said) => looks.usage.heard(number, said, now),
+            Answer::Runs(said) => looks.runs.heard(number, said, now),
             other => return Some(other),
         }
         None

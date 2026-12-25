@@ -106,6 +106,12 @@ mod tests {
         assert_eq!(next(&[new], 0), 15, "nobody has seen it yet");
     }
 
+    /// The driver of a GPU keeps no counter, so what lies between two looks is known only while they are near.
+    #[test]
+    fn two_looks_in_a_row_are_near_enough_for_a_gpu() {
+        assert!(Rhythm::USUAL.look < anyrig_usage::between::FAR_FOR_GPU);
+    }
+
     #[test]
     fn after_trouble_it_looks_sooner_and_then_less_and_less_often() {
         let all = [1, 2, 3, 4, 5, 6, 40].map(|troubles| next(&[], troubles));

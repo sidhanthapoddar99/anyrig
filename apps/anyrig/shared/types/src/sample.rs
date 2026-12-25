@@ -4,6 +4,10 @@ use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// How long the samples of a run are kept after its end, and each look at a server too. What the run used in all
+/// stays for ever, and so does what the server did in each hour.
+pub const KEPT_FOR: SignedDuration = SignedDuration::from_hours(30 * 24);
+
 /// The server under a run whose samples were kept, and how they lie in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Sampled {
@@ -16,10 +20,19 @@ pub struct Sampled {
     pub cores: Option<u32>,
     /// Bytes.
     pub memory: u64,
-    /// How many GPUs it has. Nothing without one.
+    /// The server is a container that does not say which share of its host it may use, so every number is that of the
+    /// whole host. Such numbers say nothing about what the command itself needs.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_of_the_host: bool,
+    /// How many GPUs it has, and 0 for none. Nothing when nobody can tell.
     pub gpus: Option<u32>,
-    /// Bytes, of all of them together.
+    /// Bytes, of all of them together. Nothing without one.
     pub gpu_memory: Option<u64>,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde hands it over so")]
+const fn is_false(its: &bool) -> bool {
+    !*its
 }
 
 /// One sample. A second that nobody saw has none, and nothing is made up for it.
@@ -33,11 +46,11 @@ pub struct Sample {
     pub cpu: u32,
     /// Bytes in use. The most, when a sample stands for several seconds.
     pub memory: u64,
-    /// Bytes in a second, as all others below.
-    pub disk_read: u64,
-    pub disk_written: u64,
-    pub received: u64,
-    pub sent: u64,
+    /// Bytes in a second, as all others below. Nothing for what the server does not count.
+    pub disk_read: Option<u64>,
+    pub disk_written: Option<u64>,
+    pub received: Option<u64>,
+    pub sent: Option<u64>,
     pub gpu: Option<Gpu>,
 }
 
@@ -84,30 +97,45 @@ pub fn put_together(samples: &[Sample], step: u32) -> Vec<Sample> {
         .collect()
 }
 
+/// The mean of these values, each weighted by the time that it stands for. Nothing without any. Every mean of a run
+/// and of a server comes from here, so that no two screens round it in two ways.
+pub fn mean(values: impl Iterator<Item = (u64, u64)>) -> Option<u64> {
+    let (sum, time) = values.fold((0_u128, 0_u128), |(sum, time), (value, its)| {
+        let (value, its) = (u128::from(value), u128::from(its));
+        (sum.saturating_add(value * its), time + its)
+    });
+    u64::try_from(sum.checked_div(time)?).ok()
+}
+
+impl Sample {
+    /// Each value of these samples that is known, with the seconds that it stands for.
+    pub fn weighted(
+        samples: &[Self],
+        of: impl Fn(&Self) -> Option<u64>,
+    ) -> impl Iterator<Item = (u64, u64)> {
+        samples
+            .iter()
+            .filter_map(move |one| Some((of(one)?, u64::from(one.seen))))
+    }
+}
+
 fn one_of(part: &[Sample], second: u32) -> Sample {
-    let average = |of: &dyn Fn(&Sample) -> Option<u64>| {
-        let known = || part.iter().filter_map(|one| of(one).zip(Some(one.seen)));
-        let seen: u64 = known().map(|(_, seen)| u64::from(seen)).sum();
-        let all: u128 = known()
-            .map(|(number, seen)| u128::from(number) * u128::from(seen))
-            .sum();
-        u64::try_from(all.checked_div(seen.into()).unwrap_or_default()).unwrap_or(u64::MAX)
-    };
-    let share = |of| u32::try_from(average(of)).unwrap_or(u32::MAX);
+    let average = |of: fn(&Sample) -> Option<u64>| mean(Sample::weighted(part, of));
+    let share = |of| average(of).and_then(|share| u32::try_from(share).ok());
     let gpu_memory = part.iter().filter_map(|one| Some(one.gpu?.memory)).max();
+    let busy = share(|one| Some(one.gpu?.busy.into()));
     Sample {
         second,
         seen: part.iter().map(|one| one.seen).sum(),
-        cpu: share(&|one| Some(one.cpu.into())),
+        cpu: share(|one| Some(one.cpu.into())).unwrap_or_default(),
         memory: part.iter().map(|one| one.memory).max().unwrap_or_default(),
-        disk_read: average(&|one| Some(one.disk_read)),
-        disk_written: average(&|one| Some(one.disk_written)),
-        received: average(&|one| Some(one.received)),
-        sent: average(&|one| Some(one.sent)),
-        gpu: gpu_memory.map(|memory| Gpu {
-            busy: share(&|one| Some(one.gpu?.busy.into())),
-            memory,
-        }),
+        disk_read: average(|one| one.disk_read),
+        disk_written: average(|one| one.disk_written),
+        received: average(|one| one.received),
+        sent: average(|one| one.sent),
+        gpu: busy
+            .zip(gpu_memory)
+            .map(|(busy, memory)| Gpu { busy, memory }),
     }
 }
 
@@ -139,7 +167,7 @@ mod tests {
             seen,
             cpu,
             memory,
-            disk_read: u64::from(cpu) * 1000,
+            disk_read: Some(u64::from(cpu) * 1000),
             gpu,
             ..Sample::default()
         };

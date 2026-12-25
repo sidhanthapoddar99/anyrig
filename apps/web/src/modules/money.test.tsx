@@ -166,7 +166,7 @@ test("a thing without a price says so and is in no sum", () => {
 });
 
 test("a report ends with the service's own total", () => {
-  const line = { name: "loom", server: null, servers: 2, seconds: 9000, idle_seconds: null, cost: 5_000_000, at_least: false, before: null, units: [], billed: null };
+  const line = { name: "loom", server: null, servers: 2, seconds: 9000, idle: null, cost: 5_000_000, at_least: false, before: null, units: [], billed: null };
   const said: Report = {
     from: "2026-12-01T00:00:00Z",
     to: "2027-01-01T00:00:00Z",
@@ -176,6 +176,15 @@ test("a report ends with the service's own total", () => {
     total: { ...line, name: "", cost: 7_000_000 },
     at_least: false,
   };
-  const text = draw(<Reports page={page} />, ["report", "", "project"], said);
+  const text = draw(<Reports page={page} />, ["report", "", "project", "cost"], said);
   expect(text).toContain("loom 2 2h 30m $5.00 All together 2 2h 30m $7.00");
+  expect(text).toContain("stood idle is not known");
+  // What nobody saw is said, and what is paid in units shows no dollars.
+  const units = [{ unit: "compute units", amount: "7.2", at_least: false, text: "7.2 compute units" }];
+  const idle = { seconds: 7200, at_least: true, cost: null, units, time_words: "at least 2h 00m", cost_words: "at least 7.2 compute units" };
+  const seen = { ...said, rows: [{ ...line, idle }, { ...line, name: "dark" }], total: { ...said.total, idle } };
+  const shown = draw(<Reports page={page} />, ["report", "", "project", "cost"], seen);
+  expect(shown).toContain("loom 2 2h 30m $5.00 at least 2h 00m at least 7.2 compute units dark 2 2h 30m $5.00 not known not known");
+  expect(shown).toContain("neither as idle nor as busy");
+  expect(shown).not.toContain("stood idle is not known");
 });

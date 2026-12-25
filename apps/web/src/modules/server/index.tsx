@@ -17,6 +17,7 @@ import { money } from "@/lib/money";
 import { costOf, hourOf } from "@/lib/server-money";
 import { endOf, serverSays } from "@/lib/server-state";
 import { useNow } from "@/lib/stores/clock";
+import { UseOfServer } from "./components/use";
 
 const NOT_KNOWN = "not known";
 
@@ -46,6 +47,7 @@ export function ServerPage({ id }: { id: string }) {
       <Part title="End and cost">
         <EndAndCost server={server} />
       </Part>
+      <UseOfServer server={server} />
       <Part title="Machine">
         <Machine server={server} />
       </Part>

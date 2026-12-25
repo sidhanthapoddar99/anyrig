@@ -4,7 +4,10 @@ use anyrig_actions::money::{self, LIMIT};
 use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_money::{CreditChanged, CreditState, CreditView, NewCredit, fetch::How};
-use anyrig_types::{cause::Refusal, words::clean};
+use anyrig_types::{
+    cause::Refusal,
+    words::{clean, hours},
+};
 
 use crate::{
     commands::PROVIDERS,
@@ -110,8 +113,7 @@ fn row(account: &str, one: &CreditView) -> [String; 7] {
             CreditState::Live => one.expires_text.clone(),
             state => format!("{}, {}", state.word(), one.expires_text),
         },
-        one.lasts_seconds
-            .map_or_else(|| "-".to_owned(), super::cost::hours),
+        one.lasts_seconds.map_or_else(|| "-".to_owned(), hours),
         one.source.word().to_owned(),
         one.id.clone(),
     ]

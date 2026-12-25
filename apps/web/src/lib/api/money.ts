@@ -133,17 +133,30 @@ export const stillBilling = z.object({
 });
 export type StillBilling = z.infer<typeof stillBilling>;
 
+/** What was used of units that are no dollars. */
+const unitsUsed = z.object({ unit: z.string(), amount: maybe(z.string()), at_least: z.boolean(), text: z.string() });
+
 export const reportRow = z.object({
   name: z.string(),
   server: maybe(z.string()),
   servers: z.number(),
   seconds: z.number(),
-  /** Null means that nobody knows it. */
-  idle_seconds: maybe(z.number()),
+  /** The part of that time in which they did nothing. Null means that nobody knows it, and never that it is 0. */
+  idle: maybe(
+    z.object({
+      seconds: z.number(),
+      at_least: z.boolean(),
+      cost: maybe(usd),
+      units: z.array(unitsUsed),
+      /** The words of every face, such as `at least 212h 10m`. */
+      time_words: z.string(),
+      cost_words: z.string(),
+    }),
+  ),
   cost: usd,
   at_least: z.boolean(),
   before: maybe(usd),
-  units: z.array(z.object({ unit: z.string(), amount: maybe(z.string()), at_least: z.boolean(), text: z.string() })),
+  units: z.array(unitsUsed),
   billed: maybe(net),
 });
 export type ReportRow = z.infer<typeof reportRow>;
@@ -168,6 +181,8 @@ export type Asking = "kept" | "if-old" | "again";
 export interface ReportSearch {
   month: string;
   by: string;
+  /** Which rows come first, such as `idle`. */
+  sort: string;
   rows?: string;
   format?: string;
 }

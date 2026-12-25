@@ -2,4 +2,5 @@
 
 mod bills;
 mod credits;
+mod idle;
 mod rig;

@@ -1,9 +1,9 @@
 //! What each account has left, and until when.
 
 use anyrig_money::{AccountCredits, CreditState, CreditView};
-use anyrig_types::words::clean;
+use anyrig_types::words::{clean, hours};
 
-use super::{failed, hours};
+use super::failed;
 use crate::{
     pages::{Cx, Details, View, asked},
     theme::Role,

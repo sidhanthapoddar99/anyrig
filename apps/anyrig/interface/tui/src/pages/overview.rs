@@ -4,13 +4,15 @@ use anyrig_inventory::view::Span;
 use anyrig_types::words;
 use ratatui::text::{Line, Span as Words};
 
-use super::{Cx, View, jobs, money, runs, servers, service, spending};
+use super::{Cx, View, jobs, problems, runs, servers, service, spending};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, Item, SET_ASIDE, Tile, USED},
 };
 
 const LAST_RUNS: usize = 8;
+/// So many notices stand here. All of them are on the page of the problems.
+const NOTICES: usize = 3;
 
 pub(super) fn overview(cx: &Cx<'_>) -> View {
     let mut blocks = vec![Block::Tiles(vec![
@@ -30,7 +32,7 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
         blocks.push(first_steps(cx));
         return View::of(blocks);
     }
-    blocks.extend(money::notices(cx));
+    blocks.extend(problems::notices(cx, NOTICES));
     blocks.push(Block::Table(servers::open(cx)));
     blocks.extend(service::note(cx));
     blocks.push(Block::Pair(Box::new([
