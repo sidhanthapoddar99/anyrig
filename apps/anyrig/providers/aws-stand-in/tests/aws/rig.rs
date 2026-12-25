@@ -59,6 +59,7 @@ impl Rig {
                 "#cloud-config\n{}\n",
                 serde_json::json!({ "bootcmd": [["sh", "-c", "x + y = é", "anyrig", "boot", "x", second, "x"]] })
             ),
+            wishes: anyrig_provider_contract::Wishes::default(),
         }
     }
 

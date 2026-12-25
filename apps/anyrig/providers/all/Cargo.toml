@@ -10,16 +10,30 @@ publish.workspace = true
 # Amazon Web Services. It is off until one real run on an account has proved it, and a program without it says
 # that it is not built in yet.
 aws = ["dep:anyrig-aws"]
+# The other providers, each off until a real run has proved it.
+google-cloud = ["dep:anyrig-google-cloud"]
+azure = ["dep:anyrig-azure"]
+vast-ai = ["dep:anyrig-vast-ai"]
+akash = ["dep:anyrig-akash"]
+google-colab = ["dep:anyrig-google-colab"]
+own-servers = ["dep:anyrig-own-servers"]
 # The provider for tests. Only dev-dependencies turn it on, so no release can start a server that is
 # not real, or show one. With it AWS is a stand-in on this computer or nothing, so no test can reach a real
 # account.
-fake = ["dep:anyrig-fake", "anyrig-aws?/only-here"]
+fake = ["dep:anyrig-fake", "anyrig-aws?/only-here", "anyrig-google-cloud?/only-here", "anyrig-azure?/only-here", "anyrig-vast-ai?/only-here", "anyrig-akash?/only-here", "anyrig-google-colab?/only-here", "anyrig-own-servers?/only-here"]
 
 [dependencies]
 anyrig-aws = { workspace = true, optional = true }
 anyrig-base.workspace = true
+anyrig-http.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-types.workspace = true
+anyrig-google-cloud = { workspace = true, optional = true }
+anyrig-azure = { workspace = true, optional = true }
+anyrig-vast-ai = { workspace = true, optional = true }
+anyrig-akash = { workspace = true, optional = true }
+anyrig-google-colab = { workspace = true, optional = true }
+anyrig-own-servers = { workspace = true, optional = true }
 anyrig-fake = { workspace = true, optional = true }
 async-trait.workspace = true
 jiff.workspace = true

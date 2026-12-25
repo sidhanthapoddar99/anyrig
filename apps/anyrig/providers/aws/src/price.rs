@@ -74,6 +74,7 @@ impl Prices {
                 price_per_hour: Usd::from_micros(micros),
                 specs: price.specs.clone(),
                 as_of: self.at,
+                more: anyrig_provider_contract::More::default(),
             };
             offers.push(offer(Capacity::OnDemand));
             if price.spot {

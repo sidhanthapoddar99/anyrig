@@ -102,10 +102,10 @@ These bind every agent on every change.
 
 ## Skeletons
 
-- `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
+- `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity; `http/` sends one request at a time for the providers that write their own.
 - `apps/anyrig/data/`: `config/` reads the config file and a project's `anyrig.toml`; `store/` owns the database.
-- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `fake/` and `aws-stand-in/` are for tests.
-- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), the background service (`watch/`), and its own update (`update/`).
+- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `google-cloud/`, `azure/`, `vast-ai/`, `akash/`, `google-colab/` and `own-servers/` are each behind a feature of their own that is off; `fake/` and `aws-stand-in/` are for tests.
+- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), the background service (`watch/`), what is kept without a server (`storage/`), work that goes on alone (`jobs/`), many servers as one (`fleets/`), bills and credit (`money/`), every type and where to run (`catalog/`), how busy a server is (`usage/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. The parts of a start, an extension and an end that several modules need are in `components/act/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
 

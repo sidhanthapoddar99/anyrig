@@ -8,11 +8,12 @@ use std::{ffi::OsString, time::Duration};
 
 use anyrig_base::{pace::Pace, random};
 use anyrig_provider_contract::{
-    Abilities, Address, Does, Failure, FailureKind, Machine, Offer, Order, Provider, Seen, Tool,
+    Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
+    Machine, Market, NoticeCheck, Offer, Order, Provider, Registry, Seen, Tool, WhyGone, link,
 };
 use anyrig_types::id::RecordId;
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::time::sleep;
 
 /// The first pause before a call is made again. Each one after it is twice as long.
@@ -141,6 +142,42 @@ impl Provider for Polite {
         again!(self, ends_when_off(id, parts))
     }
 
+    fn inside(&self) -> Option<Inside> {
+        self.inner.inside()
+    }
+
+    async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
+        again!(self, ends_from_inside(id))
+    }
+
+    fn boots_with(&self) -> Boot {
+        self.inner.boots_with()
+    }
+
+    fn ends(&self) -> Ends {
+        self.inner.ends()
+    }
+
+    fn offers_stay(&self) -> SignedDuration {
+        self.inner.offers_stay()
+    }
+
+    fn is_strangers_machine(&self) -> bool {
+        self.inner.is_strangers_machine()
+    }
+
+    fn notice_check(&self) -> Option<NoticeCheck> {
+        self.inner.notice_check()
+    }
+
+    async fn why_gone(&self, id: &str) -> Result<WhyGone, Failure> {
+        again!(self, why_gone(id))
+    }
+
+    async fn look_many(&self, region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        again!(self, look_many(region, ids))
+    }
+
     async fn mark_proved(&self, id: &str) -> Result<(), Failure> {
         again!(self, mark_proved(id))
     }
@@ -159,6 +196,73 @@ impl Provider for Polite {
 
     fn does(&self, words: &[OsString]) -> Does {
         self.inner.does(words)
+    }
+
+    fn billing(&self) -> Option<&dyn Billing> {
+        self.inner.billing()
+    }
+
+    fn market(&self) -> Option<&dyn Market> {
+        self.inner.market()
+    }
+
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        self.inner.buckets()
+    }
+
+    fn images(&self) -> Option<&dyn Images> {
+        self.inner.images()
+    }
+
+    fn registry(&self) -> Option<&dyn Registry> {
+        self.inner.registry()
+    }
+
+    async fn link(&self, id: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {
+        again!(self, link(id))
+    }
+
+    fn identity(&self) -> link::Identity {
+        self.inner.identity()
+    }
+
+    fn limits(&self) -> link::Limits {
+        self.inner.limits()
+    }
+
+    fn sign_in(&self) -> Option<link::SignIn> {
+        self.inner.sign_in()
+    }
+
+    fn cannot(&self, what: &str) -> Failure {
+        self.inner.cannot(what)
+    }
+}
+
+#[cfg(test)]
+mod passed_on {
+    /// The names of the functions between the line that begins with `from` and the next one that is a bare `}`.
+    fn functions(source: &'static str, from: &str) -> Vec<&'static str> {
+        let lines = source.lines().skip_while(|line| !line.starts_with(from));
+        let lines = lines.take_while(|line| *line != "}");
+        let names = lines.filter_map(|line| line.strip_prefix("    "));
+        let names = names.map(|line| line.strip_prefix("async ").unwrap_or(line));
+        let names = names.filter_map(|line| line.strip_prefix("fn "));
+        names
+            .filter_map(|line| line.split(['(', '<']).next())
+            .collect()
+    }
+
+    /// A call that is missing here would take its answer from the interface, which is "cannot" or "nothing", and
+    /// a provider that can do it would never be asked.
+    #[test]
+    fn every_call_of_the_interface_reaches_the_provider() {
+        let interface = include_str!("../../contract/src/lib.rs");
+        let wanted = functions(interface, "pub trait Provider");
+        let here = functions(include_str!("polite.rs"), "impl Provider for Polite");
+        assert!(wanted.len() > 30, "the interface was read: {wanted:?}");
+        let missing: Vec<_> = wanted.iter().filter(|name| !here.contains(name)).collect();
+        assert!(missing.is_empty(), "not passed on: {missing:?}");
     }
 }
 

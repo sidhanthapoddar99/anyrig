@@ -174,6 +174,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
         end,
         boot: boot(&id, &keys, is_timed.then_some(end)),
         keys,
+        wishes: anyrig_provider_contract::Wishes::default(),
     };
     let login = order.keys.login.clone();
     let machine = fake.start(&order).await.expect("started");
@@ -208,7 +209,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             price_per_hour: PRICE,
             reserved_end: end,
             proved_end: Some(end),
-            started_at: Some(machine.started_at),
+            started_at: machine.started_at,
             gone_at: None,
             request: None,
             group: None,

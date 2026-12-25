@@ -26,6 +26,7 @@ pub const NAMES: &[&str] = &[
     "akash",
     "vast-ai",
     "google-colab",
+    "ssh",
     #[cfg(feature = "fake")]
     anyrig_fake::NAME,
 ];
@@ -49,6 +50,7 @@ pub fn title(name: &str) -> &str {
         "akash" => "Akash Network",
         "vast-ai" => "Vast.ai",
         "google-colab" => "Google Colab",
+        "ssh" => "Your own servers",
         other => other,
     }
 }
@@ -59,7 +61,16 @@ pub fn is_built(name: &str) -> bool {
     if name == anyrig_fake::NAME {
         return true;
     }
-    cfg!(feature = "aws") && name == "aws"
+    match name {
+        "aws" => cfg!(feature = "aws"),
+        "google-cloud" => cfg!(feature = "google-cloud"),
+        "azure" => cfg!(feature = "azure"),
+        "akash" => cfg!(feature = "akash"),
+        "vast-ai" => cfg!(feature = "vast-ai"),
+        "google-colab" => cfg!(feature = "google-colab"),
+        "ssh" => cfg!(feature = "own-servers"),
+        _ => false,
+    }
 }
 
 /// Whether a person has started and ended a server there with anyrig, on a real account. Until then only a
@@ -101,7 +112,10 @@ pub fn open(name: &str, profile: &str, home: &Home) -> Result<Box<dyn Provider>,
 }
 
 /// The provider as it is, and how long a call is to be made again for it.
-#[cfg_attr(not(feature = "aws"), allow(unused_variables))]
+#[allow(
+    unused_variables,
+    reason = "a program without any provider uses neither"
+)]
 fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, Duration), Refusal> {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
@@ -124,6 +138,66 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
         });
         // It makes its calls again by itself, because it knows more of them than whether they were too many.
         return Ok((Box::new(aws), Duration::ZERO));
+    }
+    #[cfg(feature = "google-cloud")]
+    if name == anyrig_google_cloud::NAME {
+        let provider = anyrig_google_cloud::open(anyrig_google_cloud::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.root().to_owned(),
+            clock: clock(home.root()),
+        })?;
+        return Ok((provider, PATIENCE));
+    }
+    #[cfg(feature = "azure")]
+    if name == anyrig_azure::NAME {
+        let provider = anyrig_azure::open(anyrig_azure::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.root().to_owned(),
+            clock: clock(home.root()),
+        })?;
+        return Ok((provider, PATIENCE));
+    }
+    #[cfg(feature = "vast-ai")]
+    if name == anyrig_vast_ai::NAME {
+        let provider = anyrig_vast_ai::open(anyrig_vast_ai::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.root().to_owned(),
+            clock: clock(home.root()),
+        })?;
+        return Ok((provider, PATIENCE));
+    }
+    #[cfg(feature = "akash")]
+    if name == anyrig_akash::NAME {
+        let provider = anyrig_akash::open(anyrig_akash::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.root().to_owned(),
+            clock: clock(home.root()),
+        })?;
+        return Ok((provider, PATIENCE));
+    }
+    #[cfg(feature = "google-colab")]
+    if name == anyrig_google_colab::NAME {
+        let provider = anyrig_google_colab::open(anyrig_google_colab::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.root().to_owned(),
+            clock: clock(home.root()),
+        })?;
+        return Ok((provider, PATIENCE));
+    }
+    #[cfg(feature = "own-servers")]
+    if name == anyrig_own_servers::NAME {
+        let provider = anyrig_own_servers::open(anyrig_own_servers::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.root().to_owned(),
+            clock: clock(home.root()),
+        })?;
+        return Ok((provider, PATIENCE));
     }
     Err(Refusal::new(
         Cause::Unsupported,

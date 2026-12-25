@@ -14,16 +14,24 @@
 
 anyrig-types = []
 anyrig-base = ["anyrig-types"]
+# One request at a time over a connection of its own, for the providers that write their own requests.
+anyrig-http = []
 anyrig-config = ["anyrig-types", "anyrig-base"]
 anyrig-store = ["anyrig-types", "anyrig-base"]
 anyrig-provider-contract = ["anyrig-types"]
 anyrig-fake = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
 anyrig-aws = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
+anyrig-google-cloud = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
+anyrig-azure = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
+anyrig-vast-ai = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
+anyrig-akash = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
+anyrig-google-colab = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
+anyrig-own-servers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 # It answers as AWS does, on this computer and for tests only. The servers behind its answers are the fake's,
 # so the tests of the engine run over the real provider too.
 anyrig-aws-stand-in = ["anyrig-types", "anyrig-base", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws"]
 # It gives the program its clock too, because the fake brings its own.
-anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws"]
+anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws", "anyrig-google-cloud", "anyrig-azure", "anyrig-vast-ai", "anyrig-akash", "anyrig-google-colab", "anyrig-own-servers"]
 # The one place that adds up what counts against a cap. What the faces show and what refuses a start both
 # use it, so no screen shows room that a start does not find.
 anyrig-caps = ["anyrig-types", "anyrig-config", "anyrig-store"]
@@ -43,6 +51,14 @@ anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store"
 # The background service. It looks at the open servers through the same rules as every other program, reads
 # the accounts from the config for their price lists, and knows neither a provider nor the web page.
 anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions"]
+# What is kept, run, rented together, billed, offered and used. Each owns its own tables, names no provider and
+# leaves every start and every end to the lifecycle, so that the rules about money stay in one place.
+anyrig-storage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-catalog = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.

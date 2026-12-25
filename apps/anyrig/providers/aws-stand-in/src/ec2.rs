@@ -130,6 +130,7 @@ impl State {
                 host: String::new(),
             },
             boot,
+            wishes: anyrig_provider_contract::Wishes::default(),
         };
         if asked.field("DryRun") == Some("true") {
             ready(self.fake.may_start(&order)).map_err(|mut all| all.remove(0))?;

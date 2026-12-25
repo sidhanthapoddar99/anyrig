@@ -138,6 +138,7 @@ async fn another_server_at_the_address_is_never_used() {
         end: server.reserved_end,
         boot: boot(&stranger, &keys, None),
         keys,
+        wishes: anyrig_provider_contract::Wishes::default(),
     };
     let other = rig.fake.start(&other).await.expect("started");
     // The connection went with its server.

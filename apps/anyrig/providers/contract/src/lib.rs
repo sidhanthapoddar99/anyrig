@@ -1,17 +1,28 @@
 //! The one interface every provider fills in. The rules about money and safety live above it and never
 //! ask which provider they talk to: what a provider cannot do, it says in its [`Abilities`].
 
+mod billing;
 mod failure;
+/// Its names are taken with the module, because a bucket has links too.
+pub mod link;
+mod market;
+mod storage;
 mod tool;
 
-use std::{ffi::OsString, fmt};
+use std::{ffi::OsString, fmt, time::Duration};
 
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity, specs::Specs};
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Part, Tags, Worth};
 pub use failure::{Failure, FailureKind};
+pub use market::{Beside, Market, Notice, PricePoint, Quota, Region, Reservation};
+pub use storage::{
+    Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
+    RegistryLogin, Way,
+};
 pub use tool::{Does, Tool};
 
 /// How a server of this provider ends when nobody does anything more.
@@ -26,6 +37,59 @@ pub enum OwnEnd {
     /// way at every provider. The provider hands [`Order::boot`] over and answers
     /// [`Provider::ends_when_off`].
     ByTimerInside,
+    /// A timer inside the server asks the provider to end it, with a key that can end only this one server. So
+    /// it is with a rented container, which bills on when it turns itself off. The provider brings the words
+    /// for that with [`Provider::inside`] and shows with [`Provider::ends_from_inside`] that it would work.
+    ByCallFromInside,
+}
+
+/// What an order's boot text has to be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Boot {
+    /// A cloud-config of cloud-init, on a server with systemd.
+    CloudConfig,
+    /// A text for `sh`, which is the first process of a container without systemd.
+    Shell,
+}
+
+/// Two fixed texts for `sh`, run on the server by its timer. They hold no login of the person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Inside {
+    /// Ends with 0 only when the end below would work, and changes nothing.
+    pub test: &'static str,
+    /// Ends this server for good.
+    pub end: &'static str,
+}
+
+/// Which ends a provider can hold, so that a wrong one is refused before a person agrees to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ends {
+    pub shortest: SignedDuration,
+    /// `None` when there is no limit of the provider's own.
+    pub longest: Option<SignedDuration>,
+    /// The provider keeps an end only to this step, and takes the earlier one.
+    pub step: SignedDuration,
+    /// How long it may take until everything of a server is gone.
+    pub takes: SignedDuration,
+}
+
+/// A look from inside whether the provider is about to take the server away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoticeCheck {
+    /// A text for `sh`: 0 with a time in its output, 1 for no notice, and anything else for cannot tell.
+    pub check: &'static str,
+    pub every: Duration,
+}
+
+/// Why a server is not there any more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WhyGone {
+    /// The provider took it back.
+    TakenBack,
+    /// It ended by its own end or because somebody ended it.
+    Ended,
+    /// With the provider's own word, where it said one.
+    CannotTell(Option<String>),
 }
 
 /// What a provider can do, so that no rule above has to guess or to know its name.
@@ -76,10 +140,30 @@ pub struct Offer {
     pub server_type: String,
     pub region: String,
     pub capacity: Capacity,
+    /// What a cap sets aside: the most that an hour can cost, in dollars.
     pub price_per_hour: Usd,
     pub specs: Specs,
     /// When the provider said all this. A price list is kept for a while.
     pub as_of: Timestamp,
+    pub more: More,
+}
+
+/// What only some providers say of an offer. Nothing here is a guess: what was not said is `None`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct More {
+    /// What an hour costs right now, where that is less than the most.
+    pub now_per_hour: Option<Usd>,
+    /// The price of an hour in what the account really pays with, such as compute units.
+    pub own_price: Option<Amount>,
+    /// What still bills in an hour after the server's own end, until anyrig deletes it.
+    pub after_end_per_hour: Option<Usd>,
+    /// The least that a start costs, however short it is.
+    pub least: Option<Usd>,
+    pub traffic_out_per_gib: Option<Usd>,
+    /// When the offer itself ends, such as a host that is let only until then.
+    pub until: Option<Timestamp>,
+    /// What the provider says of a stranger's machine, such as `verified, data center`.
+    pub host: Option<String>,
 }
 
 /// What to start.
@@ -103,6 +187,21 @@ pub struct Order {
     /// server may be able to read it later, so it holds no secret beyond [`Keys::host`], which the server
     /// replaces after the first connection.
     pub boot: String,
+    pub wishes: Wishes,
+}
+
+/// What a start can leave to the provider. A provider that cannot do one of them refuses the start and never
+/// leaves it out in silence.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wishes {
+    /// An image or a snapshot of this account, by the ID that [`Kept::id`] has.
+    pub image: Option<String>,
+    pub disk_gib: Option<u32>,
+    /// The most that an hour may cost where the price is a bid.
+    pub bid: Option<Usd>,
+    /// What the person agreed to for an hour. A start that would cost more is refused, because a price can
+    /// move between the question and the start.
+    pub most_per_hour: Option<Usd>,
 }
 
 impl fmt::Debug for Order {
@@ -117,6 +216,7 @@ impl fmt::Debug for Order {
             .field("capacity", &self.capacity)
             .field("end", &self.end)
             .field("keys", &self.keys)
+            .field("wishes", &self.wishes)
             .finish_non_exhaustive()
     }
 }
@@ -133,15 +233,24 @@ pub struct Machine {
     /// The IDs of what the start made with it and what can stay or bill on its own: its disks, and at some
     /// providers its address. A disk that somebody attached later is none of them.
     pub parts: Vec<String>,
-    pub started_at: Timestamp,
+    /// `None` where the provider does not say it.
+    pub started_at: Option<Timestamp>,
+    /// What was agreed at the start, where only the provider knows it.
+    pub price_per_hour: Option<Usd>,
 }
 
 /// What somebody pays for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Thing {
     Server,
     /// A disk that no server holds. It bills until somebody deletes it.
     Disk,
+    Address,
+    Snapshot,
+    Image,
+    Bucket,
+    /// Something that only holds others together and may hold a server nobody sees yet.
+    Group,
 }
 
 /// Something on the account that can cost money, whoever made it. It is only ever looked at: nothing here is
@@ -162,6 +271,8 @@ pub struct Seen {
     pub started_at: Option<Timestamp>,
     /// The end that its start planned. An extension does not change it.
     pub planned_end: Option<Timestamp>,
+    pub bytes: Option<u64>,
+    pub price_per_hour: Option<Usd>,
 }
 
 /// One provider, with one account's login.
@@ -235,6 +346,59 @@ pub trait Provider: Send + Sync {
         Err(self.cannot("end a server that turns itself off"))
     }
 
+    /// What the timer on the server runs with [`OwnEnd::ByCallFromInside`].
+    fn inside(&self) -> Option<Inside> {
+        None
+    }
+
+    /// With [`OwnEnd::ByCallFromInside`]: true only when the provider shows that this server runs and that a call
+    /// from inside ends it for good.
+    async fn ends_from_inside(&self, _id: &str) -> Result<bool, Failure> {
+        Err(self.cannot("end a server from inside"))
+    }
+
+    fn boots_with(&self) -> Boot {
+        Boot::CloudConfig
+    }
+
+    fn ends(&self) -> Ends {
+        Ends {
+            shortest: SignedDuration::ZERO,
+            longest: None,
+            step: SignedDuration::from_secs(1),
+            takes: SignedDuration::from_mins(5),
+        }
+    }
+
+    /// How long a price list may be kept.
+    fn offers_stay(&self) -> SignedDuration {
+        SignedDuration::from_hours(24)
+    }
+
+    /// Whether its machines belong to strangers, who could read what lies on them. A person is told before the
+    /// first copy goes there.
+    fn is_strangers_machine(&self) -> bool {
+        false
+    }
+
+    fn notice_check(&self) -> Option<NoticeCheck> {
+        None
+    }
+
+    async fn why_gone(&self, _id: &str) -> Result<WhyGone, Failure> {
+        Ok(WhyGone::CannotTell(None))
+    }
+
+    /// These servers, while they run, in as few calls as the provider allows. One that is missing in the answer
+    /// is not there.
+    async fn look_many(&self, _region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        let mut found = Vec::new();
+        for id in ids {
+            found.extend(self.look(id).await?);
+        }
+        Ok(found)
+    }
+
     /// Takes the pending mark off, once every proof has passed.
     async fn mark_proved(&self, id: &str) -> Result<(), Failure>;
 
@@ -256,6 +420,45 @@ pub trait Provider: Send + Sync {
     /// What these words for that program do.
     fn does(&self, _words: &[OsString]) -> Does {
         Does::CannotTell
+    }
+
+    /// What the account has left and what it cost. `None` where the provider tells neither.
+    fn billing(&self) -> Option<&dyn Billing> {
+        None
+    }
+
+    /// Regions, quotas, reservations and prices over time.
+    fn market(&self) -> Option<&dyn Market> {
+        None
+    }
+
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        None
+    }
+
+    fn images(&self) -> Option<&dyn Images> {
+        None
+    }
+
+    fn registry(&self) -> Option<&dyn Registry> {
+        None
+    }
+
+    /// The way to work on this machine where ssh reaches none of the provider's. `None` when ssh is the way in.
+    async fn link(&self, _id: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {
+        Ok(None)
+    }
+
+    fn identity(&self) -> link::Identity {
+        link::Identity::HostKey
+    }
+
+    fn limits(&self) -> link::Limits {
+        link::Limits::default()
+    }
+
+    fn sign_in(&self) -> Option<link::SignIn> {
+        None
     }
 
     /// The refusal of a call that this provider's [`Abilities`] rule out.

@@ -130,7 +130,8 @@ impl Server {
                 .map(|disk| disk.id.clone())
                 .into_iter()
                 .collect(),
-            started_at: self.started_at,
+            started_at: Some(self.started_at),
+            price_per_hour: None,
         }
     }
 }

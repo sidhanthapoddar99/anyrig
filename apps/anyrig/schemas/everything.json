@@ -381,13 +381,22 @@
         {
           "type": "string",
           "enum": [
-            "server"
+            "server",
+            "address",
+            "snapshot",
+            "image",
+            "bucket"
           ]
         },
         {
           "description": "A disk that no server holds. It bills until somebody deletes it.",
           "type": "string",
           "const": "disk"
+        },
+        {
+          "description": "It holds others together, and may hold a server that nobody sees yet.",
+          "type": "string",
+          "const": "group"
         }
       ]
     },
