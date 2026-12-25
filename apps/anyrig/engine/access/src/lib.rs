@@ -6,7 +6,8 @@
 //! connection elsewhere, and nothing here changes them.
 //!
 //! Three rules hold everywhere here:
-//! - The server's host key is known before the first connection. Another one is refused, and never learned.
+//! - The server's host key is known before the first connection. Another one is refused, and never learned. The
+//!   one exception is the key that a new server makes itself, which it says over the first connection.
 //! - A command begins at most once. It waits on the server for a word from here, so a connection that gives
 //!   no answer can be replaced before that.
 //! - What the command printed, its code and a broken connection are told apart by marks that the server
@@ -14,7 +15,9 @@
 
 mod connection;
 mod copy;
+mod end;
 mod host;
+mod host_key;
 mod keys;
 mod marks;
 mod run;
@@ -33,6 +36,7 @@ use jiff::SignedDuration;
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
+pub use end::boot;
 pub use host::Host;
 pub use run::{Ends, Ran, Wanted};
 pub use tools::check as check_tools;

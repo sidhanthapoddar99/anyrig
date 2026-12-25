@@ -18,6 +18,7 @@ use crate::engine::Engine;
 pub(crate) struct Server {
     pub(crate) id: RecordId,
     pub(crate) provider: String,
+    pub(crate) profile: String,
     pub(crate) name: Option<String>,
     pub(crate) open: bool,
     /// Missing when it cannot be read or was lost.
@@ -45,6 +46,7 @@ impl Server {
         Self {
             id: record.id.clone(),
             provider: record.account.provider.clone(),
+            profile: record.account.profile.clone(),
             name: Some(record.name.clone()),
             open: record.is_open(),
             record: Some(record),
@@ -55,6 +57,7 @@ impl Server {
         Self {
             id: proof.server,
             provider: proof.provider,
+            profile: proof.profile,
             name: Some(proof.name),
             open: true,
             record: None,
@@ -104,6 +107,7 @@ fn by_id(engine: &Engine, id: &RecordId) -> Result<Server, Refusal> {
         Some(Row::Damaged(damaged)) if damaged.may_be_a_server() => Ok(Server {
             id: id.clone(),
             provider: damaged.account.provider,
+            profile: damaged.account.profile,
             name: None,
             open: damaged.open,
             record: None,

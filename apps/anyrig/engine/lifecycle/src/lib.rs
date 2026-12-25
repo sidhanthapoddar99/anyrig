@@ -17,6 +17,7 @@
 mod end;
 mod extend;
 mod key;
+mod own_end;
 mod proof;
 mod reach;
 mod recover;
@@ -39,7 +40,7 @@ use anyrig_types::{
     record::{Body, Record, Reservation},
     server::Server,
 };
-use jiff::{SignedDuration, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 pub use end::Ended;
 pub use extend::Longer;
@@ -128,6 +129,12 @@ impl Lifecycle<'_> {
             "Point the profile back at that account, then try again",
         ))
     }
+}
+
+/// When the server of this record was asked for. The ID says so even when nothing else can be read any more.
+fn asked_at(id: &RecordId) -> Timestamp {
+    let millis = i64::try_from(id.millis()).unwrap_or(i64::MAX);
+    Timestamp::from_millisecond(millis).unwrap_or(Timestamp::MAX)
 }
 
 fn server_mut(record: &mut Record) -> Result<&mut Server, Refusal> {

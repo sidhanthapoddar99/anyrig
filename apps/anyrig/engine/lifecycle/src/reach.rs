@@ -21,8 +21,9 @@ pub enum Progress {
 }
 
 impl Lifecycle<'_> {
-    /// Returns once a login over ssh has worked and the server has shown the host key that it was given. The
-    /// host key is deleted here then, because the server holds it.
+    /// Returns once a login over ssh has worked, the server has shown the host key that it was given, and it has
+    /// made itself another one. The one it was given is deleted here, and known nowhere from then on, because
+    /// it may be read from the data of the start later.
     ///
     /// A server that shows another one is refused at once. Everything else may be a server that still boots,
     /// so it is tried again until the limit.
@@ -53,7 +54,10 @@ impl Lifecycle<'_> {
                 () = stop.comes() => return Err(nothing_started()),
             };
             let why = match tried {
-                Ok(()) => return access.drop_host_key(),
+                Ok(()) => {
+                    access.drop_host_key()?;
+                    return access.renew_host_key().await;
+                }
                 Err(why) if why.cause == Cause::HostKey => return Err(why),
                 Err(why) => why,
             };

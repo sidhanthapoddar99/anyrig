@@ -273,8 +273,8 @@ async fn a_server_that_is_not_confirmed_gone_still_counts() {
     rig.assert_settled();
 
     let rig = Rig::with_caps(FOR_ONE, "");
-    rig.fake.let_disks_stay();
     rig.life().start(&request()).await.expect("started");
+    rig.fake.let_disks_stay();
     rig.fake.pass_time(SignedDuration::from_hours(HOURS + 1));
     assert_eq!(rig.fake.left(), [], "it ended by itself and left its disk");
     assert_eq!(refused(&rig, &for_hours(1)).await.cause, Cause::CapReached);

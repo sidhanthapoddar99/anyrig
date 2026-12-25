@@ -106,6 +106,8 @@ causes! {
     InTheWay = 47, "in-the-way";
     /// The server sent files that could have reached out of their folder, so none of them was kept.
     UnsafeCopy = 48, "unsafe-copy";
+    /// The account lacks something that has to be set up at the provider first, such as an open port for ssh.
+    NotSetUp = 49, "not-set-up";
     /// The update could not be found, checked or installed.
     Update = 50, "update";
 }

@@ -144,7 +144,7 @@ impl Lifecycle<'_> {
             (ServerState::Gone, _) => return Ok(None),
             (ServerState::Proved, Some(provider_id)) => {
                 let (parts, end) = (server.parts.clone(), server.proved_end);
-                if self.provider.is_gone(&provider_id, &parts).await? {
+                if self.is_gone(id, &provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None).await?;
                     return Ok(None);

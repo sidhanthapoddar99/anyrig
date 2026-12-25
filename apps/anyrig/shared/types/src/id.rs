@@ -122,6 +122,16 @@ impl RecordId {
         bytes[6..].copy_from_slice(&random);
         Self(format!("rec_{}", base32(&bytes, ID_LEN)))
     }
+
+    /// When it was made, as the time since 1970 that it starts with.
+    pub fn millis(&self) -> u64 {
+        // The first ten letters hold two zero bits and the 48 bits of the time.
+        let letters = self.0.bytes().skip("rec_".len()).take(10);
+        letters.fold(0, |sum, letter| {
+            let value = ALPHABET.iter().position(|one| *one == letter);
+            (sum << 5) | value.unwrap_or_default() as u64
+        })
+    }
 }
 
 impl NodeId {
@@ -141,6 +151,13 @@ mod tests {
         let second = RecordId::from_parts(1_001, [0; 10]);
         assert!(first < second);
         assert_eq!(first.as_str().parse(), Ok(first.clone()));
+    }
+
+    #[test]
+    fn a_record_says_when_it_was_made() {
+        for millis in [0, 1, 1_767_225_600_123, (1 << 48) - 1] {
+            assert_eq!(RecordId::from_parts(millis, [255; 10]).millis(), millis);
+        }
     }
 
     #[test]

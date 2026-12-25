@@ -11,6 +11,7 @@ use anyrig_inventory::{
     view::{ProviderView, Snapshot},
 };
 use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered, Request};
+use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
 use anyrig_types::{
     id::{NodeId, RecordId},
@@ -19,6 +20,8 @@ use anyrig_types::{
     server::{Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+
+use crate::cloud;
 
 pub(crate) const HOURS: i64 = 4;
 
@@ -39,6 +42,9 @@ pub(crate) struct Rig {
     pub(crate) limits: Limits,
     /// Answers ssh for the servers. The parent of a child does it for that one too.
     pub(crate) doors: Option<Doors>,
+    pub(crate) provider: Box<dyn Provider>,
+    /// Answers for the cloud, also for a child of this rig.
+    pub(crate) cloud: Option<cloud::Open>,
     /// Removed with everything in it at the end. Empty in a child, whose parent owns the folder.
     dir: Option<tempfile::TempDir>,
 }
@@ -46,7 +52,11 @@ pub(crate) struct Rig {
 impl Rig {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
-        let mut rig = Self::at(&dir.path().join("home"));
+        let root = dir.path().join("home");
+        let home = Home::at(&root).expect("a home");
+        let open = cloud::open(&Fake::at(home.root()), home.root());
+        let mut rig = Self::at(&root);
+        rig.cloud = Some(open);
         rig.dir = Some(dir);
         rig.doors = Some(rig.fake.answer_ssh(DOORS));
         rig.configure(&format!("{NO_MATTER}{ACCOUNT}"));
@@ -93,12 +103,14 @@ impl Rig {
         Self {
             home,
             store,
+            provider: cloud::provider(&fake, root),
             fake,
             node,
             config,
             zone: TimeZone::UTC,
             limits: LIMITS,
             doors: None,
+            cloud: None,
             dir: None,
         }
     }
@@ -116,7 +128,7 @@ impl Rig {
             config: &self.config,
             zone: &self.zone,
             clock: &self.fake,
-            provider: &self.fake,
+            provider: &*self.provider,
             patience: PATIENCE,
             limits: self.limits,
             progress: &|_| {},

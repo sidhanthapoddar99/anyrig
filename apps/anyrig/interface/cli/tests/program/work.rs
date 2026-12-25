@@ -272,6 +272,9 @@ fn the_end_of_a_server_ends_what_runs_there() {
 #[test]
 fn many_programs_share_one_connection() {
     let (computer, _) = with_server();
+    // The start made one for each of the server's two host keys, and the second one is still open.
+    let doors = computer.doors.as_ref().expect("doors");
+    let before = doors.taken();
     let all: Vec<_> = (0..6)
         .map(|which| {
             let mut command = computer.command(&["exec", "demo", "--", "echo", &which.to_string()]);
@@ -283,7 +286,7 @@ fn many_programs_share_one_connection() {
         let output = process.wait_with_output().expect("it ended");
         assert_eq!(text(&output.stdout), format!("{which}\n"));
     }
-    assert_eq!(computer.doors.as_ref().expect("doors").taken(), 1);
+    assert_eq!((before, doors.taken()), (2, 2));
 }
 
 #[test]

@@ -1,0 +1,248 @@
+use std::collections::HashMap;
+
+use anyrig_aws_stand_in::Fault;
+use anyrig_fake::REGION;
+use anyrig_provider_contract::{FailureKind, Order, Provider};
+use anyrig_types::server::Capacity;
+use base64::{Engine, prelude::BASE64_STANDARD};
+
+use crate::rig::Rig;
+
+const RUN: &str = "ec2:RunInstances";
+
+/// The tags of one part of the request.
+fn tags(asked: &HashMap<String, String>, number: u32) -> (String, HashMap<String, String>) {
+    let part = format!("TagSpecification.{number}");
+    let tags = (1..=3).map(|tag| {
+        let field = |name: &str| asked[&format!("{part}.Tag.{tag}.{name}")].clone();
+        (field("Key"), field("Value"))
+    });
+    (
+        asked[&format!("{part}.ResourceType")].clone(),
+        tags.collect(),
+    )
+}
+
+#[tokio::test]
+async fn one_request_asks_for_the_whole_server() {
+    let rig = Rig::new();
+    let order = rig.order();
+    let machine = rig.aws.start(&order).await.expect("started");
+    assert_eq!(rig.times(RUN), 1);
+    let asked = rig.stand_in.last(RUN);
+    for (field, value) in [
+        ("MinCount", "1"),
+        ("MaxCount", "1"),
+        ("InstanceType", "t3.small"),
+        ("ClientToken", order.tag.as_str()),
+        ("ImageId", "ami-0a1b2c3d4e5f60718"),
+        ("SecurityGroupId.1", "sg-0a1b2c3d4e5f60718"),
+        ("InstanceInitiatedShutdownBehavior", "terminate"),
+        ("BlockDeviceMapping.1.DeviceName", "/dev/sda1"),
+        ("BlockDeviceMapping.1.Ebs.DeleteOnTermination", "true"),
+        ("BlockDeviceMapping.1.Ebs.VolumeType", "gp3"),
+        ("BlockDeviceMapping.1.Ebs.VolumeSize", "30"),
+        ("MetadataOptions.HttpTokens", "required"),
+        ("MetadataOptions.HttpPutResponseHopLimit", "1"),
+        ("CreditSpecification.CpuCredits", "standard"),
+        ("UserData", &BASE64_STANDARD.encode(&order.boot)),
+    ] {
+        assert_eq!(asked.get(field).map(String::as_str), Some(value), "{field}");
+    }
+    let is_other = |name: &&String| {
+        name.starts_with("IamInstanceProfile") || name.starts_with("InstanceMarket")
+    };
+    assert_eq!(asked.keys().find(is_other), None);
+    for (number, thing) in [(1, "instance"), (2, "volume")] {
+        let (kind, tags) = tags(&asked, number);
+        assert_eq!(kind, thing);
+        assert_eq!(tags["anyrig-server"], order.tag.as_str());
+        assert_eq!(tags["anyrig-state"], "pending");
+        assert_eq!(tags["Name"], "trial & error");
+    }
+    assert!(machine.pending);
+    assert_eq!(machine.tag, Some(order.tag));
+    assert_eq!(
+        machine.parts,
+        rig.fake.disks(),
+        "its disk came with a later answer"
+    );
+    assert!(
+        machine.id.starts_with(&format!("{REGION}/i-")),
+        "{}",
+        machine.id
+    );
+    rig.aws.mark_proved(&machine.id).await.expect("marked");
+    let now = rig
+        .aws
+        .look(&machine.id)
+        .await
+        .expect("an answer")
+        .expect("it runs");
+    assert!(!now.pending);
+}
+
+#[tokio::test]
+async fn spot_never_costs_more_than_what_was_set_aside() {
+    let rig = Rig::new();
+    let order = Order {
+        capacity: Capacity::Spot,
+        ..rig.order()
+    };
+    rig.aws.start(&order).await.expect("started");
+    let asked = rig.stand_in.last(RUN);
+    for (field, value) in [
+        ("MarketType", "spot"),
+        ("SpotOptions.SpotInstanceType", "one-time"),
+        ("SpotOptions.InstanceInterruptionBehavior", "terminate"),
+        ("SpotOptions.MaxPrice", "0.352000000000"),
+    ] {
+        let field = format!("InstanceMarketOptions.{field}");
+        assert_eq!(
+            asked.get(&field).map(String::as_str),
+            Some(value),
+            "{field}"
+        );
+    }
+    let unknown = Order {
+        capacity: Capacity::Spot,
+        server_type: "mac2.metal".to_owned(),
+        ..rig.order()
+    };
+    assert!(rig.aws.start(&unknown).await.is_err());
+    assert_eq!(rig.fake.starts(), 1);
+}
+
+#[tokio::test]
+async fn what_the_account_lacks_is_named_before_anything_starts() {
+    let rig = Rig::new();
+    for (groups, says, fix) in [
+        (
+            &[][..],
+            "no security group",
+            "aws ec2 create-security-group --region nowhere-1 --profile test",
+        ),
+        (
+            &[("sg-00000001", false)],
+            "lets no ssh in",
+            "--group-id sg-00000001 --protocol tcp --port 22",
+        ),
+        (
+            &[("sg-00000001", true), ("sg-00000002", true)],
+            "2 security groups",
+            "aws ec2 delete-tags",
+        ),
+    ] {
+        rig.stand_in.has_groups(groups);
+        let failure = rig.aws.start(&rig.order()).await.expect_err(says);
+        assert_eq!(failure.kind, FailureKind::NotSetUp);
+        assert!(failure.message.contains(says), "{failure:?}");
+        assert!(
+            failure.fix.as_ref().is_some_and(|own| own.contains(fix)),
+            "{failure:?}"
+        );
+    }
+    rig.stand_in.has_no_network();
+    let failure = rig.aws.start(&rig.order()).await.expect_err("no network");
+    assert_eq!(failure.kind, FailureKind::NotSetUp);
+    assert!(
+        failure
+            .fix
+            .expect("a fix")
+            .contains("aws ec2 create-default-vpc")
+    );
+    let unknown = Order {
+        server_type: "t9.none".to_owned(),
+        ..rig.order()
+    };
+    let failure = rig.aws.start(&unknown).await.expect_err("no such type");
+    assert_eq!(failure.kind, FailureKind::WrongRegion);
+    assert_eq!((rig.times(RUN), rig.fake.starts()), (0, 0));
+}
+
+/// What AWS documents as refused started nothing. Everything else may have.
+#[tokio::test]
+async fn a_refused_start_started_nothing_and_an_unclear_one_may_have() {
+    let rig = Rig::new();
+    for (status, code, kind) in [
+        (500, "InsufficientInstanceCapacity", FailureKind::NoCapacity),
+        (400, "VcpuLimitExceeded", FailureKind::QuotaFull),
+        (400, "InstanceLimitExceeded", FailureKind::QuotaFull),
+        (403, "UnauthorizedOperation", FailureKind::NotAllowed),
+        (400, "PendingVerification", FailureKind::NotSetUp),
+        (400, "Unsupported", FailureKind::WrongRegion),
+        (400, "InvalidParameterCombination", FailureKind::Unsupported),
+        (500, "InternalError", FailureKind::NoAnswer),
+        (503, "Unavailable", FailureKind::NoAnswer),
+        (400, "IdempotentParameterMismatch", FailureKind::NoAnswer),
+    ] {
+        let before = rig.times(RUN);
+        rig.stand_in.fail(RUN, Fault::Refuse(status, code));
+        let failure = rig.aws.start(&rig.order()).await.expect_err(code);
+        assert_eq!(failure.kind, kind, "{code}: {failure:?}");
+        assert_eq!(
+            rig.times(RUN),
+            before + 1,
+            "{code}: a start is not asked for twice"
+        );
+    }
+    assert_eq!(rig.fake.starts(), 0);
+}
+
+#[tokio::test]
+async fn a_start_whose_answer_is_lost_is_found_and_never_doubled() {
+    for fault in [
+        Fault::Silent,
+        Fault::Cut,
+        Fault::Garbage("<html>hello</html>"),
+        Fault::Garbage("{}"),
+        Fault::Garbage("<RunInstancesResponse><instancesSet/></RunInstancesResponse>"),
+    ] {
+        let rig = Rig::new();
+        let order = rig.order();
+        rig.stand_in.fail(RUN, fault.clone());
+        let failure = rig.aws.start(&order).await.expect_err("lost");
+        assert!(failure.may_have_happened(), "{fault:?}: {failure:?}");
+        assert_eq!(rig.times(RUN), 1, "{fault:?}");
+        let found = rig.aws.find(&order.tag, REGION).await.expect("an answer");
+        assert_eq!(found.len(), 1, "{fault:?}");
+        // The same start once more is the same server.
+        let again = rig.aws.start(&order).await.expect("the first one");
+        assert_eq!((again, rig.fake.starts()), (found[0].clone(), 1));
+    }
+}
+
+#[tokio::test]
+async fn a_question_before_the_start_that_goes_wrong_starts_nothing() {
+    for action in [
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeImages",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeSecurityGroups",
+        "ssm:GetParameter",
+    ] {
+        for fault in [Fault::Silent, Fault::Cut, Fault::Garbage("<a/>")] {
+            let rig = Rig::new();
+            rig.stand_in.fail(action, fault.clone());
+            let failure = rig.aws.start(&rig.order()).await.expect_err(action);
+            assert!(
+                !failure.may_have_happened(),
+                "{action} {fault:?}: {failure:?}"
+            );
+            assert_eq!(rig.times(RUN), 0, "{action} {fault:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_start_can_be_tried_without_a_server() {
+    let rig = Rig::new();
+    rig.aws.may_start(&rig.order()).await.expect("allowed");
+    assert_eq!(rig.stand_in.last(RUN)["DryRun"], "true");
+    rig.stand_in
+        .fail(RUN, Fault::Refuse(403, "UnauthorizedOperation"));
+    let failure = rig.aws.may_start(&rig.order()).await.expect_err("refused");
+    assert_eq!(failure.kind, FailureKind::NotAllowed);
+    assert!(failure.fix.expect("a fix").contains(RUN));
+    assert_eq!(rig.fake.starts(), 0);
+}

@@ -99,6 +99,25 @@ impl Access {
             err: err.take_text(),
         })
     }
+
+    /// Runs a script as root to its end, with these words. It gives what the script printed, or what it said
+    /// went wrong. A broken connection is a refusal.
+    pub(crate) async fn root_step(
+        &self,
+        script: &str,
+        words: &[&str],
+    ) -> Result<Result<String, String>, Refusal> {
+        let said = self.step(&script::as_root(script, words)).await?;
+        let out = String::from_utf8_lossy(&said.out).into_owned();
+        Ok(match out.strip_suffix(script::DONE) {
+            Some(out) => Ok(out.to_owned()),
+            None => {
+                let last = said.err.lines().rev().map(str::trim);
+                let last = last.into_iter().find(|line| !line.is_empty());
+                Err(last.unwrap_or("it did not say why").to_owned())
+            }
+        })
+    }
 }
 
 impl Session {

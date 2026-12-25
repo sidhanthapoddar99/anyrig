@@ -12,7 +12,9 @@ use anyrig_types::{
     server::{LATE, ServerState},
 };
 
-use crate::{Lifecycle, not_a_server};
+use jiff::SignedDuration;
+
+use crate::{Lifecycle, not_a_server, own_end::Made};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +41,7 @@ pub struct Recovered {
 }
 
 impl Lifecycle<'_> {
-    /// Looks at every open server of this provider that this computer owns. One that cannot be settled
+    /// Looks at every open server of this provider and this login that this computer owns. One that cannot be settled
     /// never stops the others.
     pub async fn recover(&self) -> Result<Vec<Recovered>, Refusal> {
         let records = self.store.list(true)?;
@@ -47,7 +49,7 @@ impl Lifecycle<'_> {
         for record in records.sound {
             if record.server().is_none()
                 || record.owner != *self.node
-                || record.account.provider != self.provider.name()
+                || !self.is_ours(&record.account.provider, &record.account.profile)
             {
                 continue;
             }
@@ -85,6 +87,12 @@ impl Lifecycle<'_> {
         Ok(recovered)
     }
 
+    /// Whether the open provider, with its login, is the one that this server was started with.
+    fn is_ours(&self, provider: &str, profile: &str) -> bool {
+        let own = self.provider.profile();
+        provider == self.provider.name() && own.is_none_or(|own| own == profile)
+    }
+
     /// A proof whose record is closed is removed, and the key with it. One that no record belongs to is what
     /// is left after the database was lost: its server may be in use, so it is named and never ended here.
     async fn settle_proof(&self, id: &RecordId) -> Result<Option<Outcome>, Refusal> {
@@ -105,7 +113,7 @@ impl Lifecycle<'_> {
             // Its server may just have been ended by its ID.
             Found::Missing => return Ok(None),
         };
-        if proof.provider != self.provider.name() {
+        if !self.is_ours(&proof.provider, &proof.profile) {
             return Ok(None);
         }
         self.same_account(&proof.account_id).await?;
@@ -119,10 +127,15 @@ impl Lifecycle<'_> {
     /// Whether the provider says that all of it is gone, or that it never came.
     async fn is_over(&self, proof: &Proof) -> Result<bool, Refusal> {
         if let Some(made) = &proof.made {
-            return Ok(self.provider.is_gone(&made.id, &made.parts).await?);
+            return self.is_gone(&proof.server, &made.id, &made.parts).await;
         }
         let is_late = self.clock.now() > proof.asked_end;
-        Ok(is_late && self.provider.find(&proof.server).await?.is_empty())
+        Ok(is_late
+            && self
+                .provider
+                .find(&proof.server, &proof.region)
+                .await?
+                .is_empty())
     }
 
     async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
@@ -142,7 +155,7 @@ impl Lifecycle<'_> {
                 self.same_account(&record.account.account_id).await?;
                 let (parts, reserved, proved) =
                     (server.parts.clone(), server.reserved_end, server.proved_end);
-                if self.provider.is_gone(&provider_id, &parts).await? {
+                if self.is_gone(id, &provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None).await?;
                     return Ok(Outcome::HadEnded);
@@ -156,13 +169,18 @@ impl Lifecycle<'_> {
                     let region = Some(server.region.as_str());
                     return Err(self.no_proof(id, &record.account, region, Some(&provider_id)));
                 }
-                if proved != Some(reserved) {
+                // An end can sit in whole seconds, and then it is that much sooner.
+                let is_moved = proved
+                    .is_none_or(|end| reserved.duration_since(end) >= SignedDuration::from_secs(1));
+                if is_moved {
                     // An extend stopped halfway. The server knows which end it holds.
-                    let end = self
-                        .provider
-                        .prove_end(&provider_id)
-                        .await?
-                        .filter(|end| *end <= reserved);
+                    let made = Made {
+                        id,
+                        provider_id: &provider_id,
+                        parts: &parts,
+                    };
+                    let end = self.settled_end(made).await?;
+                    let end = end.filter(|end| *end <= reserved);
                     self.keep(&mut record, |server| {
                         server.proved_end = end.or(server.proved_end)
                     })?;

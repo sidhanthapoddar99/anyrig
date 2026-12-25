@@ -1,0 +1,10 @@
+#!/bin/sh
+# Root on one of the fake's servers. It runs a script with this server's own files in the place of the
+# system's, and with its own programs first, so nothing here can change or turn off the computer of the test.
+server='@SERVER@'
+if [ "$1 $2 $3" != '-n sh -c' ]; then
+  exec /usr/bin/sudo "$@"
+fi
+script=$(printf '%s\n' "$4" | sed "s|/etc/|$server/root/etc/|g")
+shift 4
+PATH="$server/as-root:$server/system:/usr/local/bin:/usr/bin:/bin" exec sh -c "$script" "$@"

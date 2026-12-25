@@ -87,6 +87,24 @@ pub(crate) fn step(secret: &str, body: &str) -> String {
     )
 }
 
+/// What a script that ran as root prints last, once it went well.
+pub(crate) const DONE: &str = "anyrig: done\n";
+
+/// The body of a step that runs this script as root, with these words. The user of a rented server may do that
+/// without a password.
+pub(crate) fn as_root(script: &str, words: &[&str]) -> String {
+    let mut body = format!(
+        "r='sudo -n'; [ \"$(id -u)\" = 0 ] && r=\n$r sh -c {} anyrig",
+        word(script)
+    );
+    for one in words {
+        body.push(' ');
+        body.push_str(&word(one));
+    }
+    body.push_str(&format!(" && printf {}", word(&DONE.replace('\n', "\\n"))));
+    body
+}
+
 /// The word for a person's shell that opens in this folder. It reads the same files as after a login.
 pub(crate) fn shell_in(folder: &str) -> String {
     let there = word(folder);

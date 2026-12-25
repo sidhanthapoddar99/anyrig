@@ -249,6 +249,11 @@
           "const": "unsafe-copy"
         },
         {
+          "description": "The account lacks something that has to be set up at the provider first, such as an open port for ssh.",
+          "type": "string",
+          "const": "not-set-up"
+        },
+        {
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"

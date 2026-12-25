@@ -83,7 +83,7 @@ pub(crate) fn run(extend: &Extend, output: Output) -> Result<(), Refusal> {
         return Err(not_known(&engine, &server.id)?);
     };
     let end = later(record, extend.time)?;
-    let provider = engine.provider(&server.provider)?;
+    let provider = engine.provider(&server.provider, &server.profile)?;
     let life = engine.life(&*provider);
     let plan = Extended::of(life.quote_extension(&server.id, end)?, None, &engine)?;
     let Some(consent) = consent else {

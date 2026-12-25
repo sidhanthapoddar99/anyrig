@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted};
+use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted, boot};
 use anyrig_base::{clock::Clock, home::Home, node::Node, random, stop::Asked};
 use anyrig_fake::{Doors, Fake, NAME, Operation, PRICE, REGION, TYPE, Trouble};
 use anyrig_provider_contract::{Order, Provider};
@@ -56,16 +56,28 @@ impl Rig {
     }
 
     pub(crate) async fn with(trouble: Option<Trouble>) -> Self {
+        Self::make(trouble, false).await
+    }
+
+    /// Its server has a timer inside that ends it.
+    pub(crate) async fn timed(trouble: Option<Trouble>) -> Self {
+        Self::make(trouble, true).await
+    }
+
+    async fn make(trouble: Option<Trouble>, is_timed: bool) -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let home = Home::at(&dir.path().join("home")).expect("a home");
         let fake = Fake::at(home.root());
         let doors = fake.answer_ssh(1);
+        if is_timed {
+            fake.end_by_timers_inside();
+        }
         let store = Store::open(&home).expect("a database");
         let node = Node::load(&home).expect("a node").id;
         if let Some(trouble) = trouble {
             fake.make_trouble(Operation::Start, trouble);
         }
-        let (record, login) = rent(&home, &fake, &node).await;
+        let (record, login) = rent(&home, &fake, &node, is_timed).await;
         store.write(|write| write.put(&record)).expect("written");
         Self {
             doors,
@@ -134,11 +146,12 @@ impl Rig {
 }
 
 /// What a start does, without its proofs.
-async fn rent(home: &Home, fake: &Fake, node: &NodeId) -> (Record, String) {
+async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Record, String) {
     let now = fake.now();
     let id = random::record_id(now).expect("an ID");
     let access = Access::new(home, &id, SHORT);
     let end = now + SignedDuration::from_hours(2);
+    let keys = access.make_keys().await.expect("keys");
     let order = Order {
         tag: id.clone(),
         name: "demo".to_owned(),
@@ -146,14 +159,15 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId) -> (Record, String) {
         region: REGION.to_owned(),
         capacity: Capacity::OnDemand,
         end,
-        keys: access.make_keys().await.expect("keys"),
+        boot: boot(&id, &keys, is_timed.then_some(end)),
+        keys,
     };
     let login = order.keys.login.clone();
     let machine = fake.start(&order).await.expect("started");
-    let address = fake.address(&machine.id).await.expect("an answer");
-    access
-        .point_at(&address.expect("an address"))
-        .expect("written");
+    // One that turned itself off while it booted has none.
+    if let Some(address) = fake.address(&machine.id).await.expect("an answer") {
+        access.point_at(&address).expect("written");
+    }
     access.drop_host_key().expect("deleted");
     let record = Record {
         version: RECORD_VERSION,

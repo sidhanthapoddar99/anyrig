@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stands before a program that a script of root calls. A test puts a word and a number into `fuse`: after that
+# many calls the script dies, as when the power goes, or the one call fails.
+server='@SERVER@'
+name=${0##*/}
+if [ -e "$server/root/fuse" ]; then
+  read -r how left <"$server/root/fuse"
+  if [ "$left" -gt 0 ]; then
+    echo "$how $((left - 1))" >"$server/root/fuse"
+  else
+    /bin/rm "$server/root/fuse"
+    if [ "$how" = fails ]; then
+      echo "$name does not work" >&2
+    else
+      : >"$server/root/blown"
+      kill -9 "$PPID"
+    fi
+    exit 1
+  fi
+fi
+[ "$name" = sync ] && exit 0
+[ -x "$server/system/$name" ] && exec "$server/system/$name" "$@"
+exec "/bin/$name" "$@"

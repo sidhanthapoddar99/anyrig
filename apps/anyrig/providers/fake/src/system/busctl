@@ -1,0 +1,48 @@
+#!/bin/sh
+# What the systemd beside this says over D-Bus about one of its units.
+root='@SERVER@/root'
+files=$root/etc/systemd/system
+unit=$(printf '%s' "${3##*/}" | sed 's/_2d/-/g; s/_2e/./g')
+shift 4
+file=$root/loaded/$unit
+[ -e "$file" ] || file=$files/$unit
+value() { sed -n "s/^$1=//p" "$file" 2>/dev/null; }
+count() { grep -c "^$1" "$file" 2>/dev/null; }
+second() {
+  /bin/date -u -d "$1" +%s 2>/dev/null || /bin/date -juf '%Y-%m-%d %H:%M:%S UTC' "$1" +%s
+}
+is() { if [ -e "$1" ]; then printf '%s\n' "$2"; else printf '%s\n' "$3"; fi; }
+
+for name in "$@"; do
+  case $name in
+    LoadState) is "$file" 's "loaded"' 's "not-found"' ;;
+    FragmentPath) printf 's "/etc/systemd/system/%s"\n' "$unit" ;;
+    DropInPaths) is "$files/$unit.d" 'as 1 "drop-in.conf"' 'as 0' ;;
+    NeedDaemonReload)
+      if cmp -s "$file" "$files/$unit"; then echo 'b false'; else echo 'b true'; fi
+      ;;
+    Conditions) printf 'a(sbbsi) %s\n' "$(count Condition)" ;;
+    Asserts) printf 'a(sbbsi) %s\n' "$(count Assert)" ;;
+    UnitFileState) is "$files/timers.target.wants/$unit" 's "enabled"' 's "disabled"' ;;
+    ActiveState) is "$root/active/$unit" 's "active"' 's "inactive"' ;;
+    SubState) is "$root/active/$unit" 's "waiting"' 's "dead"' ;;
+    Unit) printf 's "%s"\n' "$(value Unit)" ;;
+    TimersMonotonic) printf 'a(stt) %s\n' "$(count 'On[BASU]')" ;;
+    RandomizedDelayUSec) printf 't %s\n' "$(count RandomizedDelaySec)" ;;
+    TimersCalendar)
+      at=$(value OnCalendar)
+      printf 'a(sst) 1 "OnCalendar" "%s" %s000000\n' "$at" "$(second "$at")"
+      ;;
+    NextElapseUSecRealtime) printf 't %s000000\n' "$(second "$(value OnCalendar)")" ;;
+    ExecStart)
+      # The words of the command, each in quotes.
+      set -f
+      # shellcheck disable=SC2046
+      set -- $(value ExecStart)
+      printf 'a(sasbttttuii) 1 "%s" %s' "$1" "$#"
+      printf ' "%s"' "$@"
+      printf ' false 0 0 0 0 0 0 0\n'
+      ;;
+    *) echo "this busctl does not know $name" >&2 && exit 1 ;;
+  esac
+done

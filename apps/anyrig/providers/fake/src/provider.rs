@@ -9,7 +9,8 @@ use jiff::Timestamp;
 
 use crate::{
     Fake, NAME, PRICE, REGION, TYPE,
-    cloud::{Cloud, Operation, Trouble, lost_answer},
+    cloud::Cloud,
+    trouble::{Operation, Trouble, lost_answer},
 };
 
 impl Fake {
@@ -40,7 +41,11 @@ impl Provider for Fake {
     fn abilities(&self) -> Abilities {
         Abilities {
             starts_and_ends: true,
-            own_end: OwnEnd::ByTimerInside,
+            own_end: if self.with(|cloud| cloud.has_timers_inside) {
+                OwnEnd::ByTimerInside
+            } else {
+                OwnEnd::ByProvider
+            },
             end_moves: true,
             bills_after_own_end: self.with(|cloud| cloud.disks_stay),
             takes_keys: self.with(|cloud| !cloud.takes_no_keys),
@@ -74,7 +79,7 @@ impl Provider for Fake {
         })
     }
 
-    async fn find(&self, tag: &RecordId) -> Result<Vec<Machine>, Failure> {
+    async fn find(&self, tag: &RecordId, _region: &str) -> Result<Vec<Machine>, Failure> {
         self.call(Operation::Find, |cloud, _| cloud.find(tag))
     }
 
@@ -96,6 +101,12 @@ impl Provider for Fake {
         self.call(Operation::MoveEnd, |cloud, _| cloud.move_end(id, end))
     }
 
+    async fn ends_when_off(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
+        self.call(Operation::ProveEnd, |cloud, _| {
+            cloud.ends_when_off(id, parts)
+        })
+    }
+
     async fn mark_proved(&self, id: &str) -> Result<(), Failure> {
         self.call(Operation::MarkProved, |cloud, _| cloud.mark_proved(id))
     }
@@ -106,7 +117,12 @@ impl Provider for Fake {
         })
     }
 
-    async fn is_gone(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
+    async fn is_gone(
+        &self,
+        id: &str,
+        parts: &[String],
+        _since: Timestamp,
+    ) -> Result<bool, Failure> {
         self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, parts))
     }
 }

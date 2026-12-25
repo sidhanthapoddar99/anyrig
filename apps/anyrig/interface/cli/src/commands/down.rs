@@ -107,7 +107,7 @@ pub(crate) fn run(down: &Down, output: Output) -> Result<(), Refusal> {
         for server in &servers {
             let engine = &engine;
             ends.push(async move {
-                let provider = engine.provider(&server.provider)?;
+                let provider = engine.provider(&server.provider, &server.profile)?;
                 engine.life(&*provider).end(&server.id).await
             });
         }

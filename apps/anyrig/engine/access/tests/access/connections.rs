@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyrig_access::{Access, Ends, LIMITS};
+use anyrig_access::{Access, Ends, LIMITS, boot};
 use anyrig_base::{clock::Clock, random, stop::Asked};
 use anyrig_fake::Trouble;
 use anyrig_provider_contract::{Keys, Order, Provider};
@@ -124,6 +124,10 @@ async fn another_server_at_the_address_is_never_used() {
     rig.fake.end_in_console(id);
     let stranger = random::record_id(rig.fake.now()).expect("an ID");
     let made = Access::new(&rig.home, &stranger, LIMITS).make_keys().await;
+    let keys = Keys {
+        login: rig.login.clone(),
+        host: made.expect("keys").host,
+    };
     let other = Order {
         tag: stranger.clone(),
         name: "other".to_owned(),
@@ -131,10 +135,8 @@ async fn another_server_at_the_address_is_never_used() {
         region: server.region.clone(),
         capacity: server.capacity,
         end: server.reserved_end,
-        keys: Keys {
-            login: rig.login.clone(),
-            host: made.expect("keys").host,
-        },
+        boot: boot(&stranger, &keys, None),
+        keys,
     };
     let other = rig.fake.start(&other).await.expect("started");
     // The connection went with its server.

@@ -10,13 +10,17 @@ use jiff::SignedDuration;
 
 use crate::rig::{HOURS, Rig, request};
 
-const START: [&str; 9] = [
+const START: [&str; 13] = [
     "start.recorded",
     "start.proof-written",
     "start.keys-made",
     "start.asked",
     "start.id-written",
     "start.pending",
+    "host-key.made",
+    "host-key.known",
+    "host-key.used",
+    "host-key.seen",
     "start.answered",
     "start.marked",
     "start.proved",
@@ -90,7 +94,8 @@ async fn a_start_killed_at_any_step_leaves_nothing_behind() {
                 rig.life().end(&id).await.map(drop).expect("ended")
             }
             (
-                "start.asked" | "start.id-written" | "start.pending" | "start.answered",
+                "start.asked" | "start.id-written" | "start.pending" | "host-key.made"
+                | "host-key.known" | "host-key.used" | "host-key.seen" | "start.answered",
                 [Outcome::Ended],
             ) => {}
             // Its proof had passed and only the record did not say so.

@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# See the same feature of anyrig-providers.
+aws = ["anyrig-providers/aws"]
+
 [dependencies]
 anyrig-access.workspace = true
 anyrig-base.workspace = true

@@ -1,0 +1,176 @@
+//! Amazon Web Services, with its servers of EC2.
+//!
+//! The requests are made and signed here, without AWS's own library, because that one takes minutes to build and
+//! makes the program several times as large, for the dozen calls that are needed.
+//!
+//! A server is started with one request that names everything: its tags, that turning itself off ends it, and
+//! that its disk goes with it. Whether AWS took that over is read back from AWS and never assumed.
+
+#[cfg(all(feature = "only-here", not(debug_assertions)))]
+compile_error!("This build asks only this computer. It is for tests, and this is a release build");
+
+mod call;
+mod end;
+mod http;
+mod login;
+mod price;
+mod refused;
+mod server;
+mod sign;
+mod start;
+mod xml;
+
+use std::{path::PathBuf, time::Duration};
+
+use anyrig_base::clock::Clock;
+use anyrig_provider_contract::{
+    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider,
+};
+use anyrig_types::id::RecordId;
+use async_trait::async_trait;
+use jiff::Timestamp;
+
+pub use http::Place;
+pub use login::Logins;
+
+use call::{Again, Caller, param};
+use http::Client;
+use login::Login;
+use server::{Id, Known, PROVED, STATE};
+
+pub const NAME: &str = "aws";
+/// The rights that a login needs for everything here, and no other, as a policy of IAM.
+pub const POLICY: &str = include_str!("../policy.json");
+/// The user that Ubuntu's image has, and where its ssh answers.
+const USER: &str = "ubuntu";
+const PORT: u16 = 22;
+
+/// How to reach one account.
+pub struct Settings {
+    /// The name of the profile in AWS's own files.
+    pub profile: String,
+    /// Those of the person who runs this, when none are named. They are looked for with the first request.
+    pub logins: Option<Logins>,
+    pub place: Place,
+    /// The folder where the public price list is kept for a day.
+    pub prices: PathBuf,
+    pub clock: Box<dyn Clock>,
+    /// How long one request is asked again while AWS says that there are too many.
+    pub patience: Duration,
+}
+
+pub struct Aws {
+    caller: Caller,
+    prices: PathBuf,
+}
+
+impl Aws {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            caller: Caller {
+                client: Client::new(settings.place),
+                login: Login::new(settings.profile, settings.logins),
+                clock: settings.clock,
+                patience: settings.patience,
+            },
+            prices: settings.prices,
+        }
+    }
+}
+
+#[async_trait]
+impl Provider for Aws {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn profile(&self) -> Option<&str> {
+        Some(&self.caller.login.profile)
+    }
+
+    fn abilities(&self) -> Abilities {
+        Abilities {
+            starts_and_ends: true,
+            own_end: OwnEnd::ByTimerInside,
+            end_moves: true,
+            // The disk goes with the server, and that is a part of the proof.
+            bills_after_own_end: false,
+            takes_keys: true,
+        }
+    }
+
+    async fn account_id(&self) -> Result<String, Failure> {
+        Ok(self.caller.account().await?)
+    }
+
+    async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        Ok(self.caller.prices(&self.prices, region).await?.offers())
+    }
+
+    async fn start(&self, order: &Order) -> Result<Machine, Failure> {
+        self.start_server(order).await
+    }
+
+    async fn may_start(&self, order: &Order) -> Result<(), Failure> {
+        self.try_start(order).await
+    }
+
+    async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure> {
+        let found = self.caller.tagged(region, tag.as_str()).await?;
+        Ok(found.iter().map(|server| server.machine(region)).collect())
+    }
+
+    async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
+        let id = Id::read(id)?;
+        Ok(match self.caller.server(id).await? {
+            Known::Server(server) if server.is_there() => Some(server.machine(id.region)),
+            _ => None,
+        })
+    }
+
+    async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {
+        let Known::Server(server) = self.caller.server(Id::read(id)?).await? else {
+            return Ok(None);
+        };
+        let host = server.address.clone().filter(|_| server.is_there());
+        let address = |host: String| {
+            // It goes into the file that ssh reads.
+            if host.parse::<std::net::IpAddr>().is_err() {
+                let why = format!("AWS says that the server's address is {host:?}");
+                return Err(Failure::new(FailureKind::NoAnswer, why));
+            }
+            Ok(Address {
+                host,
+                port: PORT,
+                user: USER.to_owned(),
+            })
+        };
+        host.map(address).transpose()
+    }
+
+    async fn ends_when_off(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
+        Ok(self.caller.ends_when_off(Id::read(id)?, parts).await?)
+    }
+
+    async fn mark_proved(&self, id: &str) -> Result<(), Failure> {
+        let id = Id::read(id)?;
+        let params = vec![
+            param("ResourceId.1", id.instance),
+            param("Tag.1.Key", STATE),
+            param("Tag.1.Value", PROVED),
+        ];
+        // The same tag twice is the same tag.
+        self.caller
+            .ec2(id.region, "CreateTags", &params, Again::WhenBusy)
+            .await?;
+        Ok(())
+    }
+
+    async fn end(&self, id: &str, parts: &[String]) -> Result<(), Failure> {
+        self.caller.end(Id::read(id)?, parts).await
+    }
+
+    async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure> {
+        Ok(self.caller.is_gone(Id::read(id)?, parts, since).await?)
+    }
+}
