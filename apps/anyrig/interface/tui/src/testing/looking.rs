@@ -19,7 +19,8 @@ fn the_types_are_asked_for_once_and_found_by_name_and_by_need() {
     bench.fake.rent_more_types();
     // The first answer came before there were more.
     bench.keys("r");
-    assert_eq!(asked(&bench, &Ask::Types), 2);
+    assert_eq!(asked(&bench, &Ask::Types { again: false }), 1);
+    assert_eq!(asked(&bench, &Ask::Types { again: true }), 1);
     for words in [
         "c7g.8xlarge",
         "64 GiB",
@@ -53,7 +54,8 @@ fn the_types_are_asked_for_once_and_found_by_name_and_by_need() {
     // Coming back asks nobody again.
     bench.key(Tab);
     bench.key(BackTab);
-    assert_eq!(asked(&bench, &Ask::Types), 2);
+    assert_eq!(asked(&bench, &Ask::Types { again: false }), 1);
+    assert_eq!(asked(&bench, &Ask::Types { again: true }), 1);
     assert_eq!((bench.orders(), bench.fake.starts()), (0, 0));
 }
 
@@ -190,4 +192,23 @@ fn the_project_file_in_force_stands_on_the_form_and_goes_with_the_start() {
     }
     bench.stage.shows("The project file cannot be used");
     bench.stage.shows("`host`");
+}
+
+/// The words are the question on these two pages, so nobody is asked while they are typed.
+#[test]
+fn a_job_is_asked_about_once_its_words_are_whole() {
+    let mut bench = Bench::new(SIZE, "catalog/choose");
+    bench.fake.rent_more_types();
+    let choices = |bench: &Bench| {
+        let all = bench.asked.iter();
+        all.filter(|ask| matches!(ask, Ask::Choose(_))).count()
+    };
+    bench.stage.shows("write what the job needs");
+    bench.keys("/cpus=32,mem=64G 1h");
+    assert_eq!(choices(&bench), 0);
+    bench.key(Enter);
+    assert_eq!(choices(&bench), 1);
+    bench.stage.shows("c7g.8xlarge in");
+    bench.stage.shows("Next best");
+    assert_eq!((bench.orders(), bench.fake.starts()), (0, 0));
 }

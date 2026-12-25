@@ -84,6 +84,9 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    /// It has Spot prices, strangers' machines and a second region.
+    #[serde(default)]
+    pub(crate) has_market: bool,
 }
 
 impl Cloud {
@@ -104,6 +107,7 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            has_market: false,
         }
     }
 

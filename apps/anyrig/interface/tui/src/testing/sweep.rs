@@ -109,6 +109,7 @@ fn what_the_providers_say_never_overflows() {
         }
         [
             ("catalog/types", Answer::Types(Ok(types))),
+            ("catalog/regions", Answer::Regions(Ok(looks::regions()))),
             ("accounts/cloud", Answer::Accounts(Ok(accounts))),
             ("servers/all", Answer::Everything(Ok(all))),
         ]

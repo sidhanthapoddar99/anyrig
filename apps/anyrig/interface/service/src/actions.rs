@@ -149,6 +149,7 @@ pub(crate) fn routes() -> Router<Arc<App>> {
             post(|app, body| act(app, body, |jobs, job: OfJob| Ok(jobs.forget(&job.key)?))),
         )
         .merge(looks())
+        .merge(crate::catalog::routes())
 }
 
 /// What asks the providers and changes nothing. It is a POST too, because it makes this computer log in there.
@@ -169,7 +170,7 @@ fn looks() -> Router<Arc<App>> {
 }
 
 /// Does it on a thread of its own, because a quote asks the provider and waits for its answer.
-async fn act<T: DeserializeOwned + Send + 'static, R: Serialize + Send + 'static>(
+pub(crate) async fn act<T: DeserializeOwned + Send + 'static, R: Serialize + Send + 'static>(
     State(app): State<Arc<App>>,
     body: Sent<T>,
     work: fn(&Jobs, T) -> Result<R, Wrong>,

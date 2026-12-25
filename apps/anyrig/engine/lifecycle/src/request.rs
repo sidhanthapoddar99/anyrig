@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 
 use anyrig_base::random;
-use anyrig_caps::{Room, cost_of};
+use anyrig_caps::{Room, cost_with};
+use anyrig_provider_contract::Offer;
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
-    server::{Account, Capacity, RequestKey, Server, ServerState},
+    server::{Account, Beside, Capacity, RequestKey, Server, ServerState},
 };
 use jiff::SignedDuration;
 
@@ -31,6 +32,9 @@ pub struct Request {
     pub capacity: Capacity,
     /// At least [`SHORTEST`].
     pub time: SignedDuration,
+    /// How much it sends to the internet, when somebody said it. Its price is set aside too, where the provider
+    /// names one.
+    pub traffic_out_gib: Option<u64>,
     /// Refuse when the server could cost more than this until its end.
     pub max_usd: Option<Usd>,
     /// Asking again with the same key gives the same server back.
@@ -48,17 +52,19 @@ pub struct Quote {
     pub most: Option<Usd>,
     /// What would be left of each cap that covers it. Empty when nothing new would start.
     pub rooms: Vec<Room>,
+    /// What the provider says of it now. Nothing when nothing new would start.
+    pub offer: Option<Offer>,
 }
 
 impl Lifecycle<'_> {
     /// Says what a start would do and refuses what a start would refuse. It writes nothing, and asks the
     /// provider only for its prices. All of it can be different a moment later, so the start asks again.
     pub async fn quote(&self, request: &Request) -> Result<Quote, Refusal> {
-        let price = self.price(request).await?;
+        let offer = self.offer(request).await?;
         let proofs = self.home.proofs()?;
         let records = self.store.list(false)?;
         // Which account the login opens is for the start to find out.
-        let mut record = self.plan(request, String::new(), price)?;
+        let mut record = self.plan(request, String::new(), &offer)?;
         if let Some(first) = key::holder(&records, &record) {
             record
                 .account
@@ -74,6 +80,7 @@ impl Lifecycle<'_> {
                 is_reused: true,
                 most,
                 rooms: Vec::new(),
+                offer: None,
             });
         }
         let most = within(&record, request.max_usd)?;
@@ -83,11 +90,12 @@ impl Lifecycle<'_> {
             is_reused: false,
             most: Some(most),
             rooms,
+            offer: Some(offer),
         })
     }
 
-    /// What the provider wants for an hour of what is asked for. Refuses a request that no server fits.
-    pub(crate) async fn price(&self, request: &Request) -> Result<Usd, Refusal> {
+    /// What the provider offers for what is asked for, with its price. Refuses a request that no server fits.
+    pub(crate) async fn offer(&self, request: &Request) -> Result<Offer, Refusal> {
         if let Some(key) = &request.key {
             key::check(key)?;
         }
@@ -125,7 +133,6 @@ impl Lifecycle<'_> {
             .find(|offer| {
                 offer.server_type == request.server_type && offer.capacity == request.capacity
             })
-            .map(|offer| offer.price_per_hour)
             .ok_or_else(|| {
                 Refusal::new(
                     Cause::WrongRegion,
@@ -143,7 +150,7 @@ impl Lifecycle<'_> {
         &self,
         request: &Request,
         account_id: String,
-        price_per_hour: Usd,
+        offer: &Offer,
     ) -> Result<Record, Refusal> {
         let now = self.clock.now();
         let end = now
@@ -172,7 +179,8 @@ impl Lifecycle<'_> {
                 region: request.region.clone(),
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
-                price_per_hour,
+                price_per_hour: offer.price_per_hour,
+                beside: beside(offer, request),
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,
@@ -186,14 +194,20 @@ impl Lifecycle<'_> {
     }
 }
 
+/// What this offer costs beside its hours, for what is asked for. An amount that is too large to count becomes the
+/// largest there is, so that no cap lets it through.
+fn beside(offer: &Offer, request: &Request) -> Beside {
+    let traffic = offer.more.traffic_out_per_gib.zip(request.traffic_out_gib);
+    Beside {
+        least: offer.more.least,
+        traffic: traffic.map(|(each, gib)| Usd::from_micros(each.micros().saturating_mul(gib))),
+    }
+}
+
 /// The most that a server costs until the end that money is set aside for.
 pub(crate) fn most(record: &Record) -> Result<Usd, Refusal> {
     let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
-    cost_of(
-        server.price_per_hour,
-        record.created_at,
-        server.reserved_end,
-    )
+    cost_with(server, record.created_at, server.reserved_end)
 }
 
 /// The same, once it is known to pass no limit that came with the request.

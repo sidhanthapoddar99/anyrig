@@ -97,7 +97,7 @@ pub struct Wrong {
 }
 
 /// The texts of the fields. An empty one was left out, and the config fills it in.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Form {
     pub account: String,
@@ -216,6 +216,8 @@ impl Form {
             region,
             capacity: self.capacity.unwrap_or(Capacity::OnDemand),
             time: read(Field::Time, &self.time, given::time)?,
+            // The form has no field for it.
+            traffic_out_gib: None,
             max_usd: read(Field::MaxUsd, &self.max_usd, given::dollars)?,
             key: None,
             name: read(Field::Name, &self.name, given::name)?,

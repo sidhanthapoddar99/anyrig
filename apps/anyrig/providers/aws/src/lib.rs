@@ -110,7 +110,13 @@ impl Provider for Aws {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        Ok(self.caller.prices(&self.prices, region).await?.offers())
+        let prices = self.caller.prices(&self.prices, region, false).await?;
+        Ok(prices.offers())
+    }
+
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        let prices = self.caller.prices(&self.prices, region, true).await?;
+        Ok(prices.offers())
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {

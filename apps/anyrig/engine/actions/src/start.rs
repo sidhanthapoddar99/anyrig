@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 use anyrig_base::random;
 use anyrig_config::{Account, Config};
 use anyrig_lifecycle::{Lifecycle, Progress, Quote, Request, Started, Stop};
+use anyrig_provider_contract::Offer;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
     money::Usd,
     record::{Body, Record},
     server::Capacity,
-    words::{clean, cost, price},
+    words::{clean, cost, plain, price},
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -19,6 +20,7 @@ use serde::Serialize;
 
 use crate::{
     CapLeft, Engine, Settled,
+    choose::{Chosen, quoted},
     engine::View,
     find,
     form::{Field, Wrong},
@@ -38,6 +40,8 @@ pub struct Wanted {
     pub region: Option<String>,
     pub capacity: Capacity,
     pub time: Option<SignedDuration>,
+    /// How much it sends to the internet, so that money is set aside for that too.
+    pub traffic_out_gib: Option<u64>,
     /// Refuse when it could cost more than this until its end.
     pub max_usd: Option<Usd>,
     pub key: Option<String>,
@@ -74,12 +78,19 @@ pub struct Rented {
     pub reserved_end: Timestamp,
     /// The most it can cost until that end. Nothing when it cannot be told.
     pub most_it_can_cost: Option<Usd>,
+    /// What an hour still costs after its own end, until anyrig deletes it. It is not in the most that it can
+    /// cost. Nothing for a server that was there already.
+    pub after_end_per_hour: Option<Usd>,
+    /// What the provider says of a stranger's machine. Nothing for a server that was there already.
+    pub host: Option<String>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
     /// The other open servers with the same name, so that only an ID tells them apart.
     pub same_name: Vec<RecordId>,
     /// What earlier programs had left halfway. A plan settles nothing.
     pub settled: Vec<Settled>,
+    /// Why it runs there, when anyrig chose the place. Nothing when a person named everything.
+    pub chosen: Option<Chosen>,
     /// The computer that asked for it.
     pub requester: NodeId,
     #[serde(skip)]
@@ -130,7 +141,7 @@ pub async fn agreed(
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.
-fn ended_meanwhile(why: Refusal) -> Refusal {
+pub(crate) fn ended_meanwhile(why: Refusal) -> Refusal {
     if why.cause != Cause::CapReached {
         return why;
     }
@@ -171,10 +182,6 @@ impl Wanted {
                  --need cpus=8,mem=32G",
             )
         })?;
-        let hours = config.project.as_ref().and_then(|project| project.hours);
-        let hours = hours.map_or(config.defaults.hours, |most| {
-            most.min(config.defaults.hours)
-        });
         let labels = given::labels(&self.labels).map_err(|refusal| Wrong {
             field: Some(Field::Labels),
             refusal,
@@ -191,13 +198,32 @@ impl Wanted {
             server_type,
             region,
             capacity: self.capacity,
-            time: self
-                .time
-                .unwrap_or(SignedDuration::from_hours(hours.into())),
+            time: self.time.unwrap_or_else(|| usual_time(config)),
+            traffic_out_gib: self.traffic_out_gib,
             max_usd: self.max_usd,
             key: self.key.clone(),
         };
         Ok((name, request))
+    }
+
+    /// What it is called and found by, as options for a command that a person copies.
+    pub fn options(&self) -> String {
+        let one = |option: &str, value: &Option<String>| {
+            let value = value.as_ref();
+            value.map(|its| format!(" --{option} {}", quoted(its)))
+        };
+        let words = [
+            one("key", &self.key),
+            one("name", &self.name),
+            one("description", &self.description),
+            one("project", &self.project),
+        ];
+        let labels = self.labels.iter();
+        let labels = labels.map(|(name, value)| {
+            let label = format!("{name}={value}");
+            format!(" --label {}", quoted(&label))
+        });
+        words.into_iter().flatten().chain(labels).collect()
     }
 
     /// The name of the account that pays, and the region where it runs.
@@ -243,6 +269,15 @@ impl Wanted {
     }
 }
 
+/// How long a server runs when nobody says. A project can only make it shorter.
+pub(crate) fn usual_time(config: &Config) -> SignedDuration {
+    let hours = config.project.as_ref().and_then(|project| project.hours);
+    let hours = hours.map_or(config.defaults.hours, |most| {
+        most.min(config.defaults.hours)
+    });
+    SignedDuration::from_hours(hours.into())
+}
+
 /// Such as "t3.small-k7qm". Random letters, because two programs may start at the same moment.
 fn made_up(server_type: &str) -> Result<String, Refusal> {
     const LETTERS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -258,7 +293,7 @@ impl Rented {
             proved_end: None,
             most_it_can_cost: quote.most,
             caps: quote.rooms.into_iter().map(CapLeft::from).collect(),
-            ..Self::of(quote.record, account, engine)?
+            ..Self::of(quote.record, account, engine)?.with(quote.offer)
         })
     }
 
@@ -278,8 +313,32 @@ impl Rented {
             most_it_can_cost: started.most,
             caps: started.rooms.into_iter().map(CapLeft::from).collect(),
             settled,
-            ..Self::of(started.record, account, engine)?
+            ..Self::of(started.record, account, engine)?.with(started.offer)
         })
+    }
+
+    /// The same with what its provider says of it beside the price.
+    fn with(self, offer: Option<Offer>) -> Self {
+        let more = offer.map(|offer| offer.more).unwrap_or_default();
+        Self {
+            after_end_per_hour: more.after_end_per_hour,
+            host: more.host.as_deref().map(plain),
+            ..self
+        }
+    }
+
+    /// The same with the reason for its place, when anyrig chose it.
+    pub fn because(self, chosen: Option<&Chosen>) -> Self {
+        Self {
+            chosen: chosen.cloned(),
+            ..self
+        }
+    }
+
+    /// The reason as a line of its own, or nothing.
+    pub fn why(&self) -> String {
+        let reason = self.chosen.as_ref().map(|its| format!("{}\n", its.reason));
+        reason.unwrap_or_default()
     }
 
     fn of(record: Record, account: String, engine: &Engine) -> Result<Self, Refusal> {
@@ -307,8 +366,11 @@ impl Rented {
             proved_end: server.proved_end,
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
+            after_end_per_hour: None,
+            host: None,
             caps: Vec::new(),
             settled: Vec::new(),
+            chosen: None,
             requester: record.requester,
             view: engine.view(),
         })
@@ -329,7 +391,12 @@ impl Rented {
             Capacity::OnDemand => "on demand",
             Capacity::Spot => "spot, so the provider may take it back at any time",
         };
-        let mut lines = vec![("Server", self.name.clone())];
+        let chosen = self.chosen.as_ref();
+        let mut lines: Vec<_> = chosen
+            .map(|its| ("Why there", its.reason.clone()))
+            .into_iter()
+            .collect();
+        lines.push(("Server", self.name.clone()));
         if !self.description.is_empty() {
             lines.push(("What for", self.description.clone()));
         }
@@ -338,6 +405,11 @@ impl Rented {
             ("Where", format!("{} at {}", self.region, self.provider)),
             ("Account", self.account.clone()),
         ]);
+        lines.extend(self.host.iter().map(|host| ("Whose machine", host.clone())));
+        lines.extend(self.after_end_per_hour.map(|after| {
+            let after = price(after);
+            ("After its end", format!("{after} until anyrig deletes it"))
+        }));
         lines.extend(self.project.iter().map(|name| ("Project", name.clone())));
         if !self.labels.is_empty() {
             let labels = self.labels.iter();

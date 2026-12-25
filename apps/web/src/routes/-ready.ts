@@ -1,6 +1,7 @@
 // The pages that work, by their address in the menu. A test holds this list to the menu's own.
 import type { ComponentType } from "react";
 import type { PageProps } from "@/lib/page-props";
+import { Choose } from "@/modules/choose";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
@@ -10,8 +11,10 @@ import { Limits } from "@/modules/limits";
 import { OnTheAccounts } from "@/modules/on-the-accounts";
 import { Overview } from "@/modules/overview";
 import { OwnServers } from "@/modules/own-servers";
+import { PriceHistory } from "@/modules/prices";
 import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
+import { RegionsPage } from "@/modules/regions";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
@@ -30,6 +33,9 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "spending/cost": Cost,
   "spending/limits": Limits,
   "catalog/types": Types,
+  "catalog/regions": RegionsPage,
+  "catalog/prices": PriceHistory,
+  "catalog/choose": Choose,
   "accounts/cloud": CloudAccounts,
   "accounts/own-servers": OwnServers,
   "nodes/this-computer": ThisComputer,

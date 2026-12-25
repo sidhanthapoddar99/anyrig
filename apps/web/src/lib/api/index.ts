@@ -12,6 +12,20 @@ export {
   start,
   stopJob,
 } from "./actions";
+export {
+  type Chosen,
+  chooseMachine,
+  type JobSearch,
+  listPrices,
+  listRegions,
+  type Machine,
+  type Prices,
+  type PriceSearch,
+  type PriceView,
+  type Region,
+  type Regions,
+  type Skipped,
+} from "./catalog";
 export { asServiceError, type Refusal, ServiceError } from "./client";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {

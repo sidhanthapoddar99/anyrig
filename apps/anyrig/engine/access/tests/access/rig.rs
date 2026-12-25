@@ -19,7 +19,7 @@ use anyrig_types::{
     cause::Refusal,
     id::NodeId,
     record::{Body, RECORD_VERSION, Record, Run},
-    server::{Account, Capacity, Server, ServerState},
+    server::{Account, Beside, Capacity, Server, ServerState},
 };
 use jiff::SignedDuration;
 
@@ -195,6 +195,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             server_type: TYPE.to_owned(),
             capacity: Capacity::OnDemand,
             price_per_hour: PRICE,
+            beside: Beside::default(),
             reserved_end: end,
             proved_end: Some(end),
             started_at: Some(machine.started_at),

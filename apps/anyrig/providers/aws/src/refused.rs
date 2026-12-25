@@ -69,7 +69,8 @@ pub(crate) fn refused(right: &str, answer: &Answer) -> Refused {
         .split("Encoded authorization failure message")
         .next();
     let message = message.unwrap_or_default().trim();
-    let mut failure = Failure::new(kind, format!("AWS refused {right}: {code}: {message}"));
+    let shown = nameless(message);
+    let mut failure = Failure::new(kind, format!("AWS refused {right}: {code}: {shown}"));
     if kind == Kind::NotAllowed {
         let right = missing(message).unwrap_or(right);
         failure = failure.with_fix(format!(
@@ -124,6 +125,22 @@ fn missing(message: &str) -> Option<&str> {
     let (_, rest) = message.split_once("perform: ")?;
     let right = rest.split_whitespace().next()?;
     right.contains(':').then_some(right)
+}
+
+/// The message without the names of things in the account. Each one holds the number of the account and often the
+/// name of a person, and a refusal is kept beside the price list and shown on pages.
+fn nameless(message: &str) -> String {
+    const LEFT_OUT: &str = "(left out)";
+    let is_number = |part: &str| part.len() == 12;
+    let words = message.split_whitespace().map(|word| {
+        let mut digits = word.split(|c: char| !c.is_ascii_digit());
+        match word.split_once("arn:") {
+            Some((before, _)) => format!("{before}{LEFT_OUT}"),
+            None if digits.any(is_number) => LEFT_OUT.to_owned(),
+            None => word.to_owned(),
+        }
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 fn kind(status: u16, code: &str) -> Kind {
@@ -239,15 +256,18 @@ mod tests {
 
     #[test]
     fn a_missing_right_is_named_and_the_coded_text_is_not_shown() {
-        let message = "You are not authorized to perform this operation. User: arn:aws:iam::1:user/x is not \
-                       authorized to perform: ec2:CreateTags on resource: arn. Encoded authorization failure \
-                       message: AbCdEf";
+        let message = "You are not authorized to perform this operation. User: arn:aws:iam::123456789012:user/ann \
+                       is not authorized to perform: ec2:CreateTags on resource: \
+                       arn:aws:ec2:us-east-1:123456789012:instance/* in account 123456789012. Encoded \
+                       authorization failure message: AbCdEf";
         let refused = refused(
             "ec2:RunInstances",
             &answer(403, &ec2("UnauthorizedOperation", message)),
         );
         assert_eq!(refused.failure.kind, Kind::NotAllowed);
-        assert!(!refused.failure.message.contains("AbCdEf"));
+        for hidden in ["AbCdEf", "123456789012", "ann"] {
+            assert!(!refused.failure.message.contains(hidden), "{hidden}");
+        }
         let fix = refused.failure.fix.expect("a fix");
         assert!(fix.contains("ec2:CreateTags"), "{fix}");
     }

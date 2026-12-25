@@ -9,6 +9,7 @@
 mod cloud;
 mod doors;
 mod inside;
+mod market;
 mod provider;
 mod trouble;
 mod types;
@@ -27,6 +28,10 @@ pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
 pub const REGION: &str = "nowhere-1";
+/// A second region. It rents nothing before [`Fake::open_market`].
+pub const ELSEWHERE: &str = "elsewhere-1";
+/// A region that is not turned on for the account.
+pub const OFF: &str = "far-off-1";
 /// The one type it rents, and its price for an hour, disk included. It is the type that the help's examples
 /// ask for, so that a test can follow them word for word.
 pub const TYPE: &str = "t3.small";
@@ -232,6 +237,11 @@ impl Fake {
     /// From now on it rents more than the one type, and the cheapest of them says nothing about itself.
     pub fn rent_more_types(&self) {
         self.with(|cloud| cloud.rents_more = true);
+    }
+
+    /// From now on it also has Spot prices, machines of strangers and a second region.
+    pub fn open_market(&self) {
+        self.with(|cloud| cloud.has_market = true);
     }
 
     /// Somebody starts a server of their own, without any tag of anyrig.

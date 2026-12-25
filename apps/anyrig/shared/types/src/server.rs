@@ -58,6 +58,17 @@ pub struct RequestKey {
     pub time: SignedDuration,
 }
 
+/// What a server costs beside its hours. Nothing where the provider or the request did not say it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Beside {
+    /// The least that its start costs, however short it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub least: Option<Usd>,
+    /// For all that somebody said it sends to the internet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<Usd>,
+}
+
 /// The server part of a record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Server {
@@ -71,6 +82,8 @@ pub struct Server {
     pub server_type: String,
     pub capacity: Capacity,
     pub price_per_hour: Usd,
+    #[serde(flatten)]
+    pub beside: Beside,
     /// The latest end that money is reserved for.
     #[schemars(with = "String")]
     pub reserved_end: Timestamp,

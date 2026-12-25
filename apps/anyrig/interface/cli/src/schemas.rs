@@ -7,16 +7,19 @@ use std::{collections::BTreeMap, env, fs, path::Path};
 
 use anyrig_actions::{
     accounts::{self, Checked},
+    choose::{Chosen, UseOwn},
     covers,
     end::Downed,
     everything::{Holding, Whose},
     extend::Extended,
     form::{Field, paid},
     jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
-    need::SHORT,
+    prices::Prices,
+    regions::Regions,
     start::Rented,
     types::{Listing, Offered},
 };
+use anyrig_catalog::need::SHORT;
 use anyrig_config::Project;
 use anyrig_inventory::view::{Snapshot, Span};
 use anyrig_service::{Entered, Live, PAGES, Pages};
@@ -45,9 +48,11 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 31] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
+        ("up-own-server", schema_for!(Envelope<UseOwn>)),
+        ("choose", schema_for!(Envelope<Chosen>)),
         ("ps", schema_for!(Envelope<Listed>)),
         ("extend", schema_for!(Envelope<Extended>)),
         ("down", schema_for!(Envelope<Downed>)),
@@ -58,6 +63,8 @@ fn the_schema_files_match_the_answers() {
         ("status", schema_for!(Envelope<Ready>)),
         ("status-policy", schema_for!(Envelope<Rights>)),
         ("types", schema_for!(Envelope<Listing>)),
+        ("regions", schema_for!(Envelope<Regions>)),
+        ("prices", schema_for!(Envelope<Prices>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
         ("config-show", schema_for!(Envelope<Settings>)),

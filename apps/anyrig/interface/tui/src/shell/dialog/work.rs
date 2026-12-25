@@ -1,6 +1,7 @@
 //! The boxes for a server: a value of its form, the whole start, more time, and its end.
 
-use anyrig_actions::{jobs::Job, need::SHORT};
+use anyrig_actions::jobs::Job;
+use anyrig_catalog::need::SHORT;
 use anyrig_inventory::view::Limit;
 use anyrig_types::words::clean;
 use ratatui::text::{Line, Span};

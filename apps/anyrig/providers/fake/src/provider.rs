@@ -1,22 +1,22 @@
 //! The fake cloud behind the interface that every provider fills in.
 
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Failure, FailureKind, Machine, Market, Offer, Order, OwnEnd, Provider, Seen,
 };
-use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
+use anyrig_types::id::RecordId;
 use async_trait::async_trait;
 use jiff::Timestamp;
 
 use crate::{
     Fake, NAME, REGION, TYPE,
     cloud::Cloud,
+    market,
     trouble::{Operation, Trouble, lost_answer},
-    types,
 };
 
 impl Fake {
     /// Runs one call, with whatever trouble waits for it.
-    async fn call<T>(
+    pub(crate) async fn call<T>(
         &self,
         on: Operation,
         act: impl FnOnce(&mut Cloud, Option<Trouble>) -> T + Send,
@@ -66,26 +66,12 @@ impl Provider for Fake {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        self.call(Operation::Offers, |cloud, _| {
-            let times = if cloud.is_dearer { 2 } else { 1 };
-            if region != REGION {
-                return Vec::new();
-            }
-            let offer = |kind: types::Kind| Offer {
-                server_type: kind.name.to_owned(),
-                region: REGION.to_owned(),
-                capacity: Capacity::OnDemand,
-                price_per_hour: Usd::from_micros(kind.price.micros() * times),
-                specs: kind.specs,
-                as_of: cloud.now,
-                more: anyrig_provider_contract::More::default(),
-            };
-            types::all(cloud.rents_more)
-                .into_iter()
-                .map(offer)
-                .collect()
-        })
-        .await
+        self.call(Operation::Offers, |cloud, _| market::offers(cloud, region))
+            .await
+    }
+
+    fn market(&self) -> Option<&dyn Market> {
+        Some(self)
     }
 
     async fn may_start(&self, _order: &Order) -> Result<(), Vec<Failure>> {

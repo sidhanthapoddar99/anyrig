@@ -14,18 +14,24 @@ use serde::Serialize;
 
 use super::{Fact, Jobs, Search, Shared};
 use crate::{
-    CapLeft, Engine, end,
+    ANY, CapLeft, Engine,
+    choose::Chosen,
+    end,
     extend::{Extended, later},
     find,
     form::{Field, Form, Wrong, read},
-    given, run,
+    given, project, run,
     start::Rented,
-    types::{Offered, sort},
+    types::{self, Filter, Offered, SortBy, sort},
 };
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct StartQuote {
     pub plan: Rented,
+    /// Where it should run and why, when the form left that to anyrig.
+    pub chosen: Option<Chosen>,
+    /// The form with that place in it. The start has to carry this one, so that nothing is chosen again.
+    pub form: Option<Form>,
     /// The price, the end and what is left of each cap, in words.
     pub facts: Vec<Fact>,
     /// Everything about it, for the question whether to start it.
@@ -79,6 +85,7 @@ impl Shared {
 impl Jobs {
     /// What the start of this form would do. A refusal says which field is the reason.
     pub fn quote_start(&self, form: &Form) -> Result<StartQuote, Wrong> {
+        let (form, chosen) = self.0.filled(form)?;
         let config = self.0.config()?;
         let (account, request) = form.wanted(&config)?.request(&config)?;
         let login = &config.accounts[&account];
@@ -105,8 +112,10 @@ impl Jobs {
             let most = quote
                 .most
                 .ok_or_else(|| Refusal::internal("Nobody can tell what this start costs"))?;
-            let plan = Rented::planned(quote, account, &engine)?;
+            let plan = Rented::planned(quote, account, &engine)?.because(chosen.as_ref());
             Ok(StartQuote {
+                form: chosen.is_some().then_some(form),
+                chosen,
                 facts: Fact::all(plan.numbers(CapLeft::short)),
                 all: Fact::all(plan.all(CapLeft::short)),
                 same_name: plan.same_name(),
@@ -120,8 +129,23 @@ impl Jobs {
     /// The types that a start from here could have with this account and region, cheapest first. What nobody knows
     /// of a type never fits a need.
     pub fn offers(&self, search: &Search) -> Result<Vec<Offered>, Wrong> {
-        let need = search.filter()?.need;
+        let filter = search.filter()?;
+        let need = filter.need.clone();
         let config = self.0.config()?;
+        if search.account.trim() == ANY {
+            // Every account that may pay here. The one that does is chosen once the type is known.
+            let all = Filter {
+                account: None,
+                ..filter
+            };
+            let (providers, home) = (self.0.providers, &self.0.home);
+            let mut all = types::list(providers, home, &config, &all, types::LIMIT)?;
+            all.types.retain(|one| {
+                let account = config.accounts.get(&one.account);
+                account.is_some_and(|its| project::may_pay(&config, &one.account, its).is_ok())
+            });
+            return Ok(all.types);
+        }
         let named = Form {
             // The type is what this helps to find, so an empty one is no mistake here.
             server_type: "any".to_owned(),
@@ -144,7 +168,7 @@ impl Jobs {
             need.is_none_or(|need| need.fits(&one.specs, one.price_per_hour))
         };
         let mut offers: Vec<_> = its.filter(fits).collect();
-        sort(&mut offers);
+        sort(&mut offers, SortBy::Price);
         Ok(offers)
     }
 

@@ -2,7 +2,7 @@ use anyrig_base::{files, random};
 use anyrig_types::{
     money::Usd,
     record::{RECORD_VERSION, Reservation, Run},
-    server::{Account, Capacity, Server, ServerState},
+    server::{Account, Beside, Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp};
 use serde_json::json;
@@ -101,6 +101,7 @@ impl Rig {
                 server_type: "c7a.4xlarge".to_owned(),
                 capacity: Capacity::OnDemand,
                 price_per_hour: usd("2"),
+                beside: Beside::default(),
                 reserved_end: at(end),
                 proved_end: Some(at(end)),
                 started_at: Some(at(started)),
@@ -133,6 +134,7 @@ impl Rig {
                 server_type: "c7a.4xlarge".to_owned(),
                 capacity: Capacity::OnDemand,
                 price_per_hour: usd("2"),
+                beside: Beside::default(),
                 reserved_end: at("2026-12-01T22:00:00Z"),
                 proved_end: None,
                 started_at: started.map(at),

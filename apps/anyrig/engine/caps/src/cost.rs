@@ -14,11 +14,21 @@ use crate::too_large;
 /// what is set aside must never be less than what is written down in the end.
 const LEAST: SignedDuration = SignedDuration::from_hours(1);
 
-/// What a server of this price costs from `from` to `to`. It is the one sum behind what is set aside for a
-/// server, what it shows while it runs, and what is written down when it is gone.
+/// What a server of this price costs from `from` to `to`.
 pub fn cost_of(price: Usd, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
     price
         .per_hour_for(to.duration_since(from).max(LEAST))
+        .ok_or_else(too_large)
+}
+
+/// What this server costs from `from` to `to`, with what it costs beside its hours. It is the one sum behind what
+/// is set aside for a server, what it shows while it runs, and what is written down when it is gone. Nobody counts
+/// what it did send, so all the traffic that money was set aside for counts as sent.
+pub fn cost_with(server: &Server, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
+    let hours = cost_of(server.price_per_hour, from, to)?;
+    hours
+        .max(server.beside.least.unwrap_or_default())
+        .checked_add(server.beside.traffic.unwrap_or_default())
         .ok_or_else(too_large)
 }
 
@@ -53,7 +63,7 @@ impl Cost {
                 to: from,
             });
         } else {
-            cost_of(server.price_per_hour, from, to).ok()?
+            cost_with(server, from, to).ok()?
         };
         Some(Self { amount, from, to })
     }

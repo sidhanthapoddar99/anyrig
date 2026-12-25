@@ -1,7 +1,7 @@
 //! Giving a running server more time.
 
 use anyrig_base::steps;
-use anyrig_caps::{Room, cost_of};
+use anyrig_caps::{Room, cost_with};
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -182,7 +182,7 @@ impl Lifecycle<'_> {
         let old_end = server.proved_end.unwrap_or(server.reserved_end);
         server.reserved_end = server.reserved_end.max(end);
         let from = server.started_at.unwrap_or(now);
-        let most = cost_of(server.price_per_hour, from, server.reserved_end)?;
+        let most = cost_with(server, from, server.reserved_end)?;
         record.changed_at = now;
         let mut adds = Usd::ZERO;
         let rooms = self.room(proofs, records, &record, |book| {

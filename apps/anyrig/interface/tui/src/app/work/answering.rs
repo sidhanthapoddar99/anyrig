@@ -26,7 +26,10 @@ impl App {
                 sure.stage = Stage::Sent;
                 let ask = Ask::Start {
                     key: sure.key.clone(),
-                    form: self.desk.form.form.clone(),
+                    form: match &sure.quote.form {
+                        Some(filled) => filled.clone(),
+                        None => self.desk.form.form.clone(),
+                    },
                     most: sure.quote.most,
                     project: sure.quote.project.clone(),
                 };

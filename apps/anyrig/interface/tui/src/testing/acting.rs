@@ -413,8 +413,12 @@ fn leaving_while_a_start_runs_asks_first_and_ctrl_c_twice_leaves() {
 fn a_type_can_be_found_in_the_list_and_the_account_and_how_it_is_paid_are_steps() {
     let mut bench = at("servers/start");
     bench.stage.shows("work, your default");
+    // Before the accounts stands the word that leaves the choice to anyrig.
+    bench.key(Right);
+    assert_eq!(bench.stage.app.desk.form.form.account, "any");
     bench.key(Right);
     bench.stage.shows("play");
+    bench.key(Left);
     bench.key(Left);
     bench.key(Down);
     bench.key(Enter);

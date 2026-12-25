@@ -21,6 +21,9 @@ pub enum Operation {
     MarkProved,
     End,
     IsGone,
+    Regions,
+    /// The past of a Spot price.
+    Prices,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -63,6 +63,19 @@ pub fn time(text: &str) -> Result<SignedDuration, String> {
         .ok_or_else(|| "write it such as 2h, 90m or 1h30m".to_owned())
 }
 
+/// How much is sent to the internet, in GiB. `100G` and `100GB` are the same here, because providers mean the same.
+pub fn traffic(text: &str) -> Result<u64, String> {
+    let how = || "write it as an amount with its unit, such as 100G or 2T".to_owned();
+    let digits = text.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let gib = match text[digits.len()..].to_ascii_lowercase().as_str() {
+        "g" | "gb" | "gib" => 1,
+        "t" | "tb" | "tib" => 1024,
+        _ => return Err(how()),
+    };
+    let amount = digits.trim_end().parse::<u64>().ok();
+    amount.and_then(|its| its.checked_mul(gib)).ok_or_else(how)
+}
+
 pub fn dollars(text: &str) -> Result<Usd, String> {
     Usd::parse(text)
         .ok_or_else(|| "write it as an amount of US dollars, such as 5 or 0.75".to_owned())

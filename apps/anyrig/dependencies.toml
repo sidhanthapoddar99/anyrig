@@ -44,23 +44,27 @@ anyrig-access = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider
 # crash tests start, extend and end servers on it, and once more on the stand-in for AWS, whose servers end by
 # a timer inside. One test holds a start against what the faces show.
 anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-aws-stand-in", "dev:anyrig-inventory"]
+# It keeps what the providers said of their types, regions and prices, and asks none of them. The rule for where
+# a job runs is in it too, and is given everything, so each case is a test. It stands above the actions, because
+# they ask the providers and hand each answer over.
+anyrig-catalog = ["anyrig-types", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-base"]
 # What a person asks for, around the lifecycle: what was left out, what it would do in numbers and words, what
 # they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
 # providers in, so the engine still names none.
-anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "anyrig-catalog", "dev:anyrig-fake"]
 # What is kept, run, rented together, billed, offered and used. Each owns its own tables, names no provider and
 # leaves every start and every end to the lifecycle, so that the rules about money stay in one place.
 anyrig-storage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
-anyrig-catalog = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.
-# Its tests start, extend and end servers of the fake provider through the screen.
-anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
+# Its tests start, extend and end servers of the fake provider through the screen. The catalog brings the words of a
+# need, which the person types there.
+anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-catalog", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
 # A page sends back the project file that it saw with a price, and the config says what stands in one. Its tests
 # start servers on the fake provider and look into the records afterwards.
 anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]

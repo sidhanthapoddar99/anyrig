@@ -1,11 +1,16 @@
 //! The types of server that the accounts can have, with what each has and costs.
 
 use anyrig_actions::{
+    choose::Machine,
     form::paid,
-    need::{Need, SHORT},
     types::{Listing, Offered},
 };
-use anyrig_types::{server::Capacity, words::clean};
+use anyrig_catalog::need::{Need, SHORT};
+use anyrig_types::{
+    server::Capacity,
+    words::{self, clean},
+};
+use jiff::SignedDuration;
 
 use super::{Cx, Details, View, asked};
 use crate::{
@@ -48,7 +53,13 @@ fn accounts(listing: &Listing) -> impl Iterator<Item = Item> {
     listing.asked.iter().map(|one| {
         let account = clean(&one.account);
         if let Some(why) = &one.problem {
-            let words = format!("▲ {account} has no list. {}. {}", why.message, why.fix);
+            let has = match &one.age {
+                Some(age) => {
+                    format!("has a list that is {age} old, because its provider did not answer")
+                }
+                None => "has no list".to_owned(),
+            };
+            let words = format!("▲ {account} {has}. {}. {}", why.message, why.fix);
             return Item::Words(words, Role::Bad);
         }
         let region = one.region.as_deref().unwrap_or("no region");
@@ -106,7 +117,7 @@ fn entry(one: &Offered) -> Entry {
                 Some(_) => Cell::words(&one.has.arch, Role::Dim),
                 None => Cell::missing(&one.has.arch),
             },
-            Cell::number(price(one), one.price_per_hour.micros(), Role::Text),
+            Cell::number(price(one), one.price_now().micros(), Role::Text),
             Cell::words(&one.account, Role::Dim),
             Cell::words(&one.region, Role::Dim),
         ],
@@ -116,9 +127,14 @@ fn entry(one: &Offered) -> Entry {
 
 /// The provider can take a spot server back, so its price never stands there without that word.
 fn price(one: &Offered) -> String {
-    match one.capacity {
-        Capacity::OnDemand => one.price.clone(),
-        Capacity::Spot => format!("{} spot", one.price),
+    let price = words::price(one.price_now());
+    let price = match one.capacity {
+        Capacity::OnDemand => price,
+        Capacity::Spot => format!("{price} spot"),
+    };
+    match &one.old {
+        Some(age) => format!("{price}, {age} ago"),
+        None => price,
     }
 }
 
@@ -135,7 +151,7 @@ pub(super) fn details(wanted: &str, cx: &Cx<'_>) -> Option<Details> {
     let (listing, _) = cx.desk.looks.types.said.as_ref()?;
     let one = listing.types.iter().find(|one| id(one) == wanted)?;
     let fact = |name, words: &str| Item::Fact(name, clean(words), Role::Text);
-    let items = vec![
+    let mut items = vec![
         fact("CPUs", &one.has.cpus),
         fact("Memory", &one.has.memory),
         fact("GPU", &one.has.gpus),
@@ -145,10 +161,34 @@ pub(super) fn details(wanted: &str, cx: &Cx<'_>) -> Option<Details> {
         fact("Account", &format!("{} at {}", one.account, one.provider)),
         fact("Region", &one.region),
     ];
-    let how = format!(
-        "anyrig up --type {} --account {} --region {} --for 2h",
-        one.server_type, one.account, one.region
-    );
+    if let Some(age) = &one.old {
+        items.push(fact(
+            "Price from",
+            &format!("{age} ago, and nobody answered since"),
+        ));
+    }
+    if let Some(host) = &one.host {
+        items.push(fact("Whose machine", host));
+    }
+    if let Some(after) = one.after_end_per_hour {
+        let after = format!("{} until anyrig deletes it", words::price(after));
+        items.push(fact("After its end", &after));
+    }
+    if let Some(until) = one.until {
+        items.push(fact("Let until", &cx.times.when(until, cx.now)));
+    }
+    if let Some(price) = one.traffic_out_per_gib {
+        items.push(fact("Traffic out", &format!("{price} for a GiB")));
+    }
+    let machine = Machine {
+        account: Some(one.account.clone()),
+        region: Some(one.region.clone()),
+        server_type: Some(one.server_type.clone()),
+        capacity: Some(one.capacity),
+        ..Machine::default()
+    };
+    let how = machine.command(SignedDuration::from_hours(2));
+    let how = how.unwrap_or_default();
     let start = vec![
         Item::Words(clean(&how), Role::Text),
         Item::Words(

@@ -21,7 +21,7 @@ These bind every agent on every change.
 - A provider's "I do not know this server" is no proof that it is gone while its start is recent, because AWS says so of servers that run. `is_gone` gets the moment of the start for that.
 - An `anyrig.toml` in a project's folder is hostile until it is checked, because it comes with a cloned repo. It can only make less of what the person's own config allows: providers, a region, dollars a day, hours, a name and labels. An account, an address, a command or an unknown key refuses the whole file, and nothing starts or gets a later end from that folder until it is corrected. Looking and ending always work.
 - A program starts a server only where an `anyrig.toml` is in force, because the project then said so. A person at a terminal needs none.
-- `anyrig ps --all`, `types` and `status` only look. They write no record and offer no way to end what this computer did not start.
+- `anyrig ps --all`, `types`, `regions`, `prices`, `choose` and `status` only look. They write no record and offer no way to end what this computer did not start.
 - Never edit `~/.ssh/config`. Never send a `.env` file to a server.
 
 ### Code
@@ -32,7 +32,11 @@ These bind every agent on every change.
 - Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.
 - Both screens show only what `engine/inventory/` works out, and never add up a cost themselves, because two sums would show two numbers for one thing.
 - What counts against a cap is added up only in `engine/caps/`, for the screens and for a start alike, because a screen must never show room that a start does not find. Whoever sets money aside asks the caps inside the same change of the database that writes it down, because two starts would otherwise find the same room. The dollars a day of a project are one more cap there, and never stand in for a cap of the person's own.
-- What a provider does not say of a type is shown as unknown and never fits a need, because a guess would rent the wrong machine. `engine/actions/src/need.rs` decides it for every way in.
+- What a provider does not say of a type is shown as unknown and never fits a need, because a guess would rent the wrong machine. `engine/catalog/src/need.rs` decides it for every way in.
+- A search takes a list of types from this computer while it is fresh, and always shows its age, because hundreds of pages for each search would only meet the provider's limit. A start never takes its price from there: it asks the provider. An old list whose provider does not answer can be looked at and never chosen from.
+- Where a job runs is decided once, in `engine/catalog/src/choosing/`, which asks nobody and reads nothing. The person's own servers come first, then the credit that is lost soonest, then the lowest price. Only a quote chooses, and the start carries what it chose, because a person says yes to one machine and one price. A start that fails takes no other machine by itself.
+- The account that pays never changes silently: without a name it is `defaults.account`, and only the word `any`, or no default at all, lets anyrig choose it.
+- Only the service reads prices by itself, once a list is old and at most once an hour, for the accounts in the config, and `catalog.refresh` turns that off.
 - Several accounts are asked at once through `engine/actions/src/ask.rs`, each with a limit, because one silent provider would hold up all. Only questions go that way, never a change, because nobody hears how a late one went.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.

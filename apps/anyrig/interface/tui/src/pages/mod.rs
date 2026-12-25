@@ -3,14 +3,17 @@
 
 mod accounts;
 mod catalog;
+pub(crate) mod choose;
 mod help;
 mod holdings;
 pub(crate) mod jobs;
 mod node;
 mod overview;
 mod planned;
+pub(crate) mod prices;
 mod problems;
 mod project;
+mod regions;
 mod runs;
 mod server;
 mod servers;
@@ -111,7 +114,10 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
         ("spending", "limits") => spending::limits(cx),
-        ("catalog", _) => catalog::types(cx),
+        ("catalog", "types") => catalog::types(cx),
+        ("catalog", "regions") => regions::regions(cx),
+        ("catalog", "prices") => prices::prices(cx),
+        ("catalog", "choose") => choose::choose(cx),
         ("accounts", "cloud") => accounts::cloud(cx),
         ("accounts", "own-servers") => accounts::own_servers(cx),
         ("nodes", _) => node::this_computer(cx),

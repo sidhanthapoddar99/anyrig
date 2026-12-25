@@ -36,6 +36,8 @@ const server = z.object({
   still_reserved: maybe(usd),
   requester: z.string(),
   mine: z.boolean(),
+  /** Why it ran there, when anyrig chose the place. */
+  chosen_because: maybe(z.string()),
 });
 
 const run = z.object({

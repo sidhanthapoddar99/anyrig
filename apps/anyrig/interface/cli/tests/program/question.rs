@@ -166,6 +166,7 @@ fn the_help_alone_is_enough() {
         "history --since 7d",
         "status",
         "types --need cpus=8,mem=32G",
+        "regions",
         "config show",
     ] {
         assert!(all.contains(&format!("anyrig {example}\n")), "{example}");

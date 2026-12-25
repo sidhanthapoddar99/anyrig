@@ -13,7 +13,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     money::Usd,
     record::{Body, Copy, CopyOutcome, Direction, RECORD_VERSION, Record, Reservation, Run},
-    server::{Account, Capacity, Server, ServerState},
+    server::{Account, Beside, Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -251,6 +251,7 @@ impl Samples<'_> {
                 Capacity::OnDemand
             },
             price_per_hour: price,
+            beside: Beside::default(),
             reserved_end: at(times.end),
             proved_end: proved.then(|| at(times.end)),
             started_at: Some(at(times.started)),

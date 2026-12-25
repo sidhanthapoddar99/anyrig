@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_actions::jobs::{Job, Jobs, Search};
+use anyrig_actions::jobs::{Job, Jobs, RegionSearch, Search};
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_types::cause::Refusal;
 use serde_json::Value;
@@ -73,7 +73,19 @@ pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
         Ask::End { key, ids, typed } => begun(jobs.end(&key, &ids, &typed)),
         Ask::Stop(key) => Answer::Told(jobs.stop(&key).map(drop)),
         Ask::Forget(key) => Answer::Told(jobs.forget(&key)),
-        Ask::Types => Answer::Types(jobs.types(&Search::default())),
+        Ask::Types { again } => Answer::Types(jobs.types(&Search {
+            refresh: again,
+            ..Search::default()
+        })),
+        Ask::Regions { again } => Answer::Regions(jobs.regions(&RegionSearch {
+            refresh: again,
+            ..RegionSearch::default()
+        })),
+        Ask::Prices(search) => Answer::Prices(jobs.prices(&search)),
+        Ask::Choose(search) => {
+            let chosen = jobs.choose(&search).map(Box::new);
+            Answer::Chosen(chosen.map_err(|wrong| wrong.refusal))
+        }
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::Everything => Answer::Everything(jobs.everything()),
     }

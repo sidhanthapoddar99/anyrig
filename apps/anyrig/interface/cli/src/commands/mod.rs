@@ -1,5 +1,6 @@
 //! One file for each command.
 
+pub(crate) mod choose;
 pub(crate) mod config;
 pub(crate) mod down;
 pub(crate) mod everything;
@@ -7,9 +8,11 @@ pub(crate) mod exec;
 pub(crate) mod extend;
 pub(crate) mod history;
 pub(crate) mod last;
+pub(crate) mod prices;
 pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
+pub(crate) mod regions;
 pub(crate) mod serve;
 pub(crate) mod ssh;
 pub(crate) mod status;
@@ -70,6 +73,12 @@ fn inventory() -> Result<Inventory, Refusal> {
 fn config(home: &Home) -> Result<Config, Refusal> {
     let place = Place::here()?;
     Config::read(&home.config(), PROVIDERS.names)?.in_project(Some(&place), PROVIDERS.names)
+}
+
+/// The same for a command that only looks. A project file with an error stops no look, and then it narrows nothing.
+fn looking_config(home: &Home) -> Result<Config, Refusal> {
+    let own = Config::read(&home.config(), PROVIDERS.names)?;
+    Ok(config(home).unwrap_or(own))
 }
 
 /// A damaged note about updates hides nothing else, and `anyrig update` says what is wrong with it.

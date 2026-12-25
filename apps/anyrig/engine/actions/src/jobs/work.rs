@@ -17,7 +17,9 @@ use super::{
     handle::{Failed, Finished, Handle},
 };
 use crate::{
-    Engine, end,
+    Engine,
+    choose::Chosen,
+    end,
     extend::Extended,
     find::Server,
     form::Wrong,
@@ -36,11 +38,12 @@ pub(super) const EXTEND_STEPS: [&str; 1] =
 pub(super) fn start(
     handle: &Handle,
     config: Config,
-    account: &str,
+    (account, chosen): (&str, Option<&Chosen>),
     request: Request,
     seen: Usd,
 ) -> Result<Finished, Failed> {
     handle.at(0);
+    let limit = request.max_usd;
     let home = handle.shared.home.clone();
     let login = &config.accounts[account];
     let provider = (handle.shared.providers.open)(&login.provider, &login.profile, home.root());
@@ -71,11 +74,21 @@ pub(super) fn start(
         }
         steps::reached("up.agreed");
         let started = start::agreed(&life, request, &quote, &handle.stop).await?;
-        Rented::done(started, account.to_owned(), settled, &engine)
+        if let Some(chosen) = chosen
+            && let Err(why) = chosen.keep(&engine, &started)
+        {
+            // The server runs, so the note about it may not take the answer away.
+            let note = format!("Why it runs there was not kept: {}", why.message);
+            handle.change(|job| job.notes.push(note));
+        }
+        Ok(Rented::done(started, account.to_owned(), settled, &engine)?.because(chosen))
     });
     let rented = done.map_err(|why: Refusal| Failed {
         left: left_of_a_start(&engine, handle),
-        wrong: Wrong::told(why),
+        wrong: Wrong::told(match chosen {
+            Some(chosen) => chosen.failed(&engine, why, limit),
+            None => why,
+        }),
     })?;
     Ok(Finished {
         title: match rented.outcome {

@@ -165,6 +165,12 @@ fn machine(server: &ServerView) -> Block {
         ),
         maybe("Project", server.project.as_deref(), "none"),
     ];
+    items.extend(
+        server
+            .chosen_because
+            .as_deref()
+            .map(|why| text("Why there", why)),
+    );
     if !server.description.is_empty() {
         items.push(text("Description", &server.description));
     }

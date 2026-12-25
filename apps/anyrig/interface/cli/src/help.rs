@@ -16,6 +16,9 @@ const GROUPS: [(&str, &[Example]); 5] = [
         &[
             ("status", "anyrig status"),
             ("types", "anyrig types --need cpus=8,mem=32G"),
+            ("choose", "anyrig choose --need cpus=8,mem=32G --for 4h"),
+            ("regions", "anyrig regions"),
+            ("prices", "anyrig prices t3.small"),
         ],
     ),
     (

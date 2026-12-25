@@ -9,9 +9,12 @@
 
 mod ask;
 mod engine;
+mod lists;
+mod places;
 mod room;
 
 pub mod accounts;
+pub mod choose;
 pub mod end;
 pub mod everything;
 pub mod extend;
@@ -19,10 +22,12 @@ pub mod find;
 pub mod form;
 pub mod given;
 pub mod jobs;
-pub mod need;
+pub mod prices;
 pub mod project;
+pub mod regions;
 pub mod start;
 pub mod types;
 
 pub use engine::{Engine, Open, Providers, Settled, Settling, run};
+pub use lists::{ANY, Asking};
 pub use room::{CapLeft, covers};

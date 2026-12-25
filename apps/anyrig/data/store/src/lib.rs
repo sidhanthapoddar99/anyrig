@@ -1,6 +1,7 @@
 //! The one database: every record anyrig keeps, in SQLite's shared mode, so the service, the terminal
 //! UI and the command line can use it at the same time.
 
+pub mod catalog;
 mod migrate;
 mod rows;
 

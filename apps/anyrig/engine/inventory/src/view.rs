@@ -111,6 +111,8 @@ pub struct ServerView {
     /// The computer that asked for it, and whether that is this one.
     pub requester: NodeId,
     pub mine: bool,
+    /// Why it ran there, when anyrig chose the place. The prices and the credits of that day are gone later.
+    pub chosen_because: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

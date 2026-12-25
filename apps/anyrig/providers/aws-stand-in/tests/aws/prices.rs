@@ -73,6 +73,10 @@ async fn the_list_is_kept_for_a_day_and_no_longer() {
     rig.fake.pass_time(SignedDuration::from_hours(23));
     assert_eq!(rig.again().offers(REGION).await, Ok(first.clone()));
     assert_eq!(rig.stand_in.asked().len(), asked, "nobody was asked");
+    let anew = rig.again().offers_anew(REGION).await.expect("offers");
+    assert!(rig.stand_in.asked().len() > asked, "somebody wants it anew");
+    assert!(anew.iter().all(|offer| offer.as_of == rig.fake.now()));
+    rig.fake.pass_time(SignedDuration::from_hours(23));
     rig.fake.raise_price();
     rig.fake.pass_time(SignedDuration::from_hours(2));
     let dearer = rig.again().offers(REGION).await.expect("offers");

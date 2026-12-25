@@ -108,12 +108,19 @@ fn amount(text: &str) -> Option<u64> {
 }
 
 impl Caller {
-    /// The prices of a region: from the file while they are fresh, and from AWS otherwise.
-    pub(crate) async fn prices(&self, folder: &Path, region: &str) -> Result<Prices, Refused> {
+    /// The prices of a region: from the file while they are fresh, and from AWS otherwise. With `is_anew` the file
+    /// does not count.
+    pub(crate) async fn prices(
+        &self,
+        folder: &Path,
+        region: &str,
+        is_anew: bool,
+    ) -> Result<Prices, Refused> {
         let region = known(region)?;
         let file = place(folder, region);
         let now = self.clock.now();
-        if let Some(kept) = read(&file).filter(|kept| kept.region == region)
+        if !is_anew
+            && let Some(kept) = read(&file).filter(|kept| kept.region == region)
             && kept.version == VERSION
             && kept.at <= now
             && now < kept.at + KEPT

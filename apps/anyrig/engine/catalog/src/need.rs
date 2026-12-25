@@ -3,9 +3,10 @@
 use std::str::FromStr;
 
 use anyrig_types::{
+    gpu,
     money::Usd,
     specs::{Arch, Specs},
-    words::{count, price},
+    words::{count, is_unseen, price},
 };
 
 /// At least this much of everything that is named, for at most this price.
@@ -14,7 +15,7 @@ pub struct Need {
     pub cpus: Option<u32>,
     pub memory_mib: Option<u64>,
     pub gpus: Option<u32>,
-    /// A part of the GPU's name, in any case.
+    /// The name of a GPU, in any provider's way of writing it, or a part of a name that anyrig does not know.
     pub gpu_model: Option<String>,
     /// Of each GPU.
     pub gpu_memory_mib: Option<u64>,
@@ -96,8 +97,20 @@ fn memory(name: &str, value: &str) -> Result<u64, String> {
     amount.filter(|mib| *mib > 0).ok_or_else(how)
 }
 
+/// Such as `64G`, or `1536M` where it is no whole number of them.
+fn size(mib: u64) -> String {
+    if mib.is_multiple_of(1024) {
+        format!("{}G", mib / 1024)
+    } else {
+        format!("{mib}M")
+    }
+}
+
 fn model(value: &str) -> Result<String, String> {
-    crate::given::word(value).map_err(|why| format!("gpu-model cannot be used: {why}"))
+    if value.is_empty() || value.len() > 100 || value.chars().any(is_unseen) {
+        return Err("gpu-model is the name of a GPU, such as A10G".to_owned());
+    }
+    Ok(gpu::name(value))
 }
 
 impl Need {
@@ -115,10 +128,9 @@ impl Need {
         // A model or a memory only means something with at least one GPU.
         let wants_gpu = self.gpu_model.is_some() || self.gpu_memory_mib.is_some();
         let count = self.gpus.or(wants_gpu.then_some(1));
-        let model = self.gpu_model.as_ref().map(|model| model.to_lowercase());
-        let has_model = model.is_none_or(|need| {
+        let has_model = self.gpu_model.as_ref().is_none_or(|need| {
             let its = gpus.and_then(|gpus| gpus.model.as_ref());
-            its.is_some_and(|its| its.to_lowercase().contains(&need))
+            its.is_some_and(|its| gpu::is_meant(need, its))
         });
         has(self.cpus, specs.cpus)
             && has(self.memory_mib, specs.memory_mib)
@@ -127,6 +139,24 @@ impl Need {
             && has_model
             && self.arch.is_none_or(|need| specs.arch == Some(need))
             && self.price.is_none_or(|most| hour <= most)
+    }
+
+    /// The need as a person writes it, to stand in a command.
+    pub fn written(&self) -> String {
+        let parts = [
+            self.cpus.map(|its| format!("cpus={its}")),
+            self.memory_mib.map(|its| format!("mem={}", size(its))),
+            self.gpus.map(|its| format!("gpu={its}")),
+            self.gpu_model
+                .as_ref()
+                .map(|its| format!("gpu-model={its}")),
+            self.gpu_memory_mib
+                .map(|its| format!("gpu-mem={}", size(its))),
+            self.arch.map(|its| format!("arch={}", its.word())),
+            self.price
+                .map(|its| format!("usd={}", its.to_string().trim_start_matches('$'))),
+        ];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(",")
     }
 
     /// Such as "at least 32 CPUs, 64 GiB, arm64, at most $2.00/h".
@@ -189,7 +219,7 @@ mod tests {
             "cpus=32",
             "cpus=32,mem=64G",
             "mem=64GiB, gpu=4",
-            "gpu-model=a10",
+            "gpu-model=NVIDIA a10g",
             "gpu-mem=24G",
             "arch=amd64",
             "usd=2",
@@ -203,6 +233,8 @@ mod tests {
             "mem=1T",
             "gpu=5",
             "gpu-model=H100",
+            // Another card, although one name begins like the other.
+            "gpu-model=A10",
             "gpu-mem=25G",
             "arch=arm64",
             "usd=1.999999",
@@ -273,6 +305,7 @@ mod tests {
         ] {
             text.parse::<Need>().expect_err(text);
         }
+        assert_eq!(need(HOW).written(), HOW);
         assert_eq!(
             need(HOW).text(),
             "at least 32 CPUs, 64 GiB, 1 GPU, a GPU called A10G, 24 GiB on each GPU, arm64, at most $2.00/h"

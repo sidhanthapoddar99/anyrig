@@ -2,6 +2,7 @@
 //! only on this computer.
 
 mod actions;
+mod catalog;
 mod live;
 mod page;
 mod sign_in;
@@ -132,6 +133,7 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let app = Arc::new(app);
     let watching = tokio::spawn(live::watch_the_home(app.clone()));
+    let reading = tokio::spawn(catalog::keep_it_new(app.clone()));
     let stopped = app.clone();
     let served = axum::serve(listener, router(app))
         .with_graceful_shutdown(async move {
@@ -140,6 +142,7 @@ pub async fn run(
         })
         .await;
     watching.abort();
+    reading.abort();
     served
 }
 

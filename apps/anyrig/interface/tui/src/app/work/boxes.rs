@@ -3,9 +3,9 @@
 use anyrig_actions::{
     form::{Field, Wrong},
     jobs::EndQuote,
-    need::Need,
     types::Offered,
 };
+use anyrig_catalog::need::Need;
 use anyrig_types::{cause::Refusal, id::RecordId};
 
 use super::Quote;

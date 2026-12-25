@@ -23,6 +23,7 @@ use crate::{
     form::{Field, Form},
 };
 
+mod catalog;
 mod looks;
 mod projects;
 

@@ -295,6 +295,12 @@ pub trait Provider: Send + Sync {
     /// The types that can be started, with their prices.
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure>;
 
+    /// The same from the provider itself, for somebody who asks for the prices of this moment. A provider that keeps
+    /// a list of its own passes it by here, and every other one has nothing to add.
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        self.offers(region).await
+    }
+
     /// Starts one server, tagged and marked as pending. [`Failure::may_have_happened`] says whether a
     /// server may exist after an error.
     async fn start(&self, order: &Order) -> Result<Machine, Failure>;

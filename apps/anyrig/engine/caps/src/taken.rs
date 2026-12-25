@@ -104,6 +104,15 @@ impl Taken {
 }
 
 impl Taken {
+    /// Refuses when nobody can tell what is left of this cap.
+    pub(crate) fn sure(&self, cap: Usd) -> Result<(), Refusal> {
+        let Some(Doubt { cause, why, fix }) = &self.doubt else {
+            return Ok(());
+        };
+        let message = format!("Nobody can tell what is left of {}: {why}", self.named(cap));
+        Err(Refusal::new(*cause, message, fix))
+    }
+
     /// The refusal for something that costs more than is left.
     fn passed(&self, file: &str, (cap, left): (Usd, Usd), adds: Usd) -> Refusal {
         let (named, key) = (self.named(cap), self.key());
@@ -190,7 +199,12 @@ impl Book<'_> {
     /// runs, so that somebody asks for it again and again. The lower of the person's and the project's hours
     /// holds.
     pub fn check_end(&self, record: &Record, end: Timestamp) -> Result<(), Refusal> {
-        let project = self.config.project_of(record.project.as_deref());
+        self.check_end_in(record.project.as_deref(), end)
+    }
+
+    /// The same for a server of this project that no record stands for yet.
+    pub fn check_end_in(&self, project: Option<&str>, end: Timestamp) -> Result<(), Refusal> {
+        let project = self.config.project_of(project);
         let lower = project.and_then(|its| Some((its.hours?, its.file.as_str())));
         let (most, file) = lower
             .filter(|(hours, _)| *hours < self.config.caps.hours)
@@ -225,10 +239,7 @@ impl Book<'_> {
             .account_of(provider, profile)
             .ok_or_else(|| no_account(provider, profile))?;
         let rows = self.taken()?;
-        let caps: Vec<_> = rows
-            .iter()
-            .filter(|row| row.account.as_deref().is_none_or(|its| its == name))
-            .filter(|row| row.project.is_none() || row.project == record.project)
+        let caps: Vec<_> = Self::covering(&rows, name, record.project.as_deref())
             .filter_map(|row| Some((row, row.cap?)))
             .collect();
         // The one of a project does not count here, because somebody else may have written its file.
@@ -236,11 +247,7 @@ impl Book<'_> {
             return Err(no_cap(name));
         }
         for (row, cap) in &caps {
-            if let Some(Doubt { cause, why, fix }) = &row.doubt {
-                let named = row.named(*cap);
-                let message = format!("Nobody can tell what is left of {named}: {why}");
-                return Err(Refusal::new(*cause, message, fix));
-            }
+            row.sure(*cap)?;
         }
         let rooms: Vec<_> = caps
             .iter()

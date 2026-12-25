@@ -62,6 +62,11 @@ impl Provider for Through {
         self.aws.offers(region).await
     }
 
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        self.any(Operation::Offers)?;
+        self.aws.offers_anew(region).await
+    }
+
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
         self.at_once(Operation::Start)?;
         self.aws.start(order).await

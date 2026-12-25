@@ -1,0 +1,145 @@
+//! Where a job should run, over all accounts, with the reason and the next best.
+
+use anyrig_actions::{
+    choose::{Chosen, Machine, Skipped},
+    given,
+    jobs::{JobSearch, Paid},
+};
+use anyrig_types::{
+    money::Usd,
+    words::{clean, cost},
+};
+
+use super::{Cx, View, asked};
+use crate::{
+    theme::Role,
+    widgets::{Block, Boxed, Cell, Column, Entry, Item, Table},
+};
+
+/// What the typed words ask for. A word with `=` is what the job needs, a time is how long it runs, and `spot`
+/// or `any` is how it may be paid for. Every other word names a type.
+pub(crate) fn search(typed: &str) -> JobSearch {
+    let mut search = JobSearch {
+        // Here a person asks over all accounts. `anyrig choose` keeps to the default one.
+        account: anyrig_actions::ANY.to_owned(),
+        ..JobSearch::default()
+    };
+    for word in typed.split_whitespace() {
+        match word {
+            "spot" => search.capacity = Paid::Spot,
+            "any" => search.capacity = Paid::Any,
+            _ if word.contains('=') => {
+                if !search.need.is_empty() {
+                    search.need.push(',');
+                }
+                search.need.push_str(word.trim_matches(','));
+            }
+            _ if given::time(word).is_ok() => word.clone_into(&mut search.time),
+            _ => word.clone_into(&mut search.server_type),
+        }
+    }
+    search
+}
+
+pub(super) fn choose(cx: &Cx<'_>) -> View {
+    let look = &cx.desk.looks.choose;
+    let how = "Press / and write what the job needs and how long it runs, such as cpus=8,mem=32G 4h. Add spot, or \
+               any for whichever is cheaper. This only looks, over all your accounts.";
+    let mut items = vec![Item::Words(how.to_owned(), Role::Dim)];
+    items.extend(asked(look, "Asking your accounts what they can rent.", cx));
+    let mut blocks = vec![Block::Boxed(Boxed::new("", items))];
+    if let Some((chosen, _)) = &look.said {
+        blocks.push(Block::Boxed(Boxed::new("Best", best(chosen))));
+        blocks.push(Block::Table(left_out(chosen, cx)));
+    }
+    View::of(blocks)
+}
+
+fn known(amount: Option<Usd>) -> String {
+    amount.map_or_else(|| "not known".to_owned(), cost)
+}
+
+fn best(chosen: &Chosen) -> Vec<Item> {
+    let fact = |name, words: String| Item::Fact(name, clean(&words), Role::Text);
+    let machine = &chosen.machine;
+    let mut items = vec![
+        Item::Words(clean(&chosen.reason), Role::Accent),
+        Item::Gap,
+        fact("Machine", machine.name.clone()),
+    ];
+    items.extend(machine.region.clone().map(|region| fact("Region", region)));
+    items.extend([
+        fact("Expected cost", known(chosen.expected)),
+        fact("Most it can cost", known(chosen.most)),
+    ]);
+    items.extend(chosen.command.clone().map(|its| fact("Start it", its)));
+    if let Some(next) = &chosen.next {
+        items.push(fact("Next best", next.says.clone()));
+        items.extend(next.command.clone().map(|its| fact("Start that", its)));
+    }
+    let accounts = chosen.left_out.accounts.iter();
+    let accounts = accounts.map(|one| format!("{}: {}", one.account, one.says));
+    let notes = accounts.chain(chosen.notes.iter().cloned());
+    items.extend(notes.map(|words| Item::Words(clean(&words), Role::Dim)));
+    items
+}
+
+fn left_out(chosen: &Chosen, cx: &Cx<'_>) -> Table {
+    let columns = vec![
+        Column::new("Left out", 16, 34, 0),
+        Column::new("Account", 7, 18, 2),
+        Column::new("Region", 8, 18, 3),
+        Column::new("Cost", 8, 12, 0).right(),
+        Column::new("Why", 12, 24, 0),
+    ];
+    let table = Table::new("What could not run it", columns, "Nothing was left out.");
+    let entry = |(at, one): (usize, &Skipped)| {
+        let Machine {
+            name,
+            account,
+            region,
+            server_type,
+            ..
+        } = &one.machine;
+        let word = |word: &Option<String>| match word {
+            Some(word) => Cell::words(word, Role::Dim),
+            None => Cell::missing("—"),
+        };
+        Entry {
+            id: format!("left-out:{at}"),
+            cells: vec![
+                Cell::words(server_type.as_ref().unwrap_or(name), Role::Text),
+                word(account),
+                word(region),
+                match one.expected {
+                    Some(amount) => Cell::number(cost(amount), amount.micros(), Role::Text),
+                    None => Cell::missing("not known"),
+                },
+                Cell::words(&one.why, Role::Dim),
+            ],
+            also: Vec::new(),
+        }
+    };
+    let rows = chosen.left_out.cheapest.iter().enumerate();
+    // The words are the question here, and nothing to look for in the rows.
+    table
+        .entries(rows.map(entry).collect())
+        .arranged("", cx.sort)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_words_of_a_job_stand_in_any_order() {
+        let job = search("4h cpus=8,mem=32G any gpu=1");
+        assert_eq!(job.need, "cpus=8,mem=32G,gpu=1");
+        assert_eq!((job.time.as_str(), job.capacity), ("4h", Paid::Any));
+        assert_eq!(
+            (job.account.as_str(), job.server_type.as_str()),
+            ("any", "")
+        );
+        assert_eq!(search("t3.small 90m").server_type, "t3.small");
+    }
+}

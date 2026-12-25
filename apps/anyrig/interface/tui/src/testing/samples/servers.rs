@@ -129,6 +129,7 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         }),
         requester: NodeId::from_key_hash(&[7; 32]),
         mine: true,
+        chosen_because: None,
     }
 }
 

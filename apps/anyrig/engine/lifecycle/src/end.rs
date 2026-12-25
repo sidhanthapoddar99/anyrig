@@ -4,7 +4,7 @@ use anyrig_base::{
     proof::{Found, Made, Proof, unreadable},
     steps,
 };
-use anyrig_caps::cost_of;
+use anyrig_caps::cost_with;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -285,7 +285,7 @@ impl Lifecycle<'_> {
         let server = server_mut(record)?;
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
-            (None, Some(started_at)) => cost_of(server.price_per_hour, started_at, gone_at)?,
+            (None, Some(started_at)) => cost_with(server, started_at, gone_at)?,
             (None, None) => Usd::ZERO,
         };
         server.state = ServerState::Gone;

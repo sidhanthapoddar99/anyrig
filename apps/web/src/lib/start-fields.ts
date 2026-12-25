@@ -20,6 +20,9 @@ export const FIELDS = {
   max_usd: { title: "Most to pay", help: "Refuse the start when it could cost more dollars than this until its end." },
 } as const;
 
+/** Stands for all accounts where one is named. anyrig then chooses the best of them. No account can have this name. */
+export const ANY = "any";
+
 export type FieldName = keyof typeof FIELDS;
 export type TextField = Exclude<FieldName, "capacity">;
 

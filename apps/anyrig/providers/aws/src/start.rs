@@ -203,7 +203,7 @@ impl Aws {
             params.push(param("CreditSpecification.CpuCredits", "standard"));
         }
         if order.capacity == Capacity::Spot {
-            let prices = self.caller.prices(&self.prices, region).await?;
+            let prices = self.caller.prices(&self.prices, region, false).await?;
             let most = prices.most(&order.server_type).ok_or_else(|| {
                 let why = format!("{} has no single price in {region}", order.server_type);
                 Failure::new(FailureKind::WrongRegion, why)

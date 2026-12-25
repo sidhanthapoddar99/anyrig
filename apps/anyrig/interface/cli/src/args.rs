@@ -6,8 +6,9 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    choose::Choose, down::Down, exec::Exec, extend::Extend, history::History, prices::Prices,
+    ps::Ps, pull::Pull, push::Push, regions::Regions, ssh::Ssh, status::Status, types::Types,
+    up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -52,6 +53,12 @@ pub(crate) enum Command {
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
+    /// Say which machine fits a job best, over all accounts, and why. It starts nothing
+    Choose(Box<Choose>),
+    /// List the regions of your accounts, which are turned on, and what is known of the types there
+    Regions(Regions),
+    /// Show what a type of server cost over the last 30 days
+    Prices(Prices),
     /// Look at the settings
     Config {
         #[command(subcommand)]

@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use anyrig_base::{files, proof::Proof, random, steps};
 use anyrig_caps::Room;
-use anyrig_provider_contract::{Keys, Machine, Order, OwnEnd};
+use anyrig_provider_contract::{Keys, Machine, Offer, Order, OwnEnd};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -36,6 +36,8 @@ pub struct Started {
     pub most: Option<Usd>,
     /// What is left of each cap that covers it. Empty for a reused one, because it took nothing.
     pub rooms: Vec<Room>,
+    /// What the provider said of it with its price. Nothing for a reused one.
+    pub offer: Option<Offer>,
 }
 
 impl Lifecycle<'_> {
@@ -49,9 +51,9 @@ impl Lifecycle<'_> {
     pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
         let began = Instant::now();
         loop {
-            let price = self.price(request).await?;
+            let offer = self.offer(request).await?;
             let account_id = self.provider.account_id().await?;
-            let record = self.plan(request, account_id, price)?;
+            let record = self.plan(request, account_id, &offer)?;
             let path = self.home.lock(record.id.as_str());
             let lock = self.lock(record.id.as_str())?;
             let first = if stop.is_asked() {
@@ -66,6 +68,7 @@ impl Lifecycle<'_> {
                             record,
                             is_reused: false,
                             rooms,
+                            offer: Some(offer),
                         });
                     }
                     Ok(Reserved::Before(first)) => Ok(first),
@@ -89,6 +92,7 @@ impl Lifecycle<'_> {
                     record,
                     is_reused: true,
                     rooms: Vec::new(),
+                    offer: None,
                 });
             }
         }
