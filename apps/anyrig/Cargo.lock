@@ -148,10 +148,8 @@ dependencies = [
  "async-trait",
  "base64",
  "jiff",
- "ring",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "tokio",
 ]

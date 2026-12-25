@@ -137,7 +137,11 @@ impl Lifecycle<'_> {
                     .then_some(server.reserved_end),
             ),
             keys,
-            wishes: anyrig_provider_contract::Wishes::default(),
+            wishes: anyrig_provider_contract::Wishes {
+                // The money for the whole time is set aside at this price, so nothing dearer may start.
+                most_per_hour: Some(server.price_per_hour),
+                ..anyrig_provider_contract::Wishes::default()
+            },
         };
         let failure = match self.provider.start(&order).await {
             Ok(machine) => return Ok(machine),
