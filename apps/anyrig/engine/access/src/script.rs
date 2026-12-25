@@ -15,7 +15,7 @@ use anyrig_types::{
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.
 const LONGEST: usize = 120 * 1024;
 /// The variable by which everything that a command started is found again.
-const VARIABLE: &str = "ANYRIG_RUN";
+pub(crate) const VARIABLE: &str = "ANYRIG_RUN";
 
 /// How every script begins: the way it prints its marks, which is where the command prints its errors. What
 /// the shell itself would say there about a command that was killed is hidden.
@@ -39,31 +39,65 @@ pub(crate) fn run(
     folder: Option<&OsStr>,
     busy: &[String],
 ) -> Result<String, Refusal> {
-    let mut script = Vec::new();
+    let mut script = opening(secret, folder, busy);
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
-    add(&head(secret));
+    add(&format!("printf '\\000{secret} out\\000'\n"));
+    add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
+    add_words(&mut script, command);
+    script
+        .extend_from_slice(b"; exec \"$@\") 2>&3 3>&-\nc=$?; trap '' PIPE; m \"code $c\"; exit $c");
+    in_one_piece(&script)
+}
+
+/// The script that leaves a command running on the server and ends itself. `body` starts it, and finds its words
+/// in `$@`. It speaks with the same marks as a command, and it begins at most once too.
+pub(crate) fn leave(
+    secret: &str,
+    run: &RecordId,
+    command: &[OsString],
+    folder: Option<&OsStr>,
+    busy: &[String],
+    body: &str,
+) -> Result<String, Refusal> {
+    let mut script = opening(secret, folder, busy);
+    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add(&format!(
+        "printf '\\000{secret} out\\000'\n({VARIABLE}={run}; export {VARIABLE}; set --"
+    ));
+    add_words(&mut script, command);
+    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add(&format!(
+        "\n{body}\n) 2>&3 3>&-\nc=$?; trap '' PIPE; m \"code $c\"; exit $c"
+    ));
+    in_one_piece(&script)
+}
+
+/// How a script for a command begins, until the word to begin has come. It says so and ends while a push moves
+/// files, and when the folder is not there.
+fn opening(secret: &str, folder: Option<&OsStr>, busy: &[String]) -> Vec<u8> {
+    let mut script = head(secret).into_bytes();
     for one in busy {
-        add(&format!(
-            "[ -d {}/placing ] && {{ m moving; exit 1; }}\n",
-            word(one)
-        ));
+        let busy = format!("[ -d {}/placing ] && {{ m moving; exit 1; }}\n", word(one));
+        script.extend_from_slice(busy.as_bytes());
     }
     if let Some(folder) = folder {
-        add("cd -- ");
+        script.extend_from_slice(b"cd -- ");
         script.extend(place(folder));
         script.extend_from_slice(b" || { m no-folder; exit 1; }\n");
     }
-    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
-    add(WAIT);
-    add(&format!("printf '\\000{secret} out\\000'\n"));
-    add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
+    script.extend_from_slice(WAIT.as_bytes());
+    script
+}
+
+fn add_words(script: &mut Vec<u8>, command: &[OsString]) {
     for word in command {
         script.push(b' ');
         script.extend(quoted(word.as_bytes()));
     }
-    script
-        .extend_from_slice(b"; exec \"$@\") 2>&3 3>&-\nc=$?; trap '' PIPE; m \"code $c\"; exit $c");
-    let words = remote(&script);
+}
+
+fn in_one_piece(script: &[u8]) -> Result<String, Refusal> {
+    let words = remote(script);
     if words.len() <= LONGEST {
         return Ok(words);
     }

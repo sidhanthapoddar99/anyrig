@@ -2,6 +2,7 @@
 //! UI and the command line can use it at the same time.
 
 mod migrate;
+mod own;
 mod rows;
 
 use std::{fs::OpenOptions, io, os::unix::fs::OpenOptionsExt, path::Path, time::Duration};
@@ -15,6 +16,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
+pub use own::refused;
 pub use rows::{Damaged, Records, Row};
 
 /// How long a program waits while another one writes. A write takes milliseconds, so a longer wait means

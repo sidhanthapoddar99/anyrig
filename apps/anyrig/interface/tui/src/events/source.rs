@@ -10,7 +10,9 @@ use std::{
 };
 
 use anyrig_actions::jobs::{Job, Jobs, Search};
+use anyrig_base::{home::Home, stop::Asked};
 use anyrig_inventory::{Inventory, view::Snapshot};
+use anyrig_jobs::{JobShown, Tending, Ways};
 use anyrig_types::cause::Refusal;
 use serde_json::Value;
 
@@ -22,6 +24,8 @@ use crate::app::{
 
 /// Nothing is asked for while the person still types. It would only make a provider answer less.
 const PAUSE: Duration = Duration::from_millis(250);
+/// How many jobs a screen takes. The rest is for anyrig jobs --all.
+const MOST_JOBS: usize = 200;
 
 pub(crate) trait Source: Send + Sync + 'static {
     fn read(&self) -> Result<Snapshot, Refusal>;
@@ -35,6 +39,7 @@ pub(crate) trait Source: Send + Sync + 'static {
 pub(crate) struct Own {
     pub(crate) inventory: Inventory,
     pub(crate) jobs: Jobs,
+    pub(crate) ways: Ways,
 }
 
 impl Source for Own {
@@ -47,12 +52,27 @@ impl Source for Own {
     }
 
     fn ask(&self, ask: Ask) -> Answer {
-        ask_of(&self.jobs, ask)
+        match ask {
+            Ask::Background => Answer::Background(background(self.ways, self.inventory.home())),
+            ask => ask_of(&self.jobs, ask),
+        }
     }
 
     fn jobs(&self) -> Vec<Job> {
         self.jobs.list()
     }
+}
+
+/// Looks at every open background job, and gives all of them, the newest first.
+pub(crate) fn background(ways: Ways, home: &Home) -> Result<Vec<JobShown>, Refusal> {
+    let jobs = anyrig_jobs::Jobs::open(ways, home.clone())?;
+    anyrig_actions::run(jobs.tend_all(Tending::default(), &Asked::default()))?;
+    let view = jobs.view(false)?;
+    if let Some(why) = view.damaged.into_iter().next() {
+        return Err(why);
+    }
+    let ids = view.jobs.iter().filter_map(|line| line.id.parse().ok());
+    ids.take(MOST_JOBS).map(|id| jobs.show(&id)).collect()
 }
 
 pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
@@ -76,6 +96,9 @@ pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Types => Answer::Types(jobs.types(&Search::default())),
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::Everything => Answer::Everything(jobs.everything()),
+        Ask::Background => Answer::Background(Err(Refusal::internal(
+            "The background jobs are asked for elsewhere",
+        ))),
     }
 }
 

@@ -13,6 +13,7 @@
 //! - What the command printed, its code and a broken connection are told apart by marks that the server
 //!   sends, never by a guess from `ssh`'s own code.
 
+mod background;
 mod connection;
 mod copy;
 mod end;
@@ -20,7 +21,9 @@ mod host;
 mod host_key;
 mod keys;
 mod marks;
+mod notice;
 mod run;
+mod save;
 mod script;
 mod session;
 mod shell;
@@ -33,12 +36,17 @@ use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
 
+pub use background::{
+    Followed, Following, JobLook, Launch, Launched, Look, SaveSeen, Standing, Step, StoppedJob,
+    hash_of, inside_the_folder,
+};
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
 pub use end::boot;
 pub use host::Host;
 pub use run::{Ends, Ran, Wanted};
+pub use save::{Gate, PIECE, Restored, SAYS_ENDED, SavePlace, Saver, Wire, object};
 pub use tools::check as check_tools;
 
 /// How long each step may take.

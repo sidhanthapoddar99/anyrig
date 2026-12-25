@@ -84,4 +84,48 @@ pub struct Server {
     pub gone_at: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<RequestKey>,
+    #[serde(default, skip_serializing_if = "Taking::is_empty")]
+    pub taking: Taking,
+}
+
+/// What belongs to a server that its provider may take back. Nothing of it is ever said of another one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Taking {
+    /// What an hour cost at the start, where that is less than the most in `price_per_hour`. The cost so far
+    /// goes by this one, and what is set aside goes by the most, because the price can rise meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now_per_hour: Option<Usd>,
+    /// Whether something on it watches for the provider's notice. Nothing when that was never tried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gives_notice: Option<bool>,
+    /// When the provider said that it takes it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
+    pub notice: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_how: Option<EndedHow>,
+}
+
+impl Taking {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Why a server is gone. It never proves that it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum EndedHow {
+    ByItself,
+    ByYou,
+    TakenBack,
+    /// Its provider does not say it.
+    NotKnown,
+}
+
+impl Server {
+    /// What an hour of it counts as in the cost so far.
+    pub fn hour_so_far(&self) -> Usd {
+        self.taking.now_per_hour.unwrap_or(self.price_per_hour)
+    }
 }

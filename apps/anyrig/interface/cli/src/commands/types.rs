@@ -56,7 +56,10 @@ pub(crate) fn run(types: &Types, output: Output) -> Result<(), Refusal> {
     let filter = Filter {
         account: types.account.clone(),
         region: types.region.clone(),
-        capacity: types.capacity.map(How::capacity),
+        capacity: types
+            .capacity
+            .filter(|how| *how != How::Any)
+            .map(How::capacity),
         find: types.find.clone(),
         need: types.need.clone(),
     };

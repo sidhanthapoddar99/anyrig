@@ -36,9 +36,14 @@ impl Output {
         let own = || words.iter().skip(1).take_while(|word| *word != "--");
         Self {
             json: own().any(|word| word == "--json"),
-            is_exec: own()
-                .find(|word| !word.as_encoded_bytes().starts_with(b"-"))
-                .is_some_and(|word| word == "exec"),
+            is_exec: {
+                let mut names = own().filter(|word| !word.as_encoded_bytes().starts_with(b"-"));
+                let first = names.next();
+                // Waiting for a job ends with that job's own code.
+                first.is_some_and(|word| word == "exec")
+                    || (first.is_some_and(|word| word == "jobs")
+                        && names.next().is_some_and(|word| word == "wait"))
+            },
         }
     }
 

@@ -59,6 +59,9 @@ pub struct Fetch<'f> {
     pub from: &'f OsStr,
     /// The new folder or file here. Without one it gets the name that it has on the server.
     pub to: Option<&'f Path>,
+    /// Whether it is the saved work of a job, which goes to another server later. What belongs to this one alone
+    /// then stays there.
+    pub is_save: bool,
 }
 
 /// A pull that is whole.
@@ -117,7 +120,8 @@ impl Host<'_> {
         }
         let most = most(&offered, &to)?;
         progress.expect(offered.bytes);
-        self.fetch(&offered, to, most, progress, asked).await
+        self.fetch(&offered, (to, fetch.is_save), most, progress, asked)
+            .await
     }
 
     /// Looks at what is there, once no push is moving files.
@@ -149,7 +153,7 @@ impl Host<'_> {
     async fn fetch(
         &self,
         offered: &Offered,
-        to: PathBuf,
+        (to, is_save): (PathBuf, bool),
         most: Most,
         progress: &Arc<Progress>,
         asked: &Asked,
@@ -161,7 +165,7 @@ impl Host<'_> {
         let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
         let secret = secret.concat();
         let access = self.access();
-        let send = send(offered, &secret);
+        let send = send(offered, &secret, is_save);
         let mut session = tokio::select! {
             session = access.begin_step(&send) => session?,
             () = asked.reaches(1) => return Err(stopped()),
@@ -187,6 +191,7 @@ impl Host<'_> {
                     let unpack = Unpack {
                         root,
                         only,
+                        is_save,
                         secret,
                         most,
                         progress: &progress,

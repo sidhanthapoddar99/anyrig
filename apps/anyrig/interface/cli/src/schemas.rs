@@ -19,6 +19,7 @@ use anyrig_actions::{
 };
 use anyrig_config::Project;
 use anyrig_inventory::view::{Snapshot, Span};
+use anyrig_jobs::{JobList, JobShown, Tail};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
@@ -33,6 +34,7 @@ use crate::commands::{
     config::Settings,
     exec::Executed,
     history::Past,
+    jobs::{JobStarted, Printed},
     ps::Listed,
     pull::Fetched,
     push::Sent,
@@ -45,7 +47,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 32] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -55,6 +57,11 @@ fn the_schema_files_match_the_answers() {
         ("pull", schema_for!(Envelope<Fetched>)),
         ("exec", schema_for!(Envelope<Executed>)),
         ("history", schema_for!(Envelope<Past>)),
+        ("jobs", schema_for!(Envelope<JobList>)),
+        ("jobs-show", schema_for!(Envelope<JobShown>)),
+        ("jobs-start", schema_for!(Envelope<JobStarted>)),
+        ("jobs-output", schema_for!(Envelope<Printed>)),
+        ("jobs-tail", schema_for!(Envelope<Tail>)),
         ("status", schema_for!(Envelope<Ready>)),
         ("status-policy", schema_for!(Envelope<Rights>)),
         ("types", schema_for!(Envelope<Listing>)),

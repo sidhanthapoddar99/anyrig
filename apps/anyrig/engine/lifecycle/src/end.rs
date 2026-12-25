@@ -11,7 +11,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, CopyOutcome, Record},
-    server::ServerState,
+    server::{EndedHow, ServerState},
 };
 use jiff::Timestamp;
 
@@ -80,6 +80,12 @@ impl Lifecycle<'_> {
         } else {
             self.latest_end(record)?
         };
+        let how = if still_runs {
+            EndedHow::ByYou
+        } else {
+            self.why_gone(&made.id).await
+        };
+        server_mut(record)?.taking.ended_how = Some(how);
         self.close(record, gone_at, None).await?;
         Ok(ended(still_runs))
     }
@@ -285,7 +291,7 @@ impl Lifecycle<'_> {
         let server = server_mut(record)?;
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
-            (None, Some(started_at)) => cost_of(server.price_per_hour, started_at, gone_at)?,
+            (None, Some(started_at)) => cost_of(server.hour_so_far(), started_at, gone_at)?,
             (None, None) => Usd::ZERO,
         };
         server.state = ServerState::Gone;

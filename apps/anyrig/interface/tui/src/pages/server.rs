@@ -2,7 +2,7 @@
 
 use anyrig_inventory::{standing::Standing, view::ServerView};
 use anyrig_types::{
-    server::Capacity,
+    server::{Capacity, EndedHow},
     words::{self, clean},
 };
 
@@ -82,8 +82,21 @@ fn state(server: &ServerView, cx: &Cx<'_>) -> Block {
         items.push(Item::Fact("Gone", whole(gone), Role::Text));
         let ran = words::span(gone.duration_since(server.begin()));
         items.push(Item::Fact("Ran for", ran, Role::Text));
+        items.extend(server.taking.ended_how.map(|how| {
+            let (words, role) = match how {
+                EndedHow::ByItself => ("by itself", Role::Text),
+                EndedHow::ByYou => ("by you", Role::Text),
+                EndedHow::TakenBack => ("its provider took it back", Role::Warn),
+                EndedHow::NotKnown => ("not known", Role::Dim),
+            };
+            Item::Fact("Ended", words.to_owned(), role)
+        }));
     } else {
         items.extend(its_end(server, cx));
+        items.extend(server.taking.notice.map(|at| {
+            let words = format!("{}. What runs on it ends with it", whole(at));
+            Item::Fact("Taken back", words, Role::Bad)
+        }));
     }
     Block::Boxed(Boxed::new("State", items))
 }
@@ -116,7 +129,11 @@ fn its_end(server: &ServerView, cx: &Cx<'_>) -> Vec<Item> {
 fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
     let unknown = || ("not known".to_owned(), Role::Dim);
     let known = |amount| (sum(amount, false), Role::Text);
-    let (cost, role) = server.cost_so_far.map_or_else(unknown, known);
+    let (mut cost, role) = server.cost_so_far.map_or_else(unknown, known);
+    if server.taking.now_per_hour.is_some() && server.cost_so_far.is_some() {
+        // Nobody tells anyrig when the price of a spot server moves.
+        cost += ", at the price of its start";
+    }
     let label = if server.open { "Cost so far" } else { "Cost" };
     let mut items = vec![Item::Fact(label, cost, role)];
     let standing = Standing::of(server, cx.now);
@@ -126,6 +143,10 @@ fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
         items.push(Item::Fact("Final cost", words.to_owned(), Role::Warn));
     }
     let price = words::price(server.price_per_hour);
+    let price = match server.taking.now_per_hour {
+        Some(now) => format!("{}, and never more than {price}", words::price(now)),
+        None => price,
+    };
     items.push(Item::Fact("Price", price, Role::Text));
     if standing != Standing::Gone {
         let (aside, role) = server.still_reserved.map_or_else(unknown, known);

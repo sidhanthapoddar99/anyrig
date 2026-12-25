@@ -200,6 +200,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             started_at: Some(machine.started_at),
             gone_at: None,
             request: None,
+            taking: anyrig_types::server::Taking::default(),
         }),
     };
     (record, login)

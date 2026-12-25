@@ -19,6 +19,13 @@ import { useNow } from "@/lib/stores/clock";
 
 const NOT_KNOWN = "not known";
 
+const ENDED = {
+  "by-itself": "By itself",
+  "by-you": "By you",
+  "taken-back": "Its provider took it back",
+  "not-known": NOT_KNOWN,
+};
+
 /** Everything about one server. */
 export function ServerPage({ id }: { id: string }) {
   const { servers, runs, copies, problems } = useSnapshot();
@@ -89,8 +96,21 @@ function EndAndCost({ server }: { server: Server }) {
         ["Started", <Moment key="started" at={server.started_at} />],
         ["Gone", server.open ? null : <Moment at={server.gone_at} />],
         [proved && isPast ? "Had to end" : "Ends by itself", server.open ? end : null],
-        [server.open ? "Cost so far" : "Cost", server.cost_so_far === null ? NOT_KNOWN : money(server.cost_so_far)],
-        ["Price per hour", price(server.price_per_hour)],
+        [
+          server.open ? "Cost so far" : "Cost",
+          server.cost_so_far === null
+            ? NOT_KNOWN
+            : // Nobody tells anyrig when the price of a spot server moves.
+              money(server.cost_so_far) + (server.taking?.now_per_hour != null ? ", at the price of its start" : ""),
+        ],
+        [
+          "Price per hour",
+          server.taking?.now_per_hour != null
+            ? `${price(server.taking.now_per_hour)}, and never more than ${price(server.price_per_hour)}`
+            : price(server.price_per_hour),
+        ],
+        ["Taken back", server.taking?.notice ? <Moment key="taken" at={server.taking.notice} /> : null],
+        ["Ended", server.taking?.ended_how ? ENDED[server.taking.ended_how] : null],
         [
           "Money set aside",
           server.open ? (

@@ -1,6 +1,6 @@
 //! What the fake cloud holds, and what others do in it.
 
-use anyrig_provider_contract::{Failure, Machine, Order};
+use anyrig_provider_contract::{Failure, Machine, Order, WhyGone};
 use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -84,6 +84,17 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    #[serde(default)]
+    pub(crate) spot: Spot,
+}
+
+/// What it does with servers that it may take back.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Spot {
+    pub(crate) is_rented: bool,
+    pub(crate) has_none_left: bool,
+    /// The servers that it took back.
+    pub(crate) taken: Vec<String>,
 }
 
 impl Cloud {
@@ -104,6 +115,7 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            spot: Spot::default(),
         }
     }
 
@@ -324,6 +336,24 @@ impl Cloud {
             door.shut();
         }
         self.settle();
+    }
+
+    /// The provider takes the server back. Its disk goes with it, unless disks stay.
+    pub(crate) fn take_back(&mut self, id: &str) {
+        self.end_in_console(id);
+        self.spot.taken.push(id.to_owned());
+    }
+
+    pub(crate) fn why_gone(&self, id: &str) -> WhyGone {
+        if self.spot.taken.iter().any(|one| one == id) {
+            return WhyGone::TakenBack;
+        }
+        let its = self.servers.iter().find(|server| server.id == id);
+        if its.is_some_and(|server| server.gone_at.is_some()) {
+            WhyGone::Ended
+        } else {
+            WhyGone::CannotTell(None)
+        }
     }
 
     pub(crate) fn take_tag(&mut self, id: &str) {

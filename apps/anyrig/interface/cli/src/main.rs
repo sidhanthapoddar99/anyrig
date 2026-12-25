@@ -58,6 +58,13 @@ fn run(args: Args, output: Output) -> Result<u8, Refusal> {
     match &args.command {
         Some(Command::Ssh(ssh)) if !args.version => commands::ssh::run(ssh, output),
         Some(Command::Exec(exec)) if !args.version => commands::exec::run(exec, output),
+        Some(Command::Jobs(jobs)) if !args.version => {
+            let code = commands::jobs::run(jobs, output)?;
+            if !jobs.waits() {
+                look::after_a_command(output);
+            }
+            Ok(code)
+        }
         _ => run_here(args, output).map(|()| 0),
     }
 }
@@ -94,7 +101,7 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         }
         Some(Command::Uninstall { purge }) => commands::uninstall::run(purge, output),
         Some(Command::Look) => look::now(),
-        Some(Command::Ssh(_) | Command::Exec(_)) => Err(Refusal::internal(
+        Some(Command::Ssh(_) | Command::Exec(_) | Command::Jobs(_)) => Err(Refusal::internal(
             "This command has an exit code of its own",
         )),
     }

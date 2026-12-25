@@ -121,6 +121,7 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         proved_end: (!is_new).then(|| at(end)),
         reserved_end: at(end),
         gone_at: gone.map(at),
+        taking: anyrig_types::server::Taking::default(),
         cost_so_far: cost,
         most_it_can_cost: most,
         still_reserved: most.filter(|_| gone.is_none()).map(|most| {

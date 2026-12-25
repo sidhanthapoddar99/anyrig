@@ -188,25 +188,7 @@
             "title": "Background jobs",
             "question": "What goes on without a terminal?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "A job goes on when you close the laptop or lose the connection. Its output is kept, and you can come back to it at any time."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Jobs",
-                  "columns": [
-                    "Job",
-                    "Server",
-                    "State",
-                    "Started",
-                    "Took",
-                    "Last line"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {

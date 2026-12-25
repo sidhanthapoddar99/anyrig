@@ -49,7 +49,7 @@ impl Lifecycle<'_> {
     pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
         let began = Instant::now();
         loop {
-            let price = self.price(request).await?;
+            let price = self.offer(request).await?;
             let account_id = self.provider.account_id().await?;
             let record = self.plan(request, account_id, price)?;
             let path = self.home.lock(record.id.as_str());
@@ -148,6 +148,7 @@ impl Lifecycle<'_> {
                 .await);
         }
         steps::reached("start.proved");
+        self.watch_for_notice(&mut record).await;
         if stop.is_asked() {
             return Err(self.end_stopped(&mut record).await);
         }

@@ -105,6 +105,7 @@ impl Copies {
         let fetch = Fetch {
             from: from.as_ref(),
             to: Some(&to),
+            is_save: false,
         };
         let progress = Arc::new(Progress::default());
         self.rig.host().pull(fetch, &progress, asked).await

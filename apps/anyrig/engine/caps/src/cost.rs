@@ -53,9 +53,26 @@ impl Cost {
                 to: from,
             });
         } else {
-            cost_of(server.price_per_hour, from, to).ok()?
+            cost_of(server.hour_so_far(), from, to).ok()?
         };
         Some(Self { amount, from, to })
+    }
+
+    /// The same as it counts against a cap. Nobody tells anyrig that the price of a spot server rose since its
+    /// start, so one that is gone goes on counting with its price on demand, which it never passes. While it is
+    /// open, what is set aside beside its cost already holds that.
+    pub(crate) fn counted(self, server: &Server) -> Option<Self> {
+        let is_known = server.taking.now_per_hour.is_none()
+            || server.started_at.is_none()
+            || server.state != ServerState::Gone;
+        if is_known {
+            return Some(self);
+        }
+        let most = cost_of(server.price_per_hour, self.from, self.to).ok()?;
+        Some(Self {
+            amount: self.amount.max(most),
+            ..self
+        })
     }
 
     /// The part of it that fell before `moment`.

@@ -61,6 +61,11 @@ pub struct Ran {
     pub is_whole: bool,
 }
 
+/// Makes the script for a command from the secret of its marks, its folder and the places where a push would be
+/// moving files.
+pub(crate) type Make<'m> =
+    &'m (dyn Fn(&str, Option<&OsStr>, &[String]) -> Result<String, Refusal> + Sync);
+
 /// How a command went, as far as it can be told from here.
 #[derive(Debug, Default)]
 struct Seen {
@@ -73,7 +78,7 @@ struct Seen {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Stopped {
+pub(crate) enum Stopped {
     /// The server says that nothing of it is left.
     AllGone,
     /// These are left, or nobody knows.
@@ -96,7 +101,11 @@ impl Host<'_> {
         self.settle_runs()?;
         let mut record = self.plan(wanted)?;
         let access = self.access();
-        let begun = self.begin_run(&access, wanted, &record.id);
+        let id = record.id.clone();
+        let make = |secret: &str, folder: Option<&OsStr>, places: &[String]| {
+            script::run(secret, &id, wanted.command, folder, places)
+        };
+        let begun = self.begin_run(&access, wanted.folder, &make);
         let (mut session, runs_in) = tokio::select! {
             begun = begun => begun?,
             // Its script goes when the connection to it does, because the word to begin never comes.
@@ -147,16 +156,16 @@ impl Host<'_> {
     ///
     /// A command waits while a push moves files, and only for that short step. With a folder named it runs
     /// also when that step cannot be finished, because somebody has to be able to look.
-    async fn begin_run(
+    pub(crate) async fn begin_run(
         &self,
         access: &Access,
-        wanted: &Wanted<'_>,
-        id: &RecordId,
+        wanted: Option<&OsStr>,
+        make: Make<'_>,
     ) -> Result<(Session, Option<OsString>), Refusal> {
         let mut has_waited_in_vain = false;
         loop {
             let last = self.last_folder()?;
-            let (folder, busy) = match wanted.folder {
+            let (folder, busy) = match wanted {
                 Some(folder) => (Some(from_the_last(folder, last.as_deref())), last),
                 None => match self.stands().await? {
                     Stands::InTheHome => (None, None),
@@ -168,7 +177,7 @@ impl Host<'_> {
             let places = places.as_ref().map_or(&[][..], |both| &both[..]);
             let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
             let secret = secret.concat();
-            let script = script::run(&secret, id, wanted.command, folder.as_deref(), places)?;
+            let script = make(&secret, folder.as_deref(), places)?;
             match access.begin(&secret, &script).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
@@ -179,7 +188,7 @@ impl Host<'_> {
                     .settle_moving(busy.as_deref().unwrap_or_default(), one, None)
                     .await;
                 match settled {
-                    Err(_) if wanted.folder.is_some() => has_waited_in_vain = true,
+                    Err(_) if wanted.is_some() => has_waited_in_vain = true,
                     settled => settled?,
                 }
             }
@@ -377,7 +386,7 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
 }
 
 impl Access {
-    async fn stop(&self, process: u32, run: &RecordId) -> Stopped {
+    pub(crate) async fn stop(&self, process: u32, run: &RecordId) -> Stopped {
         let mut command = self.ssh();
         Self::remote(&mut command, &script::stop(process, run, self.limits.stop));
         // The script counts in whole seconds, and takes a few more when it has to kill.

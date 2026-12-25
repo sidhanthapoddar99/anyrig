@@ -18,6 +18,7 @@ use anyrig_actions::{
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
+use anyrig_jobs::JobShown;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use jiff::Timestamp;
 
@@ -55,10 +56,12 @@ pub(crate) enum Ask {
     },
     Stop(String),
     Forget(String),
-    /// These three change nothing.
+    /// These change nothing.
     Types,
     Accounts,
     Everything,
+    /// It looks at the servers of the background jobs. What was agreed to when one was started may follow.
+    Background,
 }
 
 /// What it says to that.
@@ -73,6 +76,7 @@ pub(crate) enum Answer {
     Types(Result<Listing, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
+    Background(Result<Vec<JobShown>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

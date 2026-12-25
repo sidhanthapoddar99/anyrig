@@ -62,6 +62,7 @@ pub(crate) fn run(pull: &Pull, output: Output) -> Result<(), Refusal> {
     let fetch = Fetch {
         from: &pull.remote,
         to: pull.local.as_deref(),
+        is_save: false,
     };
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.pull(fetch, &progress, &asked);

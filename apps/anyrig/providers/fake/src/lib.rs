@@ -229,6 +229,21 @@ impl Fake {
         self.with(|cloud| cloud.disks_stay = true);
     }
 
+    /// From now on it rents each type also as Spot, for a third of its price.
+    pub fn rent_spot(&self) {
+        self.with(|cloud| cloud.spot.is_rented = true);
+    }
+
+    /// From now on nobody gets a Spot server, or again when `is_over`.
+    pub fn run_out_of_spot(&self, is_over: bool) {
+        self.with(|cloud| cloud.spot.has_none_left = !is_over);
+    }
+
+    /// It takes the server back at once, and its disk goes with it unless disks stay.
+    pub fn take_back(&self, id: &str) {
+        self.with(|cloud| cloud.take_back(id));
+    }
+
     /// From now on it rents more than the one type, and the cheapest of them says nothing about itself.
     pub fn rent_more_types(&self) {
         self.with(|cloud| cloud.rents_more = true);

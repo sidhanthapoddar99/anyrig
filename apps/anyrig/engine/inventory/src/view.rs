@@ -9,7 +9,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     money::Usd,
     record::{CopyOutcome, Direction},
-    server::{Capacity, ServerState},
+    server::{Capacity, ServerState, Taking},
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -101,6 +101,9 @@ pub struct ServerView {
     pub reserved_end: Timestamp,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
+    /// Its price right now, and what is known of its provider taking it back.
+    #[serde(skip_serializing_if = "Taking::is_empty")]
+    pub taking: Taking,
     /// anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.
     pub cost_so_far: Option<Usd>,
     /// What is reserved for it until its end.

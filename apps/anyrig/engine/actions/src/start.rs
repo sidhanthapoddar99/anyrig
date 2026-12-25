@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 
 use anyrig_base::random;
 use anyrig_config::{Account, Config};
-use anyrig_lifecycle::{Lifecycle, Progress, Quote, Request, Started, Stop};
+use anyrig_lifecycle::{
+    Any, FellBack, Lifecycle, Progress, Quote, Request, Started, StartedAny, Stop,
+};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
     money::Usd,
     record::{Body, Record},
-    server::Capacity,
+    server::{Capacity, Server},
     words::{clean, cost, price},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -65,7 +67,12 @@ pub struct Rented {
     pub region: String,
     pub server_type: String,
     pub capacity: Capacity,
+    /// The most that an hour costs. Money is set aside for this one.
     pub price_per_hour: Usd,
+    /// What an hour of a spot server costs right now. It can rise up to the most.
+    pub now_per_hour: Option<Usd>,
+    /// With either capacity: the spot server that is tried first, or why it is not one.
+    pub spot: Option<SpotFirst>,
     /// When it ends by itself, as the server or its provider was read back to hold. Nothing for a plan.
     #[schemars(with = "Option<String>")]
     pub proved_end: Option<Timestamp>,
@@ -84,6 +91,15 @@ pub struct Rented {
     pub requester: NodeId,
     #[serde(skip)]
     view: View,
+}
+
+/// What became of the wish for a spot server where one on demand would do too.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct SpotFirst {
+    /// What its hour costs right now.
+    pub now_per_hour: Option<Usd>,
+    /// Why there is none.
+    pub why_not: Option<Refusal>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -127,6 +143,28 @@ pub async fn agreed(
             why
         }
     })
+}
+
+/// The same where either capacity will do. Both starts hold to the price that the person saw for one on demand.
+pub async fn agreed_any(
+    life: &Lifecycle<'_>,
+    mut request: Request,
+    any: &Any,
+    stop: &Stop,
+) -> Result<StartedAny, Refusal> {
+    let quote = &any.on_demand;
+    if quote.is_reused {
+        // The one that has the key was asked for with one of the two, and only the same gives it back.
+        let first = quote.record.server().map(|server| server.capacity);
+        request.capacity = first.unwrap_or(request.capacity);
+        let started = agreed(life, request, quote, stop).await?;
+        return Ok(StartedAny {
+            started,
+            fell_back: None,
+        });
+    }
+    request.max_usd = quote.most;
+    life.start_any(&request, stop).await
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.
@@ -304,6 +342,8 @@ impl Rented {
             server_type: server.server_type,
             capacity: server.capacity,
             price_per_hour: server.price_per_hour,
+            now_per_hour: server.taking.now_per_hour,
+            spot: None,
             proved_end: server.proved_end,
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
@@ -312,6 +352,40 @@ impl Rented {
             requester: record.requester,
             view: engine.view(),
         })
+    }
+
+    /// The plan of a start that takes a spot server when there is one. It counts with the price on demand,
+    /// because that is the most that can start.
+    pub fn planned_any(any: Any, account: String, engine: &Engine) -> Result<Self, Refusal> {
+        if any.on_demand.is_reused {
+            return Self::planned(any.on_demand, account, engine);
+        }
+        let spot = match any.spot {
+            Ok(quote) => SpotFirst {
+                now_per_hour: quote.record.server().map(Server::hour_so_far),
+                why_not: None,
+            },
+            Err(why) => SpotFirst {
+                now_per_hour: None,
+                why_not: Some(why),
+            },
+        };
+        Ok(Self {
+            spot: Some(spot),
+            ..Self::planned(any.on_demand, account, engine)?
+        })
+    }
+
+    /// The same once it has started.
+    #[must_use]
+    pub fn fell_back(self, why: Option<FellBack>) -> Self {
+        Self {
+            spot: why.map(|why| SpotFirst {
+                now_per_hour: None,
+                why_not: Some(why.0),
+            }),
+            ..self
+        }
     }
 
     /// Whether it says what a start would do, and nothing has a server yet.
@@ -351,6 +425,24 @@ impl Rented {
                 .iter()
                 .map(|file| ("Project file", file.clone())),
         );
+        match &self.spot {
+            Some(SpotFirst {
+                why_not: Some(why), ..
+            }) => {
+                lines.push(("Spot first", format!("no: {}", clean(&why.message))));
+            }
+            Some(SpotFirst {
+                now_per_hour: Some(now),
+                ..
+            }) => lines.push((
+                "Spot first",
+                format!(
+                    "yes, for {} now. What follows is for one on demand",
+                    price(*now)
+                ),
+            )),
+            _ => {}
+        }
         lines.extend(self.numbers(say));
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));
@@ -362,8 +454,12 @@ impl Rented {
     /// the same caps, so a form can keep their places free.
     pub(crate) fn numbers(&self, say: Say) -> Vec<Line> {
         let most = self.most_it_can_cost;
+        let now = self.now_per_hour.map(|now| {
+            let most = price(self.price_per_hour);
+            format!("{} now, and never more than {most}", price(now))
+        });
         let mut lines = vec![
-            ("Price", price(self.price_per_hour)),
+            ("Price", now.unwrap_or_else(|| price(self.price_per_hour))),
             ("Ends by itself", self.view.when(self.reserved_end)),
             (
                 "Most it can cost",

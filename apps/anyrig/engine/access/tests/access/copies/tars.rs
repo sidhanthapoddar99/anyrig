@@ -120,6 +120,7 @@ async fn twenty_thousand_small_files() {
     let fetch = Fetch {
         from: ".".as_ref(),
         to: Some(&to),
+        is_save: false,
     };
     let progress = Arc::new(Progress::default());
     let pulled = copies

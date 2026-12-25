@@ -71,6 +71,8 @@ pub enum Settling {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// Its provider had taken it back, and its record is closed now.
+    TakenBack,
     /// It may still cost money. The next start tries again.
     Unsettled,
     /// It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.
@@ -210,6 +212,7 @@ impl Engine {
                 Outcome::Fine | Outcome::Busy => return None,
                 Outcome::Ended => (Settling::Ended, None),
                 Outcome::HadEnded => (Settling::HadEnded, None),
+                Outcome::TakenBack => (Settling::TakenBack, None),
                 Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
                 Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
             };
@@ -270,6 +273,7 @@ impl Settled {
                 why.fix
             ),
             (None, Settling::HadEnded) => format!("server {id} had ended by itself"),
+            (None, Settling::TakenBack) => format!("server {id} was taken back by its provider"),
             (None, _) => {
                 format!("server {id} was left halfway by an earlier anyrig, and is ended now")
             }

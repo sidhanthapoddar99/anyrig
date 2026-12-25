@@ -20,7 +20,7 @@ use rustix::fs::{
 use tar::{Archive, Entry, EntryType, Header};
 
 use super::{
-    names::{is_git, is_own, link_stays_inside},
+    names::{is_git, is_of_one_server, is_own, link_stays_inside},
     pack::Progress,
     pick::{LeftOut, Why, shown},
 };
@@ -85,6 +85,9 @@ pub(crate) struct Unpack<'u> {
     pub(crate) root: OwnedFd,
     /// The name of the one file that was asked for. Without it anything may come.
     pub(crate) only: Option<OsString>,
+    /// Whether what belongs to one server alone is left out. The server leaves it out already, where its `tar`
+    /// can do that.
+    pub(crate) is_save: bool,
     /// What the server says at the end, with the code of its `tar` behind it.
     pub(crate) secret: String,
     pub(crate) most: Most,
@@ -230,6 +233,9 @@ impl Work<'_> {
                 EntryType::Directory => Ok(()),
                 _ => Err(Bad::Unsafe("a file has no name".to_owned())),
             };
+        }
+        if self.its.is_save && is_of_one_server(&path) {
+            return Ok(());
         }
         if path.iter().any(is_own) {
             if path.file_name().is_some_and(is_own) {

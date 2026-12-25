@@ -7,7 +7,7 @@ use anyrig_base::lock::Lock;
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
+    id::{NodeId, RecordId},
     record::Record,
     server::{Capacity, RequestKey, ServerState},
 };
@@ -50,6 +50,17 @@ pub(crate) fn holder<'a>(records: &'a Records, wanted: &Record) -> Option<&'a Re
             && one.requester == wanted.requester
             && key_of(one).is_some_and(|its| its.key == *key)
     })
+}
+
+/// How the open server with this key is paid for, when there is one.
+pub(crate) fn capacity(records: &Records, requester: &NodeId, key: &str) -> Option<Capacity> {
+    let has_it = |one: &&Record| {
+        one.is_open()
+            && one.requester == *requester
+            && key_of(one).is_some_and(|its| its.key == key)
+    };
+    let first = records.sound.iter().find(has_it)?;
+    first.server().map(|server| server.capacity)
 }
 
 /// Refuses when the first request with this key asked for something else.

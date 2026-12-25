@@ -13,13 +13,23 @@ use std::{
 use anyrig_access::{Ends, Wanted};
 use anyrig_actions::{Engine, find, given};
 use anyrig_base::{home::Home, stop::Asked};
-use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
+use anyrig_jobs::Jobs;
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+    record::{Body, Record},
+    server::Capacity,
+    words::clean,
+};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    commands::PROVIDERS,
+    commands::{
+        PROVIDERS, WAYS,
+        jobs::{JobStarted, leave::Leave},
+    },
     output::{Answer, Output},
     signals,
 };
@@ -33,6 +43,12 @@ pub(crate) struct Exec {
     /// ~ in front begins there too
     #[arg(long, value_name = "DIR")]
     cwd: Option<OsString>,
+    /// Leave it running there and come back at once. It goes on when this computer is off. See it again:
+    /// anyrig jobs
+    #[arg(long)]
+    background: bool,
+    #[command(flatten)]
+    leave: Leave,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -68,6 +84,16 @@ pub(crate) struct Executed {
 
 /// Gives the code that the command ended with.
 pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
+    if exec.background {
+        return leave(exec, output).map(|()| 0);
+    }
+    if exec.leave.is_given() {
+        return Err(Refusal::new(
+            Cause::Usage,
+            "These options are for a job that goes on by itself",
+            "Add --background, or leave them out",
+        ));
+    }
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
     let record = find::one(&engine, &exec.server)?.on_record(&engine)?;
     let host = engine.host(&record);
@@ -105,7 +131,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             command: &exec.command,
             folder: exec.cwd.as_deref(),
         };
-        host.run(&wanted, ends, &asked).await
+        match host.run(&wanted, ends, &asked).await {
+            Err(why) => Err(or_taken_back(&engine, &record, why).await),
+            ran => ran,
+        }
     })?;
     if output.json {
         let code = ran.exit_code;
@@ -135,6 +164,31 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         ));
     }
     Ok(ran.exit_code)
+}
+
+/// A spot server can go in the middle of a command, and then the connection breaks as it does for any other
+/// reason. Only the provider knows which of the two it was.
+async fn or_taken_back(engine: &Engine, record: &Record, why: Refusal) -> Refusal {
+    let is_spot = record.server().map(|server| server.capacity) == Some(Capacity::Spot);
+    let account = &record.account;
+    match engine.provider(&account.provider, &account.profile) {
+        Ok(provider) if is_spot => engine.life(&*provider).or_taken_back(record, why).await,
+        _ => why,
+    }
+}
+
+/// Leaves the command on the server. What is piped into this program does not reach it, because nobody would be
+/// there to send it.
+fn leave(exec: &Exec, output: Output) -> Result<(), Refusal> {
+    let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
+    let record = find::one(&engine, &exec.server)?.on_record(&engine)?;
+    let begin = exec.leave.begin(&exec.command, exec.cwd.as_ref())?;
+    let jobs = Jobs::open(WAYS, Home::open()?)?;
+    let job = anyrig_actions::run(jobs.begin(&record, &begin))?;
+    output.answer(&JobStarted {
+        server: None,
+        job: jobs.show(&job.id)?,
+    })
 }
 
 /// What is piped into this program is for the command. A person's own typing is not, because Ctrl+C belongs

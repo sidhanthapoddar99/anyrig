@@ -2,6 +2,7 @@
 //! asks again.
 
 use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
+use anyrig_jobs::JobShown;
 use anyrig_types::cause::Refusal;
 use jiff::Timestamp;
 
@@ -22,6 +23,7 @@ pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
     pub(crate) everything: Look<Vec<Holding>>,
+    pub(crate) background: Look<Vec<JobShown>>,
 }
 
 impl<T> Default for Look<T> {
@@ -80,6 +82,7 @@ impl App {
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
+            ("runs", "jobs") => (looks.background.begins(again, number), Ask::Background),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -96,6 +99,7 @@ impl App {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
+            Answer::Background(said) => looks.background.heard(number, said, now),
             other => return Some(other),
         }
         None

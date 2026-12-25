@@ -7,7 +7,10 @@ use anyrig_actions::jobs::Jobs;
 use anyrig_config::Place;
 use anyrig_types::cause::Refusal;
 
-use crate::{commands::PROVIDERS, output::Output};
+use crate::{
+    commands::{PROVIDERS, WAYS},
+    output::Output,
+};
 
 pub(crate) fn run(page: &str, output: Output) -> Result<(), Refusal> {
     let inventory = super::inventory()?;
@@ -21,7 +24,7 @@ pub(crate) fn run(page: &str, output: Output) -> Result<(), Refusal> {
         },
     );
     let own = jobs.clone();
-    let shown = AssertUnwindSafe(|| anyrig_tui::run(inventory, own, changed, page));
+    let shown = AssertUnwindSafe(|| anyrig_tui::run(inventory, own, WAYS, changed, page));
     let ended = catch_unwind(shown).unwrap_or_else(|_| {
         // The panic has said what happened.
         Err(Refusal::internal("The terminal UI broke off"))

@@ -6,8 +6,8 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    down::Down, exec::Exec, extend::Extend, history::History, jobs::JobsArgs, ps::Ps, pull::Pull,
+    push::Push, ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -46,6 +46,8 @@ pub(crate) enum Command {
     Ssh(Ssh),
     /// Run one command on a server. It prints what the command prints, and ends with its exit code
     Exec(Exec),
+    /// See the background jobs: commands that go on without this computer. Start, follow, wait for or stop one
+    Jobs(JobsArgs),
     /// List past servers, and what was run on them and copied
     History(History),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong

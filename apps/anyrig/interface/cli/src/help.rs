@@ -33,6 +33,7 @@ const GROUPS: [(&str, &[Example]); 5] = [
             ("exec", "anyrig exec demo -- uname -a"),
             ("pull", "anyrig pull demo out ./out"),
             ("ssh", "anyrig ssh demo"),
+            ("jobs", "anyrig jobs"),
         ],
     ),
     (
@@ -129,6 +130,26 @@ Exit codes:
   A command can end with one of these too. With --json the answer says which it was: ok is true when the
   command ran to its end, whatever its code.";
 
+/// What a person needs to know before a job is left alone.
+const JOBS: &str = "\
+Leave a command on a server that runs already, or rent one for it:
+  anyrig exec demo --background --pull out --end -- python train.py
+  anyrig jobs start --type g5.xlarge --capacity any --for 4h --push . --save checkpoints --max-usd 20 \\
+    --within 12h --pull out --end -- python train.py
+
+The job goes on when you close this computer. Its output lies on the server until the next anyrig jobs, or until
+anyrig jobs output --follow, brings it here. Each byte comes once, and the end is checked.
+Files come here and a server ends early only while anyrig runs somewhere on this computer. Until then the server's
+own end still holds. With --results-to the output and the files go to a bucket without this computer.
+With --within the next server also starts only while anyrig runs here. It costs what is left of --max-usd at
+most, and every cap holds for it too. A spot server that is gone counts with its price on demand, because nobody
+tells anyrig when its own price rose.
+A job goes on only when somebody saw it run until its server went, so that a finished one is never run twice. While
+this computer is off, only the bucket of --save-to can say that.
+
+A server ends by itself at its --for, also in the middle of a job. A job that was stopped, or that ended by
+itself, never begins again.";
+
 const TEMPLATE: &str = "\
 {about}
 
@@ -160,6 +181,7 @@ pub(crate) fn command() -> Command {
                 "push" => format!("\n\n{PUSH}"),
                 "pull" => format!("\n\n{PULL}"),
                 "exec" => format!("\n\n{CODES}"),
+                "jobs" => format!("\n\n{JOBS}"),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {

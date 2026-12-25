@@ -16,6 +16,8 @@ use anyrig_types::{
 pub struct Stop {
     asked: Asked,
     server: OnceLock<RecordId>,
+    /// The one that was tried after the first, when the provider had started none of those.
+    second: OnceLock<RecordId>,
 }
 
 impl Stop {
@@ -26,7 +28,7 @@ impl Stop {
 
     /// The server that the start wrote down. Until then nothing can have started.
     pub fn server(&self) -> Option<&RecordId> {
-        self.server.get()
+        self.second.get().or(self.server.get())
     }
 
     pub(crate) fn is_asked(&self) -> bool {
@@ -34,7 +36,9 @@ impl Stop {
     }
 
     pub(crate) fn is_for(&self, server: &RecordId) {
-        let _ = self.server.set(server.clone());
+        if self.server.set(server.clone()).is_err() {
+            let _ = self.second.set(server.clone());
+        }
     }
 
     /// Done once it was asked for.

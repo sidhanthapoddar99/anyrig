@@ -10,7 +10,7 @@ use anyrig_inventory::{
 };
 use anyrig_types::{
     cause::Refusal,
-    words::{cost, price, span},
+    words::{clean, cost, price, span},
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -104,6 +104,20 @@ impl Answer for Listed {
                 .collect();
             table(columns, &rows)
         };
+        for one in &self.servers {
+            if let Some(at) = one.taking.notice {
+                let left = at.duration_since(self.read_at);
+                let when = if left.is_positive() {
+                    format!("in {}", span(left))
+                } else {
+                    "now".to_owned()
+                };
+                text.push_str(&format!(
+                    "\nIts provider takes {} back {when}. What runs on it ends with it.\n",
+                    clean(&one.name)
+                ));
+            }
+        }
         let mut say = |many: usize, what: &str| {
             if many > 0 {
                 let line = if text.is_empty() { "" } else { "\n" };
@@ -145,7 +159,7 @@ fn row(server: &ServerView, now: Timestamp) -> [String; 10] {
         server
             .cost_so_far
             .map_or_else(|| "not known".to_owned(), cost),
-        price(server.price_per_hour),
+        price(server.taking.now_per_hour.unwrap_or(server.price_per_hour)),
         if server.mine {
             "this computer".to_owned()
         } else {

@@ -7,8 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyrig-access.workspace = true
 anyrig-base.workspace = true
+anyrig-caps.workspace = true
 anyrig-config.workspace = true
+anyrig-lifecycle.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-store.workspace = true
 anyrig-types.workspace = true

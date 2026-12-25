@@ -106,6 +106,7 @@ impl Rig {
                 started_at: Some(at(started)),
                 gone_at: gone.map(|(time, _)| at(time)),
                 request: None,
+                taking: anyrig_types::server::Taking::default(),
             }),
         );
         self.write(
@@ -138,6 +139,7 @@ impl Rig {
                 started_at: started.map(at),
                 gone_at: (state == ServerState::Gone).then(|| at(changed)),
                 request: None,
+                taking: anyrig_types::server::Taking::default(),
             }),
         );
         self.write(

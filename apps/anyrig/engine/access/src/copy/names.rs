@@ -53,6 +53,66 @@ pub(crate) fn is_secret(name: &OsStr) -> bool {
         && its.is_some_and(|its| its.first().is_none_or(|c| !c.is_ascii_alphabetic()))
 }
 
+/// Folders that belong to one server alone: what lets people into it, and anyrig's own one, which also holds
+/// signed addresses. The saved work of a job goes to another server, which has its own.
+pub(crate) const OF_ONE_SERVER: [&str; 2] = [".ssh", ".anyrig"];
+
+/// Whether some part of the path is such a folder.
+pub(crate) fn is_of_one_server(path: &Path) -> bool {
+    path.iter()
+        .any(|name| OF_ONE_SERVER.iter().any(|one| name == *one))
+}
+
+/// The same rule for `awk` on a server, made of the same lists. It prints each path that may be saved, and writes
+/// the others into the file `out`. What belongs to that one server stays there too.
+pub(crate) fn rule_for_awk() -> String {
+    let words = |all: &[&[u8]]| {
+        let all = all.iter().map(|one| String::from_utf8_lossy(one));
+        all.collect::<Vec<_>>().join(" ")
+    };
+    format!(
+        r#"BEGIN {{
+  count = split("{templates}", list, " ")
+  for (i = 1; i <= count; i++) template[list[i]] = 1
+  count = split("{behind}", list, " ")
+  for (i = 1; i <= count; i++) behind[list[i]] = 1
+  printf "" >out
+}}
+function secret(name,   plain, parts, n, i, seen, fine, dots, rest) {{
+  if (name in template) return 0
+  plain = name
+  sub(/~$/, "", plain)
+  n = split(plain, parts, ".")
+  seen = 0
+  fine = 1
+  for (i = 2; i <= n; i++) {{
+    if (!seen) {{ if (parts[i] == "env") seen = 1 }}
+    else if (!(parts[i] in behind)) fine = 0
+  }}
+  if (seen && fine) return 1
+  if (!match(name, /^[.#]+/)) return 0
+  dots = substr(name, 1, RLENGTH)
+  rest = substr(name, RLENGTH + 1)
+  if (index(dots, ".") == 0) return 0
+  if (substr(rest, 1, 5) == "envrc") rest = substr(rest, 6)
+  else if (substr(rest, 1, 3) == "env") rest = substr(rest, 4)
+  else return 0
+  return rest !~ /^[a-z]/
+}}
+/(^|\/)({of_one_server})(\/|$)/ {{ next }}
+{{
+  count = split(tolower($0), names, "/")
+  for (at = 1; at <= count; at++)
+    if (names[at] != "." && secret(names[at])) {{ print >out; next }}
+  print
+}}
+"#,
+        templates = words(&TEMPLATES),
+        behind = words(&BEHIND),
+        of_one_server = OF_ONE_SERVER.join("|").replace('.', "\\."),
+    )
+}
+
 /// Whether some part of the path is such a name.
 pub(crate) fn holds_a_secret(path: &Path) -> bool {
     path.iter().any(is_secret)
@@ -157,6 +217,8 @@ mod tests {
         ] {
             assert!(!is_secret(name.as_ref()), "{name}");
         }
+        assert!(is_of_one_server("a/.ssh/id".as_ref()) && !is_of_one_server("a/ssh".as_ref()));
+        assert!(rule_for_awk().contains(r"/(^|\/)(\.ssh|\.anyrig)(\/|$)/ { next }"));
         assert!(holds_a_secret("a/.env/lib".as_ref()));
         assert!(!holds_a_secret("a/env/lib".as_ref()));
     }

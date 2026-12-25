@@ -12,6 +12,16 @@ export {
   start,
   stopJob,
 } from "./actions";
+export {
+  type BackgroundJob,
+  backgroundJob,
+  backgroundJobs,
+  backgroundOutput,
+  type JobList,
+  type JobShown,
+  stopBackgroundJob,
+  type Tail,
+} from "./background";
 export { asServiceError, type Refusal, ServiceError } from "./client";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {

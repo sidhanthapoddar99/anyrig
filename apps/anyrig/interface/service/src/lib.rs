@@ -2,6 +2,7 @@
 //! only on this computer.
 
 mod actions;
+mod background;
 mod live;
 mod page;
 mod sign_in;
@@ -48,6 +49,7 @@ pub struct App {
     inventory: Inventory,
     sign_in: Arc<SignIn>,
     jobs: Jobs,
+    background: background::Background,
     pulse: Pulse,
     /// True once the service stops, so that no open page holds it up.
     closing: watch::Sender<bool>,
@@ -65,6 +67,7 @@ impl App {
         let beat = pulse.clone();
         Self {
             version,
+            background: background::Background::new(providers, inventory.home().clone()),
             jobs: Jobs::new(providers, inventory.home().clone(), place, move || {
                 beat.beat()
             }),
@@ -132,6 +135,7 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let app = Arc::new(app);
     let watching = tokio::spawn(live::watch_the_home(app.clone()));
+    let tending = tokio::spawn(background::watch(app.clone()));
     let stopped = app.clone();
     let served = axum::serve(listener, router(app))
         .with_graceful_shutdown(async move {
@@ -140,11 +144,13 @@ pub async fn run(
         })
         .await;
     watching.abort();
+    tending.abort();
     served
 }
 
 fn router(app: Arc<App>) -> Router {
     let actions = actions::routes()
+        .merge(background::routes())
         .route("/api/settings", post(change))
         .layer(middleware::from_fn_with_state(
             app.clone(),

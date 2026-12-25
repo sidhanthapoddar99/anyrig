@@ -6,6 +6,7 @@ pub(crate) mod everything;
 pub(crate) mod exec;
 pub(crate) mod extend;
 pub(crate) mod history;
+pub(crate) mod jobs;
 pub(crate) mod last;
 pub(crate) mod ps;
 pub(crate) mod pull;
@@ -24,6 +25,7 @@ use anyrig_actions::Providers;
 use anyrig_base::home::Home;
 use anyrig_config::{Config, Place};
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
+use anyrig_jobs::Ways;
 use anyrig_types::cause::Refusal;
 use jiff::tz::TimeZone;
 
@@ -38,6 +40,13 @@ pub(crate) const PROVIDERS: Providers = Providers {
     open: anyrig_providers::open,
     policy: anyrig_providers::policy,
     clock: anyrig_providers::clock,
+};
+
+/// The same for the background jobs.
+pub(crate) const WAYS: Ways = Ways {
+    names: PROVIDERS.names,
+    open: PROVIDERS.open,
+    clock: PROVIDERS.clock,
 };
 
 /// What every face shows, from this person's home.

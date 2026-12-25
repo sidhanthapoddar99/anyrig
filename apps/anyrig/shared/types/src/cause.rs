@@ -114,6 +114,10 @@ causes! {
     NotSetUp = 49, "not-set-up";
     /// The update could not be found, checked or installed.
     Update = 50, "update";
+    /// The provider took the server back, and the work on it went with it.
+    TakenBack = 51, "taken-back";
+    /// Nobody saw how the background job ended.
+    JobLost = 52, "job-lost";
 }
 
 /// A refusal: its cause, one sentence, and what to do about it.

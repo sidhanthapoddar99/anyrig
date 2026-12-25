@@ -108,6 +108,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "tar",
  "tempfile",
  "tokio",
@@ -381,9 +382,12 @@ dependencies = [
 name = "anyrig-jobs"
 version = "0.0.0"
 dependencies = [
+ "anyrig-access",
  "anyrig-base",
+ "anyrig-caps",
  "anyrig-config",
  "anyrig-fake",
+ "anyrig-lifecycle",
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
@@ -501,6 +505,7 @@ dependencies = [
  "anyrig-config",
  "anyrig-fake",
  "anyrig-inventory",
+ "anyrig-jobs",
  "anyrig-pages",
  "anyrig-store",
  "anyrig-types",
@@ -556,6 +561,7 @@ dependencies = [
  "anyrig-config",
  "anyrig-fake",
  "anyrig-inventory",
+ "anyrig-jobs",
  "anyrig-pages",
  "anyrig-types",
  "crossterm",

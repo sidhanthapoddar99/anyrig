@@ -18,6 +18,7 @@ mod unpack;
 
 pub use folder::Stands;
 pub(crate) use folder::from_the_last;
+pub(crate) use names::{is_of_one_server, rule_for_awk};
 pub use pack::Progress;
 pub use pick::{LeftOut, Picked, Why};
 pub use pull::{Fetch, Pulled};

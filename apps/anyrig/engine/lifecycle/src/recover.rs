@@ -9,12 +9,12 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::{LATE, ServerState},
+    server::{EndedHow, LATE, ServerState},
 };
 
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, not_a_server, own_end::Made};
+use crate::{Lifecycle, not_a_server, own_end::Made, server_mut};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub enum Outcome {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// The provider took it back, and its record is closed now.
+    TakenBack,
     /// It could not be settled. It is tried again on the next run.
     Unsettled(Refusal),
     /// It is gone, and its key could not be deleted here. That is tried again on the next run.
@@ -138,6 +140,11 @@ impl Lifecycle<'_> {
                 .is_empty())
     }
 
+    /// The same for one server, for whoever has to know whether it still runs. Nothing else is looked at.
+    pub async fn recover_one(&self, id: &RecordId) -> Result<Outcome, Refusal> {
+        self.settle(id).await
+    }
+
     async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
         let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
             return Ok(Outcome::Busy);
@@ -157,8 +164,14 @@ impl Lifecycle<'_> {
                     (server.parts.clone(), server.reserved_end, server.proved_end);
                 if self.is_gone(id, &provider_id, &parts).await? {
                     let gone_at = self.latest_end(&mut record)?;
+                    let how = self.why_gone(&provider_id).await;
+                    server_mut(&mut record)?.taking.ended_how = Some(how);
                     self.close(&mut record, gone_at, None).await?;
-                    return Ok(Outcome::HadEnded);
+                    return Ok(if how == EndedHow::TakenBack {
+                        Outcome::TakenBack
+                    } else {
+                        Outcome::HadEnded
+                    });
                 }
                 if self.clock.now().duration_since(reserved) > LATE {
                     // Its own end did not work, so nothing else will ever end it.

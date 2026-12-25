@@ -9,17 +9,19 @@ use anyrig_actions::{
     Engine, given,
     need::Need,
     project::is_as_seen,
-    start::{Outcome, Rented, STOPPING, Wanted, agreed, cut_off, says},
+    start::{Outcome, Rented, STOPPING, Wanted, agreed, agreed_any, cut_off, says},
     types::{Wish, cheapest},
 };
 use anyrig_base::{home::Home, steps};
 use anyrig_config::Config;
-use anyrig_lifecycle::{Lifecycle, Request, Stop};
+use anyrig_lifecycle::{Any, FellBack, Lifecycle, Request, StartedAny, Stop};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
+    record::Record,
     server::Capacity,
+    words::clean,
 };
 use clap::ValueEnum;
 use jiff::SignedDuration;
@@ -47,16 +49,17 @@ pub(crate) struct Up {
     /// Where it runs. The default is the region of the account in config.toml
     #[arg(long, value_parser = given::word)]
     region: Option<String>,
-    /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time
+    /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time. With any it
+    /// takes a spot one when there is one, and one on demand otherwise
     #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
-    capacity: How,
+    pub(super) capacity: How,
     /// When it ends by itself, counted from now: 2h, or 90m. An hour at least. The default is
     /// defaults.hours in config.toml
     #[arg(long = "for", value_name = "TIME", value_parser = given::time)]
     time: Option<SignedDuration>,
     /// Refuse when it could cost more than this until its end
     #[arg(long, value_name = "DOLLARS", value_parser = given::dollars)]
-    max_usd: Option<Usd>,
+    pub(super) max_usd: Option<Usd>,
     /// A key for this request. Asking again with it gives the same server back and starts no second one
     #[arg(long, value_parser = given::word)]
     key: Option<String>,
@@ -74,28 +77,52 @@ pub(crate) struct Up {
     labels: Vec<(String, String)>,
     /// Show what it would start and what that costs, and start nothing
     #[arg(long)]
-    dry_run: bool,
+    pub(super) dry_run: bool,
     /// Start it without a question
     #[arg(long, conflicts_with = "dry_run")]
     yes: bool,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum How {
     OnDemand,
     Spot,
+    Any,
 }
 
 impl How {
+    /// The one that is tried first.
     pub(crate) const fn capacity(self) -> Capacity {
         match self {
             Self::OnDemand => Capacity::OnDemand,
-            Self::Spot => Capacity::Spot,
+            Self::Spot | Self::Any => Capacity::Spot,
         }
     }
 }
 
+/// A server that somebody agreed to, and what it was asked for with.
+pub(super) struct Got {
+    pub(super) request: Request,
+    pub(super) rented: Rented,
+    pub(super) record: Record,
+}
+
 pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
+    match rent(up, "Start it?", &|_, _| Ok(String::new()), output)? {
+        Some(got) => output.answer(&got.rented),
+        None => Ok(()),
+    }
+}
+
+/// Shows what it would start, asks, and starts it. Nothing for a dry run, which shows only the first. `more` is
+/// what else a person has to know before the question. It gets the provider's name too, and what it refuses starts
+/// nothing.
+pub(super) fn rent(
+    up: &Up,
+    question: &str,
+    more: &dyn Fn(&Request, &str) -> Result<String, Refusal>,
+    output: Output,
+) -> Result<Option<Got>, Refusal> {
     let home = Home::open()?;
     let config = super::config(&home)?;
     opted_in(&config, output)?;
@@ -124,14 +151,22 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         progress: &say,
         ..engine.life(&*provider)
     };
-    anyrig_actions::run(async {
+    let more = more(&request, provider.name())?;
+    let is_any = up.capacity == How::Any;
+    let rented = anyrig_actions::run(async {
         let Some(consent) = consent else {
-            let quote = life.quote(&request).await?;
-            output.answer(&Rented::planned(quote, account, &engine)?)?;
+            let plan = match is_any {
+                true => Rented::planned_any(life.quote_any(&request).await?, account, &engine)?,
+                false => Rented::planned(life.quote(&request).await?, account, &engine)?,
+            };
+            output.answer(&plan)?;
             if !output.json {
+                if !more.is_empty() {
+                    output.print(&more);
+                }
                 output.note("this was a dry run, so nothing was started");
             }
-            return Ok(());
+            return Ok(None);
         };
         let settled = engine.settle().await?;
         let mut agreed_to = None;
@@ -139,11 +174,23 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
             for one in &settled {
                 output.note(&one.text());
             }
-            let quote = life.quote(&request).await?;
-            let plan = Rented::planned(quote.clone(), account.clone(), &engine)?;
-            output.print(&plan.text());
-            if !quote.is_reused {
-                consent.ask("Start it?", "nothing was started")?;
+            let quote = match is_any {
+                true => life.quote_any(&request).await?,
+                false => {
+                    let quote = life.quote(&request).await?;
+                    Any {
+                        spot: Ok(quote.clone()),
+                        on_demand: quote,
+                    }
+                }
+            };
+            let plan = match is_any {
+                true => Rented::planned_any(quote.clone(), account.clone(), &engine)?,
+                false => Rented::planned(quote.on_demand.clone(), account.clone(), &engine)?,
+            };
+            output.print(&(plan.text() + &more));
+            if !quote.on_demand.is_reused {
+                consent.ask(question, "nothing was started")?;
                 // The answer may have taken a while, and it was about the file that was in force then.
                 let now = super::config(&engine.home)?.project;
                 is_as_seen(now.as_ref(), engine.config.project.as_ref())?;
@@ -155,12 +202,34 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         let stop = Arc::new(Stop::default());
         let told = stop.clone();
         signals::watch(output, move || interrupted(&told, output))?;
-        let started = match agreed_to {
-            Some(quote) => agreed(&life, request, &quote, &stop).await?,
-            None => life.start_until(&request, &stop).await?,
+        let its = request.clone();
+        let StartedAny { started, fell_back } = match (agreed_to, is_any) {
+            (Some(quote), true) => agreed_any(&life, its, &quote, &stop).await?,
+            (None, true) => life.start_any(&its, &stop).await?,
+            (Some(quote), false) => {
+                let started = agreed(&life, its, &quote.on_demand, &stop).await?;
+                StartedAny::from(started)
+            }
+            (None, false) => StartedAny::from(life.start_until(&its, &stop).await?),
         };
-        output.answer(&Rented::done(started, account, settled, &engine)?)
-    })
+        if let Some(FellBack(why)) = &fell_back
+            && !output.json
+        {
+            output.note(&format!(
+                "there is no spot server, so it is one on demand: {}",
+                clean(&why.message)
+            ));
+        }
+        let record = started.record.clone();
+        let rented = Rented::done(started, account, settled, &engine)?.fell_back(fell_back);
+        Ok::<_, Refusal>(Some((rented, record)))
+    })?;
+    drop(life);
+    Ok(rented.map(|(rented, record)| Got {
+        request,
+        rented,
+        record,
+    }))
 }
 
 /// The first time, the start ends what it has started. The second time, the program ends where it stands.
@@ -204,7 +273,11 @@ impl Up {
             let wish = Wish {
                 need,
                 region,
-                capacity: wanted.capacity,
+                // Every type is rented on demand, so with either capacity the need is met there.
+                capacity: match self.capacity {
+                    How::Any => Capacity::OnDemand,
+                    how => how.capacity(),
+                },
                 key: self.key.as_deref(),
             };
             let its = cheapest(life, wish);

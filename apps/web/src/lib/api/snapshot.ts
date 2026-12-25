@@ -8,6 +8,15 @@ export const usd = z.number().int().nonnegative();
 export const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
 export const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform((value) => value ?? null);
 
+/** What is known of a provider taking a server back. It is left out where nothing is. */
+const taking = z.object({
+  /** What an hour costs right now. `price_per_hour` is the most. */
+  now_per_hour: maybe(usd).optional(),
+  gives_notice: maybe(z.boolean()).optional(),
+  notice: maybe(time).optional(),
+  ended_how: maybe(z.enum(["by-itself", "by-you", "taken-back", "not-known"])).optional(),
+});
+
 const server = z.object({
   id: z.string(),
   name: z.string(),
@@ -30,6 +39,7 @@ const server = z.object({
   proved_end: maybe(time),
   reserved_end: time,
   gone_at: maybe(time),
+  taking: taking.optional(),
   cost_so_far: maybe(usd),
   most_it_can_cost: maybe(usd),
   /** What is set aside and not spent yet. Null for a server that is gone, and "not known" for an open one. */
