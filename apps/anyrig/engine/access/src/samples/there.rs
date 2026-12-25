@@ -48,7 +48,7 @@ mod tests {
         fs,
         io::Read,
         os::unix::{fs::PermissionsExt, process::CommandExt},
-        path::Path,
+        path::{Path, PathBuf},
         process::{Child, Command, Stdio},
         thread,
         time::{Duration, Instant},
@@ -95,17 +95,45 @@ mod tests {
         child.spawn().expect("the shell starts")
     }
 
-    /// The marks of the script, until nobody can write any more of them.
-    fn marks(child: &mut Child) -> Vec<String> {
-        let mut all = Vec::new();
+    /// The marks of the script, until nobody can write any more of them. It takes `held` away once these are enough, and
+    /// that ends the command.
+    fn marks(child: &mut Child, held: &Path, enough: impl Fn(&[String]) -> bool) -> Vec<String> {
         let errors = child.stderr.as_mut().expect("a pipe");
-        errors.read_to_end(&mut all).expect("read");
-        let parts = Marks::new("5ec").take(&all);
-        let mark = |part| match part {
-            Part::Mark(word) => word,
-            Part::Text(text) => panic!("{:?} is no mark", String::from_utf8_lossy(&text)),
-        };
-        parts.into_iter().map(mark).collect()
+        let (mut reader, mut all) = (Marks::new("5ec"), Vec::new());
+        let mut piece = [0; 4096];
+        loop {
+            if held.exists() && enough(&all) {
+                fs::remove_file(held).expect("removed");
+            }
+            let size = errors.read(&mut piece).expect("read");
+            if size == 0 {
+                return all;
+            }
+            all.extend(
+                reader
+                    .take(&piece[..size])
+                    .into_iter()
+                    .map(|part| match part {
+                        Part::Mark(word) => word,
+                        Part::Text(text) => {
+                            panic!("{:?} is no mark", String::from_utf8_lossy(&text))
+                        }
+                    }),
+            );
+        }
+    }
+
+    fn count(marks: &[String], kind: &str) -> usize {
+        marks.iter().filter(|mark| mark.starts_with(kind)).count()
+    }
+
+    /// A file for one command, which goes on for as long as it is there. A folder that is gone has none, so nothing goes
+    /// on after a test.
+    fn held(folder: &Path, trial: &str) -> (PathBuf, String) {
+        let held = folder.join(trial);
+        fs::write(&held, "").expect("written");
+        let waits = format!("while [ -e '{}' ]; do sleep 0.1; done", held.display());
+        (held, waits)
     }
 
     /// What is left of it.
@@ -121,14 +149,19 @@ mod tests {
     }
 
     fn goes_away(trial: &str) {
+        until(trial, <[String]>::is_empty);
+    }
+
+    /// Waits until this is so for what is left of it.
+    fn until(trial: &str, is_so: impl Fn(&[String]) -> bool) {
         let begun = Instant::now();
-        while !left(trial).is_empty() {
-            assert!(
-                begun.elapsed() < Duration::from_secs(30),
-                "{:?}",
-                left(trial)
-            );
-            thread::sleep(Duration::from_millis(50));
+        loop {
+            let left = left(trial);
+            if is_so(&left) {
+                return;
+            }
+            assert!(begun.elapsed() < Duration::from_secs(60), "{left:?}");
+            thread::sleep(Duration::from_millis(20));
         }
     }
 
@@ -157,21 +190,22 @@ mod tests {
                 scope.spawn(move || {
                     let trial = format!("ends-{}-{number}", std::process::id());
                     // It cannot see how it is watched, and what it leaves behind is not waited for.
-                    let command =
-                        "[ -z \"$ANYRIG_SAMPLER$S$G$D$N$B$C$Q\" ] || exit 8; sleep 2.6; exit 7";
-                    let mut child = begins(&shell, folder, &trial, command);
-                    let marks = marks(&mut child);
-                    assert_eq!(child.wait().expect("ended").code(), Some(7), "{shell:?}");
-                    let count =
-                        |kind: &str| marks.iter().filter(|mark| mark.starts_with(kind)).count();
-                    assert_eq!(count("h "), 1, "{shell:?}: {marks:?}");
-                    assert_eq!(count("e "), 1, "{shell:?}: {marks:?}");
-                    // One at the beginning and one at each whole second, of which there are two at the least.
-                    assert!(count("s ") >= 3, "{shell:?}: {marks:?}");
-                    assert!(
-                        count("g 0, 50, ") >= 2 && count("g 1, 70, ") >= 2,
-                        "{shell:?}: {marks:?}"
+                    let (held, waits) = held(folder, &trial);
+                    let command = format!(
+                        "[ -z \"$ANYRIG_SAMPLER$S$G$D$N$B$C$Q\" ] || exit 8; {waits}; exit 7"
                     );
+                    let mut child = begins(&shell, folder, &trial, &command);
+                    // They come one after another while the command runs: one at the beginning and one at each whole
+                    // second, and those of both GPUs.
+                    let marks = marks(&mut child, &held, |marks| {
+                        count(marks, "s ") >= 3
+                            && count(marks, "g 0, 50, ") >= 2
+                            && count(marks, "g 1, 70, ") >= 2
+                    });
+                    assert!(!held.exists(), "{shell:?}: {marks:?}");
+                    assert_eq!(child.wait().expect("ended").code(), Some(7), "{shell:?}");
+                    assert_eq!(count(&marks, "h "), 1, "{shell:?}: {marks:?}");
+                    assert_eq!(count(&marks, "e "), 1, "{shell:?}: {marks:?}");
                     assert_eq!(marks.last().map(String::as_str), Some("code 7"));
                     for mark in &marks[..marks.len() - 1] {
                         assert!(
@@ -195,20 +229,23 @@ mod tests {
                     let (folder, shell) = (dir.path(), shell.clone());
                     scope.spawn(move || {
                         let trial = format!("lost-{}-{number}-{is_killed}", std::process::id());
-                        let mut child = begins(&shell, folder, &trial, "exec sleep 3");
-                        while left(&trial).len() < 4 {
-                            thread::sleep(Duration::from_millis(20));
-                        }
-                        if is_killed {
+                        let (held, waits) = held(folder, &trial);
+                        let mut child = begins(&shell, folder, &trial, &waits);
+                        // Both scripts, the command and what tells of the GPUs, with what one of them waits with.
+                        until(&trial, |left| left.len() >= 5);
+                        let stays = if is_killed {
                             child.kill().expect("killed");
+                            // Its number is still taken until somebody has asked how it ended.
+                            child.wait().expect("ended");
+                            2
                         } else {
                             drop(child.stderr.take());
-                        }
+                            3
+                        };
+                        // The command goes on, with what it waits with, and what takes the samples is gone all the same.
+                        until(&trial, |left| left.len() <= stays);
+                        fs::remove_file(&held).expect("removed");
                         child.wait().expect("ended");
-                        // The command itself goes on for a while, and holds nothing.
-                        if is_killed {
-                            marks(&mut child);
-                        }
                         goes_away(&trial);
                     });
                 }

@@ -1,6 +1,6 @@
 //! What the server does while a command runs on it. The server is this computer, so its numbers are real ones.
 
-use std::{fs, time::Duration};
+use std::fs;
 
 use anyrig_access::Ran;
 use anyrig_base::stop::Asked;
@@ -10,7 +10,10 @@ use anyrig_types::{
     sample::{Sample, gaps},
 };
 
-use crate::rig::Rig;
+use crate::{
+    copies::until,
+    rig::{Rig, SOON},
+};
 
 /// The one run here that has samples, with them.
 fn kept(rig: &Rig) -> Option<(Run, Vec<Sample>)> {
@@ -44,22 +47,20 @@ pub(crate) async fn home_there(rig: &Rig) -> String {
 }
 
 /// Waits until five samples are kept. A GPU that answers late has the ones before it written down on their own.
-async fn has_kept(rig: &Rig) {
-    while kept(rig).is_none_or(|(_, samples)| samples.len() < 5) {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+pub(crate) async fn has_kept(rig: &Rig) {
+    until("five samples", || {
+        kept(rig).is_some_and(|(_, samples)| samples.len() >= 5)
+    })
+    .await;
 }
 
 pub(crate) async fn goes_away(home: &str) {
-    while at_work(home) > 0 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    until("the end of what takes samples", || at_work(home) == 0).await;
 }
 
-#[tokio::test]
-async fn a_command_that_works_shows_in_the_samples_and_goes_as_it_would_without_them() {
+/// Runs what keeps one core busy, and gives it with its samples.
+async fn busy_for_three_seconds() -> (Ran, Run, Vec<Sample>) {
     let rig = Rig::new().await;
-    // One core is busy for three seconds, and then a file is held in memory.
     let script = "echo out; echo err >&2; end=$(($(date +%s)+3)); \
                   while [ $(date +%s) -le $end ]; do :; done; exit 9";
     let (words, asked) = (["sh", "-c", script], Asked::default());
@@ -71,6 +72,20 @@ async fn a_command_that_works_shows_in_the_samples_and_goes_as_it_would_without_
         ("out\n".into(), "err\n".into())
     );
     let (run, samples) = kept(&rig).expect("some");
+    (ran, run, samples)
+}
+
+#[tokio::test]
+async fn a_command_that_works_shows_in_the_samples_and_goes_as_it_would_without_them() {
+    // A computer that stands still in the very first second has no sample of it, and then it is done again.
+    let mut tries = 5;
+    let (ran, run, samples) = loop {
+        let (ran, run, samples) = busy_for_three_seconds().await;
+        tries -= 1;
+        if tries == 0 || samples.first().is_some_and(|one| one.second == 1) {
+            break (ran, run, samples);
+        }
+    };
     assert_eq!(samples.len(), count(&ran));
     let sampled = run.sampled.expect("said");
     assert_eq!(
@@ -119,9 +134,7 @@ async fn what_takes_the_samples_is_not_left_when_a_command_is_stopped() {
     let stop = async {
         has_kept(&rig).await;
         // For a moment between two readings there is none.
-        while at_work(&home) == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until("what takes samples", || at_work(&home) > 0).await;
         asked.ask();
     };
     let words = ["sleep", "100"];
@@ -140,7 +153,9 @@ async fn what_takes_the_samples_is_not_left_when_a_command_is_stopped() {
 
 #[tokio::test]
 async fn a_broken_connection_ends_the_samples_where_the_last_one_was_seen() {
-    let rig = Rig::new().await;
+    let mut rig = Rig::new().await;
+    // Nobody mends it.
+    rig.limits.lost = SOON;
     let home = home_there(&rig).await;
     let cut = async {
         has_kept(&rig).await;

@@ -1,15 +1,13 @@
 //! Ending a command from another program over the link, and what a link does not carry.
 
-use std::time::Duration;
-
 use anyrig_access::{Ends, Ports, Remains, Stands, Wanted};
 use anyrig_base::stop::Asked;
 use anyrig_types::cause::Cause;
 
 use crate::{
     copies::until,
-    limits::TWO,
-    rig::{Heard, Rig},
+    limits::{LONG, TWO},
+    rig::{Heard, Rig, SOON, ServerClock},
     stops::left,
 };
 
@@ -43,7 +41,9 @@ async fn another_program_ends_a_command_and_the_one_that_follows_it_hears_that()
 /// Nobody follows it any more, and its limit still ends it.
 #[tokio::test]
 async fn a_limit_ends_a_command_whose_link_broke() {
-    let rig = Rig::new().await;
+    let mut rig = Rig::new().await;
+    rig.limits.lost = SOON;
+    let clock = ServerClock::new(&rig.doors.programs());
     let out = Heard::default();
     let ends = Ends {
         out: out.end(),
@@ -55,7 +55,7 @@ async fn a_limit_ends_a_command_whose_link_broke() {
         folder: None,
         samples: false,
         container: None,
-        limit: Some(Duration::from_secs(4)),
+        limit: Some(LONG),
     };
     let host = rig.host();
     let (ran, ()) = tokio::join!(host.run(&wanted, ends, &asked), async {
@@ -65,6 +65,7 @@ async fn a_limit_ends_a_command_whose_link_broke() {
     assert_eq!(ran.expect_err("lost").cause, Cause::ConnectionLost);
     let run = rig.runs().remove(0).0.id;
     assert!(left(&run) >= 3, "it runs on");
+    clock.put_forward(LONG);
     until("its end", || left(&run) == 0).await;
 }
 

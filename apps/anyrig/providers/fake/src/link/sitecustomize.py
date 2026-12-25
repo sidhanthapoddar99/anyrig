@@ -24,13 +24,13 @@ def _off():
         return 0.0
 
 
-# Read once for each program, because a clock that counts what has passed never jumps.
-def _hurry():
+# How much more has passed than did. It only grows, so the clock that counts what has passed never goes back.
+def _passed():
     try:
-        with open(os.path.join(_folder, "hurry")) as file:
+        with open(os.path.join(_folder, "passed")) as file:
             return int(file.read())
     except (OSError, ValueError):
-        return 1
+        return 0
 
 
 def _wait(seconds):
@@ -56,8 +56,8 @@ def _list(path="."):
 
 
 if _folder:
-    _times, _monotonic = _hurry(), time.monotonic
+    _monotonic = time.monotonic
     time.time = _now
-    time.monotonic = lambda: _monotonic() * _times
+    time.monotonic = lambda: _monotonic() + _passed()
     time.sleep = _wait
     os.listdir = _list

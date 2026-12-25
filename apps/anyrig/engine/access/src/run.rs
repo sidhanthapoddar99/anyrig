@@ -28,15 +28,12 @@ use crate::{
     copy::{Stands, from_the_last, place},
     run::watch::{NOT_SAID, Seen, Stopped, watch},
     samples::{Samples, Sampling},
-    script::{self, Around, What},
+    script::{self, Around, KILLING, What},
     session::{Failed, Session, Sink},
 };
 
 /// A run is called by the beginning of its command.
 const NAME: usize = 60;
-
-/// How much longer than its two waits the server may take to end a command, because it looks at every process.
-const ENDING: Duration = Duration::from_secs(5);
 
 /// What to run.
 #[derive(Clone, Copy)]
@@ -233,7 +230,7 @@ impl Host<'_> {
         if seen.is_late && seen.stopped.is_none() {
             // The server says that the limit came as soon as the command itself has ended. It may still be ending
             // what that one started, so nobody knows yet whether something is left.
-            let what = What::Wait(self.limits.stop * 2 + ENDING);
+            let what = What::Wait(self.limits.stop * 2 + KILLING + self.limits.looks);
             seen.stopped = Some(tokio::select! {
                 stopped = access.stop(process, born.as_deref(), run, what) => stopped,
                 () = asked.reaches(1) => Stopped::Left(NOT_SAID.to_owned()),

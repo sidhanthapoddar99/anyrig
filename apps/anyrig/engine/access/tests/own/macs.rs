@@ -1,15 +1,14 @@
 //! A server that is a Mac, as far as a computer with Linux can play one: no `/proc`, no `setsid`, and `uname`,
 //! `sysctl` and `sw_vers` answer as on a Mac. Its other programs are those of this computer.
 
-use std::time::Duration;
-
 use anyrig_access::{Checkup, Remains};
 use anyrig_fake::Setup;
 use anyrig_types::{own::Reach, record::EndedBy};
 
 use crate::{
-    copies::{Copies, tree},
-    rig::Rig,
+    copies::{Copies, tree, until},
+    limits::LONG,
+    rig::{Rig, ServerClock},
 };
 
 async fn a_mac() -> Rig {
@@ -87,15 +86,12 @@ async fn a_lost_command_is_ended_and_nobody_says_that_nothing_is_left() {
 #[tokio::test]
 async fn a_limit_ends_a_command_there_too() {
     let rig = a_mac().await;
-    let limit = Duration::from_secs(2);
-    let run = rig
-        .lose("sleep 300 & echo up; sleep 300", Some(limit))
-        .await;
-    let start = std::time::Instant::now();
-    while !rig.doors.commands().is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(20), "it goes on");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    // The programs of a Mac that differ from those of this computer come first.
+    let clock = ServerClock::new(&rig.doors.programs().with_file_name("harmless"));
+    let run = rig.lose("sleep 300 & echo up; sleep 300", Some(LONG)).await;
+    assert!(!rig.doors.commands().is_empty(), "not before its limit");
+    clock.put_forward(LONG);
+    until("its end", || rig.doors.commands().is_empty()).await;
     assert!(rig.run_called(&run).0.is_open());
     rig.host().leave_lost_runs().expect("closed");
     let (record, its) = rig.run_called(&run);

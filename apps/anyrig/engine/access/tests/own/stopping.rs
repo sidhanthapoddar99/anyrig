@@ -3,7 +3,7 @@
 
 use std::{
     process::{Child, Command, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use anyrig_access::{Ends, Remains, Wanted, leave_run};
@@ -17,8 +17,9 @@ use anyrig_types::{
 use jiff::SignedDuration;
 
 use crate::{
-    limits::TWO,
-    rig::{Heard, Rig},
+    copies::until,
+    limits::{LONG, TWO},
+    rig::{Heard, Rig, ServerClock},
 };
 
 /// A program of somebody else on the server, with one that it started. It leads a session of its own.
@@ -120,14 +121,6 @@ fn numbers(run: &RecordId) -> Vec<String> {
     .collect()
 }
 
-async fn until(what: &str, is_so: impl Fn() -> bool) {
-    let start = Instant::now();
-    while !is_so() {
-        assert!(start.elapsed() < Duration::from_secs(20), "never: {what}");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
-
 #[tokio::test]
 async fn a_lost_command_is_ended_with_all_that_it_started() {
     let rig = Rig::new().await;
@@ -217,15 +210,12 @@ async fn a_server_that_started_again_closes_its_runs() {
 async fn a_limit_ends_a_command_that_nobody_follows() {
     let rig = Rig::new().await;
     let stranger = Stranger::new();
-    let from = Instant::now();
-    let run = rig.lose(TWO, Some(Duration::from_secs(2))).await;
+    let clock = ServerClock::new(&rig.doors.programs());
+    let run = rig.lose(TWO, Some(LONG)).await;
     rig.fake.pass_time(SignedDuration::from_hours(1));
-    assert!(left(&run) >= 3);
+    assert!(left(&run) >= 3, "not before its limit");
+    clock.put_forward(LONG);
     until("its end", || left(&run) == 0).await;
-    assert!(
-        from.elapsed() >= Duration::from_secs(1),
-        "not before its limit"
-    );
     // The watcher goes too.
     until("the end of the rest", || rig.doors.commands().is_empty()).await;
     let looked = rig.host().look_at_run(&run).await.expect("asked");

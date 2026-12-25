@@ -29,7 +29,9 @@ const DEAD: &str = "dead";
 const SILENT: &str = "silent";
 /// While this one is there, every call breaks.
 const CUT: &str = "cut";
-/// How often a call looks for these two.
+/// While this one is there, no program begins on a machine, and those that run go on.
+const HELD: &str = "held";
+/// How often a call looks for these.
 const LOOK: Duration = Duration::from_millis(5);
 /// The time in the cloud, for the programs on every machine.
 const NOW: &str = "now";
@@ -82,8 +84,8 @@ impl Machine {
         fs::write(self.0.join("clock-off"), seconds.to_string()).expect("written");
     }
 
-    pub(crate) fn hurry(&self, times: u32) {
-        fs::write(self.0.join("hurry"), times.to_string()).expect("written");
+    pub(crate) fn pass(&self, by: Duration) {
+        replace(&self.0.join("passed"), &by.as_secs().to_string());
     }
 
     /// Every program on it stops, as when a provider takes a machine away.
@@ -129,11 +131,15 @@ pub(crate) fn is_the_timer(words: &[u8]) -> bool {
 /// Tells every machine in this folder what time it is.
 pub(crate) fn tell_time(all: &Path, second: i64) {
     if all.is_dir() {
-        // Replaced as a whole, because the programs there read it at any moment.
-        let new = all.join("now.new");
-        fs::write(&new, second.to_string()).expect("written");
-        fs::rename(new, all.join(NOW)).expect("renamed");
+        replace(&all.join(NOW), &second.to_string());
     }
+}
+
+/// Writes it as a whole, because the programs on a machine read it at any moment.
+fn replace(file: &Path, text: &str) {
+    let new = file.with_extension("new");
+    fs::write(&new, text).expect("written");
+    fs::rename(new, file).expect("renamed");
 }
 
 /// The way to one machine.
@@ -271,6 +277,9 @@ impl Link for FakeLink {
         if trouble == Some(Trouble::NeverAnswers) {
             std::future::pending::<()>().await;
         }
+        while self.fake.machines().join(HELD).exists() {
+            tokio::time::sleep(LOOK).await;
+        }
         self.machine()?;
         let is_lost = trouble.is_some_and(Trouble::loses_answer);
         let silent = self.fake.machines().join(SILENT);
@@ -358,15 +367,21 @@ fn no_way() -> Failure {
     )
 }
 
-/// Makes or removes one of the files that every call looks for.
+/// Makes or removes the files that every call looks for.
 pub(crate) fn set(all: &Path, is_silent: bool, is_cut: bool) {
-    for (name, is_on) in [(SILENT, is_silent), (CUT, is_cut)] {
-        let file = all.join(name);
-        if is_on {
-            fs::write(file, "").expect("written");
-        } else if file.exists() {
-            fs::remove_file(file).expect("removed");
-        }
+    set_one(&all.join(SILENT), is_silent);
+    set_one(&all.join(CUT), is_cut);
+}
+
+pub(crate) fn hold(all: &Path, is_held: bool) {
+    set_one(&all.join(HELD), is_held);
+}
+
+fn set_one(file: &Path, is_on: bool) {
+    if is_on {
+        fs::write(file, "").expect("written");
+    } else if file.exists() {
+        fs::remove_file(file).expect("removed");
     }
 }
 

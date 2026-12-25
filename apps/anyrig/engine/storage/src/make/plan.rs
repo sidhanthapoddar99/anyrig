@@ -3,14 +3,14 @@
 use anyrig_base::random;
 use anyrig_types::{
     cause::Refusal,
-    kept::{GIB, Kept, KeptState, What},
+    kept::{Kept, KeptState, What},
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
     server::Account,
 };
 
 use super::Ask;
-use crate::{Keeping, date};
+use crate::{Keeping, date, whole_gib};
 
 /// Letters in a name at the provider. They are random, because such a name can be seen by everybody there.
 const NAME: usize = 16;
@@ -56,8 +56,7 @@ impl Keeping<'_> {
                 size_is_most: ask.what != What::Bucket,
                 per_gib_month: price,
                 arch: ask.arch.clone(),
-                disk_gib: (ask.what != What::Bucket)
-                    .then(|| u32::try_from(ask.most_bytes.div_ceil(GIB)).unwrap_or(u32::MAX)),
+                disk_gib: (ask.what != What::Bucket).then(|| whole_gib(ask.most_bytes)),
                 built: ask.built.clone(),
                 made_at: None,
                 gone_at: None,

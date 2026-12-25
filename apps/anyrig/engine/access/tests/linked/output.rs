@@ -1,16 +1,21 @@
 //! What a script prints, and who reads it.
 
-use std::{fs, time::Duration};
+use std::{fs, path::Path, time::Duration};
 
 use anyrig_access::Ends;
 use anyrig_base::stop::Asked;
 use anyrig_fake::{Operation, Trouble};
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::sleep;
 
 use crate::{
-    copies::{Copies, until},
+    copies::{Copies, MORE_THAN_FITS, until, write},
     rig::{Heard, Rig},
 };
+
+/// More than one call follows a script.
+const TURN: Duration = Duration::from_secs(301);
+/// More than a step goes on without anybody who follows it.
+const ALONE: Duration = Duration::from_secs(121);
 
 /// Prints this many lines of a hundred bytes, each with its number, so that a hole or a second copy shows.
 const LINES: &str = "seq -f %099.0f 1 $1; seq -f %099.0f 1 $2 >&2";
@@ -55,8 +60,7 @@ async fn much_output_is_read_as_files() {
 
 #[tokio::test]
 async fn when_no_file_can_be_read_it_is_printed() {
-    let mut rig = Rig::new().await;
-    rig.limits.lost = Duration::from_secs(30);
+    let rig = Rig::new().await;
     for _ in 0..40 {
         rig.fake.make_trouble(Operation::LinkRead, Trouble::Offline);
     }
@@ -76,13 +80,55 @@ async fn output_that_never_came_is_not_called_whole() {
     }
     // It comes at once and after a silence, so that whoever reads it there falls behind and has to name the files,
     // however busy this computer is.
-    let script = "seq 2000000 >all; sleep 1; cat all";
-    let ran = rig.try_run(&["sh", "-c", script]).await;
+    let held = rig.doors.home().join("held");
+    write(&held, "");
+    let script = format!(
+        "seq 2000000 >all; echo up; while [ -e '{}' ]; do sleep 0.05; done; sleep 1; cat all",
+        held.display()
+    );
+    let heard = Heard::default();
+    let ends = Ends {
+        out: heard.end(),
+        ..Ends::default()
+    };
+    let (words, asked) = (["sh", "-c", &script], Asked::default());
+    let home = rig.doors.home();
+    let machine = home.parent().expect("the machine");
+    let (ran, ()) = tokio::join!(rig.run_with(&words, None, ends, &asked), async {
+        heard.hears("up").await;
+        // The next call begins after the end of the command, so it always finds the code.
+        rig.fake.hold_programs(true);
+        fs::remove_file(&held).expect("removed");
+        until("the code", || has_code(machine)).await;
+        rig.fake.hold_programs(false);
+    });
     let ran = ran.expect("it ended");
     assert_eq!(ran.exit_code, 0);
     assert!(!ran.is_whole);
     let kept = fs::read(&ran.stdout).expect("kept").len();
     assert!(kept < 14_000_000, "{kept} bytes");
+}
+
+/// Whether a call still runs on this machine. Python reads what it runs from its input then.
+fn is_called(machine: &Path) -> bool {
+    let its = format!("FAKE_MACHINE={}", machine.display());
+    let all = fs::read_dir("/proc").expect("Linux").flatten();
+    all.into_iter().any(|one| {
+        let read = |name: &str| fs::read(one.path().join(name)).unwrap_or_default();
+        read("cmdline") == b"python3\0-\0"
+            && read("environ")
+                .split(|byte| *byte == 0)
+                .any(|word| word == its.as_bytes())
+    })
+}
+
+/// Whether a command on this machine has ended, and its code is written down there.
+fn has_code(folder: &Path) -> bool {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    all.into_iter().any(|one| {
+        let is_folder = one.file_type().is_ok_and(|its| its.is_dir());
+        one.file_name() == "code" || is_folder && has_code(&one.path())
+    })
 }
 
 #[tokio::test]
@@ -114,11 +160,31 @@ async fn a_connection_that_comes_back_brings_the_rest() {
 #[tokio::test]
 async fn a_command_goes_on_from_one_call_to_the_next() {
     let rig = Rig::new().await;
-    // A turn is over after a second then.
-    rig.fake.hurry(&rig.more.id, 300);
-    let script = "for i in 1 2 3 4 5 6 7; do echo $i; sleep 0.5; done; exit 3";
-    let (code, out, _) = rig.run(&["sh", "-c", script]).await;
-    assert_eq!((code, out.as_str()), (3, "1\n2\n3\n4\n5\n6\n7\n"));
+    let held = rig.doors.home().join("held");
+    let script = format!(
+        "for i in 1 2 3 4; do echo $i; >'{0}'; while [ -e '{0}' ]; do sleep 0.05; done; done; exit 3",
+        held.display()
+    );
+    let heard = Heard::default();
+    let ends = Ends {
+        out: heard.end(),
+        ..Ends::default()
+    };
+    let (words, asked) = (["sh", "-c", &script], Asked::default());
+    let (ran, ()) = tokio::join!(rig.run_with(&words, None, ends, &asked), async {
+        for turn in 1..=4 {
+            heard.hears(&format!("{turn}\n")).await;
+            until("the next line waits", || held.exists()).await;
+            let calls = rig.doors.taken();
+            rig.fake.pass_on(&rig.more.id, TURN * turn);
+            until("the next call", || rig.doors.taken() > calls).await;
+            fs::remove_file(&held).expect("removed");
+        }
+    });
+    let ran = ran.expect("it ran");
+    assert!(ran.is_whole);
+    assert_eq!(ran.exit_code, 3);
+    assert_eq!(heard.bytes(), b"1\n2\n3\n4\n");
 }
 
 /// The computer with anyrig is off. The input of a step ends there, as with a connection of ssh, and so does the step.
@@ -127,14 +193,18 @@ async fn a_command_goes_on_from_one_call_to_the_next() {
 async fn without_anybody_there_a_step_ends_and_a_command_goes_on() {
     let copies = Copies::with_a_copy().await;
     let rig = &copies.rig;
-    rig.fake.hurry(&rig.more.id, 100);
-    let (begun, done) = (
-        rig.doors.home().join("begun"),
-        rig.doors.home().join("done"),
+    let marks = ["begun", "up", "held", "done"].map(|name| rig.doors.home().join(name));
+    let [begun, up, held, done] = &marks;
+    write(held, "");
+    // It prints all the time, because it would end at that when nobody took it any more.
+    let script = format!(
+        "echo x >'{}'; while [ -e '{}' ]; do echo on; sleep 0.05; done; echo on; echo x >'{}'",
+        up.display(),
+        held.display(),
+        done.display()
     );
-    let script = format!("sleep 3; echo x >'{}'", done.display());
     let words = ["sh", "-c", &script];
-    fs::write(copies.here("app/big"), vec![7; 40_000_000]).expect("written");
+    fs::write(copies.here("app/big"), vec![7; MORE_THAN_FITS]).expect("written");
     copies.program(
         "tar",
         &format!(
@@ -143,22 +213,27 @@ async fn without_anybody_there_a_step_ends_and_a_command_goes_on() {
         ),
     );
     let gone = async {
-        until("the stream", || begun.exists()).await;
+        until("both of them", || begun.exists() && up.exists()).await;
         rig.doors.cut();
     };
+    let asked = Asked::default();
+    let command = rig.run_with(&words, Some("/"), Ends::default(), &asked);
     // Given up from outside, as when the program is killed.
-    let killed = timeout(Duration::from_secs(4), async {
-        let asked = Asked::default();
-        let command = rig.run_with(&words, Some("/"), Ends::default(), &asked);
-        tokio::join!(command, copies.push(), gone)
-    });
-    let _ = killed.await;
-    let process = fs::read_to_string(&begun).expect("it began");
-    let process = std::path::Path::new("/proc").join(process.trim());
-    let since = Instant::now();
-    while process.exists() {
-        assert!(since.elapsed() < Duration::from_secs(20), "it still runs");
-        sleep(Duration::from_millis(20)).await;
+    tokio::select! {
+        ended = async { tokio::join!(command, copies.push()) } => panic!("too early: {ended:?}"),
+        () = gone => {}
     }
+    let process = fs::read_to_string(begun).expect("it began");
+    let process = Path::new("/proc").join(process.trim());
+    // The last calls go on there until their turn is over, and only then the step is alone. In all that is less than a
+    // step waits for more input.
+    let home = rig.doors.home();
+    let machine = home.parent().expect("the machine");
+    rig.fake.pass_on(&rig.more.id, TURN);
+    until("the end of the last calls", || !is_called(machine)).await;
+    rig.fake.pass_on(&rig.more.id, TURN + ALONE);
+    until("the end of the step", || !process.exists()).await;
+    // The command was there all the time, and comes to its own end.
+    fs::remove_file(held).expect("removed");
     until("the end of the command", || done.exists()).await;
 }

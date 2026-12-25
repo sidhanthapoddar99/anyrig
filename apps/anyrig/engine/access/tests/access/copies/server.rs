@@ -13,7 +13,8 @@ use anyrig_base::stop::Asked;
 use anyrig_types::{cause::Cause, record::CopyOutcome};
 use tokio::time::sleep;
 
-use super::{BROKEN, Copies, WHOLE, assert_cause, link, names, tree, until, write};
+use super::{BROKEN, Copies, MORE_THAN_FITS, WHOLE, assert_cause, link, names, tree, until, write};
+use crate::rig::SOON;
 
 /// `tar` takes some of these for a whole archive, and there its end is missing or a file is.
 #[tokio::test]
@@ -80,9 +81,10 @@ async fn a_pull_cut_anywhere_leaves_nothing() {
 /// The connection breaks while the server still waits for more.
 #[tokio::test]
 async fn a_connection_that_breaks_leaves_the_last_copy() {
-    let copies = Copies::with_a_copy().await;
-    fs::write(copies.here("app/big"), vec![7; 12_000_000]).expect("written");
-    // It takes the beginning and then nothing more, so the stream stands still.
+    let mut copies = Copies::with_a_copy().await;
+    copies.rig.limits.lost = SOON;
+    // It takes the beginning and then nothing more, so the stream stands still before its end.
+    fs::write(copies.here("app/big"), vec![7; MORE_THAN_FITS]).expect("written");
     let mark = copies.there("../begun");
     copies.program(
         "tar",
@@ -124,6 +126,8 @@ async fn files_take_their_place_without_a_connection() {
         copies.rig.mend();
     });
     pushed.expect("the server has it all");
+    // Its last step there is to take the copy before away, and nobody waits for that.
+    copies.ends_its_step().await;
     copies.assert_the_new_one_stands("without a connection");
     assert_eq!(copies.outcomes(), [WHOLE, WHOLE]);
 }
@@ -258,8 +262,8 @@ async fn a_file_that_changes_meanwhile_breaks_it_off() {
         ),
     );
     for what in ["shrinks", "same size"] {
-        // More than the link and the streams between can hold, so that its end is not read yet.
-        let picked = picked(24_000_000);
+        // Its end is not read yet.
+        let picked = picked(MORE_THAN_FITS);
         for mark in [&begun, &go] {
             let _ = fs::remove_file(mark);
         }
@@ -317,7 +321,8 @@ async fn a_full_disk_there_leaves_the_last_copy() {
 /// Nobody waits for it any more, so it must not take its place later, when the record says that it broke off.
 #[tokio::test]
 async fn a_stream_that_the_server_reads_too_late_is_worth_nothing() {
-    let copies = Copies::with_a_copy().await;
+    let mut copies = Copies::with_a_copy().await;
+    copies.rig.limits.lost = SOON;
     let marks = ["held", "begun", "go", "read"].map(|name| copies.there("..").join(name));
     let [held, begun, go, read] = &marks;
     // All of it is on the server before the connection breaks.
@@ -350,8 +355,7 @@ async fn a_stream_that_the_server_reads_too_late_is_worth_nothing() {
     assert_cause(pushed, Cause::CopyBroken);
     write(go, "");
     until("the end of tar", || read.exists()).await;
-    let beside = copies.there("work/.app.anyrig");
-    until("the end of the step", || names(&beside) == Copies::beside()).await;
+    copies.ends_its_step().await;
     copies.assert_the_last_one_stands("too late");
     assert_eq!(copies.outcomes(), [WHOLE, BROKEN]);
 }

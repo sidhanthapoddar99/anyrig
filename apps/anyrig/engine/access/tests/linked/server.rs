@@ -10,7 +10,7 @@ use anyrig_types::{id::NodeId, record::Record};
 
 use crate::{
     rented,
-    rig::{Rig, SHORT},
+    rig::{PATIENT, Rig},
 };
 
 pub(crate) const IS_OWN: bool = false;
@@ -105,7 +105,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId) -> (Record, String) {
         planned_end: end,
         pending: true,
     };
-    let settled = Access::settle_in(home, SHORT, (fake, &machine.id), &mark).await;
+    let settled = Access::settle_in(home, PATIENT, (fake, &machine.id), &mark).await;
     settled.expect("the first contact");
     let its = machine.id.clone();
     (rented::record(node, id, now, machine), its)

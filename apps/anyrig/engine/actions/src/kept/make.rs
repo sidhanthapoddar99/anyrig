@@ -123,6 +123,9 @@ impl WantedSnapshot {
 }
 
 /// What the disk of a server asks for: its whole size, until the provider names a smaller one, and its processor.
+///
+/// `most` is what a person says of the size. It counts only where the provider says nothing: a later server gets a disk
+/// of this size, and on one that is smaller than the copy it would not start.
 pub(crate) async fn of_disk<'a>(
     provider: &dyn Provider,
     server: &'a Record,
@@ -132,10 +135,17 @@ pub(crate) async fn of_disk<'a>(
     let its = server
         .server()
         .ok_or_else(|| Refusal::internal(format!("Record {} is no server", server.id)))?;
-    let most_bytes = match most {
-        Some(most) => most,
-        None => disk(provider, server, &its.region, &its.parts).await?,
-    };
+    let known = disk(provider, server, &its.region, &its.parts).await?;
+    let most_bytes = known.or(most).ok_or_else(|| {
+        Refusal::new(
+            Cause::CannotTell,
+            format!(
+                "The provider does not say how large the disk of {} is",
+                server.name
+            ),
+            "Say the most that it can be, such as --most 30G",
+        )
+    })?;
     let offers = provider.offers(&its.region).await?;
     let offer = offers
         .into_iter()
@@ -157,14 +167,13 @@ pub(crate) async fn of_disk<'a>(
     })
 }
 
-/// The size of the server's own disks, as the provider shows them. Without one nobody knows what the copy can cost, so
-/// a person has to say it.
+/// The size of the server's own disks, as the provider shows them. Without one nobody knows what the copy can cost.
 async fn disk(
     provider: &dyn Provider,
     server: &Record,
     region: &str,
     parts: &[String],
-) -> Result<u64, Refusal> {
+) -> Result<Option<u64>, Refusal> {
     let all = provider.everything(region).await?;
     let disks = all
         .iter()
@@ -172,24 +181,14 @@ async fn disk(
     let sizes: Option<Vec<_>> = disks.map(|one| one.bytes).collect();
     let sum = sizes.map_or(0, |all| all.iter().sum::<u64>());
     if sum > 0 {
-        return Ok(sum);
+        return Ok(Some(sum));
     }
     // Some providers show no disk while a server holds it, and say the size with the server.
     let id = server.server().and_then(|its| its.provider_id.as_ref());
     let its = all
         .iter()
         .find(|one| one.thing == Thing::Server && Some(&one.id) == id);
-    if let Some(size) = its.and_then(|one| one.bytes).filter(|size| *size > 0) {
-        return Ok(size);
-    }
-    Err(Refusal::new(
-        Cause::CannotTell,
-        format!(
-            "The provider does not say how large the disk of {} is",
-            server.name
-        ),
-        "Say the most that it can be, such as --most 30G",
-    ))
+    Ok(its.and_then(|one| one.bytes).filter(|size| *size > 0))
 }
 
 /// The date that somebody names for a thing that is there. It counts from now.

@@ -1,9 +1,9 @@
 //! The first process of a container, which runs here for real over a folder of its own. The provider's two calls,
-//! `sshd` and `sleep` are small programs that write down that they ran.
+//! `sshd` and `sleep` are small programs that write down that they ran, and `date` tells the time of the test.
 
 use std::{
     fs,
-    os::unix::{fs::PermissionsExt, process::CommandExt},
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     thread,
@@ -13,8 +13,14 @@ use std::{
 use anyrig_access::container_boot;
 use anyrig_provider_contract::{Inside, Keys};
 use anyrig_types::id::RecordId;
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
+
+use crate::rig::{NEVER, put_program};
+
+/// What the clock in a container says at the start of a test. It stands still until the test moves it, so however slow
+/// this computer is, no time passes in there.
+const NOW: i64 = 1_800_000_000;
 
 struct Container {
     root: PathBuf,
@@ -47,20 +53,55 @@ impl Container {
             ("apt-get", says("install")),
             // The process looks often, so that a test waits for less.
             ("sleep", "exec /bin/sleep 0.05".to_owned()),
+            ("date", format!("cat '{}/now'", root.display())),
         ] {
             let path = root.join("bin").join(name);
-            fs::write(&path, format!("#!/bin/sh\n{text}\n")).expect("written");
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).expect("set");
+            put_program(&path, &format!("#!/bin/sh\n{text}\n"));
         }
-        Self {
+        let container = Self {
             root,
             first: None,
             _dir: dir,
-        }
+        };
+        container.set_clock(NOW);
+        container
+    }
+
+    fn set_clock(&self, second: i64) {
+        self.replace(&self.root.join("now"), second);
+    }
+
+    /// Moves the end, as anyrig does it over ssh.
+    fn move_end(&self, second: i64) {
+        self.replace(&self.file("end"), second);
+    }
+
+    fn replace(&self, path: &Path, second: i64) {
+        let new = self.root.join("replaces");
+        fs::write(&new, format!("{second}\n")).expect("written");
+        fs::rename(new, path).expect("in one step");
+    }
+
+    /// Waits until the process has looked at the end at this second or later, and gives the end that it goes by.
+    fn looks_at(&self, second: i64) -> i64 {
+        let timer = self.root.join("run/anyrig/timer");
+        let mut goes_by = None;
+        self.wait(&format!("look at {second}"), || {
+            let said = fs::read_to_string(&timer).unwrap_or_default();
+            let said: Vec<i64> = said.split_whitespace().flat_map(str::parse).collect();
+            if let [_, at, end, _] = said[..]
+                && at >= second
+            {
+                goes_by = Some(end);
+            }
+            goes_by.is_some()
+        });
+        goes_by.expect("it has looked")
     }
 
     /// Starts it with this end in its words, as the provider does at each start of it.
-    fn start(&mut self, end: Timestamp) {
+    fn start(&mut self, end: i64) {
+        let end = Timestamp::from_second(end).expect("a time");
         let key = self.root.join("first-key");
         if !key.exists() {
             let mut make = Command::new("ssh-keygen");
@@ -111,18 +152,22 @@ impl Container {
         calls.lines().map(str::to_owned).collect()
     }
 
+    fn count(&self, what: &str) -> usize {
+        self.calls().iter().filter(|call| *call == what).count()
+    }
+
     fn has(&self, what: &str) -> bool {
-        self.calls().iter().any(|call| call == what)
+        self.count(what) > 0
     }
 
     fn wait_for(&self, what: &str) {
+        self.wait(what, || self.has(what));
+    }
+
+    fn wait(&self, what: &str, mut is_so: impl FnMut() -> bool) {
         let began = Instant::now();
-        while !self.has(what) {
-            assert!(
-                began.elapsed() < Duration::from_secs(20),
-                "no {what}: {:?}",
-                self.calls()
-            );
+        while !is_so() {
+            assert!(began.elapsed() < NEVER, "no {what}: {:?}", self.calls());
             thread::sleep(Duration::from_millis(20));
         }
     }
@@ -132,27 +177,26 @@ impl Container {
     }
 }
 
-fn from_now(seconds: i64) -> Timestamp {
-    Timestamp::now() + SignedDuration::from_secs(seconds)
-}
-
 #[test]
 fn ssh_opens_after_the_test_of_the_end_and_the_end_comes_at_its_time() {
     let mut container = Container::new();
-    let end = from_now(4);
+    let end = NOW + 3600;
     container.start(end);
     container.wait_for("ssh");
     assert_eq!(container.calls()[..2], ["test", "ssh"]);
-    assert!(!container.has("end"));
+    // Up to the last second before it nothing ends.
+    container.set_clock(end - 1);
+    assert_eq!(container.looks_at(end - 1), end);
+    assert!(!container.has("end"), "{:?}", container.calls());
+    container.set_clock(end);
     container.wait_for("end");
-    assert!(Timestamp::now().as_second() >= end.as_second());
 }
 
 #[test]
 fn without_a_good_test_ssh_never_opens_and_the_end_is_called() {
     let mut container = Container::new();
     fs::write(container.root.join("refuses"), "").expect("written");
-    container.start(from_now(3600));
+    container.start(NOW + 3600);
     container.wait_for("end");
     assert!(!container.has("ssh"), "{:?}", container.calls());
 }
@@ -161,13 +205,12 @@ fn without_a_good_test_ssh_never_opens_and_the_end_is_called() {
 #[test]
 fn a_later_start_goes_by_the_file_and_not_by_the_words() {
     let mut container = Container::new();
-    container.start(from_now(3600));
+    container.start(NOW + 3600);
     container.wait_for("ssh");
     container.stop();
     fs::remove_file(container.root.join("calls")).expect("removed");
-    let past = from_now(-5).as_second();
-    fs::write(container.file("end"), format!("{past}\n")).expect("written");
-    container.start(from_now(3600));
+    container.move_end(NOW - 5);
+    container.start(NOW + 3600);
     container.wait_for("end");
     assert!(!container.has("ssh"), "{:?}", container.calls());
 }
@@ -176,24 +219,27 @@ fn a_later_start_goes_by_the_file_and_not_by_the_words() {
 #[test]
 fn a_later_start_without_an_answer_keeps_the_server_until_its_end() {
     let mut container = Container::new();
-    container.start(from_now(3600));
+    container.start(NOW + 3600);
     container.wait_for("ssh");
     container.stop();
     fs::remove_file(container.root.join("calls")).expect("removed");
     fs::write(container.root.join("refuses"), "").expect("written");
-    container.start(from_now(3600));
+    container.start(NOW + 3600);
     container.wait_for("ssh");
-    container.wait_for("test");
-    thread::sleep(Duration::from_secs(1));
+    // It asks again each minute, and goes on for longer than a first boot, which gives up after six answers.
+    for (minute, before) in (1..=8).zip(1..) {
+        container.set_clock(NOW + minute * 60);
+        container.wait("next test", || container.count("test") > before);
+    }
+    container.looks_at(NOW + 8 * 60);
     assert!(!container.has("end"), "{:?}", container.calls());
-    let past = from_now(-5).as_second();
-    fs::write(container.file("end"), format!("{past}\n")).expect("written");
+    container.move_end(NOW - 5);
     container.wait_for("end");
 }
 
 #[test]
 fn a_file_that_holds_no_one_moment_means_that_the_time_is_over() {
-    let later = from_now(3600).as_second();
+    let later = NOW + 3600;
     for wrong in [
         String::new(),
         "soon\n".to_owned(),
@@ -202,7 +248,7 @@ fn a_file_that_holds_no_one_moment_means_that_the_time_is_over() {
         format!("{later}000\n"),
     ] {
         let mut container = Container::new();
-        container.start(from_now(3600));
+        container.start(later);
         container.wait_for("ssh");
         assert!(!container.has("end"));
         fs::write(container.file("end"), &wrong).expect("written");
@@ -213,14 +259,13 @@ fn a_file_that_holds_no_one_moment_means_that_the_time_is_over() {
 #[test]
 fn a_moved_end_holds_from_the_next_look_on() {
     let mut container = Container::new();
-    container.start(from_now(4));
+    let (first, later) = (NOW + 3600, NOW + 7200);
+    container.start(first);
     container.wait_for("ssh");
-    let later = from_now(3600).as_second();
-    fs::write(container.file("end.new"), format!("{later}\n")).expect("written");
-    fs::rename(container.file("end.new"), container.file("end")).expect("moved");
-    thread::sleep(Duration::from_secs(5));
+    assert_eq!(container.looks_at(NOW), first);
+    container.move_end(later);
+    // The first one is over by now.
+    container.set_clock(first + 1);
+    assert_eq!(container.looks_at(first + 1), later);
     assert!(!container.has("end"), "{:?}", container.calls());
-    let timer = container.root.join("run/anyrig/timer");
-    let timer = fs::read_to_string(timer).expect("what it goes by");
-    assert_eq!(timer.split(' ').nth(2), Some(&*later.to_string()));
 }

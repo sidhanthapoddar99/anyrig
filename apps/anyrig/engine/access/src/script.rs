@@ -15,7 +15,7 @@ use anyrig_types::{
 };
 
 use self::ending::start_watcher;
-pub(crate) use self::ending::{ALL_GONE, GROUP_GONE, RESTARTED, UNKNOWN, What, stop};
+pub(crate) use self::ending::{ALL_GONE, GROUP_GONE, KILLING, RESTARTED, UNKNOWN, What, stop};
 use crate::{counters::SHELL, samples::there};
 
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.

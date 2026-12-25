@@ -8,7 +8,7 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-use crate::{Keeping, copy::OPEN, fresh, kept_mut, kept_of, size::MOST_FILES};
+use crate::{Keeping, copy::OPEN, fresh, kept_mut, kept_of, size::MOST_FILES, whole_gib};
 
 /// What a look found.
 pub(crate) struct Seen {
@@ -85,6 +85,9 @@ impl Keeping<'_> {
             seen.bytes
         };
         kept.size = Some(Size { at, bytes });
+        // A server never starts from it on a smaller disk, whatever somebody said of its size before. It is never less
+        // than before, because some providers say only what is in use of the disk.
+        kept.disk_gib = kept.disk_gib.map(|least| least.max(whole_gib(bytes)));
         // What it costs from here on is counted with what is still coming.
         let bytes = kept.counts_as();
         record.changed_at = at;

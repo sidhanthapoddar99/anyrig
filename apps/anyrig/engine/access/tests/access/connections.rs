@@ -7,12 +7,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyrig_access::Ends;
+use anyrig_access::{Ends, LIMITS};
 use anyrig_base::stop::Asked;
 use anyrig_fake::Trouble;
 use anyrig_types::cause::Cause;
 
-use crate::rig::{Heard, Rig};
+use crate::{
+    copies::until,
+    rig::{Heard, Rig, SOON},
+};
 
 /// Runs all of these at once.
 async fn together<T>(all: impl Iterator<Item = impl Future<Output = T>>) -> Vec<T> {
@@ -90,23 +93,27 @@ async fn a_dead_connection_is_replaced() {
 
 #[tokio::test]
 async fn a_connection_that_went_silent_is_replaced() {
-    let rig = Rig::new().await;
+    let mut rig = Rig::new().await;
     let words = ["echo", "hello"];
     rig.run(&words).await;
+    rig.limits.answer = SOON;
     rig.doors.freeze();
     let from = Instant::now();
     assert_eq!(rig.run(&words).await.1, "hello\n");
-    assert!(from.elapsed() < Duration::from_secs(5));
+    // An open one gets less time than a new one.
+    assert!(from.elapsed() < rig.limits.connect);
     assert_eq!(rig.doors.taken(), 2);
 }
 
 #[tokio::test]
 async fn a_server_that_never_says_a_word_is_given_up() {
-    let rig = Rig::with(Some(Trouble::Silent)).await;
+    let mut rig = Rig::with(Some(Trouble::Silent)).await;
+    rig.limits.connect = SOON;
     let from = Instant::now();
     let refusal = rig.try_run(&["true"]).await.expect_err("no answer");
     assert_eq!(refusal.cause, Cause::NoConnection, "{refusal:?}");
-    assert!(from.elapsed() < Duration::from_secs(12));
+    // By the limits that were given and not by the usual ones.
+    assert!(from.elapsed() < LIMITS.connect);
     assert_eq!(rig.runs(), []);
 }
 
@@ -152,9 +159,7 @@ async fn a_connection_cut_after_the_reader_left_is_no_end_either() {
     let script = "trap '' PIPE; echo up; while sleep 0.05; do echo more; done";
     let (words, asked) = (["sh", "-c", script], Asked::default());
     let cut = async {
-        while rig.runs().is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until("a run", || !rig.runs().is_empty()).await;
         let mut up = [0; 3];
         from.read_exact(&mut up).expect("it is up");
         drop(from);

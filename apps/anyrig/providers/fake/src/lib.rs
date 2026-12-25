@@ -346,6 +346,11 @@ impl Fake {
         self.with(|cloud| cloud.kept_gib = Some(gib));
     }
 
+    /// From now on it says how large a copy is, and nothing of the disk of a server.
+    pub fn hides_disks(&self) {
+        self.with(|cloud| cloud.hides_disks = true);
+    }
+
     /// The disk of each server that somebody started, in GiB.
     pub fn disks_of_servers(&self) -> Vec<u32> {
         self.with(|cloud| cloud.disks_of_servers())

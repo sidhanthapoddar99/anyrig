@@ -1,6 +1,7 @@
 //! Starts from an image over every way that leads to one: with a type, with what the job needs, several at once, for
 //! a command alone, and in a project that names the image.
 
+use anyrig_fake::{Operation, Trouble};
 use anyrig_types::cause::Cause;
 use serde_json::{Value, json};
 
@@ -141,4 +142,50 @@ fn an_image_that_lies_elsewhere_or_is_on_no_list_starts_nothing() {
     let (code, answer) = keeps.computer.json(&unknown);
     assert_ne!(code, 0, "{answer}");
     assert_eq!(keeps.computer.cloud().starts(), starts);
+}
+
+/// A disk starts on no smaller one. So what somebody says of its size counts only as far as nobody knows better.
+#[test]
+fn a_size_that_was_said_too_small_never_leads_to_too_small_a_disk() {
+    for is_said in [true, false] {
+        let keeps = Keeps::new();
+        let cloud = keeps.computer.cloud();
+        cloud.keeps_disks_of(LARGE);
+        keeps.computer.up("demo", &[]);
+        let make = ["snapshot", "make", "demo", "--name", "disk"];
+        let small = [&make[..], &["--most", "30G"]].concat();
+        if is_said {
+            // What it costs a month follows the disk too, and a person sees that first.
+            let plan = keeps
+                .computer
+                .result(&[&small[..], &["--dry-run"]].concat());
+            assert_eq!(plan["per_month"], json!(u64::from(LARGE) * 50_000));
+        } else {
+            cloud.hides_disks();
+            let asked = [&make[..], &["--dry-run"]].concat();
+            keeps.computer.refused(&asked, Cause::CannotTell);
+        }
+        // Until it is ready nobody knows how large it is either.
+        cloud.make_trouble(Operation::Keep, Trouble::ReadyLate { minutes: 20 });
+        keeps.computer.result(&small);
+        let least = &keeps.open("snapshot")[0]["disk_gib"];
+        assert_eq!(*least, json!(if is_said { LARGE } else { 30 }));
+        cloud.pass_time(super::DAY);
+        keeps.settles();
+        let one = &keeps.open("snapshot")[0];
+        assert_eq!(one["disk_gib"], json!(LARGE), "{one}");
+        keeps.computer.up("again", &["--from", "disk"]);
+        assert_eq!(cloud.disks_of_servers().last(), Some(&LARGE));
+    }
+}
+
+/// It would make a copy and every later server dearer for nothing.
+#[test]
+fn a_size_that_was_said_too_large_changes_nothing() {
+    let keeps = Keeps::new();
+    keeps.computer.up("demo", &[]);
+    let make = ["snapshot", "make", "demo", "--name", "disk", "--dry-run"];
+    let plan = [&make[..], &["--most", "30G"]].concat();
+    let plan = keeps.computer.result(&plan);
+    assert_eq!(plan["per_month"], json!(8 * 50_000));
 }

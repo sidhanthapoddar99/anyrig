@@ -3,16 +3,16 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
-use anyrig_access::{Entry, Own, first_look, not_confirmed};
+use anyrig_access::{Entry, LIMITS, Limits, Own, first_look, not_confirmed};
 use anyrig_fake::Setup;
 use anyrig_types::{cause::Cause, id::RecordId, own::Reach, record::Record};
 
 use crate::{
     copies::{Copies, assert_cause, names, write},
-    rig::{Rig, SHORT},
+    rig::{PATIENT, Rig, SOON},
     server::way_to,
 };
 
@@ -61,7 +61,7 @@ async fn every_kind_of_host_key_is_learned_and_then_taken() {
             ..rig.more.way.clone()
         };
         let before = logins(&rig, 0);
-        let seen = first_look(&rig.home, &own, SHORT).await.expect("seen");
+        let seen = first_look(&rig.home, &own, PATIENT).await.expect("seen");
         assert_eq!(seen.key, rig.doors.host_key(0));
         assert_eq!(seen.fingerprint, rig.doors.fingerprint(0));
         assert_eq!(logins(&rig, 0), before, "a first look offers no key");
@@ -94,7 +94,7 @@ async fn one_that_shuts_or_says_nothing_is_given_up_in_time() {
     let rig = Rig::new().await;
     rig.doors.shut(0);
     let own = &rig.more.way;
-    let look = || first_look(&rig.home, own, SHORT);
+    let look = || first_look(&rig.home, own, PATIENT);
     let refusal = rig.try_run(&["true"]).await.expect_err("shut");
     assert_eq!(refusal.cause, Cause::NoConnection);
     let words = ["reset", "closed", "Broken pipe"];
@@ -108,13 +108,16 @@ async fn one_that_shuts_or_says_nothing_is_given_up_in_time() {
 
     rig.doors.open_again(0);
     rig.doors.silence(0);
+    let short = Limits {
+        connect: SOON,
+        ..PATIENT
+    };
     let from = Instant::now();
-    assert_eq!(look().await.expect_err("silent").cause, Cause::NoConnection);
-    assert!(
-        from.elapsed() < Duration::from_secs(12),
-        "{:?}",
-        from.elapsed()
-    );
+    let seen = first_look(&rig.home, own, short).await;
+    assert_eq!(seen.expect_err("silent").cause, Cause::NoConnection);
+    // By the limits that were given and not by the usual ones.
+    let took = from.elapsed();
+    assert!(took < LIMITS.connect, "{took:?}");
 }
 
 /// It would take a password, and nobody is asked for one.
@@ -289,7 +292,7 @@ async fn a_server_in_between_is_as_strict() {
         known: None,
         ..rig.more.way.clone()
     };
-    let seen = first_look(&rig.home, &own, SHORT).await.expect("seen");
+    let seen = first_look(&rig.home, &own, PATIENT).await.expect("seen");
     assert_eq!(seen.key, rig.doors.host_key(0));
 
     rig.doors.give_host_key(1, "ed25519");
@@ -307,7 +310,7 @@ async fn a_server_in_between_is_as_strict() {
         Reach::NotReachable,
         "nobody saw the one behind it"
     );
-    let refusal = first_look(&rig.home, &own, SHORT)
+    let refusal = first_look(&rig.home, &own, PATIENT)
         .await
         .expect_err("refused");
     assert_eq!(refusal.cause, Cause::HostKey);

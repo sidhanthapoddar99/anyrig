@@ -13,7 +13,7 @@ use anyrig_types::{
     server::Account,
 };
 
-use crate::rig::{Rig, SHORT};
+use crate::rig::{PATIENT, Rig};
 
 pub(crate) const IS_OWN: bool = true;
 pub(crate) const IS_LINKED: bool = false;
@@ -50,7 +50,7 @@ impl Rig {
     }
 
     pub(crate) fn access(&self) -> Access {
-        Access::to_own(&self.home, &self.more.way, SHORT)
+        Access::to_own(&self.home, &self.more.way, PATIENT)
     }
 
     /// New connections always work again over ssh.

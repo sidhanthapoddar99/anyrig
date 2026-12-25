@@ -108,6 +108,10 @@ while [ -n "$(left)" ] && [ "$(date +%s)" -le "$until" ]; do sleep 0.1 2>/dev/nu
     )
 }
 
+/// How much longer than its two waits [`phases`] can take. It counts in whole seconds and goes on until the last one is
+/// over, so each of its seven steps can take one more, and the last one waits for one itself.
+pub(crate) const KILLING: Duration = Duration::from_secs(8);
+
 /// Tells what is left to end, each time in a harder way.
 fn phases(wait: Duration) -> String {
     let seconds = wait.as_millis().div_ceil(1000).max(1);
@@ -163,4 +167,35 @@ done
          else up=$(set -m; sh -c \"$w\" anyrig-limit $$ \"$b\" </dev/null 2>/dev/null 3>&- &); fi\n\
          [ \"$up\" = up ] || {{ m no-limit; exit 1; }}\n"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_waits_for_the_script_waits_until_its_last_step_is_over() {
+        for wait in [0, 400, 1000, 5000].map(Duration::from_millis) {
+            let script = phases(wait);
+            let line = script
+                .lines()
+                .find_map(|line| line.strip_prefix("for t in "));
+            let steps = line
+                .and_then(|line| line.strip_suffix("; do"))
+                .expect("the steps");
+            let seconds = steps.split(' ').map(|step| {
+                let (_, seconds) = step.split_once(':').expect("how long it takes");
+                // It goes on until the clock says one more.
+                seconds.parse::<u64>().expect("a number") + 1
+            });
+            // A part of a second counts as a whole one there.
+            let waits = wait.as_millis().div_ceil(1000).max(1);
+            let waits = Duration::from_secs(u64::try_from(waits).expect("few")) * 2;
+            assert_eq!(
+                Duration::from_secs(seconds.sum()),
+                waits + KILLING,
+                "{wait:?}"
+            );
+        }
+    }
 }

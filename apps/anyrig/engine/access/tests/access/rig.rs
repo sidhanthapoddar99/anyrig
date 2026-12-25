@@ -6,7 +6,8 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -23,16 +24,25 @@ use anyrig_types::{
 
 use crate::server::{Behind, More};
 
-/// Short, so that what never comes is given up within a test. A computer that runs many tests at once still
-/// answers well within them.
-pub(crate) const SHORT: Limits = Limits {
-    connect: Duration::from_secs(3),
-    answer: Duration::from_secs(1),
+/// Long, so that a computer with far too much to do still answers within them. A test in which something never comes
+/// shortens the one limit that it waits for, and no other one.
+///
+/// Only `stop` is short: a command that does not listen is told in the next way after it, and that changes nothing for a
+/// test. One whose command has something to say at its end gives it more.
+pub(crate) const PATIENT: Limits = Limits {
+    connect: Duration::from_secs(30),
+    answer: Duration::from_secs(20),
     stop: Duration::from_millis(400),
-    lost: Duration::from_millis(1500),
-    question: Duration::from_secs(3),
+    lost: Duration::from_secs(30),
+    question: Duration::from_secs(30),
     ..LIMITS
 };
+
+/// For the one limit that a test waits for.
+pub(crate) const SOON: Duration = Duration::from_secs(1);
+
+/// After this long a test takes it that something never comes. Nothing that works takes nearly as long.
+pub(crate) const NEVER: Duration = Duration::from_secs(60);
 
 pub(crate) struct Rig {
     /// Ends before the folder goes.
@@ -72,7 +82,7 @@ impl Rig {
             store,
             fake,
             record,
-            limits: SHORT,
+            limits: PATIENT,
             more,
             _dir: dir,
         }
@@ -154,6 +164,50 @@ impl Rig {
     }
 }
 
+/// Puts a program with this text in this place, in one step. Another program writes the file: while this one, with all
+/// its tests, had it open, a test beside this one could start something that holds it open too, and then nobody could
+/// run it.
+pub(crate) fn put_program(path: &Path, text: &str) {
+    let mut sh = Command::new("sh");
+    let script = "cat >\"$1.new\" && chmod 755 \"$1.new\" && mv -f \"$1.new\" \"$1\"";
+    sh.args(["-c", script, "sh"])
+        .arg(path)
+        .stdin(Stdio::piped());
+    let mut sh = sh.spawn().expect("sh starts");
+    let mut input = sh.stdin.take().expect("a pipe");
+    input.write_all(text.as_bytes()).expect("written");
+    drop(input);
+    assert!(sh.wait().expect("sh ends").success());
+}
+
+/// The clock of a server, as the scripts there read it. It goes with that of this computer, and a test can put it
+/// forward, so that a limit comes when the test wants it and not after some seconds.
+#[cfg(target_os = "linux")]
+pub(crate) struct ServerClock(PathBuf);
+
+#[cfg(target_os = "linux")]
+impl ServerClock {
+    /// The programs in this folder come first on the server. It has to be there before a command begins, because a shell
+    /// looks for a program only once.
+    pub(crate) fn new(programs: &Path) -> Self {
+        let clock = Self(programs.with_file_name("clock-ahead"));
+        clock.put_forward(Duration::ZERO);
+        let ahead = clock.0.display();
+        let text = format!(
+            "#!/bin/sh\nnow=$(/usr/bin/date \"$@\") || exit\n\
+             [ \"$*\" != +%s ] || now=$((now + $(cat '{ahead}')))\necho \"$now\"\n"
+        );
+        put_program(&programs.join("date"), &text);
+        clock
+    }
+
+    pub(crate) fn put_forward(&self, by: Duration) {
+        let new = self.0.with_extension("new");
+        fs::write(&new, by.as_secs().to_string()).expect("written");
+        fs::rename(&new, &self.0).expect("in one step");
+    }
+}
+
 pub(crate) fn read(path: &Path) -> String {
     String::from_utf8(fs::read(path).expect("it is kept")).expect("text")
 }
@@ -175,8 +229,7 @@ impl Heard {
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
         };
-        let most = Duration::from_secs(20);
-        tokio::time::timeout(most, looks)
+        tokio::time::timeout(NEVER, looks)
             .await
             .unwrap_or_else(|_| panic!("{text:?} never came"));
     }

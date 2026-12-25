@@ -76,6 +76,11 @@ pub struct Limits {
     pub answer: Duration,
     /// For a command that was interrupted, until it is told to end, and then once more until it is killed.
     pub stop: Duration,
+    /// For all the looks at every process of a server together, on top of what ending a command takes by the clock. Among a
+    /// thousand processes one look takes a tenth of a second, and ending a command takes about a dozen. A server with
+    /// far too much to do has more processes and little time for the look, and a person who is told that it gave no
+    /// answer would not know that it was just ending the command. Nobody has to wait for it: a second word gives up.
+    pub looks: Duration,
     /// For a script on a machine without ssh, until it is given up while no call to it gets through. A connection of
     /// ssh is one, and the script goes with it. Here each call is one of its own, and the script waits.
     pub lost: Duration,
@@ -91,6 +96,8 @@ pub const LIMITS: Limits = Limits {
     connect: Duration::from_secs(15),
     answer: Duration::from_secs(5),
     stop: Duration::from_secs(5),
+    // Together with the rest a silent server is given up after a minute, as its connection is.
+    looks: Duration::from_secs(30),
     lost: Duration::from_mins(2),
     question: Duration::from_secs(90),
 };

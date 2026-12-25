@@ -11,7 +11,7 @@ mod together;
 use std::{
     collections::BTreeMap,
     fs::{self, File},
-    os::unix::fs::{MetadataExt, PermissionsExt, symlink},
+    os::unix::fs::{MetadataExt, symlink},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant, SystemTime},
@@ -25,7 +25,7 @@ use anyrig_types::{
 };
 use tokio::time::sleep;
 
-use crate::rig::Rig;
+use crate::rig::{NEVER, Rig, put_program};
 
 /// A folder of this computer, and a server.
 pub(crate) struct Copies {
@@ -152,6 +152,12 @@ impl Copies {
         assert_eq!(beside, [".app.anyrig", "app"]);
     }
 
+    /// Waits until a step that goes on there alone has come to its end.
+    pub(crate) async fn ends_its_step(&self) {
+        let beside = self.there("work/.app.anyrig");
+        until("the end of the step", || names(&beside) == Self::beside()).await;
+    }
+
     /// The names of what stays there. On an own server that also says who made the folder, for a later clean.
     pub(crate) const fn beside() -> &'static [&'static str] {
         if crate::IS_OWN {
@@ -170,14 +176,17 @@ impl Copies {
             .find(|path| path.exists())
             .unwrap_or_default();
         let text = format!("#!/bin/sh\nreal={}\n{script}\n", real.display());
-        fs::write(&path, text).expect("written");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("it runs");
+        put_program(&path, &text);
     }
 
     pub(crate) fn no_program(&self, name: &str) {
         fs::remove_file(self.rig.doors.programs().join(name)).expect("removed");
     }
 }
+
+/// More than a link and the streams between can hold, in bytes. A copy with such a file is not through while the server
+/// takes nothing, however fast this computer is.
+pub(crate) const MORE_THAN_FITS: usize = 24_000_000;
 
 pub(crate) fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().expect("a folder")).expect("made");
@@ -308,7 +317,7 @@ impl Copies {
 pub(crate) async fn until(what: &str, is_so: impl Fn() -> bool) {
     let start = Instant::now();
     while !is_so() {
-        assert!(start.elapsed() < Duration::from_secs(20), "never: {what}");
+        assert!(start.elapsed() < NEVER, "never: {what}");
         sleep(Duration::from_millis(2)).await;
     }
 }

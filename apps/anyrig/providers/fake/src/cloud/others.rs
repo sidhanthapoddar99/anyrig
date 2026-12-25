@@ -79,7 +79,7 @@ impl Cloud {
             .to_owned(),
             started_at: Some(server.started_at),
             planned_end: server.planned_end,
-            bytes: Some(self.disk_bytes()),
+            bytes: (!self.hides_disks).then(|| self.disk_bytes()),
             price_per_hour: None,
         });
         let is_held = |disk: &String| {

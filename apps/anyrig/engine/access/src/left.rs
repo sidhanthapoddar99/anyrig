@@ -15,7 +15,7 @@ use jiff::Timestamp;
 use crate::{
     Access, Host, Way,
     run::close,
-    script::{self, ALL_GONE, GROUP_GONE, RESTARTED, UNKNOWN, What},
+    script::{self, ALL_GONE, GROUP_GONE, KILLING, RESTARTED, UNKNOWN, What},
     tools,
 };
 
@@ -49,13 +49,13 @@ impl Access {
         what: What,
     ) -> Remains {
         let script = script::stop(process, born, run, what);
-        // The script counts in whole seconds, and takes a few more when it has to kill.
+        // Whoever gives up before the script has come to its end calls a server silent that is still at work.
         let ending = match what {
             What::Look => self.limits.stop,
             What::Wait(most) => most,
             What::End(wait) => wait * 2,
         };
-        let most = self.limits.connect + ending + Duration::from_secs(5);
+        let most = self.limits.connect + ending + KILLING + self.limits.looks;
         let not_known = |why: &str| Remains::NotKnown(why.to_owned());
         match self.aside(&script, most).await {
             Some(said) => match said.trim() {

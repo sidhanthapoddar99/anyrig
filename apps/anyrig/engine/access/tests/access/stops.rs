@@ -12,7 +12,10 @@ use anyrig_types::cause::{Cause, Refusal};
 #[cfg(target_os = "linux")]
 use anyrig_types::id::RecordId;
 
-use crate::rig::{Heard, Rig};
+use crate::{
+    copies::until,
+    rig::{Heard, Rig, SOON},
+};
 
 /// Runs the script, and does `then` once it has said that it is up.
 async fn run_until_up(
@@ -58,12 +61,14 @@ async fn the_command_ends_with_everything_it_started() {
         sh -c 'trap \"\" INT; sleep 101; sleep 102' &
         setsid sh -c 'trap \"\" INT TERM; sleep 103; sleep 104; sleep 105' &
         trap '' INT
-        sleep 0.2
         echo up
         while true; do wait; sleep 1; done";
     let asked = Asked::default();
     let ran = run_until_up(&rig, script, &asked, async || {
-        assert!(left(&rig.runs()[0].0.id) >= 5);
+        // The script, the three that it starts, and what two of these wait with once they have said what they do not
+        // listen to.
+        let run = rig.runs()[0].0.id.clone();
+        until("all of them", || left(&run) >= 6).await;
         asked.ask();
     });
     let refusal = ran.await.expect_err("stopped");
@@ -79,7 +84,8 @@ async fn the_command_ends_with_everything_it_started() {
 
 #[tokio::test]
 async fn a_command_gets_the_time_to_say_its_last_words() {
-    let rig = Rig::new().await;
+    let mut rig = Rig::new().await;
+    rig.limits.stop = Duration::from_secs(30);
     let script = "trap 'sleep 0.1; echo bye; exit 4' INT; echo up; while true; do sleep 0.05; done";
     let asked = Asked::default();
     let ran = run_until_up(&rig, script, &asked, async || {
@@ -106,7 +112,8 @@ async fn the_second_word_gives_up_at_once_and_says_what_may_run() {
         asked.ask();
     });
     let refusal = ran.await.expect_err("stopped");
-    assert!(told.elapsed() < Duration::from_millis(500));
+    // The first word alone would wait for longer than for one connection.
+    assert!(told.elapsed() < rig.limits.connect);
     assert_eq!(refusal.cause, Cause::Stopped);
     assert!(refusal.message.contains("may still run on demo"));
     assert_eq!(rig.runs()[0].1.exit_code, None);
@@ -115,8 +122,13 @@ async fn the_second_word_gives_up_at_once_and_says_what_may_run() {
 #[tokio::test]
 async fn a_server_that_does_not_answer_is_not_said_to_have_ended_it() {
     let mut rig = Rig::new().await;
+    // Its connection stands before the limits get short, and is the only one that the command needs.
+    rig.run(&["true"]).await;
     rig.limits.stop = Duration::ZERO;
-    rig.limits.connect = Duration::from_millis(500);
+    rig.limits.looks = Duration::ZERO;
+    rig.limits.connect = SOON;
+    // Over a link each call is one of its own, also the first one.
+    rig.limits.question = Duration::from_secs(10);
     let asked = Asked::default();
     let ran = run_until_up(&rig, "echo up; sleep 100", &asked, async || {
         rig.doors.freeze();
@@ -133,9 +145,7 @@ async fn told_before_it_began_nothing_runs() {
     let asked = Asked::default();
     let ran = rig.run_with(&["true"], None, Ends::default(), &asked);
     let told = async {
-        while rig.doors.taken() == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until("a connection", || rig.doors.taken() > 0).await;
         tokio::time::sleep(Duration::from_millis(50)).await;
         asked.ask();
     };

@@ -4,7 +4,7 @@ use std::fs;
 
 use anyrig_types::cause::Cause;
 
-use crate::rig::Rig;
+use crate::rig::{Rig, put_program};
 
 #[tokio::test]
 async fn from_then_on_only_the_new_host_key_is_taken() {
@@ -50,9 +50,7 @@ async fn a_server_whose_answer_is_lost_can_still_be_reached() {
 /// Puts another program in the place of one that root runs on the server.
 fn replace(rig: &Rig, name: &str, text: &str) {
     let program = rig.doors.programs().with_file_name("as-root").join(name);
-    fs::write(&program, text).expect("written");
-    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
-    fs::set_permissions(program, mode).expect("chmod");
+    put_program(&program, text);
 }
 
 #[tokio::test]

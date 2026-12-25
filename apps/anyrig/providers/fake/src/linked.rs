@@ -3,6 +3,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
+    time::Duration,
 };
 
 use anyrig_provider_contract::{
@@ -78,10 +79,14 @@ impl Fake {
         link::set(&self.machines(), false, false);
     }
 
-    /// The programs that begin on a machine from now on count this much faster how long they wait. Its clock stays that
-    /// of the cloud.
-    pub fn hurry(&self, id: &str, times: u32) {
-        self.machine(id).hurry(times);
+    /// No program begins on a machine for as long as this holds. Those that run go on, and files are still taken.
+    pub fn hold_programs(&self, is_held: bool) {
+        link::hold(&self.machines(), is_held);
+    }
+
+    /// The programs on a machine take it that they have waited for this much longer in all. Its clock stays that of the cloud.
+    pub fn pass_on(&self, id: &str, by: Duration) {
+        self.machine(id).pass(by);
     }
 
     /// Whether the cloud says that it has not finished with a start.

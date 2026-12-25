@@ -1,33 +1,32 @@
 //! Copies that are told to stop, and copies beside other copies and commands.
 
-use std::{
-    fs,
-    time::{Duration, Instant},
-};
+use std::{fs, time::Duration};
 
 use anyrig_access::{Ends, Target};
 use anyrig_base::stop::Asked;
 use anyrig_types::cause::Cause;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
-use super::{BROKEN, Copies, WHOLE, assert_cause, names, text, until, write};
-use crate::rig::Heard;
+use super::{BROKEN, Copies, MORE_THAN_FITS, WHOLE, assert_cause, names, text, until, write};
+use crate::rig::{Heard, NEVER};
 
 #[tokio::test]
 async fn being_told_to_stop_leaves_nothing() {
     let copies = Copies::with_a_copy().await;
-    // More than the link and the streams between can hold, so that the server cannot have all of it at the stop.
-    fs::write(copies.here("app/big"), vec![7; 24_000_000]).expect("written");
+    // The server cannot have all of it at the stop.
+    fs::write(copies.here("app/big"), vec![7; MORE_THAN_FITS]).expect("written");
     fs::create_dir_all(copies.there("out")).expect("made");
     fs::write(copies.there("out/big"), vec![7; 9_000_000]).expect("written");
-    let begun = copies.there("../begun");
-    // Slower than any stop, in both directions.
+    let (begun, held) = (copies.there("../begun"), copies.there("../held"));
+    write(&held, "");
+    // Slower than any stop, in both directions. What goes from there waits until the test lets it go.
     copies.program(
         "tar",
         &format!(
             "case $1 in --version) exit;; -x*) (head -c 300000; >'{0}'; sleep 0.6; cat) | \"$real\" \"$@\"; exit;; \
-             esac\n\"$real\" \"$@\" | (head -c 300000; >'{0}'; sleep 5; cat)",
-            begun.display()
+             esac\n\"$real\" \"$@\" | (head -c 300000; >'{0}'; while [ -e '{1}' ]; do sleep 0.05; done; cat)",
+            begun.display(),
+            held.display()
         ),
     );
     let stops = async |asked: &Asked| {
@@ -46,13 +45,11 @@ async fn being_told_to_stop_leaves_nothing() {
     copies.assert_the_last_one_stands("stopped");
     copies.assert_only_the_list_is_left();
     let asked = Asked::default();
-    let start = Instant::now();
-    let (pulled, ()) = tokio::join!(copies.pull_with("~/out", "back", &asked), stops(&asked));
+    let pull = async { tokio::join!(copies.pull_with("~/out", "back", &asked), stops(&asked)) };
+    let pull = timeout(NEVER, pull).await;
+    let (pulled, ()) = pull.expect("it does not wait for the server");
+    fs::remove_file(held).expect("removed");
     assert_cause(pulled, Cause::Stopped);
-    assert!(
-        start.elapsed() < Duration::from_secs(4),
-        "it does not wait for the server"
-    );
     assert_eq!(names(&copies.here("")), ["app"]);
     assert_eq!(copies.outcomes(), [WHOLE, BROKEN, BROKEN]);
 }
@@ -92,11 +89,12 @@ async fn a_command_and_a_push_do_not_stop_each_other() {
         "-c",
         "exec 3<a; echo begun; while [ ! -e new ]; do sleep 0.01; done; cat <&3; cat a",
     ];
-    let (ran, pushed) = tokio::join!(copies.rig.run_with(&words, None, ends, &asked), async {
+    let (ran, ()) = tokio::join!(copies.rig.run_with(&words, None, ends, &asked), async {
         heard.hears("begun").await;
-        copies.push().await
+        // Said at once, because the command waits for these files.
+        let pushed = copies.push().await;
+        pushed.expect("a command does not stop a push");
     });
-    pushed.expect("a command does not stop a push");
     assert_eq!(text(&ran.expect("it ran").stdout), "begun\nonetwo");
 
     // While files are on their way the last copy is used, and a command waits only for the last step.

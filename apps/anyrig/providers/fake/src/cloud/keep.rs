@@ -258,6 +258,12 @@ impl Cloud {
             .any(|one| one.id == id && one.kind != Kind::Bucket && one.is_ready(self.now))
     }
 
+    /// The least disk for a server from it.
+    pub(crate) fn needs_gib(&self, id: &str) -> u32 {
+        let bytes = self.stored_any(id).map_or(0, |one| one.disk_bytes);
+        u32::try_from(bytes.div_ceil(GIB)).unwrap_or(u32::MAX)
+    }
+
     pub(crate) fn delete_stored(
         &mut self,
         id: &str,

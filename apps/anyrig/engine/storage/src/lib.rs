@@ -30,7 +30,7 @@ use anyrig_store::{Change, Records, Row, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
-    kept::{Kept, What},
+    kept::{GIB, Kept, What},
     money::Usd,
     record::{Body, Record},
 };
@@ -184,6 +184,11 @@ fn kept_mut(record: &mut Record) -> Result<&mut Kept, Refusal> {
         Body::Kept(kept) => Ok(kept),
         _ => Err(not_kept(&id)),
     }
+}
+
+/// A disk of so many GiB holds these bytes.
+fn whole_gib(bytes: u64) -> u32 {
+    u32::try_from(bytes.div_ceil(GIB)).unwrap_or(u32::MAX)
 }
 
 fn not_kept(id: &RecordId) -> Refusal {

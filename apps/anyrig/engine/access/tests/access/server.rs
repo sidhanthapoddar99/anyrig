@@ -8,7 +8,7 @@ use anyrig_types::{id::NodeId, record::Record};
 
 use crate::{
     rented,
-    rig::{Rig, SHORT},
+    rig::{PATIENT, Rig},
 };
 
 pub(crate) const IS_OWN: bool = false;
@@ -52,7 +52,7 @@ impl Rig {
     }
 
     pub(crate) fn access(&self) -> Access {
-        Access::new(&self.home, &self.record.id, SHORT)
+        Access::new(&self.home, &self.record.id, PATIENT)
     }
 
     /// New connections always work again over ssh.
@@ -64,7 +64,7 @@ impl Rig {
 async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Record, String) {
     let now = fake.now();
     let id = random::record_id(now).expect("an ID");
-    let access = Access::new(home, &id, SHORT);
+    let access = Access::new(home, &id, PATIENT);
     let end = rented::end(now);
     let keys = access.make_keys().await.expect("keys");
     let boot = boot(&id, &keys, is_timed.then_some(end), false);

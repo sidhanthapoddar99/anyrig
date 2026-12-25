@@ -175,6 +175,9 @@ pub(crate) struct Cloud {
     /// How large each disk is that is kept from now on.
     #[serde(default)]
     pub(crate) kept_gib: Option<u32>,
+    /// It does not say how large the disk of a server is.
+    #[serde(default)]
+    pub(crate) hides_disks: bool,
 }
 
 impl Cloud {
@@ -216,6 +219,7 @@ impl Cloud {
             is_wide: false,
             beside: None,
             kept_gib: None,
+            hides_disks: false,
         }
     }
 
@@ -270,6 +274,13 @@ impl Cloud {
         }
         let kept = image.map(|image| disk::place(beside, image));
         let disk_gib = order.wishes.disk_gib;
+        let has = disk_gib.unwrap_or(types::USUAL_GIB);
+        if image.is_some_and(|image| self.needs_gib(image) > has) {
+            return Err(Failure::new(
+                FailureKind::NotAllowed,
+                "fake: that disk is smaller than the one that it starts from",
+            ));
+        }
         let price = types::price_with(&order.server_type, disk_gib.unwrap_or_default());
         let most = order.wishes.most_per_hour;
         if disk_gib.is_some() && most.is_some_and(|most| price > most) {

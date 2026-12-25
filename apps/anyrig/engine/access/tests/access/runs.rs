@@ -6,14 +6,13 @@ use std::{
     io::{Write, pipe},
     os::unix::{ffi::OsStringExt, fs::PermissionsExt},
     path::Path,
-    time::Duration,
 };
 
 use anyrig_access::{Ends, Wanted};
 use anyrig_base::stop::Asked;
 use anyrig_types::cause::Cause;
 
-use crate::rig::{Heard, Rig};
+use crate::rig::{Heard, NEVER, Rig};
 
 #[tokio::test]
 async fn words_arrive_exactly_as_given() {
@@ -224,7 +223,7 @@ async fn a_reader_that_goes_away_ends_the_command() {
     drop(from);
     let asked = Asked::default();
     let ran = rig.run_with(&["yes"], None, ends, &asked);
-    let ran = tokio::time::timeout(Duration::from_secs(20), ran).await;
+    let ran = tokio::time::timeout(NEVER, ran).await;
     let ran = ran.expect("it ends").expect("it ran");
     assert_eq!(ran.exit_code, 141, "128 and the signal of a broken pipe");
     assert!(!ran.is_whole);
