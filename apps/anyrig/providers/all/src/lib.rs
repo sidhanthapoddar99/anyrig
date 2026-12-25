@@ -72,6 +72,10 @@ pub fn policy(name: &str) -> Option<&'static str> {
     if name == anyrig_aws::NAME {
         return Some(anyrig_aws::POLICY);
     }
+    #[cfg(feature = "google-cloud")]
+    if name == anyrig_google_cloud::NAME {
+        return Some(anyrig_google_cloud::POLICY);
+    }
     let _ = name;
     None
 }
@@ -201,5 +205,18 @@ mod tests {
         let aws = open("aws", "work", Path::new("/nonexistent"));
         let aws = aws.as_ref().map(|aws| (aws.name(), aws.profile()));
         assert_eq!(aws.map_err(|why| &why.message), Ok(("aws", Some("work"))));
+    }
+
+    /// Opening it starts no gcloud, reads no login and asks nobody.
+    #[cfg(feature = "google-cloud")]
+    #[test]
+    fn with_the_feature_google_cloud_can_be_opened() {
+        assert!(is_built("google-cloud") && policy("google-cloud").is_some());
+        let google = open("google-cloud", "work", Path::new("/nonexistent"));
+        let google = google
+            .as_ref()
+            .map(|google| (google.name(), google.profile()));
+        let google = google.map_err(|why| &why.message);
+        assert_eq!(google, Ok(("google-cloud", Some("work"))));
     }
 }
