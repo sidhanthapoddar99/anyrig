@@ -272,10 +272,10 @@ mod tests {
                 key: Some(key.to_owned()),
                 ..OwnServer::default()
             };
-            server.key_path(Some(PathBuf::from("/home/sid")))
+            server.key_path(Some(PathBuf::from("/home/ada")))
         };
         let good = of("~/.ssh/id_ed25519").expect("a path");
-        assert_eq!(good, Some(PathBuf::from("/home/sid/.ssh/id_ed25519")));
+        assert_eq!(good, Some(PathBuf::from("/home/ada/.ssh/id_ed25519")));
         assert!(of("/tmp/a b%h").is_ok());
         for bad in [
             "",

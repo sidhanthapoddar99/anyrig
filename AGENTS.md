@@ -44,7 +44,7 @@ These bind every agent on every change.
 - Several accounts are asked at once through `engine/actions/src/ask.rs`, each with a limit, because one silent provider would hold up all. Only questions go that way, never a change, because nobody hears how a late one went.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
-- The rules of each single provider are in `apps/anyrig/providers/AGENTS.md`. Read it before you change one, because most of them keep a server from billing on without an end.
+- The rules of each single provider are in `apps/anyrig/providers/README.md`. Read it before you change one, because most of them keep a server from billing on without an end.
 - The feature `aws`, off by default, builds that provider in. It stays off until a run on a real account has proved it. The tests turn on its feature `only-here`, with which it reaches no address but 127.0.0.1 and takes a login only from files that are named. A release build with `only-here` does not compile. Only tests use `providers/aws-stand-in/`, which answers as AWS documents it. The engine's own tests run over it too.
 - `engine/lifecycle/src/ends.rs` refuses an end that the provider cannot hold before a person agrees to it, and gives the one that the provider will really keep, because money set aside for another end is a wrong number. `Step` in the contract says from where a provider counts: on the clock, or from the begin of the server. A later end counts from the old one, which is whole steps from that begin.
 - What bills on after a server's own end counts at its own price, `after_end_per_hour` in the record. Where nobody knows that price, all of the time counts in full, because too high is safer than too low.
@@ -129,11 +129,8 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 ## Styling
 
 - `src/styles/tokens.css` holds every raw colour and size. Components use utilities such as `text-fg-2`. No hex, no raw px and no `var(--…)` in a component, because the tokens could not change it later. A test holds every text colour to WCAG AA on every ground it stands on.
-- Sizes are those of the Claude console: a header of 48 px, a sidebar of 256 px, rows of 36 px, buttons and inputs of 28 px, pages of 968 px and settings of 768 px. Black and white carry the look. Colour is only for a state, always beside a word, and there is one colour for charts.
-- Type sizes: `text-sm` for content, `text-xs` for meta, `text-title` for a page's name, `text-heading` for a part of it, `text-number` for the number in a card. The last three bring their own weight, so no component sets one but to take it away from a table's head.
+- The sizes, the type and how amounts and lists break are in `apps/web/README.md`. Read it before you change what a page looks like.
 - `public/theme.js` sets the theme before the first paint. It is a file of its own, because the service allows no script inside the HTML. It allows no code made at run time either, so look at a new library once on the real service: the dev server sends no such policy.
-- An amount, a time, a date or a size never breaks over two lines, because half a price reads as another price. All digits have one width, because the font hides the dot of $7.12 otherwise. `lib/time.ts` and `lib/size.ts` join their parts with spaces that do not break, and a column of numbers never breaks inside a word.
-- A list goes by its own width, not by the window's, because the menu takes a part of the window. It says what it needs, and with less room its rows are stacked by the `stacked:` variant of `globals.css`. With `beside:` the facts of a stacked row stand side by side while there is room.
 - An address of a page goes through `components/page-link.tsx`, because the menu comes from the service and no type knows it. A test looks up every address in the source.
 - What config.toml holds is not known while it cannot be read. A page then says "not known" and never "none".
 - The logo comes from `assets/`, black on light and white on dark.

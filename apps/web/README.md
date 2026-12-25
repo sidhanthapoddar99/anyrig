@@ -8,3 +8,10 @@ One Vite app, served by the `anyrig` program itself. `ctl build` writes `dist/`,
 - `src/lib/hooks/use-service.ts` keeps the numbers fresh and signs in. Everything else reads them with `useSnapshot()`.
 - `src/lib/api/` is the only place that calls the service. It checks every answer, so the pages never see a shape they do not know.
 - The logo comes from the root `assets/` folder. `public/favicon.svg` is the one image kept here.
+
+## What a page looks like
+
+- Sizes are those of the Claude console: a header of 48 px, a sidebar of 256 px, rows of 36 px, buttons and inputs of 28 px, pages of 968 px and settings of 768 px. Black and white carry the look. Colour is only for a state, always beside a word, and there is one colour for charts.
+- Type sizes: `text-sm` for content, `text-xs` for meta, `text-title` for a page's name, `text-heading` for a part of it, `text-number` for the number in a card. The last three bring their own weight, so no component sets one but to take it away from a table's head.
+- An amount, a time, a date or a size never breaks over two lines, because half a price reads as another price. All digits have one width, because the font hides the dot of $7.12 otherwise. `lib/time.ts` and `lib/size.ts` join their parts with spaces that do not break, and a column of numbers never breaks inside a word.
+- A list goes by its own width, not by the window's, because the menu takes a part of the window. It says what it needs, and with less room its rows are stacked by the `stacked:` variant of `globals.css`. With `beside:` the facts of a stacked row stand side by side while there is room.
