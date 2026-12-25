@@ -10,15 +10,15 @@
 │ Spending           5 │ ───────────────── │ │ press H to see more            │
 │ Catalog            6 │ $11.42 set aside  │ │                                │
 │                      │ ──────────────────╯ ╰────────────────────────────────╯
-│ Connect              │ ────────────────────────────────── 5 columns hidden ─╮
-│ Accounts           7 │     NAME          TIME LEFT       COST    PER HOUR   │
-│ Nodes            ↑ 8 │     old-crawler        none     $13.69  $1.64224/h   │
-│ Integrations       9 │     data-pack          none      $1.72   $0.4278/h   │
-│                      │     atlas-train      9m 00s      $2.61     $0.38/h   │
-│ anyrig               │     loom-bench       2h 24m      $2.63  $1.64224/h   │
-│ Settings           0 │     tile-render  not proved      $0.01   $0.4278/h   │
-│ Health          ▲1 H │     ci-linux     not proved  not known     $0.38/h   │
-│ Help               ? │ ─────────────────────────────────────────────────────╯
+│ Connect              │ ─────────────────────────────────────────────────────╮
+│ Accounts           7 │ a server: 1 bucket, 2 snapshots and 1 image, $1.60 a │
+│ Nodes            ↑ 8 │ 4 to see it.                                         │
+│ Integrations       9 │ ─────────────────────────────────────────────────────╯
+│                      │ ────────────────────────────────── 5 columns hidden ─╮
+│ anyrig               │     NAME          TIME LEFT       COST    PER HOUR   │
+│ Settings           0 │     old-crawler        none     $13.69  $1.64224/h   │
+│ Health          ▲1 H │     data-pack          none      $1.72   $0.4278/h   │
+│ Help               ? │     atlas-train      9m 00s      $2.61     $0.38/h   │
 ╰──────────────────────╯
 
  ↑↓ sections   Enter into the page   0-9 H section   ? help   q quit

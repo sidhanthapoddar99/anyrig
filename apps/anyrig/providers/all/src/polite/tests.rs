@@ -3,8 +3,10 @@
 use std::sync::{Arc, Mutex};
 
 use anyrig_base::budget::purpose;
-use anyrig_provider_contract::{Balance, Bill, Keys, Notice, OwnEnd, PricePoint, Quota, Region};
-use anyrig_provider_contract::{Reservation, Wishes};
+use anyrig_provider_contract::{
+    Balance, Bill, Bucket, ContainerImage, Content, Kept, KeptKind, Keys, Label, Link, Notice,
+    Object, OwnEnd, Page, PricePoint, Quota, Region, RegistryLogin, Reservation, Way, Wishes,
+};
 use anyrig_types::server::Capacity;
 use jiff::civil::Date;
 
@@ -28,6 +30,8 @@ fn functions(source: &'static str, from: &str) -> Vec<&'static str> {
 fn every_call_of_the_interface_reaches_the_provider() {
     let here = include_str!("../polite.rs");
     let market = include_str!("market.rs");
+    let storage = include_str!("storage.rs");
+    let kept = include_str!("../../../contract/src/storage.rs");
     let all = [
         (
             "Provider",
@@ -47,6 +51,9 @@ fn every_call_of_the_interface_reaches_the_provider() {
             market,
             3,
         ),
+        ("Buckets", kept, storage, 14),
+        ("Images", kept, storage, 4),
+        ("Registry", kept, storage, 1),
     ];
     for (name, interface, here, least) in all {
         let wanted = functions(interface, &format!("pub trait {name}"));
@@ -156,6 +163,107 @@ impl Provider for Recorder {
     }
     fn billing(&self) -> Option<&dyn Billing> {
         Some(self)
+    }
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        Some(self)
+    }
+    fn images(&self) -> Option<&dyn Images> {
+        Some(self)
+    }
+    fn registry(&self) -> Option<&dyn Registry> {
+        Some(self)
+    }
+}
+
+#[async_trait]
+impl Buckets for Recorder {
+    async fn buckets(&self) -> Result<Vec<Bucket>, Failure> {
+        self.heard("buckets")
+    }
+    async fn make_bucket(&self, _: &str, _: &Label) -> Result<Bucket, Failure> {
+        self.heard("make_bucket")
+    }
+    async fn objects(&self, _: &str, _: &str, _: Option<&str>) -> Result<Page<Object>, Failure> {
+        self.heard("objects")
+    }
+    async fn link(&self, _: &str, _: &str, _: Way, _: Timestamp) -> Result<Link, Failure> {
+        self.heard("link")
+    }
+    async fn held_link(
+        &self,
+        _: &str,
+        _: &str,
+        _: Option<(&str, u32)>,
+        _: &Content,
+        _: Timestamp,
+    ) -> Result<Link, Failure> {
+        self.heard("held_link")
+    }
+    async fn delete_object(&self, _: &str, _: &str) -> Result<(), Failure> {
+        self.heard("delete_object")
+    }
+    async fn delete_bucket(&self, _: &str) -> Result<(), Failure> {
+        self.heard("delete_bucket")
+    }
+    async fn bucket_is_gone(&self, _: &str) -> Result<bool, Failure> {
+        self.heard("bucket_is_gone")
+    }
+    async fn bucket_price(&self, _: &str) -> Result<Usd, Failure> {
+        self.heard("bucket_price")
+    }
+    async fn is_private(&self, _: &str) -> Result<bool, Failure> {
+        self.heard("is_private")
+    }
+    async fn delete_after(&self, _: &str, _: &str, _: u32) -> Result<(), Failure> {
+        self.heard("delete_after")
+    }
+    async fn begin_pieces(&self, _: &str, _: &str) -> Result<String, Failure> {
+        self.heard("begin_pieces")
+    }
+    async fn piece(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: u32,
+        _: Timestamp,
+    ) -> Result<Link, Failure> {
+        self.heard("piece")
+    }
+    async fn finish_pieces(&self, _: &str, _: &str, _: &str, _: &[String]) -> Result<(), Failure> {
+        self.heard("finish_pieces")
+    }
+    async fn drop_pieces(&self, _: &str, _: &str, _: &str) -> Result<(), Failure> {
+        self.heard("drop_pieces")
+    }
+}
+
+#[async_trait]
+impl Images for Recorder {
+    async fn keep(&self, _: &str, _: KeptKind, _: &Label) -> Result<Kept, Failure> {
+        self.heard("keep")
+    }
+    async fn kept(&self, _: &str) -> Result<Vec<Kept>, Failure> {
+        self.heard("kept")
+    }
+    async fn delete_kept(&self, _: &str, _: &[String]) -> Result<(), Failure> {
+        self.heard("delete_kept")
+    }
+    async fn kept_is_gone(&self, _: &str, _: &[String], _: Timestamp) -> Result<bool, Failure> {
+        self.heard("kept_is_gone")
+    }
+    async fn kept_price(&self, _: &str) -> Result<Usd, Failure> {
+        self.heard("kept_price")
+    }
+}
+
+#[async_trait]
+impl Registry for Recorder {
+    async fn registry_login(&self, _: &str) -> Result<RegistryLogin, Failure> {
+        self.heard("registry_login")
+    }
+    async fn container_images(&self, _: &str) -> Result<Vec<ContainerImage>, Failure> {
+        self.heard("container_images")
     }
 }
 
@@ -297,6 +405,68 @@ async fn every_call_says_what_it_is_made_for() {
     );
 }
 
+/// What is kept bills by the month. It is never so urgent that it may take the calls that a server's end needs, also
+/// where a bucket has thousands of files to delete.
+#[tokio::test]
+async fn what_is_kept_leaves_room_for_the_ends_of_servers() {
+    let recorder = Recorder::default();
+    let polite = Polite {
+        inner: Box::new(recorder.clone()),
+        manners: Manners::default(),
+        patience: Duration::ZERO,
+    };
+    let its = &polite as &dyn Provider;
+    let (label, now) = (label(), Timestamp::UNIX_EPOCH);
+    let content = Content {
+        bytes: 1,
+        sha256: None,
+    };
+    let buckets = its.buckets().expect("buckets");
+    let _ = buckets.buckets().await;
+    let _ = buckets.make_bucket("", &label).await;
+    let _ = buckets.objects("", "", None).await;
+    let _ = buckets.link("", "", Way::Get, now).await;
+    let _ = buckets.held_link("", "", None, &content, now).await;
+    let _ = buckets.delete_object("", "").await;
+    let _ = buckets.delete_bucket("").await;
+    let _ = buckets.bucket_is_gone("").await;
+    let _ = buckets.bucket_price("").await;
+    let _ = buckets.is_private("").await;
+    let _ = buckets.delete_after("", "", 1).await;
+    let _ = buckets.begin_pieces("", "").await;
+    let _ = buckets.piece("", "", "", 1, now).await;
+    let _ = buckets.finish_pieces("", "", "", &[]).await;
+    let _ = buckets.drop_pieces("", "", "").await;
+    let images = its.images().expect("images");
+    let _ = images.keep("", KeptKind::Image, &label).await;
+    let _ = images.kept("").await;
+    let _ = images.delete_kept("", &[]).await;
+    let _ = images.kept_is_gone("", &[], now).await;
+    let _ = images.kept_price("").await;
+    let registry = its.registry().expect("a registry");
+    let _ = registry.registry_login("").await;
+    let _ = registry.container_images("").await;
+    let heard = recorder.0.lock().expect("the list").clone();
+    assert!(
+        heard.iter().all(|(_, why)| *why == Purpose::Change),
+        "{heard:?}"
+    );
+    let interface = include_str!("../../../contract/src/storage.rs").lines();
+    let calls = interface
+        .filter(|line| line.starts_with("    async fn "))
+        .count();
+    assert_eq!(heard.len(), calls, "each call is made above");
+}
+
+fn label() -> Label {
+    Label {
+        tag: order().tag,
+        name: "demo".to_owned(),
+        project: None,
+        until: None,
+    }
+}
+
 #[cfg(feature = "fake")]
 mod with_the_fake {
     use std::time::Instant;
@@ -367,6 +537,31 @@ mod with_the_fake {
             assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
         }
     }
+
+    /// An adapter can need several requests to keep a disk, so a second try could leave a part of the first behind,
+    /// and that bills. What only asks or deletes is made again.
+    #[tokio::test]
+    async fn what_makes_something_that_bills_goes_out_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let one = polite(&home, Duration::from_secs(20));
+        let cloud = Fake::at(home.root());
+        cloud.count();
+        cloud.make_trouble(Operation::Keep, Trouble::TooManyRequests);
+        let its = Provider::buckets(&one).expect("buckets");
+        let refused = its.make_bucket(REGION, &label()).await;
+        assert_eq!(
+            refused.expect_err("too many").kind,
+            FailureKind::RateLimited
+        );
+        assert_eq!(cloud.calls(Operation::Keep), 1);
+        assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
+
+        cloud.make_trouble(Operation::KeptPrice, Trouble::TooManyRequests);
+        let price = its.bucket_price(REGION).await.expect("a price");
+        assert!(price > Usd::ZERO);
+        assert_eq!(cloud.calls(Operation::KeptPrice), 2);
+    }
 }
 
 /// The real adapter for Google Colab, in front of its stand-in.
@@ -406,6 +601,17 @@ mod with_colab {
             google,
             polite,
             _dir: dir,
+        }
+    }
+
+    impl Rig {
+        /// Too many requests, for longer than a look waits. Each word that comes after the one before is over doubles
+        /// the time.
+        async fn held_up(&self) {
+            while self.polite.manners.rest() < AT_MOST {
+                tokio::time::sleep(self.polite.manners.rest()).await;
+                self.polite.manners.slow_down();
+            }
         }
     }
 
@@ -456,12 +662,7 @@ mod with_colab {
         clock.sleep(SignedDuration::from_hours(1)).await;
         // The token is an old one by now, so a new one is asked about.
         rig.google.fail("tokeninfo", Fault::Silent);
-        // Each word that comes after the one before is over doubles the time, up to more than a look waits.
-        rig.polite.manners.slow_down();
-        while rig.polite.manners.rest() < AT_MOST {
-            tokio::time::sleep(rig.polite.manners.rest()).await;
-            rig.polite.manners.slow_down();
-        }
+        rig.held_up().await;
         let (now, began) = (clock.now(), Instant::now());
         rig.polite.end(&id, &[]).await.expect("ended");
         let is_gone = rig.polite.is_gone(&id, &[], now).await;
@@ -473,6 +674,8 @@ mod with_colab {
             !rig.polite.manners.rest().is_zero(),
             "the word still stands"
         );
+        // On a busy computer the end can have taken so long that a look would wait for what is left.
+        rig.held_up().await;
         let look = rig.polite.everything("colab").await;
         assert_eq!(look.expect_err("a look").kind, FailureKind::RateLimited);
     }

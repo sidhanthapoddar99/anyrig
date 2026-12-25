@@ -2,7 +2,9 @@
 //! nothing here says more than somebody saw.
 
 use anyrig_fake::Operation;
+use anyrig_store::BucketCopy;
 use anyrig_types::{
+    id::RecordId,
     record::Body,
     units::{OwnPrice, Rate},
 };
@@ -22,7 +24,7 @@ fn all() -> Asked {
     Asked::default()
 }
 
-fn one(id: &anyrig_types::id::RecordId) -> Asked {
+fn one(id: &RecordId) -> Asked {
     Asked {
         server: Some(id.clone()),
         idle: false,
@@ -205,6 +207,36 @@ fn a_server_is_idle_only_so_long_after_the_last_thing_that_happened_there() {
     // Nobody has looked since, so nobody can say that it still does nothing.
     rig.passes(SignedDuration::from_mins(20));
     assert_eq!(stands().is, Is::NotKnown);
+}
+
+/// It has no record of its own, and the server sends or fetches files all that time.
+#[test]
+fn a_copy_between_a_bucket_and_a_server_is_work_of_that_server() {
+    let rig = Rig::new("");
+    let server = rig.server("demo", "2", |_| {});
+    let other = rig.server("other", "2", |_| {});
+    rig.seen(&server, HOUR * 2, 0);
+    let copy = BucketCopy {
+        id: RecordId::from_parts(1, [1; 10]),
+        bucket: RecordId::from_parts(1, [2; 10]),
+        server: Some(server.clone()),
+        from: "out".to_owned(),
+        to: "one:out".to_owned(),
+        files: Some(1),
+        bytes: Some(1),
+        adds: 0,
+        is_whole: Some(true),
+        started_at: rig.now() - HOUR,
+        ended_at: Some(rig.now()),
+    };
+    let stands = |id| rig.servers(&one(id)).servers.remove(0).stands;
+    assert_eq!(stands(&server).is, Is::Idle);
+    let written = rig.store.write(|change| change.put_copy(&copy));
+    written.expect("written");
+    assert_ne!(stands(&server).is, Is::Idle);
+    let idle = rig.servers(&one(&server)).servers.remove(0).idle_in_all;
+    assert_eq!(idle.expect("asked for").seconds, 3600);
+    assert_ne!(stands(&other).is, Is::Busy);
 }
 
 #[test]

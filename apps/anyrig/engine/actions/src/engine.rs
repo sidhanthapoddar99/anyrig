@@ -7,6 +7,7 @@ use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{Account, CLOCKS, Config};
 use anyrig_lifecycle::{Lifecycle, PATIENCE};
 use anyrig_provider_contract::Provider;
+use anyrig_storage::Keeping;
 use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
@@ -135,6 +136,19 @@ impl Engine {
         }
     }
 
+    /// The same for what is kept without a server.
+    pub fn keeping<'a>(&'a self, provider: &'a dyn Provider) -> Keeping<'a> {
+        Keeping {
+            home: &self.home,
+            store: &self.store,
+            node: &self.node,
+            config: &self.config,
+            zone: &self.zone,
+            clock: &*self.clock,
+            provider,
+        }
+    }
+
     /// The server with this record, to work on.
     pub fn host<'a>(&'a self, record: &'a Record) -> Host<'a> {
         self.watch();
@@ -161,6 +175,14 @@ impl Engine {
     /// One of the person's own servers has no provider, and its address stands in config.toml. One without ssh has
     /// no address that is kept here: its provider is asked for the way each time that something goes there.
     pub fn find_again(&self, record: &Record) {
+        let _: Result<(), Refusal> = run(async {
+            self.look_for_address(record).await;
+            Ok(())
+        });
+    }
+
+    /// The same for one that is busy with other things meanwhile.
+    pub(crate) async fn look_for_address(&self, record: &Record) {
         let server = record.server().filter(|server| !server.is_linked);
         let Some(id) = server.and_then(|server| server.provider_id.as_ref()) else {
             return;
@@ -170,7 +192,7 @@ impl Engine {
             return;
         };
         if provider.address_moves() {
-            let _ = run(self.life(&*provider).find_again(&record.id, id));
+            let _ = self.life(&*provider).find_again(&record.id, id).await;
         }
     }
 

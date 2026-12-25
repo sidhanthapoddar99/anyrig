@@ -8,17 +8,17 @@
 │                      │                   │ │ ▲ 2 problems                   │
 │ Money                │                   │ │ press H to see more            │
 │ Spending           5 │ ──────────────────╯ ╰────────────────────────────────╯
-│ Catalog            6 │ ────────────────────────────────── 5 columns hidden ─╮
-│                      │     NAME          TIME LEFT       COST    PER HOUR   │
-│ Connect              │     old-crawler        none     $13.69  $1.64224/h   │
-│ Accounts           7 │     data-pack          none      $1.72   $0.4278/h   │
-│ Nodes            ↑ 8 │     atlas-train      9m 00s      $2.61     $0.38/h   │
-│ Integrations       9 │     loom-bench       2h 24m      $2.63  $1.64224/h   │
-│                      │     tile-render  not proved      $0.01   $0.4278/h   │
-│ anyrig               │     ci-linux     not proved  not known     $0.38/h   │
-│ Settings           0 │ ─────────────────────────────────────────────────────╯
-│ Health          ▲2 H │   ───────────────────────────────────────────────────╮
-│ Help               ? │   service does not run, so nobody watches while no   │
+│ Catalog            6 │ ─────────────────────────────────────────────────────╮
+│                      │ a server: 1 bucket, 2 snapshots and 1 image, $1.60 a │
+│ Connect              │ 4 to see it.                                         │
+│ Accounts           7 │ ─────────────────────────────────────────────────────╯
+│ Nodes            ↑ 8 │ ────────────────────────────────── 5 columns hidden ─╮
+│ Integrations       9 │     NAME          TIME LEFT       COST    PER HOUR   │
+│                      │     old-crawler        none     $13.69  $1.64224/h   │
+│ anyrig               │     data-pack          none      $1.72   $0.4278/h   │
+│ Settings           0 │     atlas-train      9m 00s      $2.61     $0.38/h   │
+│ Health          ▲2 H │     loom-bench       2h 24m      $2.63  $1.64224/h   │
+│ Help               ? │     tile-render  not proved      $0.01   $0.4278/h   │
 ╰──────────────────────╯
 
  ↑↓ sections   Enter into the page   0-9 H section   ? help   q quit

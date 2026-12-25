@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use anyrig_base::proof::{Found, Proof, unreadable};
+use anyrig_storage::can_keep_disk;
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -128,6 +129,13 @@ pub fn to_work_on(engine: &Engine, word: &str) -> Result<Server, Refusal> {
         ),
         "Name the one you mean by its ID",
     ))
+}
+
+/// The server whose disk somebody wants to keep. One that has none at a provider is refused before anybody is asked.
+pub fn to_keep(engine: &Engine, word: &str) -> Result<Record, Refusal> {
+    let record = to_work_on(engine, word)?.on_record(engine)?;
+    can_keep_disk(&record)?;
+    Ok(record)
 }
 
 /// The one rented server that this name or ID means. An ID needs no record: the server's proof is enough. One of

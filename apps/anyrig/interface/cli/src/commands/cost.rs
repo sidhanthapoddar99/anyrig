@@ -1,4 +1,4 @@
-//! `anyrig cost`: what past servers did cost whose records are damaged. A person looks it up at the provider and
+//! `anyrig cost`: what past servers and kept things did cost whose records are damaged. A person looks it up at the provider and
 //! has it written down here.
 
 use std::{
@@ -26,7 +26,8 @@ use crate::{
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Cost {
-    /// The past server, by the ID of its record. Without one, every server whose cost is not known is listed
+    /// The past server, bucket, snapshot or image, by the ID of its record. Without one, each whose cost is not known
+    /// is listed
     #[arg(value_name = "ID", value_parser = given::word, requires = "dollars")]
     id: Option<String>,
     /// What the provider's own bill or console says that it did cost, in US dollars
@@ -34,7 +35,7 @@ pub(crate) struct Cost {
     dollars: Option<Usd>,
 }
 
-/// The past servers whose own records do not say what they did cost.
+/// The past servers, buckets, snapshots and images whose own records do not say what they did cost.
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct Costs {
     pub(crate) servers: Vec<Unsaid>,
@@ -57,8 +58,13 @@ pub(crate) fn run(cost: &Cost, output: Output) -> Result<(), Refusal> {
     }
     let its = engine.may_say(id, amount)?;
     let server = its.provider_id.as_deref().unwrap_or("not known");
+    let what = if its.is_kept {
+        "Kept thing     "
+    } else {
+        "Server         "
+    };
     output.print(&format!(
-        "Server         {} at {}, account {}\nIt did cost    {amount}, as you read it in the provider's own \
+        "{what}{} at {}, account {}\nIt did cost    {amount}, as you read it in the provider's own \
          bill\nWritten down   with your name and the time. The caps count it, and it is never lowered again",
         clean(server),
         clean(anyrig_providers::title(&its.provider)),
@@ -97,7 +103,7 @@ impl Answer for Written {
 impl Answer for Costs {
     fn text(&self) -> String {
         if self.servers.is_empty() {
-            return "The cost of every past server is known.\n".to_owned();
+            return "The cost of everything past is known.\n".to_owned();
         }
         let row = |one: &Unsaid| {
             let said = one.said.last().map(|its| {
@@ -120,7 +126,7 @@ impl Answer for Costs {
             ]
         };
         let columns = [
-            ("Server", false),
+            ("At the provider", false),
             ("Account", false),
             ("Ended by", false),
             ("Cost", false),
@@ -134,7 +140,7 @@ impl Answer for Costs {
         {
             let _ = write!(
                 text,
-                "\nLook for the server in the provider's own bill, and write down what it did cost:\n  anyrig \
+                "\nLook for it in the provider's own bill, and write down what it did cost:\n  anyrig \
                  cost <ID> <dollars>\n"
             );
         }

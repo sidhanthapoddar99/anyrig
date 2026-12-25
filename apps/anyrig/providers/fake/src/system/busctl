@@ -4,6 +4,7 @@ root='@SERVER@/root'
 files=$root/etc/systemd/system
 unit=$(printf '%s' "${3##*/}" | sed 's/_2d/-/g; s/_2e/./g')
 shift 4
+[ -e "$files/$unit" ] || files=$root/run/systemd/system
 file=$root/loaded/$unit
 [ -e "$file" ] || file=$files/$unit
 value() { sed -n "s/^$1=//p" "$file" 2>/dev/null; }

@@ -6,6 +6,7 @@
 
 mod handle;
 mod job;
+mod kept;
 mod look;
 mod quote;
 mod work;
@@ -28,6 +29,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 pub use job::{Fact, Failure, Job, Kind, Left, State, Step, StepState};
+pub use kept::{KeptAct, KeptQuote, Seen as KeptSeen};
 pub use look::Search;
 pub use quote::{EndQuote, EndRow, ExtendQuote, StartQuote};
 
@@ -92,6 +94,10 @@ enum Asked {
     End {
         ids: Vec<RecordId>,
     },
+    Kept {
+        act: Box<KeptAct>,
+        seen: KeptSeen,
+    },
 }
 
 impl Entry {
@@ -109,6 +115,7 @@ impl Entry {
             Asked::Start { .. } => start::cut_off(self.stop.servers()),
             Asked::Extend { id, .. } => extend::cut_off(id),
             Asked::End { ids } => end::cut_off(ids),
+            Asked::Kept { .. } => kept::cut_off(),
         }
     }
 }
@@ -341,7 +348,7 @@ impl Jobs {
             ));
         }
         let servers = match &asked {
-            Asked::Start { .. } => Vec::new(),
+            Asked::Start { .. } | Asked::Kept { .. } => Vec::new(),
             Asked::Extend { id, .. } => vec![id.clone()],
             Asked::End { ids } => ids.clone(),
         };

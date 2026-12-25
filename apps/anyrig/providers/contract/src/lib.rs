@@ -20,8 +20,8 @@ pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Part, Tags, Wo
 pub use failure::{Failure, FailureKind};
 pub use market::{Beside, Gets, Market, Notice, PricePoint, Quota, Region, Reservation};
 pub use storage::{
-    Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
-    RegistryLogin, Way,
+    Bucket, Buckets, ContainerImage, Content, Images, Kept, KeptKind, Label, Link, Object, Page,
+    Registry, RegistryLogin, Way,
 };
 pub use tool::{Does, Tool};
 
@@ -303,6 +303,42 @@ pub struct Seen {
     pub planned_end: Option<Timestamp>,
     pub bytes: Option<u64>,
     pub price_per_hour: Option<Usd>,
+}
+
+impl Seen {
+    /// Something of which only this much is known.
+    pub fn bare(thing: Thing, id: String, state: &str) -> Self {
+        Self {
+            thing,
+            id,
+            tag: None,
+            pending: false,
+            name: None,
+            project: None,
+            server_type: None,
+            state: state.to_owned(),
+            started_at: None,
+            planned_end: None,
+            bytes: None,
+            price_per_hour: None,
+        }
+    }
+
+    /// The things of one kind. A login that only starts servers may not list what is kept, and then one line says so:
+    /// without it the list would look as if there were none, and as an error it would hide the servers.
+    pub fn listed(
+        thing: Thing,
+        what: &str,
+        answer: Result<Vec<Self>, Failure>,
+    ) -> Result<Vec<Self>, Failure> {
+        match answer {
+            Err(why) if why.kind == FailureKind::NotAllowed => {
+                let state = format!("not known: {}", why.message);
+                Ok(vec![Self::bare(thing, format!("all {what}"), &state)])
+            }
+            answer => answer,
+        }
+    }
 }
 
 /// One provider, with one account's login.

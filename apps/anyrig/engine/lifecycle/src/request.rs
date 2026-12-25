@@ -46,6 +46,8 @@ pub struct Request {
     pub job: Option<RecordId>,
     /// The account has no room for more than this at the provider. It counts like a cap that is reached.
     pub room: Option<Full>,
+    /// The image or snapshot of this computer that it starts from. Without one it is the provider's plain system.
+    pub from: Option<RecordId>,
 }
 
 /// A limit of the provider's own that has room for so many servers, and no more.
@@ -292,6 +294,7 @@ impl Lifecycle<'_> {
                     asked: size.count,
                 }),
                 job: request.job.clone(),
+                from: request.from.clone(),
             }),
         };
         Ok((1..).zip(ids).map(one).collect())

@@ -54,7 +54,7 @@ pub fn thin(store: &Store, idle_for: SignedDuration, now: Timestamp) -> Result<(
     let last = store.thinned_at()?.unwrap_or(Timestamp::UNIX_EPOCH);
     runs::settle_since(store, now, now.duration_since(last).abs() + DUE)?;
     let records = store.list(false)?.sound;
-    let work = work::of(&records);
+    let work = work::of(store, &records)?;
     let mut sampled: BTreeMap<&RecordId, Vec<&Record>> = BTreeMap::new();
     for record in &records {
         if let Body::Run(run) = &record.body

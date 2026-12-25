@@ -8,6 +8,7 @@
 mod book;
 mod cost;
 mod hidden;
+mod kept;
 mod taken;
 mod units;
 
@@ -17,6 +18,7 @@ use jiff::{Timestamp, tz::TimeZone};
 pub use book::{Book, Money};
 pub use cost::{Cost, cost_of};
 pub use hidden::{Hidden, Stated};
+pub use kept::{Ahead, KeptMoney, ahead_of, cost_of_keeping, per_month};
 pub use taken::{Room, Span, Taken, covered};
 pub use units::UnitsTaken;
 

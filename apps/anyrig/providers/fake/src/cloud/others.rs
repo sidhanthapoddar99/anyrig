@@ -3,7 +3,7 @@
 use anyrig_provider_contract::{Seen, Thing};
 use anyrig_types::id::RecordId;
 
-use super::{Cloud, Server};
+use super::{Cloud, DISK_BYTES, Server};
 
 impl Cloud {
     /// Whoever copies all tags of a server copies the pending mark with them.
@@ -76,7 +76,7 @@ impl Cloud {
             .to_owned(),
             started_at: Some(server.started_at),
             planned_end: server.planned_end,
-            bytes: None,
+            bytes: Some(DISK_BYTES),
             price_per_hour: None,
         });
         let is_held = |disk: &String| {
@@ -99,10 +99,10 @@ impl Cloud {
                 state: "available".to_owned(),
                 started_at: its.map(|its| its.started_at),
                 planned_end: its.and_then(|its| its.planned_end),
-                bytes: None,
+                bytes: Some(DISK_BYTES),
                 price_per_hour: None,
             }
         });
-        servers.chain(disks).collect()
+        servers.chain(disks).chain(self.kept_everything()).collect()
     }
 }

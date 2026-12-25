@@ -248,6 +248,7 @@ impl Form {
             project: read(Field::Project, &self.project, given::word)?,
             labels: labels.collect::<Result<_, _>>()?,
             size,
+            from: None,
         })
     }
 }

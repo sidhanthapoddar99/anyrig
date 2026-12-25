@@ -5,6 +5,7 @@ use std::io::{self, IsTerminal};
 
 use anyrig_actions::{
     Engine, Settled, beforehand, given,
+    kept::find::{of_project, to_start_from},
     need::Need,
     project::is_as_seen,
     start::{Heard, Outcome, Rental, Wanted, agreed, unseen},
@@ -16,8 +17,11 @@ use anyrig_lifecycle::{GroupQuote, Lifecycle, Request, Size, StartedGroup, Stop}
 use anyrig_provider_contract::Provider;
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
+    kept::What,
     money::Usd,
     server::Capacity,
+    words::{clean, span},
 };
 use clap::ValueEnum;
 use jiff::SignedDuration;
@@ -68,6 +72,12 @@ pub(crate) struct Kind {
     /// A label to find it by. Give the option again for another one
     #[arg(long = "label", value_name = "NAME=VALUE", value_parser = given::label)]
     labels: Vec<(String, String)>,
+    /// Start it from this snapshot, by its name or its ID, instead of a plain system
+    #[arg(long, value_name = "SNAPSHOT", value_parser = given::word, conflicts_with = "image")]
+    from: Option<String>,
+    /// Start it from the newest image of this name. The default is the image of the project's anyrig.toml
+    #[arg(long, value_name = "IMAGE", value_parser = given::word)]
+    image: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -141,7 +151,7 @@ impl Kind {
         let home = Home::open()?;
         let config = commands::config(&home)?;
         opted_in(&config, output)?;
-        let wanted = self.wanted(key);
+        let mut wanted = self.wanted(key);
         let (account, region) = wanted.place(&config).map_err(|wrong| wrong.refusal)?;
         // With a need the type is not known yet.
         if self.need.is_none() {
@@ -153,6 +163,7 @@ impl Kind {
         let login_name = login.profile.clone();
         let then = then()?;
         let engine = Engine::open(PROVIDERS, home, config)?;
+        wanted.from = self.source(&engine, output)?;
         let life = engine.life(&*provider);
         let servers = size.map_or(1, |size| size.count);
         let request = self.request(wanted, &life, (&login_name, &region, servers), output)?;
@@ -195,6 +206,32 @@ impl Kind {
         Ok(request.map_err(|wrong| wrong.refusal)?.1)
     }
 
+    /// The snapshot or image that it starts from. A name that means none is refused, and never becomes a plain start.
+    fn source(&self, engine: &Engine, output: Output) -> Result<Option<RecordId>, Refusal> {
+        let record = match (&self.from, &self.image) {
+            (Some(name), _) => Some(to_start_from(engine, What::Snapshot, name)?),
+            (None, Some(name)) => Some(to_start_from(engine, What::Image, name)?),
+            (None, None) => of_project(engine)?,
+        };
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        if !output.json {
+            let what = record.kept().map_or(What::Image, |kept| kept.what);
+            let age = span(engine.now().duration_since(record.created_at));
+            let (word, name) = (what.word(), clean(&record.name));
+            output.note(&format!(
+                "it starts from {word} {name}, {}, made {age} ago",
+                record.id
+            ));
+            let built = record.kept().and_then(|kept| kept.built.as_ref());
+            if built.is_some_and(|built| !built.is_tried) {
+                output.note("no server from this image has worked yet");
+            }
+        }
+        Ok(Some(record.id))
+    }
+
     fn wanted(&self, key: Option<&str>) -> Wanted {
         Wanted {
             account: self.account.clone(),
@@ -209,6 +246,7 @@ impl Kind {
             project: self.project.clone(),
             labels: self.labels.clone(),
             size: None,
+            from: None,
         }
     }
 }
@@ -303,7 +341,7 @@ impl Renting {
 
 /// A program may only start a server where somebody has said so in the project itself. A person at a terminal
 /// needs nobody's leave but their own config.
-fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
+pub(crate) fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
     let is_program = output.json || !io::stdin().is_terminal();
     if !is_program || config.project.is_some() {
         return Ok(());

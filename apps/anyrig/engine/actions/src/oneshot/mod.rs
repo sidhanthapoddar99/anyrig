@@ -275,6 +275,7 @@ impl OneShot<'_> {
             folder: self.work.folder.as_deref(),
             samples: self.work.samples,
             limit: None,
+            container: None,
         };
         let host = self.engine.host(&record);
         got.ran = Some(host.run_or_say(&wanted, ends, self.asked).await?);

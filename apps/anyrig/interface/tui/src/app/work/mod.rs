@@ -6,6 +6,7 @@ pub(crate) mod boxes;
 mod doing;
 mod filling;
 pub(crate) mod form;
+pub(crate) mod kept;
 pub(crate) mod look;
 
 use std::collections::BTreeSet;
@@ -14,7 +15,8 @@ use anyrig_actions::{
     accounts::Checked,
     everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    jobs::{EndQuote, ExtendQuote, Fact, Job, KeptAct, KeptQuote, KeptSeen, Search, StartQuote},
+    kept::registry::Registry,
     own::check::Trouble,
     quota::Limits,
     reserved,
@@ -58,6 +60,13 @@ pub(crate) enum Ask {
         ids: Vec<RecordId>,
         typed: String,
     },
+    QuoteKept(KeptAct),
+    Kept {
+        key: String,
+        act: KeptAct,
+        seen: KeptSeen,
+        typed: String,
+    },
     Stop(String),
     Forget(String),
     /// All that follow change nothing.
@@ -74,6 +83,7 @@ pub(crate) enum Ask {
     },
     /// What the newest runs used.
     Runs,
+    Registries,
 }
 
 /// What it says to that.
@@ -94,6 +104,8 @@ pub(crate) enum Answer {
     Samples(Result<Box<RunSamples>, Refusal>),
     Usage(Result<ServersUse, Refusal>),
     Runs(Result<Vec<RunReport>, Refusal>),
+    KeptQuote(Result<KeptQuote, Refusal>),
+    Registries(Result<Vec<Registry>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

@@ -12,6 +12,7 @@ import { Overview } from "./overview";
 import { ServerPage } from "./server";
 import { RunningServers } from "./servers";
 import { CapSettings } from "./settings";
+import { Snapshots } from "./storage";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
@@ -40,12 +41,13 @@ const home = (more: Partial<Snapshot>) =>
     open_servers: 0,
     runs: [],
     copies: [],
+    kept: [],
     spending: {
       zone: "UTC",
       today: 0,
       month: 0,
       per_hour: 0,
-      still_reserved: 0,
+      still_reserved: 0, kept_month: 0, kept_per_month: 0, kept_at_least: false,
       days: [],
       by_account: [],
       by_project: [],
@@ -100,6 +102,15 @@ test("an open server that cannot be read counts, and every sum beside it is the 
   expect(draw(<Cost page={page} />, damaged)).toContain("Per hour now at least $0.00");
   // Spent, set aside and left of the day.
   expect(draw(<Limits page={page} />, damaged)).toMatch(/\$5\.00 at least \$0\.00 at least \$0\.00 cannot be told/);
+});
+
+test("something kept that cannot be read is named, and no page says that nothing is kept", () => {
+  const hidden = home({ spending: { ...empty.spending, at_least: true, kept_at_least: true } });
+  expect(draw(<Overview page={page} />, hidden)).toContain("something that cannot be read here, at a cost that is not known");
+  expect(draw(<Snapshots page={page} />, hidden)).toContain("Something that is kept is in no list here");
+  expect(draw(<Snapshots page={page} />, hidden)).not.toContain("anyrig keeps no snapshot");
+  expect(draw(<Snapshots page={page} />, empty)).toContain("anyrig keeps no snapshot");
+  expect(draw(<Overview page={page} />, home({ spending: { ...empty.spending, at_least: true } }))).not.toContain("Kept without");
 });
 
 test("a config.toml that cannot be read leaves caps and accounts not known", () => {

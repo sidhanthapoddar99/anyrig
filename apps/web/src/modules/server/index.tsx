@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Ending } from "@/components/act/ending";
+import { KeepDisk } from "@/components/act/keep-disk";
 import { Longer } from "@/components/act/longer";
 import { Badge, Tag } from "@/components/badge";
 import { Callout, Problem } from "@/components/callout";
@@ -67,6 +68,8 @@ function Acts({ server }: { server: Server }) {
   return (
     <div className="flex gap-2">
       <Longer server={server} />
+      {/* A session without ssh, such as one at Colab, has no disk that its provider could keep. */}
+      {server.has_ssh && <KeepDisk server={server} />}
       <Button onClick={() => setEnding(true)}>End it</Button>
       {ending && <Ending ids={[server.id]} onNo={() => setEnding(false)} />}
     </div>

@@ -19,7 +19,7 @@ use crate::{
     call::{
         Again, Caller,
         refused::{Refused, unreadable},
-        words::is_number,
+        words::{encoded, is_number},
     },
     kept::id::{KeptId, list_of, word_of},
     server::{Id, boot::request_id, labels},
@@ -28,6 +28,8 @@ use crate::{
 
 /// For this long after it was made, "there is none" may be said of one that is still being made.
 const HIDES: SignedDuration = SignedDuration::from_mins(5);
+/// Google's words for everybody, and for everybody with some Google account.
+const EVERYBODY: [&str; 2] = ["allUsers", "allAuthenticatedUsers"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,7 +72,7 @@ impl Found {
         text?.parse().ok()
     }
 
-    fn kept(self, kind: KeptKind, project: &str, region: &str) -> Kept {
+    fn kept(self, kind: KeptKind, project: &str, region: &str, is_public: Option<bool>) -> Kept {
         Kept {
             kind,
             id: format!("{project}/{}/{}/{}", word_of(kind), self.name, self.id),
@@ -79,6 +81,8 @@ impl Found {
             made_at: self.creation_timestamp,
             bytes: self.bytes(),
             is_ready: self.is_ready(),
+            has_failed: self.status.as_deref() == Some("FAILED"),
+            is_public,
             name: self
                 .description
                 .filter(|text| !text.is_empty())
@@ -95,6 +99,38 @@ impl Caller {
         let (list, right) = (list_of(kind), listing_right(kind));
         let path = format!("projects/{project}/global/{list}?maxResults=500");
         self.list(&path, right).await
+    }
+
+    /// Whether everybody can use it. Google says it in no list, so each one is asked about alone, and only those of
+    /// anyrig. `None` where nobody says it: of another one, and to a login that may not read it.
+    async fn is_open(&self, kind: KeptKind, one: &Found) -> Result<Option<bool>, Refused> {
+        if labels::tag(&one.labels).is_none() {
+            return Ok(None);
+        }
+        let project = self.login.project().await?;
+        let path = format!(
+            "projects/{project}/global/{}/{}/getIamPolicy",
+            list_of(kind),
+            encoded(&one.name)
+        );
+        let right = match kind {
+            KeptKind::Image => "compute.images.getIamPolicy",
+            KeptKind::Snapshot => "compute.snapshots.getIamPolicy",
+        };
+        match self.read::<Value>(&path, right).await {
+            Ok(policy) => Ok(Some(names_everybody(&policy))),
+            Err(no) if no.is_missing() || no.failure.kind == FailureKind::NotAllowed => Ok(None),
+            Err(no) => Err(no),
+        }
+    }
+
+    /// The one with the name of this record, whatever came of it.
+    async fn kept_of(&self, kind: KeptKind, label: &Label) -> Result<Option<Found>, Refused> {
+        let project = self.login.project().await?;
+        let name = labels::google_name(&label.tag);
+        let path = format!("projects/{project}/global/{}/{name}", list_of(kind));
+        let found: Option<Found> = self.read_one(&path, reading_right(kind)).await?;
+        Ok(found.filter(|found| labels::tag(&found.labels).as_ref() == Some(&label.tag)))
     }
 
     /// The one that has this name and this number.
@@ -122,7 +158,7 @@ impl Caller {
             let all = self.found(kind).await?.into_iter();
             seen.extend(all.filter(|one| one.is_in(region)).map(|one| {
                 let state = labels::small(one.status.as_deref());
-                let kept = one.kept(kind, project, region);
+                let kept = one.kept(kind, project, region, None);
                 Seen {
                     thing,
                     id: kept.id,
@@ -141,6 +177,13 @@ impl Caller {
         }
         Ok(seen)
     }
+}
+
+/// Whether a rule about one thing gives a right to everybody.
+fn names_everybody(policy: &Value) -> bool {
+    let bindings = policy["bindings"].as_array().into_iter().flatten();
+    let mut members = bindings.flat_map(|one| one["members"].as_array().into_iter().flatten());
+    members.any(|one| one.as_str().is_some_and(|one| EVERYBODY.contains(&one)))
 }
 
 const fn listing_right(kind: KeptKind) -> &'static str {
@@ -188,8 +231,16 @@ impl Images for GoogleCloud {
             .caller
             .change("POST", &path, right, &body, Again::SameTwice);
         let made = made.await?;
-        if let Some(failure) = crate::call::refused::failed(right, project, &made) {
-            return Err(failure.into());
+        if let Some(mut refused) = crate::call::refused::failed(right, project, &made) {
+            // What Google gave up can stay there, and it bills.
+            return match self.caller.kept_of(kind, label).await {
+                Ok(Some(left)) => Ok(left.kept(kind, project, region, None)),
+                Ok(None) => Err(refused.into()),
+                Err(_) => {
+                    refused.failure.kind = FailureKind::NoAnswer;
+                    Err(refused.into())
+                }
+            };
         }
         // Making it takes minutes. It bills from now on, so its ID goes back at once.
         let number = made["targetId"].as_str().filter(|number| is_number(number));
@@ -203,6 +254,8 @@ impl Images for GoogleCloud {
             made_at: made["insertTime"].as_str().and_then(|at| at.parse().ok()),
             bytes: None,
             is_ready: false,
+            has_failed: false,
+            is_public: None,
             parts: Vec::new(),
         })
     }
@@ -212,8 +265,10 @@ impl Images for GoogleCloud {
         let mut all = Vec::new();
         for kind in [KeptKind::Image, KeptKind::Snapshot] {
             let found = self.caller.found(kind).await?.into_iter();
-            let here = found.filter(|one| one.is_in(region));
-            all.extend(here.map(|one| one.kept(kind, project, region)));
+            for one in found.filter(|one| one.is_in(region)) {
+                let is_public = self.caller.is_open(kind, &one).await?;
+                all.push(one.kept(kind, project, region, is_public));
+            }
         }
         Ok(all)
     }

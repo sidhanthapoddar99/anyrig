@@ -27,6 +27,7 @@ const loom: Project = {
   name: "loom",
   providers: ["aws"],
   region: "us-east-1",
+  image: null,
   day: 5_000_000,
   hours: 4,
   labels: { team: "red" },

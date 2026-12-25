@@ -2,6 +2,10 @@
 
 use std::io::{self, IsTerminal, Write};
 
+use anyrig_actions::{
+    Engine,
+    strangers::{Question, nobody_agreed},
+};
 use anyrig_types::cause::{Cause, Refusal};
 use rustix::termios::{QueueSelector, tcflush};
 
@@ -69,4 +73,20 @@ impl Consent {
             "Ask again, and answer with y",
         ))
     }
+}
+
+/// Puts the question that stands before a copy to a stranger's machine, and keeps the yes. A program has nobody to
+/// answer, so it is told how a person can.
+pub(crate) fn ask_for_strangers(
+    engine: &Engine,
+    question: &Question,
+    otherwise: &str,
+    by_hand: &str,
+    output: Output,
+) -> Result<(), Refusal> {
+    if output.json || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err(nobody_agreed(otherwise, by_hand));
+    }
+    Consent::Ask.ask(&question.text, otherwise)?;
+    engine.agreed(question)
 }

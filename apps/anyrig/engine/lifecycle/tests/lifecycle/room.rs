@@ -153,6 +153,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             request: None,
             group: None,
             job: None,
+            from: None,
         }),
     );
     let mut damaged = vec![id.clone()];

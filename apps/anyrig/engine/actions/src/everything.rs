@@ -1,22 +1,24 @@
 //! Everything that can cost money on the accounts, whoever started it. It is only for looking: nothing here is
 //! changed, written down or offered for ending, because a tag proves nothing.
 
+mod known;
+
 use std::{collections::BTreeSet, time::Duration};
 
-use anyrig_base::{home::Home, proof::Found, proof::Proof};
+use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_provider_contract::{Seen, Thing};
-use anyrig_store::{Records, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    record::Record,
+    record::Body,
     words::plain,
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use self::known::Known;
 use crate::{
     Providers,
     ask::{Ask, at_once, within},
@@ -142,7 +144,9 @@ impl Whose {
     /// Who can end it, in a sentence.
     pub const fn means(self) -> &'static str {
         match self {
-            Self::Ours => "This computer started it. End it under Servers, Running.",
+            Self::Ours => {
+                "This computer started it. End a server under Servers, Running, and delete the rest under Storage."
+            }
             Self::OtherAnyrig => "Another computer with anyrig started it. End it there.",
             Self::CopiedTag => {
                 "It carries the tag of a server of this computer, and it is another one. anyrig never ends it."
@@ -152,93 +156,6 @@ impl Whose {
             }
             Self::SomebodyElse => "Something else started it. End it where it was started.",
         }
-    }
-}
-
-/// What this computer knows of its own servers.
-struct Known {
-    records: Records,
-    proofs: Vec<Proof>,
-    /// Proofs that nobody can read.
-    broken: Vec<RecordId>,
-}
-
-impl Known {
-    fn read(home: &Home) -> Result<Self, Refusal> {
-        // The proofs first: a start writes its record before its proof, so none of them looks unknown then.
-        let (mut proofs, mut broken) = (Vec::new(), Vec::new());
-        for id in home.proofs()? {
-            match Proof::read(home, &id)? {
-                Found::Whole(proof) => proofs.push(*proof),
-                Found::Unreadable => broken.push(id),
-                Found::Missing => {}
-            }
-        }
-        Ok(Self {
-            records: Store::open(home)?.list(false)?,
-            proofs,
-            broken,
-        })
-    }
-
-    /// Whose it is, by the IDs that the provider gave when this computer asked for it. The tag alone never
-    /// makes a thing ours.
-    fn whose(&self, provider: &str, seen: &Seen) -> (Whose, Option<RecordId>) {
-        let is_in = |id: Option<&String>, parts: &[String]| {
-            id == Some(&seen.id) || parts.contains(&seen.id)
-        };
-        let made = |record: &&Record| {
-            let server = record
-                .server()
-                .filter(|_| record.account.provider == provider);
-            server.is_some_and(|server| is_in(server.provider_id.as_ref(), &server.parts))
-        };
-        if let Some(record) = self.records.sound.iter().find(made) {
-            return (Whose::Ours, Some(record.id.clone()));
-        }
-        let proved = |proof: &&Proof| {
-            let made = proof.made.as_ref().filter(|_| proof.provider == provider);
-            made.is_some_and(|made| is_in(Some(&made.id), &made.parts))
-        };
-        if let Some(proof) = self.proofs.iter().find(proved) {
-            return (Whose::Ours, Some(proof.server.clone()));
-        }
-        let Some(tag) = &seen.tag else {
-            return (Whose::SomebodyElse, None);
-        };
-        let mut records = self.records.sound.iter();
-        let record = records.find(|record| record.id == *tag);
-        let has_id = record
-            .and_then(Record::server)
-            .is_some_and(|server| server.provider_id.is_some());
-        let is_unread = self.broken.contains(tag) || (record.is_none() && self.records.know(tag));
-        let whose = if has_id {
-            Whose::CopiedTag
-        } else if record.is_some() || is_unread || self.proofs.iter().any(|its| its.server == *tag)
-        {
-            // Its start may be under way, or its answer was lost.
-            Whose::CannotTell
-        } else {
-            return (Whose::OtherAnyrig, None);
-        };
-        (whose, Some(tag.clone()))
-    }
-
-    /// The account's own region, and each one where this computer has an open server with that login.
-    fn regions(&self, account: &anyrig_config::Account) -> BTreeSet<String> {
-        let mut regions: BTreeSet<_> = account.region.iter().cloned().collect();
-        let open = self.records.sound.iter().filter(|record| record.is_open());
-        for record in open {
-            let its = &record.account;
-            if (&its.provider, &its.profile) == (&account.provider, &account.profile) {
-                regions.extend(record.server().map(|server| server.region.clone()));
-            }
-        }
-        let its = self.proofs.iter();
-        let its = its
-            .filter(|its| (&its.provider, &its.profile) == (&account.provider, &account.profile));
-        regions.extend(its.map(|proof| proof.region.clone()));
-        regions
     }
 }
 
@@ -323,10 +240,16 @@ pub fn list(
             // Ours goes by the name that the person gave it. The provider only has its ID as a name.
             let is_server = whose == Whose::Ours && seen.thing == Thing::Server;
             let mut ours = known.records.sound.iter();
-            let ours = ours.find(|record| is_server && Some(&record.id) == server.as_ref());
-            // The record knows where it was started, and the question may have been about another region.
-            let region = ours.and_then(Record::server);
-            let region = region.map_or(region_asked, |server| server.region.clone());
+            let ours = ours
+                .find(|record| is_server && Some(&record.id) == server.as_ref())
+                .or_else(|| known.kept_record(&account.provider, &seen));
+            // The record knows where it was made, and the question may have been about another region.
+            let region = ours.and_then(|record| match &record.body {
+                Body::Server(server) => Some(server.region.clone()),
+                Body::Kept(kept) => Some(kept.region.clone()),
+                _ => None,
+            });
+            let region = region.unwrap_or(region_asked);
             let ours = ours.map(|record| record.name.clone());
             // Anybody on the account can write a name or a tag.
             let word = |word: Option<String>| word.map(|word| plain(&word));

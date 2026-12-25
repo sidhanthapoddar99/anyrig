@@ -207,6 +207,16 @@ impl StandIn {
         self.state().kept.hides = true;
     }
 
+    /// AWS gives up every image and snapshot that is made from now on.
+    pub fn gives_up_images(&self) {
+        self.state().kept.gives_up = true;
+    }
+
+    /// Somebody lets every account use this image or snapshot. It goes by AWS's own ID.
+    pub fn opens_to_all(&self, id: &str) {
+        self.state().kept.open.push(id.to_owned());
+    }
+
     /// Images bill for a system that costs more than plain Linux.
     pub fn images_have_a_fee(&self) {
         self.state().kept.has_fee = true;

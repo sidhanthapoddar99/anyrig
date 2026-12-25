@@ -368,7 +368,7 @@
   "whose": [
     {
       "is": "ours",
-      "means": "This computer started it. End it under Servers, Running.",
+      "means": "This computer started it. End a server under Servers, Running, and delete the rest under Storage.",
       "word": "this computer"
     },
     {

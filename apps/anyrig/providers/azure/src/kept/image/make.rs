@@ -3,7 +3,7 @@
 use anyrig_provider_contract::{Failure, FailureKind, Kept, KeptKind, Label};
 use serde_json::{Value, json};
 
-use super::{API, LONGEST, PAUSE, Place};
+use super::{API, LONGEST, PART, PAUSE, Place};
 use crate::{
     call::Caller,
     group::{DISKS_API, GROUPS_API, Id, Own, region, tags},
@@ -65,10 +65,17 @@ impl Caller {
         }
         self.images_place(&place.region).await?;
         let source = needed(&disk, "id", "show the server's disk")?;
+        let mut copy_tags = all_tags.clone();
+        if let Some(all) = copy_tags
+            .as_object_mut()
+            .filter(|_| kind == KeptKind::Image)
+        {
+            all.insert(PART.to_owned(), json!("image"));
+        }
         // A copy of its own, so that the server goes on running and can end at any time.
         let body = json!({
             "location": place.region,
-            "tags": all_tags,
+            "tags": copy_tags,
             "properties": {
                 "incremental": true,
                 "creationData": { "createOption": "Copy", "sourceResourceId": source },
@@ -76,13 +83,15 @@ impl Caller {
         });
         let snapshot = self.make(&self.snapshot(&place), DISKS_API, &body).await;
         let made = match (snapshot, kind) {
-            (Ok(snapshot), KeptKind::Snapshot) => return self.read_snapshot(&place, &snapshot),
-            (Ok(_), KeptKind::Image) => self.make_image(&place, &disk, &all_tags).await,
+            (Ok(snapshot), KeptKind::Snapshot) => return Ok(self.read_snapshot(&place, &snapshot)),
+            (Ok(snapshot), KeptKind::Image) => {
+                self.make_image(&place, &disk, &all_tags, &snapshot).await
+            }
             (Err(why), _) => Err(why),
         };
         match made {
             Ok(kept) => Ok(kept),
-            Err(why) => Err(self.take_back(&place, why).await),
+            Err(why) => self.take_back(&place, why).await,
         }
     }
 
@@ -99,7 +108,13 @@ impl Caller {
         self.change("PUT", &path, Some(&body), what).await.map(drop)
     }
 
-    async fn make_image(&self, place: &Place, disk: &Value, tags: &Value) -> Result<Kept, Failure> {
+    async fn make_image(
+        &self,
+        place: &Place,
+        disk: &Value,
+        tags: &Value,
+        snapshot: &Value,
+    ) -> Result<Kept, Failure> {
         let what = "show the server's disk";
         let gallery = json!({ "location": place.region, "properties": {} });
         self.make(&self.gallery(&place.region), API, &gallery)
@@ -142,27 +157,39 @@ impl Caller {
         let said = self
             .change("PUT", &path, Some(&version), "make the image")
             .await?;
-        Ok(self.read_image(place, Some(&said.body)))
+        Ok(self.read_image(place, Some(&said.body), Some(snapshot), None))
     }
 
-    /// Deletes what a failed copy has left, and says so when that does not work either.
-    async fn take_back(&self, place: &Place, why: Failure) -> Failure {
+    /// Deletes what a failed copy has left. What cannot be deleted is there and bills, so it comes back as one that
+    /// failed, and only when nobody can say what is there does nothing come back.
+    async fn take_back(&self, place: &Place, why: Failure) -> Result<Kept, Failure> {
         let image = place.as_kind(KeptKind::Image);
         let parts = [place.as_kind(KeptKind::Snapshot).text()];
-        match self.delete_thing(&image, &parts).await {
+        let no = match self.delete_thing(&image, &parts).await {
             // Only what was seen here is known to be gone. The rest of a lost request may still be coming.
             Ok(()) if why.may_have_happened() && self.has_seen_leaving(&place.tag) => {
                 let what = format!("{}. What it had made was deleted", why.message);
-                Failure::new(FailureKind::Unsupported, what).with_fix("Try again")
+                return Err(Failure::new(FailureKind::Unsupported, what).with_fix("Try again"));
             }
-            Ok(()) => why,
-            Err(no) => {
-                let what = format!(
-                    "{}. A part of it is left and costs money: {no}",
-                    why.message
-                );
-                Failure::new(FailureKind::NoAnswer, what)
-            }
-        }
+            Ok(()) => return Err(why),
+            Err(no) => no,
+        };
+        let there = self.kept_here(&place.region).await;
+        let left = there.ok().and_then(|all| {
+            let mut all = all.into_iter();
+            all.find(|one| one.tag.as_ref() == Some(&place.tag))
+        });
+        left.map(|kept| Kept {
+            is_ready: false,
+            has_failed: true,
+            ..kept
+        })
+        .ok_or_else(|| {
+            let what = format!(
+                "{}. A part of it may be left and cost money: {no}",
+                why.message
+            );
+            Failure::new(FailureKind::NoAnswer, what)
+        })
     }
 }

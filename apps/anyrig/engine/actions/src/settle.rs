@@ -14,6 +14,7 @@ use anyrig_base::{
     together::together,
 };
 use anyrig_lifecycle::{AtWork, Look, Outcome, Recovered};
+use anyrig_provider_contract::Provider;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -22,22 +23,26 @@ use anyrig_types::{
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
+use tokio::time::timeout;
 
 use crate::Engine;
 
-/// A server that did not stand as its record said, and what was done about it before anything else.
+/// A server or a kept thing that did not stand as its record said, and what was done about it before anything else.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Settled {
     pub id: String,
+    /// What it is, when it is no server: a bucket, a snapshot, an image, or something kept that nobody can read.
+    pub kept: Option<&'static str>,
     pub outcome: Settling,
-    /// Why it could not be settled.
+    /// Why it could not be settled, or why it never became something that can be used.
     pub problem: Option<Refusal>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Settling {
-    /// Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone.
+    /// Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone. The same of
+    /// something kept, also when somebody had deleted it elsewhere.
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
@@ -46,6 +51,8 @@ pub enum Settling {
     /// Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is
     /// left alone until that end, because files lie on it.
     NotRunning,
+    /// The date of something that is kept had passed, and it is deleted.
+    PastItsDate,
     /// It may still cost money. The background service and the next start try again.
     Unsettled,
     /// Its provider said nothing about it, so its record stays as it is.
@@ -129,6 +136,7 @@ impl Engine {
         let mut settled = Vec::new();
         for ((provider, profile), its) in self.settle_each(&[], false).await? {
             let is_here = provider == pays.provider && profile == pays.profile;
+            // What is kept there and gave no answer is only named: the caps go on counting all that it can cost.
             let mut silent = its.iter().filter(|one| one.outcome == Settling::NoAnswer);
             if let Some(why) = silent.next().and_then(|one| one.problem.as_ref())
                 && is_here
@@ -217,8 +225,11 @@ impl Engine {
         let all = logins.iter().zip(ends);
         let all = all.map(
             |((login, ids, provider), (mut recovered, rest))| async move {
+                let mut kept = Vec::new();
                 if let (Ok(provider), Some(rest)) = (provider, rest) {
-                    recovered.extend(match self.too_many(login).filter(|_| gives_way) {
+                    let too_many = self.too_many(login).filter(|_| gives_way);
+                    let is_calm = too_many.is_none();
+                    recovered.extend(match too_many {
                         Some(why) => {
                             let is_open = |id: &&String| {
                                 recovered.iter().all(|one| one.id != **id)
@@ -229,13 +240,31 @@ impl Engine {
                         }
                         None => self.life(&**provider).recover_rest(rest, look).await?,
                     });
+                    if is_calm {
+                        kept = self.settle_kept_at(&**provider, gives_way).await?;
+                    }
                 }
-                let settled = recovered.into_iter().filter_map(told).collect();
-                Ok((login.clone(), settled))
+                let settled = recovered.into_iter().filter_map(told);
+                Ok((login.clone(), settled.chain(kept).collect()))
             },
         );
         let all = together(all.collect()).await;
         all.into_iter().collect()
+    }
+
+    /// The same for what is kept without a server. With `only_due` nothing is asked about one that is well by its
+    /// record. It has a time limit too: what is not done by then stays open in its record, goes on counting, and the
+    /// next look goes on from there.
+    async fn settle_kept_at(
+        &self,
+        provider: &dyn Provider,
+        only_due: bool,
+    ) -> Result<Vec<Settled>, Refusal> {
+        let keeping = self.keeping(provider);
+        let Ok(kept) = timeout(self.providers.answer, keeping.recover(only_due)).await else {
+            return Ok(Vec::new());
+        };
+        Ok(kept?.into_iter().filter_map(crate::kept::settled).collect())
     }
 
     /// Why nobody looks around at this login right now.
@@ -251,8 +280,8 @@ impl Engine {
         })
     }
 
-    /// Every login that an open server was started with, and those servers. A provider that this version can use
-    /// and that has none still gets one login, for what nobody can read.
+    /// Every login that an open server or something kept was made with, and those servers. A provider that this
+    /// version can use and that has none still gets one login, for what nobody can read.
     fn logins(&self) -> Result<BTreeMap<(String, String), BTreeSet<String>>, Refusal> {
         let is_built = |name: &str| (self.providers.is_built)(name);
         let mut logins: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
@@ -270,6 +299,11 @@ impl Engine {
         for id in self.home.proofs()? {
             if let Found::Whole(proof) = Proof::read(&self.home, &id)? {
                 add(proof.provider, proof.profile, &id);
+            }
+        }
+        for (provider, profile) in crate::kept::dates::logins(self)? {
+            if is_built(&provider) {
+                logins.entry((provider, profile)).or_default();
             }
         }
         for name in self.providers.names.iter().filter(|name| is_built(name)) {
@@ -309,6 +343,7 @@ fn told(one: Recovered) -> Option<Settled> {
     };
     Some(Settled {
         id: one.id,
+        kept: None,
         outcome,
         problem,
     })
@@ -318,12 +353,13 @@ impl Settled {
     /// One line for a person.
     pub fn text(&self) -> String {
         let id = &self.id;
+        let word = self.kept.unwrap_or("server");
         let because = |why: &Refusal| {
             let message = why.message.trim_end_matches('.');
             format!("{message}. To fix it: {}", why.fix)
         };
         match (&self.problem, self.outcome) {
-            (Some(why), Settling::KeyLeft) => {
+            (Some(why), Settling::KeyLeft | Settling::Ended) => {
                 format!("{}. {}", why.message.trim_end_matches('.'), why.fix)
             }
             // It says itself which server it is.
@@ -333,9 +369,15 @@ impl Settled {
                 because(why)
             ),
             (Some(why), _) => format!(
-                "server {id} was left halfway, and it may still cost money. {}",
+                "{word} {id} was left halfway, and it may still cost money. {}",
                 because(why)
             ),
+            (None, Settling::PastItsDate) => {
+                format!("{word} {id} was past its date, and is deleted now")
+            }
+            (None, _) if self.kept.is_some() => {
+                format!("{word} {id} is gone, and costs nothing any more")
+            }
             (None, Settling::HadEnded) => format!("server {id} had ended by itself"),
             (None, Settling::WentEarly) => format!(
                 "server {id} was gone before its planned end, and no anyrig here had ended it. What it was doing may \

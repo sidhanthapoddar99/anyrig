@@ -67,6 +67,7 @@ pub(crate) fn record(node: &NodeId, id: RecordId, now: Timestamp, machine: Machi
             request: None,
             group: None,
             job: None,
+            from: None,
         }),
     }
 }

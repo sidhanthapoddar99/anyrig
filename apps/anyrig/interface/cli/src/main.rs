@@ -102,6 +102,10 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Types(types)) => told(commands::types::run(&types, output), output),
         Some(Command::Quotas(of)) => told(commands::quotas::run(&of, output), output),
         Some(Command::Reserved(of)) => told(commands::reserved::run(&of, output), output),
+        Some(Command::Bucket(bucket)) => told(commands::bucket::run(&bucket, output), output),
+        Some(Command::Snapshot(its)) => told(commands::snapshot::run(&its, output), output),
+        Some(Command::Image(image)) => told(commands::image::run(&image, output), output),
+        Some(Command::Registry(its)) => told(commands::registry::run(&its, output), output),
         Some(Command::Config {
             command: ConfigCommand::Show,
         }) => told(commands::config::show(output), output),

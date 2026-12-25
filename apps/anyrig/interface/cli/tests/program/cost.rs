@@ -146,7 +146,7 @@ fn a_cost_that_is_known_is_never_changed() {
     let text = refused(&computer, &id, "5");
     assert!(text.contains("is known: $0.36"), "{text}");
     let text = refused(&computer, "rec_00000000000000000000000000", "5");
-    assert!(text.contains("There is no past server"), "{text}");
+    assert!(text.contains("There is nothing past with the ID"), "{text}");
     assert_eq!(computer.result(&["history"])["servers"], before["servers"]);
 
     // The server cannot be read, and its reservation still says what it did cost.

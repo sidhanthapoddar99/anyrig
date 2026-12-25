@@ -8,6 +8,7 @@ pub(crate) mod groups;
 mod help;
 mod holdings;
 pub(crate) mod jobs;
+mod kept;
 mod node;
 mod overview;
 mod own_servers;
@@ -28,6 +29,7 @@ use anyrig_inventory::view::Snapshot;
 use anyrig_pages::{Page, Section, State};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    kept::What,
     money::Usd,
     words::Times,
 };
@@ -119,6 +121,10 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("servers", "use") => usage::servers(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
+        ("storage", "buckets") => kept::list(What::Bucket, cx),
+        ("storage", "snapshots") => kept::list(What::Snapshot, cx),
+        ("storage", "images") => kept::list(What::Image, cx),
+        ("storage", "registries") => kept::registries(cx),
         ("spending", "cost") => spending::cost(cx),
         ("spending", "limits") => spending::limits(cx),
         ("catalog", "quotas") => allowed::quotas(cx),
@@ -147,6 +153,7 @@ pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         .or_else(|| catalog::details(id, cx))
         .or_else(|| holdings::details(id, cx))
         .or_else(|| allowed::details(id, cx))
+        .or_else(|| kept::details(id, cx))
 }
 
 /// What went wrong, and what to do about it.

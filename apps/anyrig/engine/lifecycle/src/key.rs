@@ -124,6 +124,9 @@ fn asked_for(record: &Record) -> Vec<(&'static str, String)> {
         all.push(("type", format!("{:?}", server.server_type)));
         all.push(("region", format!("{:?}", server.region)));
         all.push(("capacity", capacity.to_owned()));
+        let from = server.from.as_ref();
+        let from = from.map_or_else(|| "none".to_owned(), ToString::to_string);
+        all.push(("image", from));
     }
     if let Some(key) = key_of(record) {
         all.push(("time", format!("{:#}", key.time)));

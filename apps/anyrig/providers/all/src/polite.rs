@@ -8,6 +8,7 @@
 //! end needs goes at once. A start is never made again, by no layer, because only a person asks for a second server.
 
 mod market;
+mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -251,15 +252,15 @@ impl Provider for Polite {
     }
 
     fn buckets(&self) -> Option<&dyn Buckets> {
-        self.inner.buckets()
+        self.inner.buckets().map(|_| self as &dyn Buckets)
     }
 
     fn images(&self) -> Option<&dyn Images> {
-        self.inner.images()
+        self.inner.images().map(|_| self as &dyn Images)
     }
 
     fn registry(&self) -> Option<&dyn Registry> {
-        self.inner.registry()
+        self.inner.registry().map(|_| self as &dyn Registry)
     }
 
     async fn link(&self, id: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {

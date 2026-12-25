@@ -1,6 +1,7 @@
-//! Past servers whose own records do not say what they did cost, and what a person said about it.
+//! Past servers, buckets, snapshots and images whose own records do not say what they did cost, and what a person
+//! said about it.
 //!
-//! Without a word from a person no cap can be told as long as the time of such a server counts. With one, the
+//! Without a word from a person no cap can be told as long as the time of such a one counts. With one, the
 //! caps count what was said, and rather in too many of them than in too few.
 
 use std::collections::BTreeMap;
@@ -17,7 +18,7 @@ use jiff::Timestamp;
 
 use crate::{Book, Cost, Money, cost_of};
 
-/// A closed record that hides what its server did cost.
+/// A closed record that hides what its server or its kept thing did cost.
 #[derive(Clone, Debug)]
 pub struct Hidden<'a> {
     /// As it stands in the database, where it may be damaged too.
@@ -26,7 +27,9 @@ pub struct Hidden<'a> {
     /// The account's name in the config, and nothing when none fits.
     pub named: Option<&'a str>,
     pub provider_id: Option<&'a str>,
-    /// The latest moment that the server can have cost something. The end of time when nobody knows.
+    /// Whether it was a bucket, a snapshot or an image.
+    pub is_kept: bool,
+    /// The latest moment that it can have cost something. The end of time when nobody knows.
     pub until: Timestamp,
     /// It never did cost less, as far as other records say.
     pub least: Usd,
@@ -39,7 +42,7 @@ pub struct Hidden<'a> {
     is_sound: bool,
 }
 
-/// What a person said that the server of a damaged record did cost.
+/// What a person said that the server or the kept thing of a damaged record did cost.
 #[derive(Clone, Copy, Debug)]
 pub struct Stated<'a> {
     /// The account's name in the config. Without one it counts in every account's caps, because it may belong
@@ -57,7 +60,7 @@ impl<'a> Hidden<'a> {
         reservations: &BTreeMap<&RecordId, &Reservation>,
         config: &'a Config,
     ) -> Option<Self> {
-        if one.open || !one.may_be_a_server() {
+        if one.open || !(one.may_be_a_server() || one.is_kept()) {
             return None;
         }
         let spent = one.id.parse().ok();
@@ -68,6 +71,7 @@ impl<'a> Hidden<'a> {
             account: &one.account,
             named: named.map(|(name, _)| name),
             provider_id: one.provider_id.as_deref(),
+            is_kept: one.is_kept(),
             until: one.changed_at,
             least: spent.unwrap_or_default(),
             is_newer: one.is_newer,
@@ -91,6 +95,7 @@ impl<'a> Hidden<'a> {
             account: &record.account,
             named: money.account,
             provider_id: server.provider_id.as_deref(),
+            is_kept: false,
             until,
             least: server.started_at.and_then(least).unwrap_or_default(),
             is_newer: false,

@@ -103,18 +103,22 @@ impl Door {
         }
     }
 
-    pub(crate) fn folder(&self) -> &Path {
-        &self.folder
-    }
-
     pub(crate) fn inside(&self) -> Inside<'_> {
         Inside(&self.folder)
     }
 
-    /// The server boots with what came with its start, and is there now.
-    pub(crate) fn open(&self, boot: &str, trouble: Option<Trouble>) {
+    /// Everything that the server behind it holds.
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// The server boots with what came with its start, and is there now. With `disk` it starts from a kept one.
+    pub(crate) fn open(&self, boot: &str, trouble: Option<Trouble>, disk: Option<&Path>) {
         self.shut();
         files::private_folder(&self.folder).expect("a folder for the door");
+        if let Some(disk) = disk {
+            crate::disk::copy(disk, &self.folder);
+        }
         let write = |name: &str, text: &str| {
             files::write_private(&self.folder.join(name), text.as_bytes()).expect("written");
         };
@@ -126,6 +130,10 @@ impl Door {
             // One that never opened ssh lets nobody in.
             inside.boot_container(boot, refuses).unwrap_or_default()
         };
+        if disk.is_some_and(crate::disk::holds_a_timer) {
+            // The timer that came along is past its time, and systemd makes up for a time that it missed.
+            inside.turn_off();
+        }
         write(LOGINS, &format!("{login}\n"));
         if trouble == Some(Trouble::AnotherHostKey) {
             let _ = fs::remove_file(inside.host_key());

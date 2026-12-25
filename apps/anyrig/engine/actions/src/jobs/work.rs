@@ -24,6 +24,7 @@ use crate::{
     extend::Extended,
     find::Server,
     form::Wrong,
+    kept::find::of_project,
     run,
     start::{self, Rental},
 };
@@ -58,6 +59,8 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
     let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
     let engine = Engine::open(handle.shared.providers, home, config);
     let engine = engine.map_err(|why| nothing(why.into()))?;
+    let image = of_project(&engine).map_err(|why| nothing(why.into()))?;
+    request.from = image.map(|image| image.id);
     let done = run(async {
         let settled = engine.look_first(engine.login(&account)).await?;
         notes(handle, &settled);

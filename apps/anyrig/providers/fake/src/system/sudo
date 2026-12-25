@@ -5,6 +5,6 @@ server='@SERVER@'
 if [ "$1 $2 $3" != '-n sh -c' ]; then
   exec /usr/bin/sudo "$@"
 fi
-script=$(printf '%s\n' "$4" | sed "s|/etc/|$server/root/etc/|g; s|/run/anyrig|$server/root/run/anyrig|g")
+script=$(printf '%s\n' "$4" | sed "s|/etc/|$server/root/etc/|g; s|=/run/systemd/|=$server/root/run/systemd/|g; s|/run/anyrig|$server/root/run/anyrig|g")
 shift 4
 PATH="$server/as-root:$server/system:/usr/local/bin:/usr/bin:/bin" exec sh -c "$script" "$@"

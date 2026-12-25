@@ -8,6 +8,7 @@ pub mod clock;
 mod computer;
 pub mod files;
 pub mod home;
+pub mod kept_proof;
 pub mod lock;
 pub mod manners;
 pub mod node;

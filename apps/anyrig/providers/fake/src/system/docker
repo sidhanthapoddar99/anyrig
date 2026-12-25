@@ -1,0 +1,53 @@
+#!/bin/sh
+# A stand-in for docker on one of the fake's servers. It writes down how it was called, keeps a login in a file as the
+# real one does, and runs the command of a container right here. It never reaches the docker of the test's computer.
+server='@SERVER@'
+[ ! -e "$server/root/no-docker" ] || exit 127
+mkdir -p "$server/root/run"
+printf '%s\n' "$*" >>"$server/root/run/docker-calls"
+verb=$1
+shift
+last=
+for last in "$@"; do :; done
+case $verb in
+  version) echo 1 ;;
+  login)
+    password=$(/bin/cat)
+    [ -n "$password" ] || exit 1
+    printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$last" "$password" >"$DOCKER_CONFIG/config.json"
+    ;;
+  pull)
+    case $last in
+      *.registry.invalid/*)
+        grep -q "\"${last%%/*}\"" "$DOCKER_CONFIG/config.json" 2>/dev/null || {
+          echo 'fake: no basic auth credentials' >&2
+          exit 1
+        }
+        ;;
+    esac
+    ;;
+  image)
+    name=${last%@*}
+    printf '%s@sha256:%064d\n' "${name%:*}" 7
+    ;;
+  run)
+    while :; do
+      case $1 in
+        --rm | --init | --interactive) shift ;;
+        --pull | --name | --gpus | --mount) shift 2 ;;
+        --workdir)
+          cd "$2" || exit 125
+          shift 2
+          ;;
+        *) break ;;
+      esac
+    done
+    shift
+    exec "$@"
+    ;;
+  rm | ps) ;;
+  *)
+    echo "fake: docker has no $verb" >&2
+    exit 1
+    ;;
+esac

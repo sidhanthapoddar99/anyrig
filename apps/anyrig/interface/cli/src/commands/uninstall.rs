@@ -51,6 +51,7 @@ pub(crate) fn run(purge: bool, output: Output) -> Result<(), Refusal> {
     };
     if let Some(home) = &home {
         nothing_runs(home)?;
+        nothing_is_kept(home)?;
         // It would write into a home that is deleted, and go on without a program.
         service::stop(home, output)?;
     }
@@ -89,11 +90,11 @@ fn nothing_runs(home: &Home) -> Result<(), Refusal> {
         .filter(|record| record.server().is_some())
         .map(|record| record.id.to_string())
         .collect();
-    // An own server runs on without anyrig and costs the same.
+    // An own server runs on without anyrig and costs the same. What is kept has a refusal of its own.
     let rented = records
         .damaged
         .into_iter()
-        .filter(|one| !one.is_about_an_own_server());
+        .filter(|one| !one.is_about_an_own_server() && !one.is_kept());
     open.extend(rented.map(|damaged| damaged.id));
     for id in proofs {
         if store.get(&id)?.is_none() {
@@ -110,5 +111,40 @@ fn nothing_runs(home: &Home) -> Result<(), Refusal> {
             open.join(", ")
         ),
         "End them first",
+    ))
+}
+
+/// Its proof here is what allows anyrig to delete a bucket, a snapshot or an image, so nothing removes anyrig while
+/// one of them still costs money.
+fn nothing_is_kept(home: &Home) -> Result<(), Refusal> {
+    let proofs = home.kept_proofs()?;
+    if !home.database().exists() && proofs.is_empty() {
+        return Ok(());
+    }
+    let store = Store::open(home)?;
+    let records = store.list(true)?;
+    let mut open: Vec<_> = records
+        .sound
+        .iter()
+        .filter_map(|record| Some((record.kept()?.what.word(), record.id.to_string())))
+        .collect();
+    let damaged = records.damaged.into_iter().filter(|one| one.is_kept());
+    open.extend(damaged.map(|one| ("snapshot", one.id)));
+    for id in proofs {
+        if store.get(&id)?.is_none() {
+            open.push(("snapshot", id.to_string()));
+        }
+    }
+    let Some((word, id)) = open.first() else {
+        return Ok(());
+    };
+    let all: Vec<_> = open.iter().map(|(_, id)| id.as_str()).collect();
+    Err(Refusal::new(
+        Cause::ThingsKept,
+        format!(
+            "These are still kept at a provider and cost money: {}",
+            all.join(", ")
+        ),
+        format!("Delete each of them first, such as: anyrig {word} rm {id}"),
     ))
 }

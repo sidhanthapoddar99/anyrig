@@ -31,7 +31,7 @@ export function Cost({ page }: PageProps) {
         </NumberCard>
       </div>
       {spending.at_least && (
-        <p className="text-fg-2">The cost of some server cannot be told. The numbers here are the least it can be.</p>
+        <p className="text-fg-2">The cost of a server or of something kept cannot be told. The numbers here are the least it can be.</p>
       )}
       <Part title="The last 30 days">
         <Card>

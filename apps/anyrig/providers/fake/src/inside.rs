@@ -79,6 +79,10 @@ impl Inside<'_> {
         for one in fs::read_dir(&active).expect("read").flatten() {
             fs::remove_file(one.path()).expect("removed");
         }
+        // What is in /run is gone after a reboot.
+        let there = self.0.join("root/run/systemd/system");
+        let _ = fs::remove_dir_all(&there);
+        fs::create_dir_all(&there).expect("made");
         let _ = fs::remove_dir_all(self.0.join("root/loaded"));
         fs::create_dir(self.0.join("root/loaded")).expect("made");
         for one in fs::read_dir(wants).expect("read").flatten() {
@@ -115,6 +119,7 @@ impl Inside<'_> {
             AS_ROOT,
             "root/etc/ssh",
             "root/etc/systemd/system/timers.target.wants",
+            "root/run/systemd/system",
             "root/loaded",
             "root/active",
         ] {
@@ -129,6 +134,7 @@ impl Inside<'_> {
                 ("systemctl", include_str!("system/systemctl")),
                 ("busctl", include_str!("system/busctl")),
                 ("id", include_str!("system/id")),
+                ("docker", include_str!("system/docker")),
                 ("poweroff", nothing),
                 ("shutdown", nothing),
                 ("reboot", nothing),
@@ -172,6 +178,10 @@ impl Inside<'_> {
     /// Whether something in it has turned it off.
     pub(crate) fn is_off(&self) -> bool {
         self.0.join(ROOT).join("off").exists()
+    }
+
+    pub(crate) fn turn_off(&self) {
+        fs::write(self.0.join(ROOT).join("off"), "").expect("written");
     }
 
     /// The first moment at which one of its timers turns it off.

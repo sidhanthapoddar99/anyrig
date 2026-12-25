@@ -129,6 +129,9 @@ impl Buckets for GoogleCloud {
 
     /// It ends when the token in it does, and that is what it says, also when a later time was asked for. A
     /// file that is there already is never written over.
+    ///
+    /// Nothing here holds it to one content, so `held_link` stays unsupported. Google can sign the size and the hash
+    /// of a file, and only with the key of a service account. A person's login has none.
     async fn link(
         &self,
         bucket: &str,

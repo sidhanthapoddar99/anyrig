@@ -1,3 +1,5 @@
+mod kept;
+
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpListener},
@@ -36,6 +38,20 @@ impl Clock for Quick {
 
 /// Azure on this computer. It answers the first requests with these numbers, and the others with a yes.
 fn azure(mut answers: Vec<u16>) -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
+    azure_says(move |_| {
+        let status = if answers.is_empty() {
+            200
+        } else {
+            answers.remove(0)
+        };
+        (status, json!({}))
+    })
+}
+
+/// The same with an answer for each request, which it gets as its method and its path in small letters.
+fn azure_says(
+    mut answer: impl FnMut(&str) -> (u16, Value) + Send + 'static,
+) -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = listener.local_addr().expect("its address");
     let asked = Arc::new(Mutex::new(Vec::new()));
@@ -54,13 +70,11 @@ fn azure(mut answers: Vec<u16>) -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
             let _ = stream.read_exact(&mut vec![0; length.unwrap_or(0)]);
             let method = head.split(' ').next().unwrap_or_default().to_owned();
             lines.lock().expect("the lines").push(method);
-            let status = if answers.is_empty() {
-                200
-            } else {
-                answers.remove(0)
-            };
+            let (status, body) = answer(head.split(" http/1.1").next().unwrap_or_default());
+            let body = body.to_string();
             let answer = format!(
-                "HTTP/1.1 {status} It\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                "HTTP/1.1 {status} It\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
             );
             let _ = stream.write_all(answer.as_bytes());
         }

@@ -360,6 +360,7 @@ impl Samples<'_> {
             request: None,
             group: None,
             job: None,
+            from: None,
         };
         let mut put = |minutes: i64, name: &str, body: Body| -> Result<RecordId, Refusal> {
             let created_at = at(minutes);

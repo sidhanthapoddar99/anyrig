@@ -6,19 +6,19 @@
 │ 3     │ │ Project         loom                                              │
 │ 4     │ │ Providers       only aws                                          │
 │       │ │ Region          only us-east-1                                    │
-│       │ │ Dollars a day   at most $5.00 in 24 hours, for this project       │
-│ 5     │ │ End             within 4 hours                                    │
-│ 6     │ │ Labels          team=red                                          │
+│       │ │ Image           a plain system                                    │
+│ 5     │ │ Dollars a day   at most $5.00 in 24 hours, for this project       │
+│ 6     │ │ End             within 4 hours                                    │
+│       │ │ Labels          team=red                                          │
 │       │ ╰───────────────────────────────────────────────────────────────────╯
-│       │ ╭ What it does ─────────────────────────────────────────────────────╮
-│ 7     │ │ · It counts in its folder and in every folder below. It only ever │
-│ 8   ↑ │ │   allows less than your own settings.                             │
-│ 9     │ │ · A program needs one before it can start a server, so that no    │
+│ 7     │ ╭ What it does ─────────────────────────────────────────────────────╮
+│ 8   ↑ │ │ · It counts in its folder and in every folder below. It only ever │
+│ 9     │ │   allows less than your own settings.                             │
+│       │ │ · A program needs one before it can start a server, so that no    │
 │       │ │   project starts any without saying so.                           │
-│       │ │ · It never holds a login, an address or a command. anyrig refuses │
-│▌0     │ │   the file then.                                                  │
-│ H  ▲1 │ ╰───────────────────────────────────────────────────────────────────╯
-│ ?     │ ╭ What can stand in anyrig.toml ────────────────────────────────────╮
-╰───────╯  ↓ 9 lines below
+│▌0     │ │ · It never holds a login, an address or a command. anyrig refuses │
+│ H  ▲1 │ │   the file then.                                                  │
+│ ?     │ ╰───────────────────────────────────────────────────────────────────╯
+╰───────╯  ↓ 10 lines below
 
  ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

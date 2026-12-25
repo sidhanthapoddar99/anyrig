@@ -139,6 +139,7 @@ impl Rig {
             request: None,
             group: None,
             job: None,
+            from: None,
         };
         with(&mut server);
         self.put(name, NAME, self.now(), Body::Server(server))

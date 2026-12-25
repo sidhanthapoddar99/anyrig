@@ -1,6 +1,6 @@
 //! What the fake cloud holds, and what others do in it.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::{id::RecordId, money::Usd};
@@ -8,14 +8,18 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DISK_PRICE, Held, HeldEnds, Operation, Trouble, allowance::Allowance, doors::Door, linked,
-    trouble::lost_answer, types,
+    DISK_PRICE, Held, HeldEnds, Operation, Trouble, allowance::Allowance, disk, doors::Door,
+    linked, trouble::lost_answer, types,
 };
 
 mod behind;
+mod files;
+mod keep;
 mod market;
 mod others;
 
+pub(crate) use files::Given;
+pub(crate) use keep::{DISK_BYTES, Stored};
 pub use market::Market;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -135,6 +139,17 @@ pub(crate) struct Cloud {
     /// How many calls and servers the account may have, and what it has paid for already.
     #[serde(default)]
     pub(crate) allowance: Allowance,
+    /// What it keeps without a server, also what is gone by now.
+    #[serde(default)]
+    pub(crate) stored: Vec<Stored>,
+    /// The addresses that open a file, and the port where somebody answers for them.
+    #[serde(default)]
+    pub(crate) given: Vec<Given>,
+    #[serde(default)]
+    pub(crate) links_at: Option<u16>,
+    /// Its addresses take whatever comes, because it cannot hold one to a size and a hash.
+    #[serde(default)]
+    pub(crate) holds_none: bool,
 }
 
 impl Cloud {
@@ -167,6 +182,10 @@ impl Cloud {
             tells_after_end: false,
             market: None,
             allowance: Allowance::default(),
+            stored: Vec::new(),
+            given: Vec::new(),
+            links_at: None,
+            holds_none: false,
         }
     }
 
@@ -205,11 +224,21 @@ impl Cloud {
         disk
     }
 
+    /// `beside` is the folder that the cloud's file lies in.
     pub(crate) fn start(
         &mut self,
         order: &Order,
+        beside: &Path,
         trouble: Option<Trouble>,
     ) -> Result<Machine, Failure> {
+        let image = order.wishes.image.as_deref();
+        if image.is_some_and(|image| !self.starts_from(image)) {
+            return Err(Failure::new(
+                FailureKind::NotAllowed,
+                "fake: there is no such image that is ready",
+            ));
+        }
+        let kept = image.map(|image| disk::place(beside, image));
         let end = match &self.held_ends {
             Some(limits) => limits.first(self.now, order.end)?,
             None => order.end,
@@ -226,7 +255,7 @@ impl Cloud {
         let has_door = trouble != Some(Trouble::NoAddress) && !self.is_linked;
         let door = has_door.then(|| self.free_door());
         if let Some(Some(door)) = &door {
-            door.open(&order.boot, trouble);
+            door.open(&order.boot, trouble, kept.as_deref());
         }
         let server = Server {
             id,

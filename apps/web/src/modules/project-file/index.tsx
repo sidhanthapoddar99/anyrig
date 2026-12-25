@@ -70,6 +70,7 @@ const InForce = ({ project }: { project: Project }) => (
         project.providers.length === 0 ? "none, so nothing can start" : `only ${project.providers.join(" and ")}`,
       ],
       ["Region", project.region === null ? "any" : `only ${project.region}`],
+      ["Image", project.image === null ? "a plain system" : `the newest ${project.image} of your own`],
       [
         "Dollars a day",
         project.day === null ? "only your own caps" : `at most ${price(project.day)} in 24 hours, for this project`,

@@ -9,6 +9,17 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 - `all/src/polite.rs` says what each question is for. Whoever only looks waits first, a start waits for some of the room, and what an end needs, or the proof of one, never waits, because a held-up end costs money. Every method of the contract has to be passed on there, because one with a default would be lost without a word. A test holds it to that.
 - The request that starts a server goes out once, whatever the answer is, also when the login was refused, because only a person asks for a second start. What follows it, up to the proof of its end, counts as an end.
 
+## What was billed
+
+- A provider that takes a failed start back says with `Failure::has_run` whether something of it ran, because that time was billed although nothing is left.
+- A snapshot or an image that the provider gave up on is an answer with `has_failed`, and never "no answer", because it can bill until it is deleted.
+
+## Addresses for an upload
+
+- `held_link` gives an address that takes only the named size and hash. AWS can do it: both stand in the signed headers, and S3 refuses anything else.
+- Google Cloud has signed headers too, but only a key of a service account can sign such an address. anyrig works with a person's login, which has none, and sends a small token that opens one object. So a plain address is used there.
+- Azure signs headers only with an address of the version 2026-04-06, and checks what was sent only by MD5 or CRC64 and never by SHA-256. So a plain address is used there too.
+
 ## Quotas and reservations
 
 - `Quota` names the types that it counts exactly as `offers` names them. Without a type it counts nothing that anyrig starts. A number that is no limit is left out, such as the 0 that Google shows for Spot until a project has a quota for it.

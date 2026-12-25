@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyrig_provider_contract::{Seen, Thing};
+use anyrig_provider_contract::{Bucket, Failure, Kept, KeptKind, Seen, Thing};
 use anyrig_types::id::RecordId;
 use jiff::Timestamp;
 use serde_json::Value;
@@ -26,7 +26,7 @@ const GIB: u64 = 1 << 30;
 const WHAT: &str = "list what costs money";
 
 impl Caller {
-    pub(crate) async fn everything(&self, place: &str) -> Result<Vec<Seen>, Refused> {
+    pub(crate) async fn everything(&self, place: &str) -> Result<Vec<Seen>, Failure> {
         let place = region(place)?;
         let sub = self.subscription();
         let compute = format!("{sub}/providers/Microsoft.Compute");
@@ -37,14 +37,19 @@ impl Caller {
         let addresses =
             format!("{sub}/providers/Microsoft.Network/publicIPAddresses?{NETWORK_API}");
         let groups = format!("{sub}/resourcegroups?{GROUPS_API}");
-        let (machines, states, disks, snapshots, addresses, groups) = tokio::try_join!(
-            self.all(&machines, "list the servers"),
-            self.all(&states, "list the states of the servers"),
-            self.all(&disks, "list the disks"),
-            self.all(&snapshots, "list the snapshots"),
-            self.all(&addresses, "list the addresses"),
-            self.all(&groups, "list the groups"),
-        )?;
+        let all = async {
+            let all = tokio::try_join!(
+                self.all(&machines, "list the servers"),
+                self.all(&states, "list the states of the servers"),
+                self.all(&disks, "list the disks"),
+                self.all(&snapshots, "list the snapshots"),
+                self.all(&addresses, "list the addresses"),
+                self.all(&groups, "list the groups"),
+            );
+            Ok(all?)
+        };
+        let (all, kept_here) = tokio::try_join!(all, self.images_and_buckets(place))?;
+        let (machines, states, disks, snapshots, addresses, groups) = all;
         let pending = pending(&groups);
         let states = powers(&states);
         let here = |value: &&Value| text(value, "location").is_some_and(|its| its == place);
@@ -97,8 +102,20 @@ impl Caller {
                 listed.push(path);
             }
         }
+        all.extend(kept_here);
         all.extend(lone_groups(&groups, place, &listed, &pending)?);
         self.add_prices(place, &mut all);
+        Ok(all)
+    }
+
+    async fn images_and_buckets(&self, place: &str) -> Result<Vec<Seen>, Failure> {
+        // A snapshot is listed by its path already, whoever made it.
+        let is_image = |one: &Kept| one.kind == KeptKind::Image;
+        let (images, buckets) = tokio::join!(self.kept_here(place), self.all_buckets(Some(place)));
+        let images = images.map(|all| all.into_iter().filter(is_image).map(Kept::seen).collect());
+        let buckets = buckets.map(|all| all.into_iter().map(Bucket::seen).collect());
+        let mut all = Seen::listed(Thing::Image, "images", images)?;
+        all.extend(Seen::listed(Thing::Bucket, "buckets", buckets)?);
         Ok(all)
     }
 

@@ -77,7 +77,7 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
 const fn is_over(outcome: Settling) -> bool {
     matches!(
         outcome,
-        Settling::Ended | Settling::HadEnded | Settling::WentEarly
+        Settling::Ended | Settling::HadEnded | Settling::WentEarly | Settling::PastItsDate
     )
 }
 

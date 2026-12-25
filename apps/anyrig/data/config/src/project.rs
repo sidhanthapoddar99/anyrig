@@ -30,7 +30,7 @@ const LARGEST: u64 = 64 * 1024;
 const LONGEST: usize = 200;
 const LABELS: usize = 20;
 /// Its keys, as a refusal lists them.
-const KEYS: &str = "name, providers, region, caps.day, caps.hours and the ones under labels";
+const KEYS: &str = "name, providers, region, image, caps.day, caps.hours and the ones under labels";
 
 /// The project file that is in force, with all that it says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -48,6 +48,9 @@ pub struct Project {
     pub day: Option<Usd>,
     /// The latest end that a server may have, in hours from now.
     pub hours: Option<u32>,
+    /// The image that a server starts from, by its name in the person's own list. Never the ID of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     /// Every server that starts under it gets them.
     pub labels: BTreeMap<String, String>,
 }
@@ -169,6 +172,7 @@ impl Project {
                 region: None,
                 day: None,
                 hours: None,
+                image: None,
                 labels: BTreeMap::new(),
             },
         };
@@ -244,6 +248,8 @@ impl Reader<'_> {
                     }
                 }
             }
+            // Whether the person's list has it is for a start to say, because the list is in another file.
+            "image" => project.image = Some(word(value)?),
             "caps.day" => project.day = Some(dollars(value)?),
             "caps.hours" => {
                 let hours = value.as_integer().and_then(|hours| {

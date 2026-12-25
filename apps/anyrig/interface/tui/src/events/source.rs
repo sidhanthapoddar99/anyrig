@@ -93,6 +93,14 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
             ))
         }
         Ask::Runs => Answer::Runs(usage::ask::runs(inventory.home())),
+        Ask::Registries => Answer::Registries(jobs.registries()),
+        Ask::QuoteKept(act) => Answer::KeptQuote(jobs.quote_kept(&act)),
+        Ask::Kept {
+            key,
+            act,
+            seen,
+            typed,
+        } => begun(jobs.kept(&key, &act, &seen, &typed)),
     }
 }
 

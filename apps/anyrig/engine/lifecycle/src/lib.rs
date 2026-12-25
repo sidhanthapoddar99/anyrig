@@ -30,6 +30,7 @@ mod proof;
 mod reach;
 mod recover;
 mod request;
+mod source;
 mod start;
 mod stop;
 
@@ -131,7 +132,9 @@ impl Lifecycle<'_> {
         let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
         let mut lost = proofs;
         lost.retain(|id| !records.know(id));
+        let lost_kept = lost_kept(self.home, self.store, records)?;
         let book = Book::open(records, &lost, self.config, self.clock.now(), self.zone)?;
+        let book = book.and_lost_kept(&lost_kept);
         book.check_end(record, server.reserved_end)?;
         let adds = adds(&book)?;
         book.check(record, adds)
@@ -152,6 +155,18 @@ impl Lifecycle<'_> {
             "Point the profile back at that account, then try again",
         ))
     }
+}
+
+/// The buckets, snapshots and images that have a proof here and no record, as after the database was lost. Each one
+/// is looked up again, because a making writes its record first, and it may have done so after the list was read.
+pub fn lost_kept(home: &Home, store: &Store, records: &Records) -> Result<Vec<RecordId>, Refusal> {
+    let mut lost = Vec::new();
+    for id in home.kept_proofs()? {
+        if !records.know(&id) && store.get(&id)?.is_none() {
+            lost.push(id);
+        }
+    }
+    Ok(lost)
 }
 
 /// When the server of this record was asked for. The ID says so even when nothing else can be read any more.

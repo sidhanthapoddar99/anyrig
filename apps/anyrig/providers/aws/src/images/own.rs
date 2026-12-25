@@ -55,6 +55,14 @@ impl Caller {
             let why = format!("The image {} has not the tag of its record", kept.id);
             return refuse(FailureKind::NotAllowed, why);
         }
+        // Everybody could have read what was on that server's disk.
+        if image.is_public == Some(true) {
+            let why = format!("Every account at AWS can use the image {}", kept.id);
+            let fix = "Take that permission off the image in AWS's console, then try again";
+            return Err(Failure::new(FailureKind::NotAllowed, why)
+                .with_fix(fix)
+                .into());
+        }
         if !image.is_ready() {
             let why = format!(
                 "The image {} is not ready: AWS says {}",

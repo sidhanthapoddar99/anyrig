@@ -78,10 +78,14 @@ impl Caller {
         }
     }
 
-    pub(super) async fn all_buckets(&self) -> Result<Vec<Bucket>, Failure> {
+    /// Those of every storage account, or of the ones in one region.
+    pub(crate) async fn all_buckets(&self, region: Option<&str>) -> Result<Vec<Bucket>, Failure> {
         let what = "list the buckets";
         let mut buckets = Vec::new();
         for account in self.storage_accounts().await? {
+            if region.is_some_and(|region| text(&account, "location") != Some(region)) {
+                continue;
+            }
             let path = format!("{}?{API}", Self::containers_path(&account)?);
             for container in self.all(&path, what).await? {
                 buckets.push(bucket(&account, &container)?);

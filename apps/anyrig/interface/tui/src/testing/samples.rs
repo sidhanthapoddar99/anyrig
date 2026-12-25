@@ -1,5 +1,6 @@
 //! Snapshots for the tests. Nothing in them is real, and nothing in them depends on when a test runs.
 
+mod kept;
 pub(crate) mod looks;
 mod servers;
 pub(crate) mod work;
@@ -75,12 +76,16 @@ pub(crate) fn empty() -> Snapshot {
         groups: Vec::new(),
         runs: Vec::new(),
         copies: Vec::new(),
+        kept: Vec::new(),
         spending: Spending {
             zone: "UTC".to_owned(),
             today: Usd::ZERO,
             month: Usd::ZERO,
             per_hour: Usd::ZERO,
             still_reserved: Usd::ZERO,
+            kept_month: Usd::ZERO,
+            kept_per_month: Usd::ZERO,
+            kept_at_least: false,
             days: days(|_| Usd::ZERO),
             by_account: Vec::new(),
             by_project: Vec::new(),
@@ -195,12 +200,16 @@ pub(crate) fn full() -> Snapshot {
     snapshot.runs = runs();
     snapshot.copies = copies();
     snapshot.groups = groups();
+    snapshot.kept = kept::all();
     snapshot.spending = Spending {
         zone: "UTC".to_owned(),
         today: usd("8.204561"),
         month: usd("61.14"),
         per_hour: usd("4.95032"),
         still_reserved: usd("11.42"),
+        kept_month: usd("0.16"),
+        kept_per_month: usd("1.60"),
+        kept_at_least: false,
         days: days(|ago| match ago {
             0 => usd("8.204561"),
             1 => usd("4.31"),
@@ -337,6 +346,7 @@ pub(crate) fn in_a_project() -> Snapshot {
         region: Some("us-east-1".to_owned()),
         day: Some(usd("5")),
         hours: Some(4),
+        image: None,
         labels: [("team".to_owned(), "red".to_owned())].into(),
     });
     let day = snapshot.limits[0].clone();

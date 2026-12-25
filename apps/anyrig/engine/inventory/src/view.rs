@@ -1,6 +1,8 @@
 //! What every face shows. The command line, the terminal UI and the web app draw from these and work out
 //! no cost of their own, so they never show two numbers for one thing.
 
+mod kept;
+
 use std::collections::BTreeMap;
 
 use anyrig_config::{Field, Project, Setting};
@@ -16,6 +18,8 @@ use anyrig_types::{
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
+
+pub use kept::KeptView;
 
 use crate::standing::OwnState;
 
@@ -38,6 +42,9 @@ pub struct Snapshot {
     pub runs: Vec<RunView>,
     /// Newest first.
     pub copies: Vec<CopyView>,
+    /// Buckets, snapshots and images. Those that still bill come first, the one whose date comes next on top. Then
+    /// the past ones, newest first. One whose record cannot be read is one of the `problems`.
+    pub kept: Vec<KeptView>,
     pub spending: Spending,
     /// All accounts together first, then each account in the order of the config: its day, then its month. Last
     /// the day of the project file, when it sets a cap.
@@ -282,6 +289,12 @@ pub struct Spending {
     pub per_hour: Usd,
     /// Set aside for the open servers and not spent yet.
     pub still_reserved: Usd,
+    /// What buckets, snapshots and images cost this month until now, and in a whole month at their size of now. The
+    /// first is part of `month`.
+    pub kept_month: Usd,
+    pub kept_per_month: Usd,
+    /// Something kept cannot be read here, so both can be more than that.
+    pub kept_at_least: bool,
     /// The last 30 days, oldest first, today last.
     pub days: Vec<Day>,
     /// This month, the most expensive first.

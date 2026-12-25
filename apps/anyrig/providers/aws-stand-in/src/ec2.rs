@@ -28,7 +28,7 @@ impl State {
         if asked.region != REGION {
             return Ok(said(
                 asked,
-                "<reservationSet/><volumeSet/><spotPriceHistorySet/><instanceTypeSet/>",
+                "<reservationSet/><volumeSet/><spotPriceHistorySet/><instanceTypeSet/><imagesSet/><snapshotSet/>",
             ));
         }
         match asked.action.as_str() {

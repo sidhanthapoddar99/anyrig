@@ -90,6 +90,8 @@ pub(crate) struct One {
     billed_as: String,
     /// AWS's own text about a snapshot. It names the image that the snapshot was made for.
     about: Option<String>,
+    /// Whether every account can use it. AWS says it with an image and not with a snapshot.
+    is_public: Option<bool>,
 }
 
 /// Linux without a fee for the system or for a product. Only that has the price that anyrig knows.
@@ -140,6 +142,7 @@ impl One {
             disks,
             billed_as,
             about: None,
+            is_public: xml::text(item, "isPublic").and_then(|word| word.parse().ok()),
         })
     }
 
@@ -164,6 +167,7 @@ impl One {
             disks: 1,
             billed_as: String::new(),
             about: xml::text(item, "description").map(str::to_owned),
+            is_public: None,
         })
     }
 
@@ -190,6 +194,8 @@ impl One {
             id: format!("{region}/{}{record}", self.id),
             tag,
             is_ready: self.is_ready(),
+            has_failed: self.has_failed(),
+            is_public: self.is_public,
             name: self.name,
             region: region.to_owned(),
             made_at: self.made_at,
@@ -246,6 +252,40 @@ impl Caller {
         Ok(found)
     }
 
+    /// The snapshots of this account that every other account can use. AWS says it in no list of all of them, only in
+    /// the answer to this question.
+    async fn open_to_all(&self, region: &str) -> Result<BTreeSet<String>, Refused> {
+        let params = vec![param("Owner.1", "self"), param("RestorableBy.1", "all")];
+        let open = self.those(region, KeptKind::Snapshot, params).await?;
+        Ok(open.into_iter().map(|one| one.id).collect())
+    }
+
+    /// A snapshot below an image stands only among the parts of that image, or its bytes would count twice. What is
+    /// in an image can be read by everybody as soon as one of its snapshots can.
+    pub(crate) async fn all_kept(&self, region: &str) -> Result<Vec<Kept>, Refused> {
+        let own = || vec![param("Owner.1", "self")];
+        let (images, snapshots, open) = tokio::try_join!(
+            self.those(region, KeptKind::Image, own()),
+            self.those(region, KeptKind::Snapshot, own()),
+            self.open_to_all(region),
+        )?;
+        let below = images.iter().flat_map(|image| image.snapshots.clone());
+        let below: BTreeSet<_> = below.collect();
+        let alone = snapshots.into_iter().filter(|one| !below.contains(&one.id));
+        let all = images.into_iter().chain(alone);
+        let all = all.map(|mut one| {
+            let is_open =
+                open.contains(&one.id) || one.snapshots.iter().any(|id| open.contains(id));
+            one.is_public = match one.kind {
+                _ if is_open => Some(true),
+                KeptKind::Image => one.is_public,
+                KeptKind::Snapshot => Some(false),
+            };
+            one.kept(region)
+        });
+        Ok(all.collect())
+    }
+
     /// The one with this ID, and when AWS said it by its own clock. `None` when AWS knows none, which it also says of
     /// one that is only a moment old.
     pub(crate) async fn one(
@@ -289,18 +329,8 @@ impl Images for Aws {
         self.caller.keep(server, kind, label).await
     }
 
-    /// A snapshot below an image stands only among the parts of that image, or its bytes would count twice.
     async fn kept(&self, region: &str) -> Result<Vec<Kept>, Failure> {
-        let own = || vec![param("Owner.1", "self")];
-        let (images, snapshots) = tokio::try_join!(
-            self.caller.those(region, KeptKind::Image, own()),
-            self.caller.those(region, KeptKind::Snapshot, own()),
-        )?;
-        let below = images.iter().flat_map(|image| image.snapshots.clone());
-        let below: BTreeSet<_> = below.collect();
-        let alone = snapshots.into_iter().filter(|one| !below.contains(&one.id));
-        let all = images.into_iter().chain(alone);
-        Ok(all.map(|one| one.kept(region)).collect())
+        Ok(self.caller.all_kept(region).await?)
     }
 
     async fn delete_kept(&self, id: &str, parts: &[String]) -> Result<(), Failure> {

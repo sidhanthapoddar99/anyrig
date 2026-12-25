@@ -108,6 +108,7 @@ impl Lifecycle<'_> {
         id: &RecordId,
         keys: Option<&Keys>,
         end: Timestamp,
+        is_copy: bool,
     ) -> Result<String, Refusal> {
         let Some(keys) = keys else {
             // Nothing of anyrig runs there before the first contact over the link, which sets the end.
@@ -122,10 +123,10 @@ impl Lifecycle<'_> {
                 Ok(anyrig_access::container_boot(id, keys, Some((end, inside))))
             }
             (OwnEnd::ByTimerInside, Boot::CloudConfig, _) => {
-                Ok(anyrig_access::boot(id, keys, Some(end)))
+                Ok(anyrig_access::boot(id, keys, Some(end), is_copy))
             }
             (OwnEnd::ByProvider | OwnEnd::Never, Boot::CloudConfig, _) => {
-                Ok(anyrig_access::boot(id, keys, None))
+                Ok(anyrig_access::boot(id, keys, None, is_copy))
             }
             (OwnEnd::ByProvider, Boot::Shell, _) => {
                 Ok(anyrig_access::container_boot(id, keys, None))

@@ -37,6 +37,10 @@ pub enum Kind {
     Start,
     Extend,
     End,
+    /// Making a bucket or a snapshot, or moving a date.
+    Keep,
+    /// Deleting something that is kept.
+    Delete,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]

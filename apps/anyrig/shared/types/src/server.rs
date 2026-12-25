@@ -129,4 +129,7 @@ pub struct Server {
     /// at work, so a free one says that its program died and that nobody ends the server any more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<RecordId>,
+    /// The record of the image or snapshot that it started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<RecordId>,
 }

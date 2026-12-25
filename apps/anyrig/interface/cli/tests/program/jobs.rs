@@ -215,7 +215,7 @@ fn a_second_ctrl_c_stops_at_once_and_the_next_start_ends_the_server() {
     let said = text(&output.stderr);
     assert!(said.contains(&says), "{said}");
     let started = computer.result(&["up", "--type", "t3.small"]);
-    let settled = json!([{"id": id, "outcome": "ended", "problem": null}]);
+    let settled = json!([{"id": id, "outcome": "ended", "problem": null, "kept": null}]);
     assert_eq!(started["settled"], settled);
     assert_eq!(computer.cloud().left().len(), 1);
 }

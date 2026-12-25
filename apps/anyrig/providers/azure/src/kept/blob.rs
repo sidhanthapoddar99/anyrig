@@ -92,8 +92,8 @@ fn bucket(account: &Value, container: &Value) -> Result<Bucket, Refused> {
     Ok(Bucket {
         id: place.text(),
         tag: tag_in(&place.container),
-        // Azure says when it was last changed and not when it was made.
-        made_at: time(container, "properties/creationTime"),
+        // Azure says when it was last changed and not when it was made. Files in it do not change it.
+        made_at: time(container, "properties/lastModifiedTime"),
         region: needed(account, "location", what)?.to_owned(),
         is_public: is_public(account, container),
         name: place.container,
@@ -103,7 +103,7 @@ fn bucket(account: &Value, container: &Value) -> Result<Bucket, Refused> {
 #[async_trait]
 impl Buckets for Azure {
     async fn buckets(&self) -> Result<Vec<Bucket>, Failure> {
-        self.caller.all_buckets().await
+        self.caller.all_buckets(None).await
     }
 
     async fn make_bucket(&self, region: &str, label: &Label) -> Result<Bucket, Failure> {
@@ -120,6 +120,7 @@ impl Buckets for Azure {
         self.caller.objects_in(&place, prefix, page, 1000).await
     }
 
+    /// Nothing holds it to one content, so `held_link` stays unsupported: Azure compares what arrives with no SHA-256.
     async fn link(
         &self,
         bucket: &str,

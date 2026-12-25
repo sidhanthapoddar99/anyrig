@@ -12,7 +12,7 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{Book, Hidden, Money, sum};
+use crate::{Ahead, Book, Hidden, Money, sum};
 
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
@@ -46,6 +46,9 @@ pub struct Taken {
     /// Set aside for the open servers and not spent yet. It counts whole, also the part that falls after
     /// the month, because a start has to find room for all of it.
     pub reserved: Usd,
+    /// The part of `reserved` for what is kept without a server. It counts a day ahead in a cap of a day, and
+    /// until the month's end in the other, because it bills on and nothing ends it by itself.
+    pub kept: Usd,
     /// Why more may be taken than the two sums say.
     pub doubt: Option<Doubt>,
 }
@@ -107,19 +110,29 @@ impl Taken {
 
 impl Taken {
     /// The refusal for something that costs more than is left.
-    fn passed(&self, file: &str, (cap, left): (Usd, Usd), adds: Usd) -> Refusal {
+    fn passed(&self, file: &str, (cap, left): (Usd, Usd), adds: Usd, is_for_kept: bool) -> Refusal {
         let (named, key) = (self.named(cap), self.key());
         let (used, reserved) = (self.used, self.reserved);
+        let others = match self.kept {
+            Usd::ZERO => "for other servers".to_owned(),
+            kept => format!("already, {kept} of it for what is kept"),
+        };
+        let less = if is_for_kept {
+            "Name an earlier date or a smaller size"
+        } else {
+            "Ask for a shorter time or a cheaper type"
+        };
+        let end = match self.kept {
+            Usd::ZERO => "end a server",
+            _ => "end a server or delete a kept thing",
+        };
         Refusal::new(
             Cause::CapReached,
             format!(
                 "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is set \
-                 aside for other servers"
+                 aside {others}"
             ),
-            format!(
-                "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise {key} \
-                 in {file}"
-            ),
+            format!("{less}, {end} you no longer need, or raise {key} in {file}"),
         )
     }
 }
@@ -173,13 +186,23 @@ impl Book<'_> {
         let mut open = self
             .damaged
             .iter()
-            .filter(|one| one.open && one.may_be_a_server());
+            .filter(|one| one.open && (one.may_be_a_server() || one.is_kept()));
         let mut hidden = self.hidden.iter().filter(|one| one.may_count(from));
         let said = self.stated().filter(|one| match whose {
             Whose::Account(Some(account)) => one.account.is_none_or(|its| its == account),
             Whose::Account(None) | Whose::Project(_) => true,
         });
         let said = said.map(|one| one.cost);
+        let kept = || {
+            self.kept.iter().filter(|one| match whose {
+                Whose::Account(None) => true,
+                Whose::Account(account) => one.account == account,
+                Whose::Project(name) => one.record.project.as_deref() == Some(name),
+            })
+        };
+        let kept_cost = kept().map(|one| one.since(from));
+        let kept_cost = kept_cost.collect::<Result<Vec<_>, _>>()?;
+        let ahead = sum(kept().map(|one| one.ahead().under(span)))?;
         Ok(Taken {
             account: account.map(ToOwned::to_owned),
             project: project.map(ToOwned::to_owned),
@@ -188,13 +211,16 @@ impl Book<'_> {
             used: sum(its()
                 .filter_map(|one| one.cost)
                 .chain(said)
-                .map(|cost| cost.since(from)))?,
-            reserved: sum(its().filter_map(|one| one.still_reserved))?,
+                .map(|cost| cost.since(from))
+                .chain(kept_cost))?,
+            reserved: sum(its().filter_map(|one| one.still_reserved).chain([ahead]))?,
+            kept: ahead,
             doubt: open
                 .next()
                 .map(Doubt::by_open)
                 .or_else(|| hidden.next().map(Doubt::by_hidden))
                 .or_else(|| self.lost.first().map(Doubt::by_proof))
+                .or_else(|| self.lost_kept.first().map(Doubt::by_kept_proof))
                 .or_else(|| its().find_map(|one| Doubt::by_server(one, from))),
         })
     }
@@ -232,6 +258,20 @@ impl Book<'_> {
     /// them could be passed, or when nobody can tell. What it finds is true only inside the change that then
     /// sets the money aside.
     pub fn check(&self, record: &Record, adds: Usd) -> Result<Vec<Room>, Refusal> {
+        self.check_each(record, |_| adds)
+    }
+
+    /// The same for something that is kept. A cap of a day has to hold what it costs in a day, and one of a month
+    /// what it costs until the month ends.
+    pub fn check_kept(&self, record: &Record, adds: Ahead) -> Result<Vec<Room>, Refusal> {
+        self.check_each(record, |span| adds.under(span))
+    }
+
+    fn check_each(
+        &self,
+        record: &Record,
+        adds: impl Fn(Span) -> Usd,
+    ) -> Result<Vec<Room>, Refusal> {
         let (provider, profile) = (&record.account.provider, &record.account.profile);
         let (name, _) = self
             .config
@@ -259,21 +299,24 @@ impl Book<'_> {
             .iter()
             .filter_map(|(row, cap)| Some((*row, *cap, row.left()?)))
             .collect();
-        let passed = rooms.iter().filter(|(_, _, left)| adds > *left);
+        let passed = rooms.iter().filter(|(row, _, left)| adds(row.span) > *left);
         if let Some((row, cap, left)) = passed.min_by_key(|(_, _, left)| *left) {
             let file = match (&row.project, &self.config.project) {
                 (Some(_), Some(project)) => project.file.as_str(),
                 _ => CONFIG,
             };
-            return Err(row.passed(file, (*cap, *left), adds));
+            return Err(row.passed(file, (*cap, *left), adds(row.span), record.kept().is_some()));
         }
-        self.check_units(name, record)?;
+        // Nothing that is kept is paid in units.
+        if record.kept().is_none() {
+            self.check_units(name, record)?;
+        }
         let room = |(row, cap, left): (&Taken, Usd, Usd)| Room {
             account: row.account.clone(),
             project: row.project.clone(),
             span: row.span,
             cap,
-            left: left.less(adds),
+            left: left.less(adds(row.span)),
         };
         Ok(rooms.into_iter().map(room).collect())
     }
@@ -287,6 +330,10 @@ impl Doubt {
             why: format!("record {id} cannot be read, so its cost is not known"),
             fix: if one.is_newer {
                 UPDATE.to_owned()
+            } else if one.is_kept() {
+                format!(
+                    "Delete what it stands for: anyrig snapshot rm {id}, which takes any of these IDs"
+                )
             } else {
                 format!("End its server first: anyrig down {id}")
             },
@@ -316,6 +363,17 @@ impl Doubt {
                 "anyrig started server {id} here, and the database knows nothing about it"
             ),
             fix: format!("End that server first: anyrig down {id}"),
+        }
+    }
+
+    fn by_kept_proof(id: &RecordId) -> Self {
+        Self {
+            cause: Cause::RecordDamaged,
+            why: format!(
+                "anyrig made something with the ID {id} here that is kept at a provider, and the database knows \
+                 nothing about it"
+            ),
+            fix: "See what it is, and how to delete it: anyrig status".to_owned(),
         }
     }
 

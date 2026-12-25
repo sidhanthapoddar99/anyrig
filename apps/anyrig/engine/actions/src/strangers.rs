@@ -7,6 +7,7 @@ use std::{fs, path::Path};
 use anyrig_types::{
     cause::{Cause, Refusal},
     own::OWN,
+    record::Record,
     words::clean,
 };
 
@@ -19,7 +20,8 @@ pub const NOTE: &str = "a machine of a stranger, who can read every file and eve
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
     pub text: String,
-    /// The folder as it is kept with the yes. Nothing when its name is no text, and then nothing is kept.
+    /// The folder or the bucket as it is kept with the yes. Nothing when a folder's name is no text, and then nothing
+    /// is kept.
     folder: Option<String>,
     provider: String,
 }
@@ -40,6 +42,29 @@ impl Engine {
         // The real folder, so that a link or another way to write it is not another one.
         let folder = fs::canonicalize(from).ok();
         let folder = folder.and_then(|folder| Some(folder.to_str()?.to_owned()));
+        self.unless_agreed(to, &from.to_string_lossy(), folder)
+    }
+
+    /// The same for the files of a bucket. A yes holds for the whole bucket.
+    pub fn before_copy_of_bucket(
+        &self,
+        to: Login<'_>,
+        bucket: &Record,
+    ) -> Result<Option<Question>, Refusal> {
+        if !self.is_strangers(to.provider, to.profile)? {
+            return Ok(None);
+        }
+        // No folder here has such a name, because a real one begins with a slash.
+        let key = format!("bucket:{}", bucket.id);
+        self.unless_agreed(to, &format!("files of bucket {}", bucket.name), Some(key))
+    }
+
+    fn unless_agreed(
+        &self,
+        to: Login<'_>,
+        what: &str,
+        folder: Option<String>,
+    ) -> Result<Option<Question>, Refusal> {
         if let Some(folder) = &folder
             && self.store.may_go_to_strangers(folder, to.provider)?
         {
@@ -49,7 +74,7 @@ impl Engine {
             "A machine at {} belongs to somebody whom you do not know. They can read every file and every command \
              there. Send {} to it?",
             self.title(to.provider),
-            clean(&from.to_string_lossy())
+            clean(what)
         );
         Ok(Some(Question {
             text,
@@ -74,7 +99,7 @@ pub fn nobody_agreed(otherwise: &str, by_hand: &str) -> Refusal {
     Refusal::new(
         Cause::NotOptedIn,
         format!(
-            "The machine belongs to a stranger, and nobody has agreed yet that this folder may go there, so \
+            "The machine belongs to a stranger, and nobody has agreed yet that these files may go there, so \
              {otherwise}"
         ),
         format!("Run it once by hand and answer the question: {by_hand}"),

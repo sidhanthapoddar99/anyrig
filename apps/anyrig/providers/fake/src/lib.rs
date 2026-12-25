@@ -7,16 +7,21 @@
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
 mod allowance;
+mod by_hand;
 mod cloud;
 mod container;
+mod disk;
 mod doors;
 mod ends;
 mod inside;
+mod keeping;
 mod link;
 mod linked;
+mod links;
 mod market;
 mod own;
 mod provider;
+mod registry;
 mod trouble;
 mod types;
 
@@ -33,6 +38,7 @@ pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
 pub use ends::HeldEnds;
 pub use linked::{Machines, UNIT, UNITS};
+pub use links::Links;
 pub use own::{Agent, OwnServers, Setup};
 pub use trouble::{Operation, Trouble};
 
@@ -44,6 +50,10 @@ pub const TYPE: &str = "t3.small";
 pub const PRICE: Usd = Usd::from_micros(360_000);
 /// What a disk alone costs for an hour, once its server has ended and left it.
 pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
+/// What a GiB costs in a month in a bucket, a snapshot or an image.
+pub const KEPT_PRICE: Usd = Usd::from_micros(50_000);
+/// The password of its container registry. A test looks for it wherever it must not be.
+pub const REGISTRY_PASSWORD: &str = "fake-registry-password";
 
 const FILE: &str = "fake-cloud.json";
 
@@ -245,6 +255,7 @@ impl Fake {
     /// Deletions that hung go through now.
     pub fn finish_deletions(&self) {
         self.with(Cloud::finish_deletions);
+        self.with(Cloud::finish_kept_deletions);
     }
 
     /// Somebody switches off the timer inside the server, so nothing ends it any more.
@@ -334,12 +345,15 @@ impl Fake {
 
     /// What everything anyrig started has cost until now.
     pub fn bill(&self) -> Usd {
-        self.with(|cloud| cloud.bill(None))
+        self.with(|cloud| cloud.bill(None).checked_add(cloud.kept_bill(None)))
+            .expect("a small sum")
     }
 
     /// The same for the servers of one project.
     pub fn bill_of(&self, project: &str) -> Usd {
-        self.with(|cloud| cloud.bill(Some(project)))
+        let of = Some(project);
+        self.with(|cloud| cloud.bill(of).checked_add(cloud.kept_bill(of)))
+            .expect("a small sum")
     }
 
     /// From now on it says "too many requests" to every call of this number: 2 is every second one, 1 is each

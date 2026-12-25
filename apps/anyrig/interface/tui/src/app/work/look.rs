@@ -2,8 +2,8 @@
 //! command ran. It changes nothing there, and each answer stays until the person asks again.
 
 use anyrig_actions::{
-    accounts::Checked, everything::Holding, own::check::Trouble, quota::Limits, reserved,
-    types::Listing,
+    accounts::Checked, everything::Holding, kept::registry::Registry, own::check::Trouble,
+    quota::Limits, reserved, types::Listing,
 };
 use anyrig_inventory::{samples::RunSamples, view::RunView};
 use anyrig_types::{cause::Refusal, id::RecordId};
@@ -36,6 +36,7 @@ pub(crate) struct Looks {
     /// What went wrong. What the servers said about themselves is in the snapshot.
     pub(crate) own_servers: Look<Vec<Trouble>>,
     pub(crate) everything: Look<Vec<Holding>>,
+    pub(crate) registries: Look<Vec<Registry>>,
     /// Of the run that was opened last.
     samples: Look<Box<RunSamples>>,
     samples_of: Option<RecordId>,
@@ -163,6 +164,7 @@ impl App {
                 let begins = again || looks.runs.is_old(now);
                 (looks.runs.begins(begins, number), Ask::Runs)
             }
+            ("storage", "registries") => (looks.registries.begins(again, number), Ask::Registries),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -185,6 +187,7 @@ impl App {
             Answer::Samples(said) => looks.samples.heard(number, said, now),
             Answer::Usage(said) => looks.usage.heard(number, said, now),
             Answer::Runs(said) => looks.runs.heard(number, said, now),
+            Answer::Registries(said) => looks.registries.heard(number, said, now),
             other => return Some(other),
         }
         None

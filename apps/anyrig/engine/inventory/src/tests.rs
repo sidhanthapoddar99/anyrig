@@ -120,6 +120,7 @@ impl Rig {
                 request: None,
                 group: None,
                 job: None,
+                from: None,
             }),
         );
         self.write(
@@ -159,6 +160,7 @@ impl Rig {
                 request: None,
                 group: None,
                 job: None,
+                from: None,
             }),
         );
         self.write(

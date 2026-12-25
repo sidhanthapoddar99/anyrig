@@ -72,7 +72,9 @@ impl All {
                     "<Bucket><Name>{name}</Name><CreationDate>2026-01-01T00:00:00.000Z</CreationDate></Bucket>"
                 )
             };
-            let all: String = self.buckets.keys().map(one).collect();
+            let region = asked.field("bucket-region");
+            let here = |name: &&String| region.is_none_or(|region| name.contains(region));
+            let all: String = self.buckets.keys().filter(here).map(one).collect();
             return text(format!(
                 "<ListAllMyBucketsResult><Buckets>{all}</Buckets></ListAllMyBucketsResult>"
             ));

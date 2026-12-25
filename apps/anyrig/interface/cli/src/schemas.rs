@@ -12,7 +12,14 @@ use anyrig_actions::{
     everything::{Holding, Whose},
     extend::Extended,
     form::{Field, paid},
-    jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
+    jobs::{EndQuote, ExtendQuote, Job, KeptQuote, StartQuote, State, StepState},
+    kept::{
+        build::{BuildPlan, BuiltImage},
+        copy::Copied,
+        make::Kept,
+        registry::Registry,
+        remove::{Cleaned, Contents, Removal},
+    },
     need::SHORT,
     own::check::Trouble,
     quota::Limits,
@@ -48,9 +55,12 @@ use crate::commands::{
     exec::Executed,
     forward::Opened,
     history::Past,
+    image::Shown,
+    kept::KeptList,
     ps::Listed,
     pull::Fetched,
     push::Sent,
+    registry::{Images, Registries},
     run,
     samples::Sampled,
     serve::Serving,
@@ -65,7 +75,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 44] = [
+    let all: [(&str, Schema); 57] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("up-count", schema_for!(Envelope<RentedGroup>)),
@@ -110,6 +120,20 @@ fn the_schema_files_match_the_answers() {
         ("offers", schema_for!(Envelope<Vec<Offered>>)),
         ("extend-quote", schema_for!(Envelope<ExtendQuote>)),
         ("end-quote", schema_for!(Envelope<EndQuote>)),
+        // Buckets, snapshots, images and registries. Making one, keeping it longer and a quote give the same answer.
+        ("kept-list", schema_for!(Envelope<KeptList>)),
+        ("kept", schema_for!(Envelope<Kept>)),
+        ("kept-rm", schema_for!(Envelope<Removal>)),
+        ("bucket-show", schema_for!(Envelope<Contents>)),
+        ("bucket-copy", schema_for!(Envelope<Copied>)),
+        ("bucket-clean", schema_for!(Envelope<Cleaned>)),
+        ("image-plan", schema_for!(Envelope<BuildPlan>)),
+        ("image-build", schema_for!(Envelope<BuiltImage>)),
+        ("image-show", schema_for!(Envelope<Shown>)),
+        ("registry-ls", schema_for!(Envelope<Registries>)),
+        ("registry-show", schema_for!(Envelope<Images>)),
+        ("kept-quote", schema_for!(Envelope<KeptQuote>)),
+        ("registries", schema_for!(Envelope<Vec<Registry>>)),
     ];
     for (name, schema) in &all {
         compare(&folder.join(format!("{name}.json")), schema);
@@ -159,6 +183,7 @@ fn the_words_file_matches_the_words() {
         region: Some("us-east-1".to_owned()),
         day: Some(Usd::from_micros(5_000_000)),
         hours: Some(4),
+        image: None,
         labels: BTreeMap::new(),
     };
     let words = json!({
