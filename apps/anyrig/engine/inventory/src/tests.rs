@@ -48,6 +48,11 @@ impl Rig {
                 tried: true,
             }],
             newer: |_| None,
+            // It runs when a test says so.
+            service: |home| ServiceView {
+                runs: home.service_state().exists(),
+                ..ServiceView::default()
+            },
         };
         let clock = Still(at(NOW));
         let zone = TimeZone::get("Asia/Kolkata").expect("a zone");
@@ -305,6 +310,23 @@ fn what_ends_soonest_is_on_top_and_past_ones_follow() {
     );
     let names: Vec<_> = rig.read().servers.into_iter().map(|one| one.name).collect();
     assert_eq!(names, ["sooner", "later", "old"]);
+}
+
+#[test]
+fn a_person_with_open_servers_hears_when_nobody_watches_them() {
+    let rig = Rig::new(CONFIG);
+    let note = || rig.read().service.note;
+    let from = "2026-12-01T18:00:00Z";
+    let past = "2026-12-01T19:00:00Z";
+    rig.server("past", from, past, Some((past, "2")));
+    assert_eq!(note(), None, "there is nothing to watch");
+    let id = rig.server("build", from, "2026-12-01T22:00:00Z", None);
+    let says = note().expect("a note");
+    assert!(says.contains("anyrig service start"), "{says}");
+    rig.damage(&id, "body = 'x'");
+    assert!(note().is_some(), "it is still open");
+    files::write_private(&rig.inventory.home().service_state(), b"{}").expect("written");
+    assert_eq!(note(), None);
 }
 
 #[test]

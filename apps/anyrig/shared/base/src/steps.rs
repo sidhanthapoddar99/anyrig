@@ -5,6 +5,13 @@
 //! writes `<name>.reached` there when it arrives and waits until `<name>.go` exists. The test then kills
 //! it, or lets another program go first and writes `<name>.go`.
 
+/// Keeps the step that this program stops at away from one that it starts.
+pub fn forget(command: &mut std::process::Command) {
+    if cfg!(feature = "step-points") {
+        command.env_remove("ANYRIG_STEP");
+    }
+}
+
 /// Marks one step of a start, an extend or an end.
 #[cfg(not(feature = "step-points"))]
 #[inline]

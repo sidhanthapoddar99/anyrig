@@ -42,7 +42,7 @@ impl Lifecycle<'_> {
     /// Gives a running server a later end. The money for the longer time is reserved first, and the record's
     /// proved end changes only when the server was read back to hold the new one.
     pub async fn extend(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
-        let _lock = self.lock(id.as_str())?;
+        let _lock = self.lock(id.as_str()).await?;
         let (record, provider_id) = self.in_use(id, end)?;
         self.same_account(&record.account.account_id).await?;
         self.still_ours(&record).await?;

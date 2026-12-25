@@ -53,7 +53,7 @@ pub(crate) fn run(
         return Err(Refusal::new(
             Cause::Usage,
             "The terminal UI needs a terminal",
-            "Run it without a pipe, or use anyrig status or anyrig serve",
+            "Run it without a pipe, or use anyrig status or anyrig web",
         ));
     }
     let failed = |e: io::Error| {

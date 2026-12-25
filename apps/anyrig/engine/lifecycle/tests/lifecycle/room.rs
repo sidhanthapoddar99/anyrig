@@ -11,7 +11,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    record::{Body, RECORD_VERSION, Record, Reservation, Run},
+    record::{Body, RECORD_VERSION, Record, Reservation, Run, Said, Statement},
     server::{Account, Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
@@ -160,7 +160,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
     }
     // What damages a run hides no cost.
     let run = Run {
-        server: id,
+        server: id.clone(),
         command: vec!["true".to_owned()],
         ended_at: None,
         folder: None,
@@ -176,6 +176,19 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             rig,
             &damaged[usize::try_from(which).expect("a small number")],
         );
+        // Sometimes a person has said what it did cost.
+        if dice.one_in(2) {
+            let statement = Statement {
+                of: id.to_string(),
+                until: changed,
+                said: vec![Said {
+                    amount: Usd::from_micros(dice.below(20_000_000)),
+                    by: "somebody".to_owned(),
+                    at: now,
+                }],
+            };
+            put(rig, profile, now, now, Body::Statement(statement));
+        }
     }
 }
 

@@ -202,7 +202,7 @@ impl Wanted {
 
     /// The name of the account that pays, and the region where it runs.
     pub fn place(&self, config: &Config) -> Result<(String, String), Wrong> {
-        let (name, account) = self.account(config)?;
+        let (name, account) = account(config, self.account.as_ref())?;
         project::may_pay(config, &name, account)?;
         let region = project::region(config, self.region.as_ref(), account)?;
         let region = region.ok_or_else(|| {
@@ -214,33 +214,37 @@ impl Wanted {
         })?;
         Ok((name, region))
     }
+}
 
-    fn account<'c>(&self, config: &'c Config) -> Result<(String, &'c Account), Wrong> {
-        let write = "a table [accounts.<name>] with provider, profile and region";
-        let missing = |what: String, fix: String| Wrong::at(Field::Account, what, fix);
-        let Some(name) = self.account.as_ref().or(config.defaults.account.as_ref()) else {
-            return Err(missing(
-                "No account was given, and config.toml has no default one".to_owned(),
-                if config.accounts.is_empty() {
-                    format!("Write {write} into config.toml. See how: anyrig up --help")
-                } else {
-                    "Give one with --account, or set defaults.account in config.toml".to_owned()
-                },
-            ));
-        };
-        let account = config.accounts.get(name).ok_or_else(|| {
-            let names: Vec<_> = config.accounts.keys().map(String::as_str).collect();
-            missing(
-                format!("config.toml has no account called {name}"),
-                if names.is_empty() {
-                    format!("Write {write} into it. See how: anyrig up --help")
-                } else {
-                    format!("Use one of: {}", names.join(", "))
-                },
-            )
-        })?;
-        Ok((name.clone(), account))
-    }
+/// The account that pays: this one, or the default one.
+pub(crate) fn account<'c>(
+    config: &'c Config,
+    named: Option<&String>,
+) -> Result<(String, &'c Account), Wrong> {
+    let write = "a table [accounts.<name>] with provider, profile and region";
+    let missing = |what: String, fix: String| Wrong::at(Field::Account, what, fix);
+    let Some(name) = named.or(config.defaults.account.as_ref()) else {
+        return Err(missing(
+            "No account was given, and config.toml has no default one".to_owned(),
+            if config.accounts.is_empty() {
+                format!("Write {write} into config.toml. See how: anyrig up --help")
+            } else {
+                "Give one with --account, or set defaults.account in config.toml".to_owned()
+            },
+        ));
+    };
+    let account = config.accounts.get(name).ok_or_else(|| {
+        let names: Vec<_> = config.accounts.keys().map(String::as_str).collect();
+        missing(
+            format!("config.toml has no account called {name}"),
+            if names.is_empty() {
+                format!("Write {write} into it. See how: anyrig up --help")
+            } else {
+                format!("Use one of: {}", names.join(", "))
+            },
+        )
+    })?;
+    Ok((name.clone(), account))
 }
 
 /// Such as "t3.small-k7qm". Random letters, because two programs may start at the same moment.

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { ServiceError } from "@/lib/api";
 import { useTitle } from "@/lib/hooks/use-title";
 
-const START = "anyrig serve";
+const START = "anyrig web";
 
 function Middle({ title, children }: { title: string; children: ReactNode }) {
   useTitle(title);
@@ -40,7 +40,7 @@ export function SignedOut({ why }: { why: ServiceError | null }) {
           </Callout>
         </div>
       )}
-      <p className="text-fg-2">Run this command in a terminal on this computer, and open the link it prints. The link works once.</p>
+      <p className="text-fg-2">Run this command in a terminal on this computer. It opens this page, signed in.</p>
       <CopyText text={START} what="the command" className="w-full" />
     </Middle>
   );
@@ -64,7 +64,7 @@ export function Stopped({ error }: { error: ServiceError }) {
         {/* The button says it already. */}
         {error.fix !== RELOAD && (
           <p className="mt-1 text-fg-2">
-            {gone ? "Start it with this command, and open the link it prints." : error.fix}
+            {gone ? "Run this command in a terminal. It starts anyrig and opens this page again." : error.fix}
           </p>
         )}
       </div>

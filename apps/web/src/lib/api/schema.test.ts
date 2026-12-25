@@ -23,6 +23,8 @@ const { shape } = snapshot;
 test.each([
   ["Snapshot", shape],
   ["Computer", shape.computer.shape],
+  ["ServiceView", shape.service.shape],
+  ["WorkView", shape.service.shape.work.element.shape],
   ["ServerView", shape.servers.element.shape],
   ["RunView", shape.runs.element.shape],
   ["CopyView", shape.copies.element.shape],

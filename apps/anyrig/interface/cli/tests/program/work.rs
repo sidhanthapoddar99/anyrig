@@ -207,8 +207,9 @@ fn runs(words: &str) -> bool {
 #[test]
 fn ctrl_c_ends_the_command_on_the_server() {
     let (computer, _) = with_server();
-    for (one, told) in [(Signal::INT, "100.71"), (Signal::TERM, "100.72")] {
-        let sleep = format!("sleep {told}");
+    for (one, told) in [(Signal::INT, 1), (Signal::TERM, 2)] {
+        // The same test may run in another checkout, and its programs would be found too.
+        let sleep = format!("sleep 100.{}{told}", std::process::id());
         let mut process = at_work(&computer, &format!("echo up; {sleep}; true"));
         wait("the command", || runs(&sleep).then_some(()));
         signal(&process, one);
@@ -223,7 +224,7 @@ fn ctrl_c_ends_the_command_on_the_server() {
 }
 
 #[test]
-fn a_run_whose_anyrig_was_killed_is_closed_by_the_next_one() {
+pub(crate) fn a_run_whose_anyrig_was_killed_is_closed_by_the_next_one() {
     for step in ["run.recorded", "run.started", "run.ended"] {
         let (computer, _) = with_server();
         let paused: Paused = computer.until(step, &["exec", "demo", "--", "echo", "hello"]);

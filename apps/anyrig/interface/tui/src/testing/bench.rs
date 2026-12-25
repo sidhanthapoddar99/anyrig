@@ -14,7 +14,10 @@ use anyrig_actions::{
 use anyrig_base::{clock::Clock, files, home::Home};
 use anyrig_config::Place;
 use anyrig_fake::{Doors, Fake, NAME};
-use anyrig_inventory::{Inventory, Program, view::Snapshot};
+use anyrig_inventory::{
+    Inventory, Program,
+    view::{ServiceView, Snapshot},
+};
 use anyrig_types::id::RecordId;
 use crossterm::event::KeyCode::{self, Char};
 use jiff::tz::TimeZone;
@@ -33,9 +36,11 @@ const PROVIDERS: Providers = Providers {
     title: |_| "Fake",
     is_built: |_| true,
     is_tried: |_| true,
-    open: |_, _, home| Ok(Box::new(Fake::at(home))),
+    open: |_, _, home| Ok(Box::new(Fake::at(home.root()))),
     policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
+    answer: std::time::Duration::from_secs(5),
+    wake: |_| {},
 };
 
 const CONFIG: &str = "defaults.account = \"work\"\ncaps.day = 10\ncaps.month = 100\n\
@@ -61,6 +66,14 @@ impl Bench {
         Self::with_a_project(size, page, "")
     }
 
+    /// The few seconds are over in which an answer is good for the next one who asks.
+    pub(crate) fn a_while_later(&self) {
+        let answers = self.folder.path().join("home/answers");
+        for file in std::fs::read_dir(answers).expect("read") {
+            std::fs::remove_file(file.expect("read").path()).expect("deleted");
+        }
+    }
+
     /// In a folder with this project file, or without one when the text is empty.
     pub(crate) fn with_a_project(size: (u16, u16), page: &str, project: &str) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
@@ -82,6 +95,7 @@ impl Bench {
                 tried: true,
             }],
             newer: |_| None,
+            service: |_| ServiceView::default(),
         };
         let clock = Box::new(Fake::at(home.root()));
         let inventory = Inventory::new(home.clone(), program, clock, TimeZone::UTC);

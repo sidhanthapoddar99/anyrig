@@ -15,10 +15,7 @@ use anyrig_actions::jobs::Jobs;
 use anyrig_base::home::Home;
 use anyrig_config::Place;
 use anyrig_service::{App, HandedOver, SignIn};
-use anyrig_types::{
-    answer::Version,
-    cause::{Cause, Refusal},
-};
+use anyrig_types::{answer::Version, cause::Refusal};
 use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::{sync::oneshot, time::sleep};
@@ -65,6 +62,7 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
     let program = update::program()?;
     let inventory = super::inventory()?;
     let home = inventory.home().clone();
+    super::watch(&home);
     let (listener, before) = port_and_sign_in(&home, port)?;
     let port = listener.local_addr().map_err(failed)?.port();
     let (sign_in, key) = SignIn::open(before)?;
@@ -117,21 +115,17 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
 /// The port, and the sign-in of the program that this one replaced. Such a program leaves both: the sign-in
 /// in a file, and the port that it still held as this one's standard input. The sign-in counts only for that
 /// very port, because on any other one the old pages ask somebody else.
-fn port_and_sign_in(home: &Home, port: u16) -> Result<(TcpListener, Option<HandedOver>), Refusal> {
+pub(super) fn port_and_sign_in(
+    home: &Home,
+    port: u16,
+) -> Result<(TcpListener, Option<HandedOver>), Refusal> {
     if let Some(before) = HandedOver::take(home)
         && before.port == port
         && let Some(listener) = left_open(port)
     {
         return Ok((listener, Some(before)));
     }
-    let listener = anyrig_service::listen(port).map_err(|e| {
-        Refusal::new(
-            Cause::Usage,
-            format!("Port {port} cannot be used: {e}"),
-            "Give another one, or leave --port out for any free one",
-        )
-    })?;
-    Ok((listener, None))
+    Ok((anyrig_service::listen(port)?, None))
 }
 
 /// Takes the port from the standard input, and leaves nothing there: a program that anyrig starts would

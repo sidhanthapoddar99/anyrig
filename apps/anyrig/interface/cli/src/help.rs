@@ -40,7 +40,10 @@ const GROUPS: [(&str, &[Example]); 5] = [
         &[
             ("ps", "anyrig ps"),
             ("history", "anyrig history --since 7d"),
+            ("cost", "anyrig cost"),
             ("tui", "anyrig tui spending"),
+            ("web", "anyrig web"),
+            ("service", "anyrig service"),
             ("serve", "anyrig serve"),
         ],
     ),
@@ -48,6 +51,7 @@ const GROUPS: [(&str, &[Example]); 5] = [
         "Set anyrig up, and keep it new",
         &[
             ("config", "anyrig config show"),
+            ("cli", "anyrig cli -- sts get-caller-identity"),
             ("update", "anyrig update"),
             ("uninstall", "anyrig uninstall"),
         ],
@@ -129,6 +133,18 @@ Exit codes:
   A command can end with one of these too. With --json the answer says which it was: ok is true when the
   command ran to its end, whatever its code.";
 
+/// What a person needs to know before they go past anyrig.
+const RAW: &str = "\
+It runs the provider's own program, such as aws, with the profile and the region of the account in config.toml.
+Keys and profiles that this shell has set for that program do not reach it.
+
+A command that starts a server is refused, because nothing would end that server: anyrig up starts one that ends
+by itself. Where anyrig cannot tell what a command does, it is refused as well. --force runs both.
+
+Exit codes:
+  The program's own one. When anyrig fails or refuses it is one of its own, from 10 to 99, as anyrig --help
+  lists them, and 125 in place of 1 and 2.";
+
 const TEMPLATE: &str = "\
 {about}
 
@@ -160,6 +176,7 @@ pub(crate) fn command() -> Command {
                 "push" => format!("\n\n{PUSH}"),
                 "pull" => format!("\n\n{PULL}"),
                 "exec" => format!("\n\n{CODES}"),
+                "cli" => format!("\n\n{RAW}"),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {

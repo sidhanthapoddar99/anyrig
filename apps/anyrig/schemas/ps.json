@@ -343,6 +343,13 @@
           "description": "The account's name in the config.",
           "type": "string"
         },
+        "old": {
+          "description": "Why this is an old answer, and how old.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "problem": {
           "description": "Why there may be more: what the first region without an answer said.",
           "anyOf": [

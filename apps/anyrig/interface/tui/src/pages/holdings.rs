@@ -33,6 +33,7 @@ pub(super) fn everything(cx: &Cx<'_>) -> View {
             let words = format!("▲ {what} was not seen. {}. {}", why.message, why.fix);
             items.push(Item::Words(words, Role::Bad));
         }
+        items.extend(super::old(&its.account, its.old.as_deref()));
         if !its.regions.is_empty() {
             let (account, regions) = (clean(&its.account), clean(&its.regions.join(", ")));
             let words = format!("{account}: looked in {regions}");

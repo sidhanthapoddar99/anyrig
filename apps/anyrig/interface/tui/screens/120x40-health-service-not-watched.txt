@@ -1,0 +1,40 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Background service  Is anyrig watching while no terminal is open?
+│ Overview           1 │ Problems   Background service   Records check ◇   Backups ◇
+│                      │ ╭ Background service ────────────────────────────────────────────────────────────────────────╮
+│ Work                 │ │ ▲ It has not run here yet. It starts by itself with the first server                       │
+│ Servers         ●6 2 │ │ The background service does not run, so nobody watches while no terminal is open. Each     │
+│ Runs               3 │ │ server still ends by itself. Start it: anyrig service start                                │
+│ Storage            4 │ │                                                                                            │
+│                      │ │ What it did     /home/sample/.anyrig/service/log                                           │
+│ Money                │ │ Start it        anyrig service start                                                       │
+│ Spending           5 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Catalog            6 │ ╭ What it works on ──────────────────────────────────────────────────────────────────────────╮
+│                      │ │ WORK       LAST DONE       NEXT       RESULT                                               │
+│ Connect              │ │ It has done nothing here yet.                                                              │
+│ Accounts           7 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Nodes            ↑ 8 │
+│ Integrations       9 │
+│                      │
+│ anyrig               │
+│ Settings           0 │
+│▌Health          ▲2 H │
+│ Help               ? │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│ 24 hours       $0.00 │
+│ spent, cap not known │
+│ Month          $0.00 │
+│ spent, cap not known │
+│ Now       $4.95032/h │
+╰──────────────────────╯
+
+ Tab next page   / find   s sort   Esc back   ← menu   0-9 H section   r read again   ? help   q quit

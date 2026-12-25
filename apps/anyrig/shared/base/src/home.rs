@@ -20,6 +20,8 @@ pub const VARIABLE: &str = "ANYRIG_HOME";
 const PROOF: &str = ".json";
 /// What the name of such a file begins with. The process ID follows.
 const WEB_SIGN_IN: &str = "web-sign-in-";
+/// The same for the page that hands a browser the key.
+const WAY_IN: &str = "open-";
 
 #[derive(Clone, Debug)]
 pub struct Home {
@@ -28,7 +30,7 @@ pub struct Home {
 
 /// How the files of a home stand. See [`Home::mark`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Mark([Option<(u64, u64, i64, i64)>; 5]);
+pub struct Mark([Option<(u64, u64, i64, i64)>; 6]);
 
 impl Home {
     /// The home of this user, made when it is missing.
@@ -72,7 +74,7 @@ impl Home {
     }
 
     /// Every folder that is always there.
-    fn folders(&self) -> [PathBuf; 6] {
+    fn folders(&self) -> [PathBuf; 8] {
         [
             self.node(),
             self.locks(),
@@ -80,6 +82,8 @@ impl Home {
             self.servers(),
             self.all_keys(),
             self.runs(),
+            self.service(),
+            self.answers(),
         ]
     }
 
@@ -162,13 +166,62 @@ impl Home {
         self.root.join(format!("{WEB_SIGN_IN}{process}"))
     }
 
+    /// What the background service keeps.
+    fn service(&self) -> PathBuf {
+        self.root.join("service")
+    }
+
+    /// Where the background service listens for the other programs of this home.
+    pub fn service_socket(&self) -> PathBuf {
+        self.service().join("socket")
+    }
+
+    /// What the background service said last about itself.
+    pub fn service_state(&self) -> PathBuf {
+        self.service().join("state.json")
+    }
+
+    /// What the background service did. The one before it ends with `.old`.
+    pub fn service_log(&self) -> PathBuf {
+        self.service().join("log")
+    }
+
+    /// The page that sends a browser to the web page with a key. `word` tells it from every other one.
+    pub fn way_in(&self, word: &str) -> PathBuf {
+        self.service().join(format!("{WAY_IN}{word}.html"))
+    }
+
+    /// Those pages that are there.
+    pub fn ways_in(&self) -> Result<Vec<PathBuf>, Refusal> {
+        let mut files = inside(&self.service())?;
+        files.retain(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            name.starts_with(WAY_IN) && name.ends_with(".html")
+        });
+        Ok(files)
+    }
+
+    /// Price lists that a provider's adapter keeps, when it keeps any.
+    pub fn prices(&self) -> PathBuf {
+        self.root.join("prices")
+    }
+
+    fn answers(&self) -> PathBuf {
+        self.root.join("answers")
+    }
+
+    /// What a provider answered to one question, for the next program that asks the same.
+    pub fn answer(&self, question: &str) -> PathBuf {
+        self.answers().join(format!("{question}.json"))
+    }
+
     /// What anyrig remembers about its own updates.
     pub fn update_state(&self) -> PathBuf {
         self.root.join("update.json")
     }
 
     /// A mark that is another one once any anyrig has changed what this home holds: a record, a proof, the
-    /// config or what is known of updates. It opens no file, so a screen can ask for it many times a second.
+    /// config, what is known of updates or what the background service says of itself. It opens no file, so a screen can ask for it many times a second.
     pub fn mark(&self) -> Mark {
         let database = self.database();
         let mut log = database.clone().into_os_string();
@@ -179,6 +232,7 @@ impl Home {
             self.config(),
             self.servers(),
             self.update_state(),
+            self.service_state(),
         ];
         Mark(files.map(|path| {
             let of = fs::metadata(path).ok()?;
@@ -202,11 +256,17 @@ impl Home {
         for name in ["key", "computer"] {
             gone(&self.node().join(name), fs::remove_file)?;
         }
+        for name in ["socket", "state.json", "log", "log.old"] {
+            gone(&self.service().join(name), fs::remove_file)?;
+        }
         for (folder, start, end) in [
             (self.locks(), "", ".lock"),
             (self.backups(), "anyrig-version-", ".db"),
             (self.servers(), "rec_", PROOF),
             (self.root.clone(), WEB_SIGN_IN, ""),
+            (self.answers(), "", ".json"),
+            (self.service(), WAY_IN, ".html"),
+            (self.prices(), "", ".json"),
         ] {
             for path in inside(&folder)? {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -223,7 +283,8 @@ impl Home {
                 }
             }
         }
-        for folder in self.folders().into_iter().chain([self.root.clone()]) {
+        let last = [self.prices(), self.root.clone()];
+        for folder in self.folders().into_iter().chain(last) {
             if inside(&folder)?.is_empty() {
                 gone(&folder, fs::remove_dir)?;
             }
@@ -354,6 +415,7 @@ mod tests {
             fs::create_dir(&folder).expect("made");
             fs::write(folder.join("key"), "").expect("written");
         }
+        fs::create_dir(home.prices()).expect("made");
         for path in [
             home.config(),
             home.database(),
@@ -361,6 +423,13 @@ mod tests {
             home.web_sign_in(4711),
             home.proof(&id),
             home.backups().join("anyrig-version-1.db"),
+            home.answer("offers-fake"),
+            home.prices().join("aws-us-east-1.json"),
+            home.way_in("1"),
+            home.service_socket(),
+            home.service_state(),
+            home.service_log(),
+            home.service_log().with_extension("old"),
         ] {
             fs::write(path, "").expect("written");
         }

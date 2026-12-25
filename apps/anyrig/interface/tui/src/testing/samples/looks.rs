@@ -74,6 +74,7 @@ pub(crate) fn types() -> Listing {
                 types: 812,
                 as_of: Some(at(-190)),
                 age: Some("3h 10m".to_owned()),
+                old: None,
                 problem: None,
             },
             Asked {
@@ -83,6 +84,7 @@ pub(crate) fn types() -> Listing {
                 types: 0,
                 as_of: None,
                 age: None,
+                old: None,
                 problem: Some(expired()),
             },
         ],
@@ -143,6 +145,7 @@ pub(crate) fn everything() -> Vec<Holding> {
         provider: "aws".to_owned(),
         regions: vec!["us-east-1".to_owned()],
         unseen: Vec::new(),
+        old: None,
         things: vec![
             held("i-0sample01", Some("loom-bench"), Whose::Ours, Kind::Server),
             held(

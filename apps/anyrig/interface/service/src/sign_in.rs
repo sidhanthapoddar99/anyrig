@@ -1,9 +1,9 @@
 //! Only the person who started the service may use it. Every other user of this computer can reach
 //! 127.0.0.1 too, so the address alone proves nothing.
 //!
-//! `anyrig serve` prints a link with a key that works once. The page trades it for a token and sends that
-//! with every request. The token is never a cookie, because a browser sends a cookie of 127.0.0.1 to every
-//! port of this computer, also to one that another user has opened.
+//! `anyrig serve` prints a link with a key that works once, and `anyrig web` opens the browser with one. The
+//! page trades it for a token and sends that with every request. The token is never a cookie, because a browser
+//! sends a cookie of 127.0.0.1 to every port of this computer, also to one that another user has opened.
 //!
 //! A page that is still open goes on asking the port after the service has stopped, and another user may
 //! listen there by then. So a token is worth nothing once its service has stopped: each start makes a new
@@ -68,20 +68,32 @@ impl SignIn {
             Some(before) => (before.token, before.entered),
             None => (text(&random::bytes::<32>()?), false),
         };
+        let sign_in = Self {
+            token,
+            once: Mutex::new(None),
+        };
         let key = if entered {
             None
         } else {
-            Some(text(&random::bytes::<32>()?))
-        };
-        let once = key.clone().map(|text| Key {
-            text,
-            until: Instant::now() + LINK_WORKS,
-        });
-        let sign_in = Self {
-            token,
-            once: Mutex::new(once),
+            Some(sign_in.another_key()?)
         };
         Ok((sign_in, key))
+    }
+
+    /// A new key for one more browser. The one before it works no longer.
+    pub fn another_key(&self) -> Result<String, Refusal> {
+        let key = text(&random::bytes::<32>()?);
+        *self.once() = Some(Key {
+            text: key.clone(),
+            until: Instant::now() + LINK_WORKS,
+        });
+        Ok(key)
+    }
+
+    /// Whether a key still waits for its browser.
+    pub fn waits(&self) -> bool {
+        let once = self.once();
+        once.as_ref().is_some_and(|key| Instant::now() < key.until)
     }
 
     /// Leaves the token for the program that takes this one's place. It goes through a private file and not
@@ -115,7 +127,7 @@ impl SignIn {
         Err(Refusal::new(
             Cause::NotAllowed,
             why,
-            "Start the service again and open the link it prints: anyrig serve",
+            "Open the page again: anyrig web",
         ))
     }
 
@@ -128,7 +140,7 @@ impl SignIn {
         Err(Refusal::new(
             Cause::NotAllowed,
             "This page is not signed in",
-            "Open the link that anyrig serve prints",
+            "Open the page again: anyrig web",
         ))
     }
 

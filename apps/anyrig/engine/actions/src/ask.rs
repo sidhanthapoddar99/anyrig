@@ -6,11 +6,28 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anyrig_provider_contract::Failure;
 use anyrig_types::cause::{Cause, Refusal};
 
 /// What one of them is asked. It runs on a thread of its own, because a provider may also wait without giving
 /// its thread back.
 pub(crate) type Ask<T> = Box<dyn FnOnce() -> Result<T, Refusal> + Send>;
+
+/// What a provider says to a question, or that it said nothing for so long. Without this the thread that asks
+/// would never end, and everybody who waits for the same answer would wait with it.
+pub(crate) async fn within<T>(
+    limit: Duration,
+    question: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Refusal> {
+    match tokio::time::timeout(limit, question).await {
+        Ok(answer) => Ok(answer?),
+        Err(_) => Err(Refusal::new(
+            Cause::Unreachable,
+            format!("No answer came within {} seconds", limit.as_secs().max(1)),
+            "Check the network, then ask again",
+        )),
+    }
+}
 
 /// The answers in the order of the questions. One that takes longer than `limit` is left behind, and its place
 /// says so. Nothing that changes something may be asked this way, because nobody hears how it went.

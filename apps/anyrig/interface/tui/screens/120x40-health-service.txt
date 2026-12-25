@@ -1,0 +1,40 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Background service  Is anyrig watching while no terminal is open?
+│ Overview           1 │ Problems   Background service   Records check ◇   Backups ◇
+│                      │ ╭ Background service ────────────────────────────────────────────────────────────────────────╮
+│ Work                 │ │ ● It runs                                                                                  │
+│ Servers         ●6 2 │ │ Every server ends by itself, whether the service runs or not. It only looks sooner.        │
+│ Runs               3 │ │                                                                                            │
+│ Storage            4 │ │ Process         4711                                                                       │
+│                      │ │ Version         0.1.0                                                                      │
+│ Money                │ │ Started         12:29                                                                      │
+│ Spending           5 │ │ What it did     /home/sample/.anyrig/service/log                                           │
+│ Catalog            6 │ │ Stop it         anyrig service stop                                                        │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Connect              │ ╭ What it works on ──────────────────────────────────────────────────────────────────────────╮
+│ Accounts           7 │ │ WORK                             LAST DONE       NEXT           RESULT                     │
+│ Nodes            ↑ 8 │ │▌Watch the open servers           3m 00s ago      in 2m 00s      All stand as recorded      │
+│ Integrations       9 │ │ Finish what stopped halfway      not yet         in 2m 00s      Nothing was left halfway   │
+│                      │ │ Keep the prices fresh            35m ago         in 25m         1 list up to date          │
+│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Settings           0 │
+│▌Health          ▲1 H │
+│ Help               ? │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│ 24 hours $18.10 left │
+│ ━━━━━╸╍╍╍╍╍╍──────── │
+│            of $40.00 │
+│ Month       ≥ $61.14 │
+│ ━━━╸╍─────────────── │
+│     spent of $400.00 │
+│ Now       $4.95032/h │
+╰──────────────────────╯
+
+ ↑↓ move   Tab next page   / find   s sort   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

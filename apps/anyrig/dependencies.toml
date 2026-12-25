@@ -40,6 +40,9 @@ anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-stor
 # they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
 # providers in, so the engine still names none.
 anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+# The background service. It looks at the open servers through the same rules as every other program, reads
+# the accounts from the config for their price lists, and knows neither a provider nor the web page.
+anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.

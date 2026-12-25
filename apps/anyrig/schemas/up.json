@@ -469,7 +469,7 @@
       ]
     },
     "Settled": {
-      "description": "A server that an earlier anyrig had left halfway, and what was done about it before the start.",
+      "description": "A server that did not stand as its record said, and what was done about it before anything else.",
       "type": "object",
       "properties": {
         "id": {
@@ -498,7 +498,7 @@
     "Settling": {
       "oneOf": [
         {
-          "description": "Its start or its end had stopped halfway. It was ended and is gone.",
+          "description": "Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone.",
           "type": "string",
           "const": "ended"
         },
@@ -508,12 +508,17 @@
           "const": "had-ended"
         },
         {
-          "description": "It may still cost money. The next start tries again.",
+          "description": "It may still cost money. The background service and the next start try again.",
           "type": "string",
           "const": "unsettled"
         },
         {
-          "description": "It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.",
+          "description": "Its provider said nothing about it, so its record stays as it is.",
+          "type": "string",
+          "const": "no-answer"
+        },
+        {
+          "description": "It is gone and costs nothing. Its key could not be deleted here, and that is tried again.",
           "type": "string",
           "const": "key-left"
         }

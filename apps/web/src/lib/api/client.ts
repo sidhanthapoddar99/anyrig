@@ -52,14 +52,14 @@ export function asServiceError(error: unknown): ServiceError {
 }
 
 export const signedOut = () =>
-  new ServiceError("signed-out", "This page is not signed in", "Open the link that anyrig serve prints");
+  new ServiceError("signed-out", "This page is not signed in", "Open it again: anyrig web");
 
-export const noAnswer = () => new ServiceError("no-answer", "The anyrig service does not answer", "Start it with: anyrig serve");
+export const noAnswer = () => new ServiceError("no-answer", "anyrig does not answer", "Open it again: anyrig web");
 
 const unreadable = () =>
   new ServiceError(
     "unreadable-answer",
-    "The anyrig service gave an answer this page cannot read",
+    "anyrig gave an answer this page cannot read",
     "If it stays after a reload, update anyrig",
   );
 
@@ -126,13 +126,13 @@ async function read<T>(response: Response, result: z.ZodType<T>): Promise<T> {
 export function check<T>(answer: unknown, result: z.ZodType<T>): T {
   const spoken = z.object({ schema: z.number() }).safeParse(answer);
   if (spoken.success && spoken.data.schema > SCHEMA) {
-    throw new ServiceError("newer-schema", "The anyrig service is newer than this page", "Reload the page");
+    throw new ServiceError("newer-schema", "The anyrig that answers is newer than this page", "Reload the page");
   }
   if (spoken.success && spoken.data.schema < SCHEMA) {
     throw new ServiceError(
       "older-schema",
-      "The anyrig service is older than this page",
-      "Stop the service, start it again with anyrig serve, and open the link it prints",
+      "The anyrig that answers is older than this page",
+      "Open this page again: anyrig web",
     );
   }
   const refused = failure.safeParse(answer);

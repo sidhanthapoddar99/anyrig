@@ -153,7 +153,7 @@ impl Served {
 }
 
 #[test]
-fn ctrl_c_on_the_service_ends_what_a_page_started_at_every_step() {
+pub(crate) fn ctrl_c_on_the_service_ends_what_a_page_started_at_every_step() {
     for (step, asked) in START {
         let computer = Computer::ready();
         let mut served = Served::at(&computer, step);
@@ -228,7 +228,7 @@ fn an_end_that_fails_while_the_service_stops_is_said_and_not_hidden() {
 /// The service is killed where it stands. The next start with the same key gets one server, and nothing else
 /// is left.
 #[test]
-fn a_crash_of_the_service_at_any_step_of_a_start_leaves_one_server_at_most() {
+pub(crate) fn a_crash_of_the_service_at_any_step_of_a_start_leaves_one_server_at_most() {
     for (step, _) in START {
         let computer = Computer::ready();
         let mut served = Served::at(&computer, step);
@@ -241,19 +241,23 @@ fn a_crash_of_the_service_at_any_step_of_a_start_leaves_one_server_at_most() {
         let mut job = next.result("k");
         let mut open = 1;
         if job["state"] == "failed" {
-            // The provider may just be making it, so it counts as one that can cost money for a while.
-            let id = computer.result(&["ps"])["servers"][0]["id"].take();
+            // The provider may just be making it, so it counts as one that can cost money for a while. A
+            // background service may have closed one that nobody was asked for.
+            let servers = computer.result(&["ps"])["servers"].take();
+            let servers = servers.as_array().expect("a list");
+            let ids: Vec<_> = servers.iter().map(|server| &server["id"]).collect();
             assert_eq!(
                 job["failure"]["left"]["may_run"],
-                json!([id]),
+                json!(ids),
                 "{step}: {job}"
             );
+            assert!(computer.tether.is_some() || ids.len() == 1, "{step}");
             assert_eq!(computer.cloud().left(), [], "{step}");
             computer.cloud().pass_time(SignedDuration::from_mins(15));
             next.start("again");
             job = next.result("again");
             // The money of the first one stays set aside until its end.
-            open = 2;
+            open += ids.len();
         }
         assert_eq!(job["state"], "done", "{step}: {job}");
         let left = computer.cloud().left();
@@ -265,7 +269,7 @@ fn a_crash_of_the_service_at_any_step_of_a_start_leaves_one_server_at_most() {
 }
 
 #[test]
-fn a_crash_of_the_service_in_an_extension_or_an_end_is_settled_by_asking_again() {
+pub(crate) fn a_crash_of_the_service_in_an_extension_or_an_end_is_settled_by_asking_again() {
     let end_of = |computer: &Computer| computer.result(&["ps"])["servers"][0]["proved_end"].clone();
     for step in ["extend.reserved", "extend.moved", "extend.proved"] {
         let computer = Computer::ready();

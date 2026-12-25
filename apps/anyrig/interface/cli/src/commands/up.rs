@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyrig_actions::{
-    Engine, given,
+    Engine, Login, given,
     need::Need,
     project::is_as_seen,
     start::{Outcome, Rented, STOPPING, Wanted, agreed, cut_off, says},
@@ -108,7 +108,7 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
     }
     let login = &config.accounts[&account];
     // Before the first record, so that a provider that is not built yet leaves nothing behind.
-    let provider = (PROVIDERS.open)(&login.provider, &login.profile, home.root())?;
+    let provider = (PROVIDERS.open)(&login.provider, &login.profile, &home)?;
     let consent = match up.dry_run {
         true => None,
         false => Some(Consent::of(up.yes, output)?),
@@ -124,6 +124,11 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         progress: &say,
         ..engine.life(&*provider)
     };
+    let login = &engine.config.accounts[&account];
+    let pays = Login {
+        provider: &login.provider,
+        profile: &login.profile,
+    };
     anyrig_actions::run(async {
         let Some(consent) = consent else {
             let quote = life.quote(&request).await?;
@@ -133,7 +138,7 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
             }
             return Ok(());
         };
-        let settled = engine.settle().await?;
+        let settled = engine.look_first(pays).await?;
         let mut agreed_to = None;
         if !output.json {
             for one in &settled {

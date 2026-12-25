@@ -18,7 +18,7 @@ use anyrig_actions::{
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
-use anyrig_inventory::view::{Snapshot, Span};
+use anyrig_inventory::view::{ServiceView, Snapshot, Span};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
@@ -31,6 +31,7 @@ use serde_json::json;
 
 use crate::commands::{
     config::Settings,
+    cost::Costs,
     exec::Executed,
     history::Past,
     ps::Listed,
@@ -40,12 +41,13 @@ use crate::commands::{
     status::{Ready, Rights},
     uninstall::Uninstalled,
     update::Updated,
+    web::WebOpened,
 };
 
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 30] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -57,11 +59,14 @@ fn the_schema_files_match_the_answers() {
         ("history", schema_for!(Envelope<Past>)),
         ("status", schema_for!(Envelope<Ready>)),
         ("status-policy", schema_for!(Envelope<Rights>)),
+        ("cost", schema_for!(Envelope<Costs>)),
         ("types", schema_for!(Envelope<Listing>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
+        ("web", schema_for!(Envelope<WebOpened>)),
+        ("service", schema_for!(Envelope<ServiceView>)),
         ("update", schema_for!(Envelope<Updated>)),
         ("uninstall", schema_for!(Envelope<Uninstalled>)),
         ("pages", schema_for!(Envelope<Pages>)),

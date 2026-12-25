@@ -14,6 +14,7 @@
 //! And one about money: it is set aside before the provider is asked, in the same change of the database
 //! that found room for it under every cap. Ending a server never asks for a cap.
 
+mod beside;
 mod end;
 mod extend;
 mod key;
@@ -42,10 +43,11 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
+pub use beside::side_by_side;
 pub use end::Ended;
 pub use extend::Longer;
 pub use reach::Progress;
-pub use recover::{Outcome, Recovered};
+pub use recover::{Look, Outcome, Recovered};
 pub use request::{Quote, Request, SHORTEST};
 pub use start::Started;
 pub use stop::Stop;
@@ -53,6 +55,10 @@ pub use stop::Stop;
 /// The time between two questions to a provider that has not finished yet, and how many are asked.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
 const TRIES: u32 = 30;
+
+/// How long work on a server waits for a look at it, in real time. A look asks the provider, and it ends the
+/// server when nothing else would.
+const A_LOOK: Duration = Duration::from_mins(1);
 
 /// How long a repeated request should wait for the first one, which may still be at its start. Longer than
 /// a start takes that has to look for its server and to wait until ssh works on it.
@@ -79,9 +85,17 @@ pub struct Lifecycle<'a> {
 }
 
 impl Lifecycle<'_> {
-    /// Held through one server's start, extend, end or recovery.
-    fn lock(&self, id: &str) -> Result<Lock, Refusal> {
-        Lock::take_or_refuse(&self.home.lock(id), "changing this server")
+    /// Held through one server's start, extend or end. Recovery holds it too, and a service runs that again
+    /// and again, so whoever has work to do waits for it and never for other work.
+    async fn lock(&self, id: &str) -> Result<Lock, Refusal> {
+        let lock = Lock::after_a_look(&self.home.lock(id), A_LOOK).await?;
+        lock.ok_or_else(|| {
+            Refusal::new(
+                Cause::Busy,
+                "Another anyrig is changing this server",
+                "Wait for it to finish, then try again",
+            )
+        })
     }
 
     fn access(&self, id: &RecordId) -> Access {

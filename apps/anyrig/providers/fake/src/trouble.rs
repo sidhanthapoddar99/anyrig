@@ -4,7 +4,7 @@ use anyrig_provider_contract::{Failure, FailureKind};
 use serde::{Deserialize, Serialize};
 
 /// The calls that can run into trouble.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Operation {
     Account,
     Offers,

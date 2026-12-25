@@ -24,7 +24,8 @@ const STATES: [string, Tone, string][] = [
 
 const COMMANDS: [string, string][] = [
   ["anyrig", "Opens the same pages in the terminal"],
-  ["anyrig serve", "Opens this page, and prints a link to sign in"],
+  ["anyrig web", "Opens this page, signed in"],
+  ["anyrig service", "Says whether the background service runs, and what it does"],
   ["anyrig status", "Says whether each account can start a server, and what is missing"],
   ["anyrig types", "Lists the machines you can rent, cheapest first"],
   ["anyrig up", "Shows the price, asks, and starts a server that ends by itself"],
@@ -34,6 +35,8 @@ const COMMANDS: [string, string][] = [
   ["anyrig down", "Ends a server now"],
   ["anyrig history", "Lists what ran before"],
   ["anyrig config show", "Lists every setting and where it comes from"],
+  ["anyrig cost", "Says what a past server did cost, when its record is damaged"],
+  ["anyrig cli", "Runs the provider's own command line with your account and region"],
   ["anyrig update", "Brings anyrig to the newest release"],
 ];
 

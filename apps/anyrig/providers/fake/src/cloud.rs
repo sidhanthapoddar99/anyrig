@@ -1,5 +1,7 @@
 //! What the fake cloud holds, and what others do in it.
 
+use std::collections::BTreeMap;
+
 use anyrig_provider_contract::{Failure, Machine, Order};
 use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
@@ -83,6 +85,15 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    /// It says "too many requests" to every call of this number, and to none at 0.
+    #[serde(default)]
+    pub(crate) crowd: usize,
+    /// How often it was asked for what, once a test wants to know.
+    #[serde(default)]
+    pub(crate) calls: Option<BTreeMap<Operation, usize>>,
+    /// Whoever asks whether one of these servers is gone never hears a word.
+    #[serde(default)]
+    pub(crate) quiet: Vec<String>,
 }
 
 impl Cloud {
@@ -103,11 +114,21 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            crowd: 0,
+            calls: None,
+            quiet: Vec::new(),
         }
     }
 
     /// Takes the trouble waiting for `on`. A trouble that stops the call is returned as its error.
     pub(crate) fn trouble(&mut self, on: Operation) -> Result<Option<Trouble>, Failure> {
+        if let Some(calls) = &mut self.calls {
+            *calls.entry(on).or_default() += 1;
+            let all: usize = calls.values().sum();
+            if self.crowd > 0 && all.is_multiple_of(self.crowd) {
+                return Trouble::TooManyRequests.refusal().map_or(Ok(None), Err);
+            }
+        }
         let Some(index) = self
             .troubles
             .iter()

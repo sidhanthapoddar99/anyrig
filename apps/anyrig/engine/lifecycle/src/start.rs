@@ -53,7 +53,7 @@ impl Lifecycle<'_> {
             let account_id = self.provider.account_id().await?;
             let record = self.plan(request, account_id, price)?;
             let path = self.home.lock(record.id.as_str());
-            let lock = self.lock(record.id.as_str())?;
+            let lock = self.lock(record.id.as_str()).await?;
             let first = if stop.is_asked() {
                 Err(nothing_started())
             } else {

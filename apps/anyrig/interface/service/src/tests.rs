@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use anyrig_base::{files, home::Home};
 use anyrig_fake::{Doors, Fake, NAME};
-use anyrig_inventory::{Program, view::ProviderView};
+use anyrig_inventory::{
+    Program,
+    view::{ProviderView, ServiceView},
+};
 use axum::body::{Body, to_bytes};
 use jiff::tz::TimeZone;
 use tower::ServiceExt;
@@ -17,9 +20,11 @@ const PROVIDERS: Providers = Providers {
     title: |_| "Fake",
     is_built: |_| true,
     is_tried: |_| true,
-    open: |_, _, home| Ok(Box::new(Fake::at(home))),
+    open: |_, _, home| Ok(Box::new(Fake::at(home.root()))),
     policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
+    answer: std::time::Duration::from_secs(5),
+    wake: |_| {},
 };
 
 /// One account that can start servers, for up to ten dollars a day.
@@ -49,6 +54,7 @@ impl Rig {
                 tried: true,
             }],
             newer: |_| None,
+            service: |_| ServiceView::default(),
         };
         let fake = Fake::at(home.root());
         let folder = dir.path().join("work");

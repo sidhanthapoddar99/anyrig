@@ -144,6 +144,7 @@ fn the_types_are_found_by_need_and_an_unknown_one_never_fits() {
     for part in ["not known", "$0.36/h", "x86_64", "nowhere-1", "old"] {
         assert!(words.contains(part), "{part}: {words}");
     }
+    computer.a_while_later();
     computer
         .cloud()
         .make_trouble(Operation::Offers, Trouble::Offline);
@@ -388,6 +389,7 @@ fn everything_on_the_accounts_is_shown_and_nothing_is_changed() {
     computer.refused(&["down", &theirs, "--yes"], Cause::NotFound);
     computer.refused(&["down", "theirs", "--yes"], Cause::NotFound);
     computer.refused(&["ps", "--all", "--label", "run=7"], Cause::Usage);
+    computer.a_while_later();
     cloud.make_trouble(Operation::Everything, Trouble::Offline);
     let listed = computer.result(&["ps", "--all"]);
     assert_eq!(listed["everything"][0]["problem"]["cause"], "unreachable");

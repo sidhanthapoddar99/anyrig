@@ -19,14 +19,14 @@ pub(crate) trait Answer: Serialize {
     fn text(&self) -> String;
 }
 
-/// What `anyrig exec` ends with when anyrig itself was asked wrongly or is broken. Its own codes for that are
+/// What `anyrig exec` and `anyrig cli` end with when anyrig itself was asked wrongly or is broken. Its own codes for that are
 /// 1 and 2, and nearly every other program uses those too.
 pub(crate) const NOT_THE_COMMAND: u8 = 125;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Output {
     pub(crate) json: bool,
-    /// The exit code is that of a command on a server, unless anyrig itself fails.
+    /// The exit code is that of another program, unless anyrig itself fails.
     pub(crate) is_exec: bool,
 }
 
@@ -38,7 +38,7 @@ impl Output {
             json: own().any(|word| word == "--json"),
             is_exec: own()
                 .find(|word| !word.as_encoded_bytes().starts_with(b"-"))
-                .is_some_and(|word| word == "exec"),
+                .is_some_and(|word| word == "exec" || word == "cli"),
         }
     }
 

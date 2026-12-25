@@ -101,15 +101,18 @@ const NoAccount = () => (
 /** How old the list of each account is, and which account has none. */
 export const Lists = ({ said }: { said: Listing }) => (
   <div className="flex flex-col gap-2">
-    {said.asked.map(({ account, problem, types, region, age }) =>
+    {said.asked.map(({ account, problem, types, region, age, old }) =>
       problem ? (
         <Callout key={account} tone="bad" title={`${account} has no list. ${problem.message}`}>
           {problem.fix}
         </Callout>
       ) : (
-        <p key={account} className="text-fg-2">
-          {account}: {types} types in {region ?? "no region"}, the list is {age ?? "not known"} old
-        </p>
+        <div key={account} className="flex flex-col gap-2">
+          <p className="text-fg-2">
+            {account}: {types} types in {region ?? "no region"}, the list is {age ?? "not known"} old
+          </p>
+          {old && <Callout tone="warn" title={`The list of ${account} is an old one. ${old}`} />}
+        </div>
       ),
     )}
   </div>

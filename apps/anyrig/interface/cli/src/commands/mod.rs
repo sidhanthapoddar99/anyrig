@@ -1,6 +1,8 @@
 //! One file for each command.
 
+pub(crate) mod cli;
 pub(crate) mod config;
+pub(crate) mod cost;
 pub(crate) mod down;
 pub(crate) mod everything;
 pub(crate) mod exec;
@@ -11,6 +13,7 @@ pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
 pub(crate) mod serve;
+pub(crate) mod service;
 pub(crate) mod ssh;
 pub(crate) mod status;
 pub(crate) mod tui;
@@ -19,8 +22,9 @@ pub(crate) mod uninstall;
 pub(crate) mod up;
 pub(crate) mod update;
 pub(crate) mod version;
+pub(crate) mod web;
 
-use anyrig_actions::Providers;
+use anyrig_actions::{Engine, Providers};
 use anyrig_base::home::Home;
 use anyrig_config::{Config, Place};
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
@@ -38,11 +42,20 @@ pub(crate) const PROVIDERS: Providers = Providers {
     open: anyrig_providers::open,
     policy: anyrig_providers::policy,
     clock: anyrig_providers::clock,
+    answer: anyrig_providers::ANSWER,
+    wake: |home| {
+        // No end of a server depends on it, so a command goes on without it.
+        let _ = service::start(home);
+    },
 };
 
 /// What every face shows, from this person's home.
 fn inventory() -> Result<Inventory, Refusal> {
-    let home = Home::open()?;
+    // In a folder that is gone there is no project, and the servers are to be seen all the same.
+    Ok(inventory_of(Home::open()?, Place::here().ok()))
+}
+
+fn inventory_of(home: Home, place: Option<Place>) -> Inventory {
     let providers = anyrig_providers::NAMES
         .iter()
         .map(|name| ProviderView {
@@ -56,14 +69,21 @@ fn inventory() -> Result<Inventory, Refusal> {
         version: VERSION.to_owned(),
         providers,
         newer,
+        service: service::view,
     };
     let clock = anyrig_providers::clock(home.root());
     let inventory = Inventory::new(home, program, clock, None::<TimeZone>);
-    // In a folder that is gone there is no project, and the servers are to be seen all the same.
-    Ok(match Place::here() {
-        Ok(place) => inventory.in_project(place),
-        Err(_) => inventory,
-    })
+    match place {
+        Some(place) => inventory.in_project(place),
+        None => inventory,
+    }
+}
+
+/// Wakes the background service when a server is open. For the screens, which stay open for long.
+fn watch(home: &Home) {
+    if let Ok(engine) = Engine::to_look(PROVIDERS, home.clone()) {
+        engine.watch();
+    }
 }
 
 /// The person's config, with the project file that is in force in this folder.

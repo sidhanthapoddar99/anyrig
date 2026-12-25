@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use anyrig_base::home::Home;
-use anyrig_config::Config;
+use anyrig_config::{Account, Config};
 use anyrig_lifecycle::Lifecycle;
 use anyrig_provider_contract::Offer;
 use anyrig_types::{
@@ -19,9 +19,10 @@ use serde::Serialize;
 
 use crate::{
     Providers,
-    ask::{Ask, at_once},
+    ask::{Ask, at_once, within},
     need::Need,
     run,
+    share::{Heard, Question, ask_once},
 };
 
 /// How long one account may take. A price list has many pages, and all accounts are asked at the same time.
@@ -87,6 +88,8 @@ pub struct Asked {
     pub as_of: Option<Timestamp>,
     /// How old the list is, in words.
     pub age: Option<String>,
+    /// Why it is an old one, when the provider was asked and gave no new one.
+    pub old: Option<String>,
     pub problem: Option<Refusal>,
 }
 
@@ -169,7 +172,7 @@ pub fn list(
             (providers.title)(&account.provider)
         );
         let (home, account, name) = (home.clone(), (*account).clone(), (*name).clone());
-        let ask: Ask<Vec<Offer>> = Box::new(move || {
+        let ask: Ask<Heard<Vec<Offer>>> = Box::new(move || {
             let region = region.ok_or_else(|| {
                 Refusal::new(
                     Cause::Usage,
@@ -177,8 +180,7 @@ pub fn list(
                     format!("Give one with --region, or set accounts.{name}.region in config.toml"),
                 )
             })?;
-            let provider = (providers.open)(&account.provider, &account.profile, home.root())?;
-            run(async { Ok(provider.offers(&region).await?) })
+            offers(providers, &home, &account, &region, limit)
         });
         (whom, ask)
     });
@@ -186,9 +188,9 @@ pub fn list(
     let now = (providers.clock)(home.root()).now();
     let (mut types, mut asked) = (Vec::new(), Vec::new());
     for ((name, account), answer) in accounts.into_iter().zip(answers) {
-        let (offers, problem) = match answer {
-            Ok(offers) => (offers, None),
-            Err(why) => (Vec::new(), Some(why)),
+        let (offers, old, problem) = match answer {
+            Ok(Heard { answer, old }) => (answer, old, None),
+            Err(why) => (Vec::new(), None, Some(why)),
         };
         let as_of = offers.iter().map(|offer| offer.as_of).min();
         asked.push(Asked {
@@ -198,6 +200,7 @@ pub fn list(
             types: offers.len(),
             as_of,
             age: as_of.map(|at| span(now.duration_since(at))),
+            old,
             problem,
         });
         let offers = offers.into_iter();
@@ -206,6 +209,26 @@ pub fn list(
     }
     sort(&mut types);
     Ok(Listing { types, asked })
+}
+
+/// The list of one account in one region, for looking at. A start asks the provider itself.
+pub(crate) fn offers(
+    providers: Providers,
+    home: &Home,
+    account: &Account,
+    region: &str,
+    limit: Duration,
+) -> Result<Heard<Vec<Offer>>, Refusal> {
+    let question = Question {
+        list: "offers",
+        provider: &account.provider,
+        profile: &account.profile,
+        region,
+    };
+    ask_once(home, question, || {
+        let provider = (providers.open)(&account.provider, &account.profile, home)?;
+        run(within(limit, provider.offers(region)))
+    })
 }
 
 pub(crate) fn no_account(config: &Config, name: &str) -> Refusal {

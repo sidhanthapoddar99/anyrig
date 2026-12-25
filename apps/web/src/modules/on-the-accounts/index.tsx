@@ -123,6 +123,10 @@ const Where = ({ said }: { said: Holding[] }) => (
         </Callout>
       ),
     )}
+    {said.map(
+      ({ account, old }) =>
+        old && <Callout key={account} tone="warn" title={`The list of ${account} is an old one. ${old}`} />,
+    )}
     {said.map(({ account, regions }) =>
       regions.length > 0 ? (
         <p key={account} className="text-fg-2">

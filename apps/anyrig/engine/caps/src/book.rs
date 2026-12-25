@@ -8,12 +8,12 @@ use anyrig_types::{
     cause::Refusal,
     id::RecordId,
     money::Usd,
-    record::{Body, Record, Reservation},
+    record::{Body, Record, Reservation, Statement},
     server::Server,
 };
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{cost::Cost, month_start};
+use crate::{Hidden, cost::Cost, month_start};
 
 /// What one server costs, and what is set aside for it.
 #[derive(Clone, Copy, Debug)]
@@ -35,10 +35,11 @@ impl<'a> Money<'a> {
         record: &'a Record,
         server: &'a Server,
         reservation: Option<&'a Reservation>,
+        said: Option<Usd>,
         config: &'a Config,
         now: Timestamp,
     ) -> Self {
-        let cost = Cost::of(record, server, reservation, now);
+        let cost = Cost::of(record, server, reservation, said, now);
         let account = &record.account;
         let named = config.account_of(&account.provider, &account.profile);
         let mut money = Self {
@@ -71,6 +72,8 @@ impl<'a> Money<'a> {
 #[derive(Clone, Debug)]
 pub struct Book<'a> {
     pub servers: Vec<Money<'a>>,
+    /// The past servers whose own records do not say what they did cost.
+    pub hidden: Vec<Hidden<'a>>,
     pub(crate) damaged: &'a [Damaged],
     pub(crate) lost: &'a [RecordId],
     pub(crate) config: &'a Config,
@@ -90,17 +93,28 @@ impl<'a> Book<'a> {
         zone: &TimeZone,
     ) -> Result<Self, Refusal> {
         let reservations = reservations(&records.sound);
-        let servers = records
+        let statements = statements(&records.sound);
+        let servers: Vec<_> = records
             .sound
             .iter()
             .filter_map(|record| {
                 let reservation = reservations.get(&record.id).copied();
                 let server = record.server()?;
-                Some(Money::of(record, server, reservation, config, now))
+                let said = statements.get(record.id.as_str());
+                let said = said.and_then(|(_, its)| its.amount());
+                Some(Money::of(record, server, reservation, said, config, now))
             })
             .collect();
+        let broken = records.damaged.iter();
+        let broken = broken.filter_map(|one| Hidden::by_record(one, &reservations, config));
+        let mut hidden: Vec<_> = servers.iter().filter_map(Hidden::by_server).collect();
+        hidden.extend(broken);
+        for one in &mut hidden {
+            one.said = statements.get(one.id).map(|(record, _)| *record);
+        }
         Ok(Self {
             servers,
+            hidden,
             damaged: &records.damaged,
             lost,
             config,
@@ -120,6 +134,19 @@ fn reservations(records: &[Record]) -> BTreeMap<&RecordId, &Reservation> {
         .iter()
         .filter_map(|record| match &record.body {
             Body::Reservation(reservation) => Some((&reservation.server, reservation)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What people said about the cost of past servers, by the ID of the record that hides it.
+fn statements(records: &[Record]) -> BTreeMap<&str, (&Record, &Statement)> {
+    records
+        .iter()
+        .filter_map(|record| match &record.body {
+            Body::Statement(its) if its.amount().is_some() => {
+                Some((its.of.as_str(), (record, its)))
+            }
             _ => None,
         })
         .collect()

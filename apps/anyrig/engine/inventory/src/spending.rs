@@ -1,7 +1,6 @@
 //! What the servers cost, spread over the days they ran.
 
-use anyrig_caps::{Cost, may_count, month_start, sum};
-use anyrig_store::Damaged;
+use anyrig_caps::{Cost, Hidden, Stated, month_start, sum};
 use anyrig_types::{cause::Refusal, money::Usd};
 use jiff::{Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
 
@@ -50,16 +49,22 @@ impl Calendar {
     }
 }
 
-/// `costs` holds each server with what it cost, or nothing when that cannot be told.
+/// `costs` holds each server with what it cost, or nothing when that cannot be told. `stated` is what people
+/// said about those that cannot be read.
 pub(crate) fn add_up(
     costs: &[(ServerView, Option<Cost>)],
+    stated: &[Stated<'_>],
     calendar: &Calendar,
-    damaged: &[Damaged],
+    hidden: &[Hidden<'_>],
 ) -> Result<Spending, Refusal> {
     let known = || {
         costs
             .iter()
             .filter_map(|(server, cost)| Some((server, cost.as_ref()?)))
+    };
+    let all = || {
+        let said = stated.iter().map(|one| &one.cost);
+        known().map(|(_, cost)| cost).chain(said)
     };
     let days = calendar
         .days
@@ -68,13 +73,19 @@ pub(crate) fn add_up(
             let (from, to) = (edges[0].timestamp(), edges[1].timestamp());
             Ok(Day {
                 date: edges[0].date().to_string(),
-                cost: sum(known().map(|(_, cost)| cost.between(from, to)))?,
+                cost: sum(all().map(|cost| cost.between(from, to)))?,
             })
         })
         .collect::<Result<_, Refusal>>()?;
-    let shares = |name: fn(&ServerView) -> String| -> Result<Vec<Share>, Refusal> {
+    let shares = |name: fn(&ServerView) -> String,
+                  whose: fn(&Stated<'_>) -> String|
+     -> Result<Vec<Share>, Refusal> {
         let mut out: Vec<Share> = Vec::new();
-        for (server, cost) in known() {
+        let said = stated.iter().map(|one| (whose(one), &one.cost));
+        for (name, cost) in known()
+            .map(|(server, cost)| (name(server), cost))
+            .chain(said)
+        {
             let (amount, seconds) = (
                 cost.between(calendar.month, calendar.end),
                 cost.seconds_between(calendar.month, calendar.end),
@@ -82,7 +93,6 @@ pub(crate) fn add_up(
             if amount == Usd::ZERO && seconds == 0 {
                 continue;
             }
-            let name = name(server);
             let at = out
                 .iter()
                 .position(|share| share.name == name)
@@ -109,28 +119,38 @@ pub(crate) fn add_up(
             .iana_name()
             .unwrap_or("this computer's time")
             .to_owned(),
-        today: sum(known().map(|(_, cost)| cost.between(calendar.today, calendar.end)))?,
-        month: sum(known().map(|(_, cost)| cost.between(calendar.month, calendar.end)))?,
+        today: sum(all().map(|cost| cost.between(calendar.today, calendar.end)))?,
+        month: sum(all().map(|cost| cost.between(calendar.month, calendar.end)))?,
         per_hour: sum(costs
             .iter()
             .filter(|(server, _)| server.open)
             .map(|(server, _)| server.price_per_hour))?,
         still_reserved: sum(costs.iter().filter_map(|(server, _)| server.still_reserved))?,
         days,
-        by_account: shares(|server| {
-            server
-                .account
-                .clone()
-                .unwrap_or_else(|| format!("{} {}", server.provider, server.profile))
-        })?,
-        by_project: shares(|server| server.project.clone().unwrap_or_default())?,
-        at_least: damaged.iter().any(|one| may_count(one, calendar.oldest))
+        by_account: shares(
+            |server| {
+                server
+                    .account
+                    .clone()
+                    .unwrap_or_else(|| format!("{} {}", server.provider, server.profile))
+            },
+            |one| {
+                one.account.map_or_else(
+                    || format!("{} {}", one.at.provider, one.at.profile),
+                    ToOwned::to_owned,
+                )
+            },
+        )?,
+        by_project: shares(
+            |server| server.project.clone().unwrap_or_default(),
+            |_| String::new(),
+        )?,
+        at_least: hidden.iter().any(|one| one.is_unknown(calendar.oldest))
             || costs.iter().any(|(server, cost)| {
                 cost.is_none() && server.gone_at.is_none_or(|gone| gone >= calendar.oldest)
             }),
-        open_at_least: damaged.iter().any(|one| one.open && one.may_hold_a_cost())
-            || costs
-                .iter()
-                .any(|(server, _)| server.open && server.still_reserved.is_none()),
+        open_at_least: costs
+            .iter()
+            .any(|(server, _)| server.open && server.still_reserved.is_none()),
     })
 }
