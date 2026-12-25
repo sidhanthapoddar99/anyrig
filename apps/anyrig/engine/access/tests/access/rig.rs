@@ -94,6 +94,7 @@ impl Rig {
 
     pub(crate) fn host(&self) -> Host<'_> {
         Host {
+            reach: anyrig_access::Reach::ssh(),
             home: &self.home,
             store: &self.store,
             node: &self.node,
@@ -195,10 +196,13 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             server_type: TYPE.to_owned(),
             capacity: Capacity::OnDemand,
             price_per_hour: PRICE,
+            own_price: None,
             reserved_end: end,
             proved_end: Some(end),
             started_at: machine.started_at,
             gone_at: None,
+            is_end_unknown: false,
+            is_linked: false,
             request: None,
         }),
     };

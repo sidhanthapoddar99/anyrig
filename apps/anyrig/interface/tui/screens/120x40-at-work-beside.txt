@@ -36,5 +36,5 @@
 │     spent of $400.00 │
 │ Now       $4.95032/h │
 ╰──────────────────────╯
- ◐ Starting render-7 · Wait until ssh works on it
+ ◐ Starting render-7 · Wait until it answers
  Enter open   x end   Space pick   ↑↓ move   Tab next page   / find   s sort   Esc back   ← menu   ? help   q quit

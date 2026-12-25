@@ -366,6 +366,37 @@
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
     },
+    "OwnPrice": {
+      "description": "What an hour of a server costs in the unit that its account really pays with, as its offer said at the\nstart. A later rate changes nothing about a server that was started before.",
+      "type": "object",
+      "properties": {
+        "rate": {
+          "description": "What one unit counted as in dollars at the start, and who said so.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thousandths_per_hour": {
+          "description": "Thousandths of a unit in an hour.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "unit": {
+          "description": "Such as `compute units`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit",
+        "thousandths_per_hour"
+      ]
+    },
     "Past": {
       "description": "What ran before.",
       "type": "object",
@@ -439,6 +470,30 @@
         "cause",
         "message",
         "fix"
+      ]
+    },
+    "Rate": {
+      "description": "What one unit is worth in dollars, and who says so.",
+      "type": "object",
+      "properties": {
+        "as_of": {
+          "description": "The day of that rate. Nothing when it is fixed or when a person set it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "each": {
+          "$ref": "#/$defs/Usd"
+        },
+        "from": {
+          "description": "Such as `the price of 100 units at Colab`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "each",
+        "from"
       ]
     },
     "RecordId": {
@@ -586,6 +641,13 @@
         "capacity": {
           "$ref": "#/$defs/Capacity"
         },
+        "cost": {
+          "description": "The same in words, with the units that it used. Nothing when it cannot be told.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "cost_so_far": {
           "description": "anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.",
           "anyOf": [
@@ -609,8 +671,16 @@
             "null"
           ]
         },
+        "has_ssh": {
+          "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/$defs/RecordId"
+        },
+        "is_end_unknown": {
+          "description": "It was found gone after its end, and nobody saw it go. `gone_at` is then the latest that it can have been.",
+          "type": "boolean"
         },
         "labels": {
           "type": "object",
@@ -638,6 +708,21 @@
         "open": {
           "description": "True until the provider says that it is gone. It may still bill.",
           "type": "boolean"
+        },
+        "own_price": {
+          "description": "The same hour in the unit that the account really pays with, and what one of it counted as at the start.\nNothing where the account pays in dollars.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OwnPrice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price": {
+          "description": "The price in words. Dollars that come from units never stand anywhere without them.",
+          "type": "string"
         },
         "price_per_hour": {
           "$ref": "#/$defs/Usd"
@@ -716,8 +801,11 @@
         "state",
         "open",
         "price_per_hour",
+        "price",
         "created_at",
         "reserved_end",
+        "is_end_unknown",
+        "has_ssh",
         "requester",
         "mine"
       ]

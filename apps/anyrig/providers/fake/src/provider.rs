@@ -1,7 +1,9 @@
 //! The fake cloud behind the interface that every provider fills in.
 
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Failure, FailureKind, Inside, Machine, Offer, Order, OwnEnd, Provider,
+    Seen,
+    link::{Identity, Limits, Link, SignIn},
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -49,18 +51,21 @@ impl Provider for Fake {
     fn abilities(&self) -> Abilities {
         Abilities {
             starts_and_ends: true,
-            own_end: if self.with(|cloud| cloud.has_timers_inside) {
+            own_end: if self.is_linked() {
+                OwnEnd::ByCallFromInside
+            } else if self.with(|cloud| cloud.has_timers_inside) {
                 OwnEnd::ByTimerInside
             } else {
                 OwnEnd::ByProvider
             },
             end_moves: true,
             bills_after_own_end: self.with(|cloud| cloud.disks_stay),
-            takes_keys: self.with(|cloud| !cloud.takes_no_keys),
+            takes_keys: self.with(|cloud| !cloud.takes_no_keys && !cloud.is_linked),
         }
     }
 
     async fn account_id(&self) -> Result<String, Failure> {
+        self.has_signed_in()?;
         self.call(Operation::Account, |cloud, _| cloud.account_id.clone())
             .await
     }
@@ -78,7 +83,7 @@ impl Provider for Fake {
                 price_per_hour: Usd::from_micros(kind.price.micros() * times),
                 specs: kind.specs,
                 as_of: cloud.now,
-                more: anyrig_provider_contract::More::default(),
+                more: cloud.more(kind.price.micros() * times),
             };
             types::all(cloud.rents_more)
                 .into_iter()
@@ -110,7 +115,11 @@ impl Provider for Fake {
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
         self.call(Operation::Start, |cloud, trouble| {
-            cloud.start(order, trouble)
+            let machine = cloud.start(order, trouble);
+            if cloud.is_linked && trouble != Some(Trouble::NoAddress) {
+                self.machine(&machine.id).make();
+            }
+            machine
         })
         .await
     }
@@ -121,6 +130,46 @@ impl Provider for Fake {
 
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
         self.call(Operation::Look, |cloud, _| cloud.look(id)).await
+    }
+
+    async fn may_still_come(&self, _tag: &RecordId, _region: &str) -> Result<bool, Failure> {
+        self.call(Operation::MayStillCome, |cloud, _| cloud.is_start_open)
+            .await
+    }
+
+    async fn link(&self, id: &str) -> Result<Option<Box<dyn Link>>, Failure> {
+        let is_there = self.call(Operation::Link, |cloud, _| {
+            cloud.is_linked && cloud.look(id).is_some()
+        });
+        let is_there = is_there.await? && self.machine(id).is_there();
+        Ok(is_there.then(|| self.link_to(id)))
+    }
+
+    fn identity(&self) -> Identity {
+        if self.is_linked() {
+            Identity::ByProvider
+        } else {
+            Identity::HostKey
+        }
+    }
+
+    fn limits(&self) -> Limits {
+        self.its_limits()
+    }
+
+    fn sign_in(&self) -> Option<SignIn> {
+        self.is_linked().then(|| self.its_sign_in())
+    }
+
+    fn inside(&self) -> Option<Inside> {
+        self.is_linked().then_some(crate::link::INSIDE)
+    }
+
+    async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
+        self.call(Operation::ProveEnd, |cloud, _| {
+            cloud.is_linked && !cloud.disks_stay && cloud.look(id).is_some()
+        })
+        .await
     }
 
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {

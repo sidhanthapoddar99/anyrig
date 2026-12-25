@@ -116,12 +116,17 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         open: state != ServerState::Gone,
         provider_id: (!is_asked).then(|| format!("i-0{number}2b3c4d")),
         price_per_hour: usd(price),
+        own_price: None,
+        price: anyrig_types::words::price(usd(price)),
         created_at: at(started),
         started_at: (!is_asked).then(|| at(started)),
         proved_end: (!is_new).then(|| at(end)),
         reserved_end: at(end),
         gone_at: gone.map(at),
+        is_end_unknown: false,
+        has_ssh: true,
         cost_so_far: cost,
+        cost: cost.map(anyrig_types::words::cost),
         most_it_can_cost: most,
         still_reserved: most.filter(|_| gone.is_none()).map(|most| {
             let spent = cost.map_or(0, Usd::micros);

@@ -10,6 +10,7 @@ use anyrig_types::{
     money::Usd,
     record::{CopyOutcome, Direction},
     server::{Capacity, ServerState},
+    units::OwnPrice,
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -89,6 +90,11 @@ pub struct ServerView {
     pub open: bool,
     pub provider_id: Option<String>,
     pub price_per_hour: Usd,
+    /// The same hour in the unit that the account really pays with, and what one of it counted as at the start.
+    /// Nothing where the account pays in dollars.
+    pub own_price: Option<OwnPrice>,
+    /// The price in words. Dollars that come from units never stand anywhere without them.
+    pub price: String,
     #[schemars(with = "String")]
     pub created_at: Timestamp,
     #[schemars(with = "Option<String>")]
@@ -101,8 +107,14 @@ pub struct ServerView {
     pub reserved_end: Timestamp,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
+    /// It was found gone after its end, and nobody saw it go. `gone_at` is then the latest that it can have been.
+    pub is_end_unknown: bool,
+    /// Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.
+    pub has_ssh: bool,
     /// anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.
     pub cost_so_far: Option<Usd>,
+    /// The same in words, with the units that it used. Nothing when it cannot be told.
+    pub cost: Option<String>,
     /// What is reserved for it until its end.
     pub most_it_can_cost: Option<Usd>,
     /// The part of it that is still set aside, because it is not spent yet. Nothing for a server that is

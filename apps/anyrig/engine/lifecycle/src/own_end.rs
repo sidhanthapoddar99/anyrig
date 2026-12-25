@@ -1,4 +1,4 @@
-//! The server's own end, wherever it sits: at the provider, or in a timer on the server.
+//! The server's own end, wherever it sits: at the provider, or in a timer or a program on the server.
 
 use anyrig_provider_contract::OwnEnd;
 use anyrig_types::{
@@ -22,7 +22,10 @@ impl Lifecycle<'_> {
     pub(crate) async fn own_end(&self, made: Made<'_>) -> Result<Option<Timestamp>, Refusal> {
         match self.provider.abilities().own_end {
             OwnEnd::Never => Ok(None),
-            // Nothing sets that timer yet, so no such server is ever taken as proved.
+            OwnEnd::ByCallFromInside if self.is_linked() => {
+                self.end_over_link(made).await.map(Some)
+            }
+            // Nothing sets that timer over ssh yet, so no such server is ever taken as proved.
             OwnEnd::ByCallFromInside => {
                 Err(self.provider.cannot("end a server from inside").into())
             }
@@ -48,6 +51,9 @@ impl Lifecycle<'_> {
     pub(crate) async fn move_end(&self, made: Made<'_>, end: Timestamp) -> Result<(), Refusal> {
         match self.provider.abilities().own_end {
             OwnEnd::ByTimerInside => self.access(made.id).move_own_end(end).await,
+            OwnEnd::ByCallFromInside if self.is_linked() => {
+                self.way_to(made).await?.move_own_end(end).await
+            }
             _ => Ok(self.provider.move_end(made.provider_id, end).await?),
         }
     }

@@ -1,9 +1,10 @@
 //! How a person and a program reach a rented server: its keys, the one open connection, a shell, and a
 //! command with what it prints.
 //!
-//! All of it goes through the system's own `ssh`. For each server it gets a config of anyrig's own, with one
-//! key and one known host, and it never looks at the person's own ssh settings. So nothing there can send a
-//! connection elsewhere, and nothing here changes them.
+//! Where the provider's servers answer ssh, all of it goes through the system's own `ssh`. For each server it
+//! gets a config of anyrig's own, with one key and one known host, and it never looks at the person's own ssh
+//! settings. So nothing there can send a connection elsewhere, and nothing here changes them. A machine that
+//! no ssh reaches is worked on over the provider's own connection, with the same scripts, see `link/`.
 //!
 //! Three rules hold everywhere here:
 //! - The server's host key is known before the first connection. Another one is refused, and never learned. The
@@ -19,6 +20,7 @@ mod end;
 mod host;
 mod host_key;
 mod keys;
+mod link;
 mod marks;
 mod run;
 mod script;
@@ -27,7 +29,7 @@ mod shell;
 mod step;
 mod tools;
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
@@ -37,7 +39,7 @@ pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
 pub use end::boot;
-pub use host::Host;
+pub use host::{Host, Reach};
 pub use run::{Ends, Ran, Wanted};
 pub use tools::check as check_tools;
 
@@ -75,14 +77,28 @@ pub struct Access {
     /// connection's socket may not be longer than about 100 bytes, and a home can be deeper than that.
     folder: PathBuf,
     limits: Limits,
+    way: Way,
+    /// What a machine without ssh showed about its end when the way to it opened.
+    found: Option<link::Found>,
+}
+
+/// How the scripts of anyrig get to a server and back. Nothing outside this crate knows the difference.
+#[derive(Clone, Debug)]
+pub(crate) enum Way {
+    Ssh,
+    /// The provider's own connection, to a machine that no ssh reaches.
+    Link(Arc<link::Over>),
 }
 
 impl Access {
+    /// The way over ssh, and the keys for it. Whether that is the way at all is for [`Access::way_to`] to say.
     pub fn new(home: &Home, server: &RecordId, limits: Limits) -> Self {
         Self {
             server: server.clone(),
             folder: home.keys(server),
             limits,
+            way: Way::Ssh,
+            found: None,
         }
     }
 }

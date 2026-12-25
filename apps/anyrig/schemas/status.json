@@ -296,6 +296,13 @@
           "description": "The state in words.",
           "type": "string"
         },
+        "sign_in": {
+          "description": "The command with which a person signs in there, when the login is missing or has run out and anyrig can\nstart that sign-in. No screen starts it, because it needs a terminal of its own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "state": {
           "$ref": "#/$defs/State"
         },

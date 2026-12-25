@@ -5,6 +5,7 @@ use anyrig_base::{
     steps,
 };
 use anyrig_caps::cost_of;
+use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -16,9 +17,8 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Lifecycle, PAUSE, TRIES, asked_at, not_a_server,
-    proof::{fits, not_certain},
-    reservation_mut, reservation_of, server_mut,
+    Lifecycle, PAUSE, TRIES, asked_at, not_a_server, proof::not_certain, reservation_mut,
+    reservation_of, server_mut,
 };
 
 /// When a server that is gone now did end.
@@ -101,7 +101,12 @@ impl Lifecycle<'_> {
             .is_empty()
         {
             // Its start stopped before it wrote the proof, and most likely before it asked the provider.
-            if self.clock.now() <= server.reserved_end {
+            if self.clock.now() <= server.reserved_end
+                || self
+                    .provider
+                    .may_still_come(&record.id, &server.region)
+                    .await?
+            {
                 return Err(not_seen(&record.id));
             }
             let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
@@ -192,19 +197,32 @@ impl Lifecycle<'_> {
             .await?
             .as_slice()
         {
-            [machine] if fits(proof, machine) => self.claim(proof, machine).map(Some),
+            [machine] if self.fits(proof, machine) => self.claim(proof, machine).map(Some),
             // It may still show up, but never past the end it was asked for with.
-            [] if self.clock.now() > proof.asked_end => Ok(None),
+            [] if self.clock.now() > proof.asked_end
+                && !self
+                    .provider
+                    .may_still_come(&proof.server, &proof.region)
+                    .await? =>
+            {
+                Ok(None)
+            }
             [] => Err(not_seen(&proof.server)),
             _ => Err(not_certain(proof)),
         }
     }
 
-    /// Whether the server of this proof still runs. Refuses when the one with its ID has another tag.
+    /// Whether the server of this proof still runs. Refuses when the one with its ID has another tag, or says itself
+    /// that it belongs to another record.
     pub(crate) async fn still_runs(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
         match self.provider.look(&made.id).await? {
             None => Ok(false),
-            Some(machine) if machine.tag.as_ref() == Some(&proof.server) => Ok(true),
+            Some(machine)
+                if machine.tag.as_ref() == Some(&proof.server)
+                    && !self.is_anothers(proof, &made.id).await? =>
+            {
+                Ok(true)
+            }
             Some(_) => Err(not_certain(proof)),
         }
     }
@@ -264,11 +282,29 @@ impl Lifecycle<'_> {
     /// one, because a program that died in the middle of an extend may have moved the end already.
     /// Where something bills on after that end, it is the moment that was gone, so the cost written down is
     /// too high rather than too low.
+    ///
+    /// What ends a server from inside is a program there, and the person's own commands can end that one. So when
+    /// such a server is found gone after its end, nobody knows when it went. It counts until now, or as long as
+    /// the provider lets any server run, and the record says that the time is not known.
     pub(crate) fn latest_end(&self, record: &mut Record) -> Result<Timestamp, Refusal> {
-        if self.provider.abilities().bills_after_own_end {
-            return Ok(self.clock.now());
+        let now = self.clock.now();
+        let abilities = self.provider.abilities();
+        let asked_at = record.created_at;
+        let server = server_mut(record)?;
+        if abilities.own_end == OwnEnd::ByCallFromInside
+            && server.started_at.is_some()
+            && now > server.reserved_end
+        {
+            server.is_end_unknown = true;
+            let from = server.started_at.unwrap_or(asked_at);
+            let longest = self.provider.limits().longest;
+            let last = longest.and_then(|longest| from.checked_add(longest).ok());
+            return Ok(last.map_or(now, |last| now.min(last.max(server.reserved_end))));
         }
-        Ok(server_mut(record)?.reserved_end.min(self.clock.now()))
+        if abilities.bills_after_own_end {
+            return Ok(now);
+        }
+        Ok(server.reserved_end.min(now))
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked

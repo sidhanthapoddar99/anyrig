@@ -305,7 +305,7 @@
           "const": "planned"
         },
         {
-          "description": "It was started, ssh works on it, and it proved that it ends by itself.",
+          "description": "It was started, it can be worked on, and it proved that it ends by itself.",
           "type": "string",
           "const": "started"
         },
@@ -361,6 +361,10 @@
         "description": {
           "type": "string"
         },
+        "has_ssh": {
+          "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
+          "type": "boolean"
+        },
         "id": {
           "description": "anyrig's own ID of the server. A plan has none, unless the request key has a server already.",
           "anyOf": [
@@ -394,6 +398,10 @@
         },
         "outcome": {
           "$ref": "#/$defs/Outcome"
+        },
+        "price": {
+          "description": "The price in words, with the units and their rate where the account pays in units.",
+          "type": "string"
         },
         "price_per_hour": {
           "$ref": "#/$defs/Usd"
@@ -461,6 +469,8 @@
         "server_type",
         "capacity",
         "price_per_hour",
+        "price",
+        "has_ssh",
         "reserved_end",
         "caps",
         "same_name",

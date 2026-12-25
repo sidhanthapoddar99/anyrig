@@ -21,7 +21,7 @@ impl Host<'_> {
     /// called every second meanwhile.
     pub async fn shell(&self, stands: &Stands, mut look: impl FnMut()) -> Result<u8, Refusal> {
         self.end()?;
-        let access = self.access();
+        let access = self.over_ssh().await?;
         access.connect().await?;
         let mut command = access.ssh();
         let log = "shell.log";

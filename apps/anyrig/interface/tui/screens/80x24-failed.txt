@@ -5,7 +5,7 @@
 │▌2  ●6 │ │ ▲ failed                                                          │
 │ 3     │ │                                                                   │
 │ 4     │ │ ✓ Ask the provider for the server                                 │
-│       │ │ ✗ Wait until ssh works on it                                      │
+│       │ │ ✗ Wait until it answers                                           │
 │       │ │ ○ Let the server prove that it ends by itself                     │
 │ 5     │ ╰───────────────────────────────────────────────────────────────────╯
 │ 6     │ ╭ What came of it ──────────────────────────────────────────────────╮

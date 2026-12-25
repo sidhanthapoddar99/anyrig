@@ -5,6 +5,9 @@ use jiff::Timestamp;
 
 use crate::view::ServerView;
 
+/// What a person should know of a server that no ssh reaches.
+pub const NO_SSH: &str = "none. anyrig exec, push and pull work, and a shell does not";
+
 /// Where a server stands, as a person asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
@@ -17,21 +20,25 @@ pub enum Standing {
     Ending,
     Running,
     Gone,
+    /// It is gone, and nobody saw it go after its end.
+    GoneUnseen,
 }
 
 impl Standing {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Running,
         Self::Starting,
         Self::Asked,
         Self::Ending,
         Self::PastItsEnd,
         Self::Gone,
+        Self::GoneUnseen,
     ];
 
     pub fn of(server: &ServerView, now: Timestamp) -> Self {
         let past = server.end() <= now;
         match server.state {
+            ServerState::Gone if server.is_end_unknown => Self::GoneUnseen,
             ServerState::Gone => Self::Gone,
             ServerState::Ending => Self::Ending,
             _ if past => Self::PastItsEnd,
@@ -50,6 +57,7 @@ impl Standing {
             Self::Ending => "◑ ending",
             Self::Running => "● running",
             Self::Gone => "○ gone",
+            Self::GoneUnseen => "○ ended, time not known",
         }
     }
 
@@ -69,6 +77,10 @@ impl Standing {
             }
             Self::Running => "It runs, and it proved that it ends by itself.",
             Self::Gone => "The provider says that it is gone.",
+            Self::GoneUnseen => {
+                "The provider says that it is gone. Nobody saw it end at its time, so its cost is the most that it \
+                 can be."
+            }
         }
     }
 }

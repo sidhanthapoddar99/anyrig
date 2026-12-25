@@ -21,6 +21,10 @@ pub enum Operation {
     MarkProved,
     End,
     IsGone,
+    /// Every call over the link to a machine without ssh, and the opening of that link.
+    Link,
+    /// The question whether a start can still bring a server.
+    MayStillCome,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

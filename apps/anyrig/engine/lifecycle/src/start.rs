@@ -17,7 +17,6 @@ use anyrig_types::{
 use crate::{
     Lifecycle, PAUSE, Progress, Request, Stop, key, not_a_server,
     own_end::Made,
-    proof::fits,
     request::{most, within},
     server_mut,
     stop::nothing_started,
@@ -49,9 +48,9 @@ impl Lifecycle<'_> {
     pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
         let began = Instant::now();
         loop {
-            let price = self.price(request).await?;
+            let (price, own_price) = self.price(request).await?;
             let account_id = self.provider.account_id().await?;
-            let record = self.plan(request, account_id, price)?;
+            let record = self.plan(request, account_id, price, own_price)?;
             let path = self.home.lock(record.id.as_str());
             let lock = self.lock(record.id.as_str())?;
             let first = if stop.is_asked() {
@@ -109,7 +108,13 @@ impl Lifecycle<'_> {
             }
         };
         steps::reached("start.proof-written");
-        let keys = match self.access(&record.id).make_keys().await {
+        let keys = if self.is_linked() {
+            // Nobody logs in there, so there is no key, and none that somebody could steal.
+            Ok(None)
+        } else {
+            self.access(&record.id).make_keys().await.map(Some)
+        };
+        let keys = match keys {
             Ok(keys) => keys,
             Err(why) => {
                 self.close_unasked(&mut record).await?;
@@ -133,7 +138,7 @@ impl Lifecycle<'_> {
         }
 
         (self.progress)(Progress::Made);
-        if let Err(why) = self.reach(&record.id, &machine.id, stop).await {
+        if let Err(why) = self.reach(&record, &machine.id, stop).await {
             return Err(if stop.is_asked() {
                 self.end_stopped(&mut record).await
             } else {
@@ -175,6 +180,7 @@ impl Lifecycle<'_> {
                 key::same_request(first, record)?;
                 return Ok(Reserved::Before(first.id.clone()));
             }
+            self.check_limits(&records, record)?;
             within(record, max_usd)?;
             let rooms = self.room(self.home.proofs()?, &records, record, |_| Ok(amount))?;
             write.put(record)?;
@@ -188,7 +194,7 @@ impl Lifecycle<'_> {
         &self,
         record: &mut Record,
         proof: &Proof,
-        keys: Keys,
+        keys: Option<Keys>,
     ) -> Result<Machine, Refusal> {
         let (tag, project) = (record.id.clone(), record.project.clone());
         let server = server_mut(record)?;
@@ -200,13 +206,18 @@ impl Lifecycle<'_> {
             region: server.region.clone(),
             capacity: server.capacity,
             end: server.reserved_end,
-            boot: anyrig_access::boot(
-                &tag,
-                &keys,
-                (self.provider.abilities().own_end == OwnEnd::ByTimerInside)
-                    .then_some(server.reserved_end),
-            ),
-            keys,
+            boot: keys.as_ref().map_or_else(String::new, |keys| {
+                anyrig_access::boot(
+                    &tag,
+                    keys,
+                    (self.provider.abilities().own_end == OwnEnd::ByTimerInside)
+                        .then_some(server.reserved_end),
+                )
+            }),
+            keys: keys.unwrap_or_else(|| Keys {
+                login: String::new(),
+                host: String::new(),
+            }),
             wishes: anyrig_provider_contract::Wishes::default(),
         };
         let failure = match self.provider.start(&order).await {
@@ -221,7 +232,7 @@ impl Lifecycle<'_> {
             // More than one match means that somebody copied the tag, and then none of them is certain.
             if let Ok(found) = self.provider.find(&tag, &order.region).await
                 && let [machine] = found.as_slice()
-                && fits(proof, machine)
+                && self.fits(proof, machine)
             {
                 return Ok(machine.clone());
             }
@@ -272,6 +283,9 @@ impl Lifecycle<'_> {
                 "Try again. If it stays, report it",
             ));
         };
+        if self.is_linked() {
+            self.mark_over_link(record, machine).await?;
+        }
         self.provider.mark_proved(&machine.id).await?;
         steps::reached("start.marked");
         self.keep(record, |server| {

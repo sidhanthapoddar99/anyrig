@@ -116,6 +116,9 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
         bytes,
         removed,
     } = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
+    if let Some(news) = host.news() {
+        output.note(&news);
+    }
     if let Body::Copy(copy) = record.body {
         sent.ended_at = copy.ended_at;
     }

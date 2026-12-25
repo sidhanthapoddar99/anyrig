@@ -107,6 +107,9 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         };
         host.run(&wanted, ends, &asked).await
     })?;
+    if let Some(news) = host.news().filter(|_| has_a_reader) {
+        output.note(&news);
+    }
     if output.json {
         let code = ran.exit_code;
         let Body::Run(run) = ran.record.body else {

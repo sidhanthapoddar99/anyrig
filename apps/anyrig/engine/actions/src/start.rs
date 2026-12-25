@@ -11,7 +11,8 @@ use anyrig_types::{
     money::Usd,
     record::{Body, Record},
     server::Capacity,
-    words::{clean, cost, price},
+    units,
+    words::{clean, cost},
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -66,6 +67,10 @@ pub struct Rented {
     pub server_type: String,
     pub capacity: Capacity,
     pub price_per_hour: Usd,
+    /// The price in words, with the units and their rate where the account pays in units.
+    pub price: String,
+    /// Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.
+    pub has_ssh: bool,
     /// When it ends by itself, as the server or its provider was read back to hold. Nothing for a plan.
     #[schemars(with = "Option<String>")]
     pub proved_end: Option<Timestamp>,
@@ -92,17 +97,23 @@ pub enum Outcome {
     /// Nothing was started. With an ID, the request key has this server already, and asking for it gives it
     /// back when it still runs.
     Planned,
-    /// It was started, ssh works on it, and it proved that it ends by itself.
+    /// It was started, it can be worked on, and it proved that it ends by itself.
     Started,
     /// The request key had this server already, and it still runs. Nothing was started.
     Reused,
 }
 
+/// What a person has to know before they start a server that no ssh reaches. Its end depends on a program on it, and
+/// that is less than an end which the provider itself holds.
+const LINKED: &str = "a small program on it ends it, and all that is on it is lost then, so pull what you need. If that \
+                      program dies while this computer is off, only the provider ends it. There is no shell on it, and \
+                      anyrig exec, push and pull work";
+
 /// How far a start is, for a person who waits.
 pub const fn says(progress: Progress) -> &'static str {
     match progress {
-        Progress::Made => "the server is made. Waiting until ssh works on it",
-        Progress::Answered => "ssh works. Asking the server to prove that it ends by itself",
+        Progress::Made => "the server is made. Waiting until it answers",
+        Progress::Answered => "it answers. Asking the server to prove that it ends by itself",
     }
 }
 
@@ -304,6 +315,8 @@ impl Rented {
             server_type: server.server_type,
             capacity: server.capacity,
             price_per_hour: server.price_per_hour,
+            price: units::price(server.price_per_hour, server.own_price.as_ref()),
+            has_ssh: !server.is_linked,
             proved_end: server.proved_end,
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
@@ -352,6 +365,9 @@ impl Rented {
                 .map(|file| ("Project file", file.clone())),
         );
         lines.extend(self.numbers(say));
+        if !self.has_ssh {
+            lines.push(("Good to know", LINKED.to_owned()));
+        }
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));
         }
@@ -363,7 +379,7 @@ impl Rented {
     pub(crate) fn numbers(&self, say: Say) -> Vec<Line> {
         let most = self.most_it_can_cost;
         let mut lines = vec![
-            ("Price", price(self.price_per_hour)),
+            ("Price", self.price.clone()),
             ("Ends by itself", self.view.when(self.reserved_end)),
             (
                 "Most it can cost",
@@ -418,7 +434,14 @@ impl Rented {
         let id = self.its_id();
         vec![
             ("ID", id.to_owned()),
-            ("Open a shell on it", format!("anyrig ssh {id}")),
+            if self.has_ssh {
+                ("Open a shell on it", format!("anyrig ssh {id}"))
+            } else {
+                (
+                    "Run a command on it",
+                    format!("anyrig exec {id} -- <command>"),
+                )
+            },
             ("End it sooner", format!("anyrig down {id}")),
         ]
     }

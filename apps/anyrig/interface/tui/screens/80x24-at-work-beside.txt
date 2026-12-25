@@ -20,5 +20,5 @@
 │ H  ▲1 │
 │ ?     │
 ╰───────╯
- ◐ Starting render-7 · Wait until ssh works on it
+ ◐ Starting render-7 · Wait until it answers
  Enter open   x end   Space pick   ↑↓ move   Tab next page   ? help   q quit

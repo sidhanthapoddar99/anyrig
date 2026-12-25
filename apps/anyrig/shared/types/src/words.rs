@@ -24,7 +24,7 @@ pub fn price(amount: Usd) -> String {
     format!("{amount}/h")
 }
 
-fn grouped(number: u64) -> String {
+pub(crate) fn grouped(number: u64) -> String {
     let digits = number.to_string();
     let mut out = String::new();
     for (at, digit) in digits.chars().enumerate() {

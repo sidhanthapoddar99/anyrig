@@ -7,7 +7,8 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::Record,
-    words::{clean, cost, price},
+    units,
+    words::{clean, cost},
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -34,6 +35,8 @@ pub struct Extended {
     #[schemars(with = "String")]
     pub new_end: Timestamp,
     pub price_per_hour: Usd,
+    /// The price in words, with the units and their rate where the account pays in units.
+    pub price: String,
     /// How much more is set aside for it.
     pub adds: Usd,
     /// The most it can cost until the new end, all that it has cost already included.
@@ -103,6 +106,7 @@ impl Extended {
             old_end: longer.old_end,
             new_end: proved.unwrap_or(server.reserved_end),
             price_per_hour: server.price_per_hour,
+            price: units::price(server.price_per_hour, server.own_price.as_ref()),
             adds: longer.adds,
             most_it_can_cost: longer.most,
             caps: longer.rooms.into_iter().map(CapLeft::from).collect(),
@@ -124,7 +128,7 @@ impl Extended {
         let mut lines = vec![
             ("Ends by itself", self.view.when(self.old_end)),
             ("New end", self.view.when(self.new_end)),
-            ("Price", price(self.price_per_hour)),
+            ("Price", self.price.clone()),
             ("It adds", cost(self.adds)),
             ("Most it can cost", cost(self.most_it_can_cost)),
         ];

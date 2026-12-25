@@ -115,6 +115,7 @@ pub(crate) fn accounts() -> Vec<Checked> {
             "The login may not do ec2:DescribeVolumes",
             "Give it the rights that this prints: anyrig status --policy aws",
         )],
+        sign_in: None,
     }]
 }
 

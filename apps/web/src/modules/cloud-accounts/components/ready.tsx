@@ -1,6 +1,7 @@
 import { Asked } from "@/components/asked";
 import { Badge } from "@/components/badge";
 import { Callout } from "@/components/callout";
+import { CopyText } from "@/components/copy-text";
 import { Part } from "@/components/page";
 import type { Checked } from "@/lib/api";
 import type { Look } from "@/lib/hooks/use-look";
@@ -40,6 +41,7 @@ export function Login({ one }: { one: Checked }) {
           ))}
         </ul>
       )}
+      {one.sign_in && <CopyText text={one.sign_in} what="the command that signs in" className="mt-2" />}
     </Callout>
   );
 }

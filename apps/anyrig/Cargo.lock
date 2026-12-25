@@ -103,6 +103,7 @@ dependencies = [
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
+ "base64",
  "jiff",
  "rustix",
  "schemars",
@@ -284,6 +285,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

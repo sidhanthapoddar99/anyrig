@@ -81,7 +81,7 @@ impl Access {
         let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
         let secret = secret.concat();
         let script = script::step(&secret, body);
-        self.begin(&secret, &script)
+        self.begin(&secret, &script, false)
             .await
             .map_err(|failed| self.refusal(failed))
     }
@@ -121,7 +121,7 @@ impl Access {
 }
 
 impl Session {
-    /// Waits until `ssh` has ended and both streams have. It says whether the script came to its end and all
+    /// Waits until what carries it has ended and both streams have. It says whether the script came to its end and all
     /// that it printed is here. Without that the connection broke.
     pub(crate) async fn ends(&mut self) -> bool {
         let (mut has_code, mut is_whole) = (false, true);
@@ -136,7 +136,7 @@ impl Session {
                     }
                     Event::At(_) | Event::NoFolder | Event::Moving => {}
                 },
-                _ = self.child.wait(), if !has_ended => has_ended = true,
+                _ = self.carrier.ends(), if !has_ended => has_ended = true,
             }
         }
         has_code && is_whole

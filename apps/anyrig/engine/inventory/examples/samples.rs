@@ -251,10 +251,13 @@ impl Samples<'_> {
                 Capacity::OnDemand
             },
             price_per_hour: price,
+            own_price: None,
             reserved_end: at(times.end),
             proved_end: proved.then(|| at(times.end)),
             started_at: Some(at(times.started)),
             gone_at: times.gone.map(at),
+            is_end_unknown: false,
+            is_linked: false,
             request: None,
         };
         let mut put = |minutes: i64, name: &str, body: Body| -> Result<RecordId, Refusal> {

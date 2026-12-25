@@ -58,6 +58,8 @@ export const checked = z.object({
   /** The type it was asked about. Nothing was started. */
   asked_about: maybe(z.string()),
   missing: z.array(refusal),
+  /** The command that signs in there, for a person at a terminal. No page starts a sign-in. */
+  sign_in: maybe(z.string()),
 });
 export type Checked = z.infer<typeof checked>;
 

@@ -8,10 +8,7 @@ use anyrig_inventory::{
     standing::Standing,
     view::{Problem, ServerView, Snapshot},
 };
-use anyrig_types::{
-    cause::Refusal,
-    words::{cost, price, span},
-};
+use anyrig_types::{cause::Refusal, words::span};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -143,9 +140,10 @@ fn row(server: &ServerView, now: Timestamp) -> [String; 10] {
         span(now.duration_since(server.begin())),
         left,
         server
-            .cost_so_far
-            .map_or_else(|| "not known".to_owned(), cost),
-        price(server.price_per_hour),
+            .cost
+            .clone()
+            .unwrap_or_else(|| "not known".to_owned()),
+        server.price.clone(),
         if server.mine {
             "this computer".to_owned()
         } else {

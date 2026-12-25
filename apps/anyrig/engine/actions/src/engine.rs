@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, path::Path};
 
-use anyrig_access::{Host, LIMITS};
+use anyrig_access::{Host, LIMITS, Reach};
 use anyrig_base::{
     clock::Clock,
     home::Home,
@@ -148,6 +148,7 @@ impl Engine {
             clock: &*self.clock,
             record,
             limits: LIMITS,
+            reach: Reach::of(|| self.provider(&record.account.provider, &record.account.profile)),
         }
     }
 

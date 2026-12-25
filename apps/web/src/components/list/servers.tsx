@@ -1,7 +1,7 @@
 import { useNow } from "@/lib/stores/clock";
 import type { Server } from "@/lib/api";
 import { useProviderTitle } from "@/lib/hooks/use-snapshot";
-import { money, price } from "@/lib/money";
+import { costOf, hourOf } from "@/lib/server-money";
 import { serverSays } from "@/lib/server-state";
 import { between } from "@/lib/time";
 import { Badge } from "../badge";
@@ -25,10 +25,10 @@ const name: Column<Server> = {
 const cost: Column<Server> = {
   head: "Cost so far",
   number: true,
-  cell: (server) => (server.cost_so_far === null ? NOT_KNOWN : money(server.cost_so_far)),
+  cell: costOf,
 };
 
-const hourly: Column<Server> = { head: "Per hour", number: true, cell: (server) => price(server.price_per_hour) };
+const hourly: Column<Server> = { head: "Per hour", number: true, cell: hourOf };
 
 function useWhere(): Column<Server>[] {
   const title = useProviderTitle();

@@ -66,6 +66,9 @@ pub(crate) fn run(pull: &Pull, output: Output) -> Result<(), Refusal> {
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.pull(fetch, &progress, &asked);
     let pulled = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
+    if let Some(news) = host.news() {
+        output.note(&news);
+    }
     let ended_at = match &pulled.record.body {
         Body::Copy(copy) => copy.ended_at,
         _ => None,

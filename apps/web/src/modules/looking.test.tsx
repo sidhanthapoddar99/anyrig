@@ -162,6 +162,7 @@ test("an account shows whether it is ready, what is missing and how to fix it", 
     may_start: false,
     asked_about: "t3.nano",
     missing: [lapsed],
+    sign_in: null,
   };
   const text = draw(<CloudAccounts page={page} />, home(), [[["accounts"], [checked]]]);
   expect(text).toContain("main: not ready The login opens account 123456789012.");

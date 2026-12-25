@@ -1,5 +1,6 @@
 //! The end of a server that has to end itself: a systemd timer on it, for one moment. The first boot sets it
-//! before ssh answers, and from then on it is read and moved over ssh. The server's half is `end.sh`.
+//! before ssh answers, and from then on it is read and moved over ssh. The server's half is `end.sh`. A
+//! machine without ssh has a small program of its own for this, see `link/end.rs`.
 //!
 //! Only what systemd itself says about the timer counts as a proof, and never what was sent there.
 
@@ -13,7 +14,7 @@ use jiff::Timestamp;
 pub use boot::boot;
 use look::Look;
 
-use crate::Access;
+use crate::{Access, Way};
 
 const SCRIPT: &str = include_str!("end.sh");
 
@@ -21,6 +22,9 @@ impl Access {
     /// When the server turns itself off. It has to hold exactly one timer, whole and waiting, and its clock has
     /// to be right. Anything else is a refusal that says what is wrong.
     pub async fn own_end(&self, clock: &dyn Clock) -> Result<Timestamp, Refusal> {
+        if let Way::Link(over) = &self.way {
+            return over.own_end(clock).await;
+        }
         let from = clock.now();
         let look = self.look_at_end().await?;
         look.end(from, clock.now()).map_err(not_proved)
@@ -29,6 +33,10 @@ impl Access {
     /// The same for a server whose end may just have been moved halfway. Of two timers the earlier one holds,
     /// so that one stays and the other is taken away.
     pub async fn settle_own_end(&self, clock: &dyn Clock) -> Result<Timestamp, Refusal> {
+        // Over a link the end stands in one file that is replaced as a whole, so there is no halfway.
+        if let Way::Link(over) = &self.way {
+            return over.own_end(clock).await;
+        }
         let from = clock.now();
         let look = self.look_at_end().await?;
         let end = look.end(from, clock.now());
@@ -42,6 +50,9 @@ impl Access {
     /// Gives the server a later end. Until systemd holds that one, the timer from before stays. Whether it was
     /// moved is for [`Access::own_end`] to say.
     pub async fn move_own_end(&self, end: Timestamp) -> Result<(), Refusal> {
+        if let Way::Link(over) = &self.way {
+            return over.move_end(end).await;
+        }
         let [second, words] = moment(end);
         self.end_step(&["move", &second, &words]).await.map(drop)
     }
@@ -65,7 +76,7 @@ fn moment(end: Timestamp) -> [String; 2] {
     [end.as_second().to_string(), words]
 }
 
-fn not_proved(why: impl std::fmt::Display) -> Refusal {
+pub(crate) fn not_proved(why: impl std::fmt::Display) -> Refusal {
     Refusal::new(
         Cause::EndNotProved,
         format!("The server does not prove that it ends by itself: {why}"),

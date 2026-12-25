@@ -1,7 +1,5 @@
 //! What is wrong, and how to fix it.
 
-use anyrig_types::words;
-
 use super::{Cx, View, refused};
 use crate::{
     theme::Role,
@@ -35,10 +33,7 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
                 id: Some(server.id.to_string()),
                 name: format!("See {}", anyrig_types::words::clean(&server.name)),
                 what: "",
-                value: ratatui::text::Line::styled(
-                    words::price(server.price_per_hour),
-                    cx.theme.style(Role::Dim),
-                ),
+                value: ratatui::text::Line::styled(server.price.clone(), cx.theme.style(Role::Dim)),
             }));
         }
         let title = format!("Problem {} of {all}", at + 1);

@@ -10,7 +10,10 @@ use std::{
     time::Duration,
 };
 
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+};
 use tokio::{
     process::Child,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
@@ -18,7 +21,8 @@ use tokio::{
 };
 
 use crate::{
-    Access,
+    Access, Way,
+    link::Follower,
     marks::{Marks, Part},
     script::GO,
     tools::{SSH, not_started},
@@ -54,19 +58,48 @@ pub(crate) enum Closed {
 
 /// A script that waits for the word to begin. Dropping this ends it.
 pub(crate) struct Session {
-    pub(crate) child: Child,
+    pub(crate) carrier: Carrier,
     pub(crate) events: UnboundedReceiver<Event>,
     /// The process of the script on the server.
     pub(crate) process: u32,
     input: Option<File>,
     out: Sender<Sink>,
     err: Sender<Sink>,
-    /// What `ssh` itself says. It never stands between the lines of the command.
-    log: Log,
+}
+
+/// What carries the three streams between here and the server.
+pub(crate) enum Carrier {
+    /// `ssh`, and what it says itself. That never stands between the lines of the command.
+    Ssh(Child, Log),
+    Link(Follower),
+}
+
+impl Carrier {
+    /// The code that the script ended with, by the word of whatever carried it. Nothing when the connection broke.
+    pub(crate) async fn ends(&mut self) -> Option<u8> {
+        match self {
+            Self::Ssh(child, _) => {
+                let code = child.wait().await.ok()?.code()?;
+                // `ssh` ends with this one itself when the connection broke.
+                u8::try_from(code).ok().filter(|code| *code != 255)
+            }
+            Self::Link(follower) => follower.ends().await,
+        }
+    }
+
+    fn said(&self) -> String {
+        match self {
+            Self::Ssh(_, log) => {
+                let bytes = std::fs::read(&log.0).unwrap_or_default();
+                String::from_utf8_lossy(&bytes).into_owned()
+            }
+            Self::Link(follower) => follower.said(),
+        }
+    }
 }
 
 /// A file that goes with its session.
-struct Log(PathBuf);
+pub(crate) struct Log(PathBuf);
 
 impl Drop for Log {
     fn drop(&mut self) {
@@ -92,7 +125,15 @@ enum Over {
 impl Access {
     /// Brings a script to the server, where it waits for the word to begin. Nothing of the command runs until
     /// then, so each connection that fails can be followed by the next.
-    pub(crate) async fn begin(&self, secret: &str, script: &str) -> Result<Session, Failed> {
+    pub(crate) async fn begin(
+        &self,
+        secret: &str,
+        script: &str,
+        is_command: bool,
+    ) -> Result<Session, Failed> {
+        if let Way::Link(over) = &self.way {
+            return self.begin_linked(over, secret, script, is_command).await;
+        }
         let begin = |over, most| self.begin_over(over, most, secret, script);
         let mut is_silent = false;
         if self.is_open() {
@@ -157,41 +198,9 @@ impl Access {
                 "The streams of ssh cannot be read: {e}"
             )))
         })?;
-        let (say, events) = unbounded_channel();
-        let marks = || Marks::new(secret);
-        let (out, err) = (channel(), channel());
-        let (from, also) = (streams.out, say.clone());
-        let marks_of_out = marks();
-        thread::spawn(move || copy(from, marks_of_out, &also, &out.1));
-        let (from, marks_of_err) = (streams.err, marks());
-        thread::spawn(move || copy(from, marks_of_err, &say, &err.1));
-        let mut session = Session {
-            child,
-            events,
-            process: 0,
-            input: Some(streams.input),
-            out: out.0,
-            err: err.0,
-            log,
-        };
-        match timeout(most, session.first()).await {
-            Err(_) => Err(Failed::Silent),
-            Ok(Some(Event::At(process))) => {
-                session.process = process;
-                Ok(session)
-            }
-            Ok(Some(Event::NoFolder)) => Err(Failed::ForGood(Refusal::new(
-                Cause::NoFolder,
-                format!(
-                    "The folder is not on server {}, or it cannot be entered, so nothing ran",
-                    self.server
-                ),
-                "Push the files again, or name a folder that is there with --cwd. Without / or ~ in front it \
-                 begins in the folder of the last push",
-            ))),
-            Ok(Some(Event::Moving)) => Err(Failed::Moving),
-            Ok(_) => Err(Failed::Broken(self.said(&name))),
-        }
+        Session::over(streams, Carrier::Ssh(child, log), secret)
+            .waits(&self.server, most)
+            .await
     }
 }
 
@@ -201,13 +210,54 @@ pub(crate) enum Failed {
     ForGood(Refusal),
     /// Nothing ran, because files are being put into place there.
     Moving,
-    /// `ssh` ended, and said this.
+    /// What carried it ended, and said this.
     Broken(String),
     /// Nothing came in time.
     Silent,
 }
 
 impl Session {
+    /// A script whose streams are carried by this one.
+    pub(crate) fn over(streams: Streams, carrier: Carrier, secret: &str) -> Self {
+        let (say, events) = unbounded_channel();
+        let marks = || Marks::new(secret);
+        let (out, err) = (channel(), channel());
+        let (from, also) = (streams.out, say.clone());
+        let marks_of_out = marks();
+        thread::spawn(move || copy(from, marks_of_out, &also, &out.1));
+        let (from, marks_of_err) = (streams.err, marks());
+        thread::spawn(move || copy(from, marks_of_err, &say, &err.1));
+        Self {
+            carrier,
+            events,
+            process: 0,
+            input: Some(streams.input),
+            out: out.0,
+            err: err.0,
+        }
+    }
+
+    /// Gives the script once it waits for the word to begin, or why it does not.
+    pub(crate) async fn waits(mut self, server: &RecordId, most: Duration) -> Result<Self, Failed> {
+        match timeout(most, self.first()).await {
+            Err(_) => Err(Failed::Silent),
+            Ok(Some(Event::At(process))) => {
+                self.process = process;
+                Ok(self)
+            }
+            Ok(Some(Event::NoFolder)) => Err(Failed::ForGood(Refusal::new(
+                Cause::NoFolder,
+                format!(
+                    "The folder is not on server {server}, or it cannot be entered, so nothing ran"
+                ),
+                "Push the files again, or name a folder that is there with --cwd. Without / or ~ in front it \
+                 begins in the folder of the last push",
+            ))),
+            Ok(Some(Event::Moving)) => Err(Failed::Moving),
+            Ok(_) => Err(Failed::Broken(self.said())),
+        }
+    }
+
     /// The first thing that the script says, or nothing when both streams end before.
     async fn first(&mut self) -> Option<Event> {
         while let Some(event) = self.events.recv().await {
@@ -240,15 +290,15 @@ impl Session {
     }
 
     pub(crate) fn said(&self) -> String {
-        let bytes = std::fs::read(&self.log.0).unwrap_or_default();
-        String::from_utf8_lossy(&bytes).into_owned()
+        self.carrier.said()
     }
 }
 
-struct Streams {
-    input: File,
-    out: File,
-    err: File,
+/// The ends of the three streams on this side.
+pub(crate) struct Streams {
+    pub(crate) input: File,
+    pub(crate) out: File,
+    pub(crate) err: File,
 }
 
 fn streams(child: &mut Child) -> io::Result<Streams> {

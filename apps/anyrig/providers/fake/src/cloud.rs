@@ -5,13 +5,15 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::{DISK_PRICE, Held, Operation, Trouble, doors::Door, trouble::lost_answer, types};
+use crate::{
+    DISK_PRICE, Held, Operation, Trouble, doors::Door, linked, trouble::lost_answer, types,
+};
 
 mod others;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Server {
-    id: String,
+    pub(crate) id: String,
     account_id: String,
     tag: Option<RecordId>,
     /// False when somebody else started it.
@@ -21,8 +23,8 @@ pub(crate) struct Server {
     disks: Vec<String>,
     started_at: Timestamp,
     visible_at: Timestamp,
-    end: Option<Timestamp>,
-    gone_at: Option<Timestamp>,
+    pub(crate) end: Option<Timestamp>,
+    pub(crate) gone_at: Option<Timestamp>,
     /// When its own disk was deleted, which can be after the server ended.
     disk_gone_at: Option<Timestamp>,
     /// Where it answers ssh.
@@ -34,6 +36,9 @@ pub(crate) struct Server {
     /// The end that its start asked for.
     #[serde(default)]
     planned_end: Option<Timestamp>,
+    /// No ssh reaches it. Then its ID is made out of its tag, and nobody says when it started.
+    #[serde(default)]
+    pub(crate) is_linked: bool,
 }
 
 impl Server {
@@ -44,7 +49,7 @@ impl Server {
             pending: self.pending,
             // The disk it was started with. Others were attached later.
             parts: self.disks.first().cloned().into_iter().collect(),
-            started_at: Some(self.started_at),
+            started_at: (!self.is_linked).then_some(self.started_at),
             price_per_hour: None,
         }
     }
@@ -84,6 +89,21 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    /// No ssh reaches its machines, and they are worked on over a link.
+    #[serde(default)]
+    pub(crate) is_linked: bool,
+    /// Nobody says what its units are worth.
+    #[serde(default)]
+    pub(crate) hides_worth: bool,
+    /// Nobody has signed in yet.
+    #[serde(default)]
+    pub(crate) asks_for_login: bool,
+    /// At once, in an hour, in a day, and the longest in hours.
+    #[serde(default)]
+    pub(crate) limits: [Option<u32>; 4],
+    /// A start that the cloud has not finished with.
+    #[serde(default)]
+    pub(crate) is_start_open: bool,
 }
 
 impl Cloud {
@@ -104,6 +124,11 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            is_linked: false,
+            hides_worth: false,
+            asks_for_login: false,
+            limits: [None; 4],
+            is_start_open: false,
         }
     }
 
@@ -137,12 +162,16 @@ impl Cloud {
 
     pub(crate) fn start(&mut self, order: &Order, trouble: Option<Trouble>) -> Machine {
         self.starts += 1;
-        let (id, disk) = (self.new_id("server"), self.new_disk());
+        let (mut id, disk) = (self.new_id("server"), self.new_disk());
+        if self.is_linked {
+            id = linked::id_of(&order.tag);
+        }
         let late = match trouble {
             Some(Trouble::ShowsUpLate { minutes }) => SignedDuration::from_mins(minutes.into()),
             _ => SignedDuration::ZERO,
         };
-        let door = (trouble != Some(Trouble::NoAddress)).then(|| self.free_door());
+        let has_door = trouble != Some(Trouble::NoAddress) && !self.is_linked;
+        let door = has_door.then(|| self.free_door());
         if let Some(Some(door)) = &door {
             door.open(&order.boot, trouble);
         }
@@ -156,17 +185,24 @@ impl Cloud {
             disks: vec![disk],
             started_at: self.now,
             visible_at: self.now + late,
-            end: (trouble != Some(Trouble::NoTimer)).then_some(order.end),
+            // On a linked one only a program inside knows the end.
+            end: (trouble != Some(Trouble::NoTimer) && !self.is_linked).then_some(order.end),
             gone_at: None,
             disk_gone_at: None,
             door: door.flatten(),
             server_type: order.server_type.clone(),
             project: order.project.clone(),
             planned_end: Some(order.end),
+            is_linked: self.is_linked,
         };
         let machine = server.machine();
         self.servers.push(server);
         machine
+    }
+
+    /// Every machine that no ssh reaches.
+    pub(crate) fn linked(&mut self) -> impl Iterator<Item = &mut Server> {
+        self.servers.iter_mut().filter(|server| server.is_linked)
     }
 
     /// The servers of the open account that run and can be seen now.

@@ -6,8 +6,8 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    down::Down, exec::Exec, extend::Extend, history::History, login::Login, ps::Ps, pull::Pull,
+    push::Push, ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -50,6 +50,8 @@ pub(crate) enum Command {
     History(History),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
+    /// Sign in at a provider, with its own program, in this terminal. anyrig never sees or keeps the login
+    Login(Login),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
     /// Look at the settings

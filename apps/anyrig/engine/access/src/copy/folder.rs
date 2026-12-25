@@ -81,7 +81,7 @@ impl Host<'_> {
         copy: &Copy,
         turn: Option<&Lock>,
     ) -> Result<bool, Refusal> {
-        let access = self.access();
+        let access = self.access().await?;
         let is_whole = loop {
             let said = access
                 .step(&place::has_arrived(&copy.to, &record.id))

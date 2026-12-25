@@ -130,12 +130,10 @@ impl Lifecycle<'_> {
             return self.is_gone(&proof.server, &made.id, &made.parts).await;
         }
         let is_late = self.clock.now() > proof.asked_end;
+        let (tag, region) = (&proof.server, &proof.region);
         Ok(is_late
-            && self
-                .provider
-                .find(&proof.server, &proof.region)
-                .await?
-                .is_empty())
+            && self.provider.find(tag, region).await?.is_empty()
+            && !self.provider.may_still_come(tag, region).await?)
     }
 
     async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
@@ -173,7 +171,7 @@ impl Lifecycle<'_> {
                 let is_moved = proved
                     .is_none_or(|end| reserved.duration_since(end) >= SignedDuration::from_secs(1));
                 if is_moved {
-                    // An extend stopped halfway. The server knows which end it holds.
+                    // An extend stopped halfway, or could not say which end holds. The server knows it.
                     let made = Made {
                         id,
                         provider_id: &provider_id,
@@ -181,6 +179,10 @@ impl Lifecycle<'_> {
                     };
                     let end = self.settled_end(made).await?;
                     let end = end.filter(|end| *end <= reserved);
+                    if let Some(end) = end.filter(|_| self.is_linked()) {
+                        self.settle_reservation(&mut record, end)?;
+                        return Ok(Outcome::Fine);
+                    }
                     self.keep(&mut record, |server| {
                         server.proved_end = end.or(server.proved_end)
                     })?;

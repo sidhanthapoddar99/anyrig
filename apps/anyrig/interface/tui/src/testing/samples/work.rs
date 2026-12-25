@@ -98,7 +98,7 @@ pub(crate) fn job(state: State) -> Job {
     };
     let steps = [
         ("Ask the provider for the server", StepState::Done),
-        ("Wait until ssh works on it", second),
+        ("Wait until it answers", second),
         (
             "Let the server prove that it ends by itself",
             StepState::ToDo,

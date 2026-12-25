@@ -68,7 +68,6 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
         }
         _ => Cell::number(words::span(left), seconds, Role::Text),
     };
-    let price = server.price_per_hour;
     Entry {
         id: server.id.to_string(),
         cells: vec![
@@ -81,7 +80,11 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
             Cell::number(words::span(age), age.as_secs(), Role::Text),
             left,
             cost_cell(server.cost_so_far),
-            Cell::number(words::price(price), price.micros(), Role::Dim),
+            Cell::number(
+                server.price.clone(),
+                server.price_per_hour.micros(),
+                Role::Dim,
+            ),
         ],
         also: also(server),
     }

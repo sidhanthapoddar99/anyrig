@@ -21,7 +21,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Access, Host,
+    Access, Host, Way,
     copy::{Stands, from_the_last, place},
     script::{self, ALL_GONE},
     session::{Closed, Event, Failed, Session, Sink},
@@ -95,7 +95,7 @@ impl Host<'_> {
         self.end()?;
         self.settle_runs()?;
         let mut record = self.plan(wanted)?;
-        let access = self.access();
+        let access = self.access().await?;
         let begun = self.begin_run(&access, wanted, &record.id);
         let (mut session, runs_in) = tokio::select! {
             begun = begun => begun?,
@@ -169,7 +169,7 @@ impl Host<'_> {
             let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
             let secret = secret.concat();
             let script = script::run(&secret, id, wanted.command, folder.as_deref(), places)?;
-            match access.begin(&secret, &script).await {
+            match access.begin(&secret, &script, true).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
                 Err(failed) => return Err(access.refusal(failed)),
@@ -316,10 +316,10 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
     let process = session.process;
     let mut has_no_reader = false;
     let mut stopping: Option<Pin<Box<dyn Future<Output = Stopped> + '_>>> = None;
-    let (mut ssh, mut open_streams) = (None, 2);
+    let (mut carried, mut open_streams) = (None, 2);
     let mut asks = 0;
     let mut most: Option<tokio::time::Instant> = None;
-    while ssh.is_none() || open_streams > 0 || stopping.is_some() {
+    while carried.is_none() || open_streams > 0 || stopping.is_some() {
         let stop = async {
             match &mut stopping {
                 Some(stop) => stop.await,
@@ -342,7 +342,7 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
                 }
                 Event::At(_) | Event::NoFolder | Event::Moving => {}
             },
-            status = session.child.wait(), if ssh.is_none() => ssh = Some(status.ok()),
+            code = session.carrier.ends(), if carried.is_none() => carried = Some(code),
             () = asked.reaches(asks + 1) => {
                 asks += 1;
                 if asks == 1 {
@@ -366,11 +366,8 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
         }
     }
     if has_no_reader && seen.code.is_none() {
-        // The mark with the code had nobody to go to either. `ssh` still ends with the same code, and with
-        // 255 when the connection broke.
-        let code = ssh.flatten().and_then(|status| status.code());
-        let code = code.and_then(|code| u8::try_from(code).ok());
-        seen.code = code.filter(|code| *code != 255);
+        // The mark with the code had nobody to go to either. What carried the script still knows it.
+        seen.code = carried.flatten();
     }
     seen.said = session.said();
     seen
@@ -378,19 +375,30 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
 
 impl Access {
     async fn stop(&self, process: u32, run: &RecordId) -> Stopped {
-        let mut command = self.ssh();
-        Self::remote(&mut command, &script::stop(process, run, self.limits.stop));
+        let script = script::stop(process, run, self.limits.stop);
         // The script counts in whole seconds, and takes a few more when it has to kill.
         let most = self.limits.connect + self.limits.stop * 2 + Duration::from_secs(5);
         let unknown = |why: &str| Stopped::Left(why.to_owned());
-        match tools::run(command, most).await {
-            Ok(done) if done.is_good => match done.out.trim() {
+        match self.aside(&script, most).await {
+            Some(said) => match said.trim() {
                 ALL_GONE => Stopped::AllGone,
                 "unknown" | "" => unknown("the server cannot say what is left of it"),
                 left => Stopped::Left(format!("these of its processes are left: {left}")),
             },
-            _ => unknown("the server gave no answer"),
+            None => unknown("the server gave no answer"),
         }
+    }
+
+    /// Runs a short script beside what runs there already, and gives what it printed. Nothing when it did not come
+    /// to its end in this time.
+    async fn aside(&self, script: &str, most: Duration) -> Option<String> {
+        if let Way::Link(over) = &self.way {
+            return self.linked_aside(over, script, most).await.ok();
+        }
+        let mut command = self.ssh();
+        Self::remote(&mut command, script);
+        let done = tools::run(command, most).await.ok()?;
+        done.is_good.then_some(done.out)
     }
 }
 

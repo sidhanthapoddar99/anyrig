@@ -27,7 +27,7 @@ use crate::{
 
 pub(super) const START_STEPS: [&str; 3] = [
     "Ask the provider for the server",
-    "Wait until ssh works on it",
+    "Wait until it answers",
     "Let the server prove that it ends by itself",
 ];
 pub(super) const EXTEND_STEPS: [&str; 1] =

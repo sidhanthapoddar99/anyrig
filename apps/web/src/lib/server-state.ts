@@ -25,7 +25,13 @@ export function serverSays(server: Server, now: number): ServerSays {
   const end = endOf(server);
   switch (server.state) {
     case "gone":
-      return { label: "Gone", tone: "plain", means: null };
+      return server.is_end_unknown
+        ? {
+            label: "Ended, time not known",
+            tone: "plain",
+            means: "Nobody saw it end at its time, so its cost is the most that it can be.",
+          }
+        : { label: "Gone", tone: "plain", means: null };
     case "ending":
       return {
         label: "Ending",

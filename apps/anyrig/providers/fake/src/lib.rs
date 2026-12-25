@@ -9,6 +9,8 @@
 mod cloud;
 mod doors;
 mod inside;
+mod link;
+mod linked;
 mod provider;
 mod trouble;
 mod types;
@@ -23,6 +25,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
 pub use doors::{Doors, PROMPT};
+pub use linked::{UNIT, UNITS};
 pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
@@ -98,6 +101,7 @@ impl Fake {
 
     fn save(&self, cloud: &Cloud) {
         Doors::tell_time(&self.doors(), cloud.now.as_second());
+        link::tell_time(&self.machines(), cloud.now.as_second());
         let text = serde_json::to_vec_pretty(cloud).expect("the fake cloud is JSON");
         files::write_private(&self.file, &text).expect("the fake cloud can be written");
     }
@@ -108,9 +112,13 @@ impl Fake {
         let bytes = files::read_private(&self.file)
             .expect("the fake cloud can be read")
             .expect("it exists");
-        let mut cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+        let mut cloud: Cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+        // A machine can have ended itself since the last call.
+        cloud.look_at_machines(&self.machines());
         let result = act(&mut cloud);
+        cloud.look_at_machines(&self.machines());
         cloud.settle();
+        cloud.shut_machines(&self.machines());
         self.save(&cloud);
         result
     }

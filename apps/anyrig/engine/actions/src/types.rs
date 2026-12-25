@@ -4,14 +4,15 @@ use std::time::Duration;
 
 use anyrig_base::home::Home;
 use anyrig_config::Config;
-use anyrig_lifecycle::Lifecycle;
-use anyrig_provider_contract::Offer;
+use anyrig_lifecycle::{Lifecycle, offers};
+use anyrig_provider_contract::{Amount, Offer};
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
     server::Capacity,
     specs::Specs,
-    words::{price, span},
+    units::{self, OwnPrice, Rate},
+    words::span,
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -99,7 +100,25 @@ impl Offered {
             server_type: offer.server_type,
             capacity: offer.capacity,
             price_per_hour: offer.price_per_hour,
-            price: price(offer.price_per_hour),
+            price: match &offer.more.own_price {
+                Some(Amount::Units {
+                    name,
+                    thousandths,
+                    worth,
+                }) => {
+                    let own = OwnPrice {
+                        unit: name.clone(),
+                        thousandths_per_hour: *thousandths,
+                        rate: worth.as_ref().map(|worth| Rate {
+                            each: worth.each,
+                            from: worth.from.clone(),
+                            as_of: worth.as_of,
+                        }),
+                    };
+                    units::price(offer.price_per_hour, Some(&own))
+                }
+                _ => units::price(offer.price_per_hour, None),
+            },
             has: Has {
                 cpus: offer.specs.cpus_text(),
                 memory: offer.specs.memory_text(),
@@ -169,6 +188,7 @@ pub fn list(
             (providers.title)(&account.provider)
         );
         let (home, account, name) = (home.clone(), (*account).clone(), (*name).clone());
+        let config = config.clone();
         let ask: Ask<Vec<Offer>> = Box::new(move || {
             let region = region.ok_or_else(|| {
                 Refusal::new(
@@ -178,7 +198,7 @@ pub fn list(
                 )
             })?;
             let provider = (providers.open)(&account.provider, &account.profile, home.root())?;
-            run(async { Ok(provider.offers(&region).await?) })
+            run(async { Ok(offers(&*provider, &region, &config).await?) })
         });
         (whom, ask)
     });
@@ -232,7 +252,7 @@ pub struct Wish<'a> {
 /// The cheapest type that certainly has all of it. When the request key has a server already, and that one has
 /// it too, it is that server's type, so that a request that comes again is the same request.
 pub async fn cheapest(life: &Lifecycle<'_>, wish: Wish<'_>) -> Result<String, Refusal> {
-    let mut offers = life.provider.offers(wish.region).await?;
+    let mut offers = offers(life.provider, wish.region, life.config).await?;
     let known = offers.len();
     offers.retain(|offer| {
         offer.capacity == wish.capacity && wish.need.fits(&offer.specs, offer.price_per_hour)
