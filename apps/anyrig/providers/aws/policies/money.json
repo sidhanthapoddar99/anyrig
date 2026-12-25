@@ -1,0 +1,11 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadTheBillAndTheCredits",
+      "Effect": "Allow",
+      "Action": ["billing:GetCredits", "ce:GetCostAndUsage", "ce:ListCostAllocationTags"],
+      "Resource": "*"
+    }
+  ]
+}

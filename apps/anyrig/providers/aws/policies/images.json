@@ -1,0 +1,39 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SeeWhatIsKept",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeImages", "ec2:DescribeSnapshots"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "KeepOnlyOwnServers",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateImage", "ec2:CreateSnapshot"],
+      "Resource": ["arn:aws:ec2:*:*:instance/*", "arn:aws:ec2:*:*:volume/*"],
+      "Condition": { "StringLike": { "aws:ResourceTag/anyrig-server": "rec_*" } }
+    },
+    {
+      "Sid": "KeepOnlyWithTheTag",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateImage", "ec2:CreateSnapshot"],
+      "Resource": ["arn:aws:ec2:*::image/*", "arn:aws:ec2:*::snapshot/*"],
+      "Condition": { "StringLike": { "aws:RequestTag/anyrig-kept": "rec_*" } }
+    },
+    {
+      "Sid": "TagWhatIsKept",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": ["arn:aws:ec2:*::image/*", "arn:aws:ec2:*::snapshot/*"],
+      "Condition": { "StringEquals": { "ec2:CreateAction": ["CreateImage", "CreateSnapshot"] } }
+    },
+    {
+      "Sid": "DeleteOnlyWithTheTag",
+      "Effect": "Allow",
+      "Action": ["ec2:DeleteSnapshot", "ec2:DeregisterImage"],
+      "Resource": ["arn:aws:ec2:*::image/*", "arn:aws:ec2:*::snapshot/*"],
+      "Condition": { "StringLike": { "aws:ResourceTag/anyrig-kept": "rec_*" } }
+    }
+  ]
+}

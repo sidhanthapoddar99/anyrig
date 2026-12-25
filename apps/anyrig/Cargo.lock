@@ -158,22 +158,18 @@ name = "anyrig-aws"
 version = "0.0.0"
 dependencies = [
  "anyrig-base",
+ "anyrig-http",
  "anyrig-provider-contract",
  "anyrig-types",
  "async-trait",
  "base64",
- "http-body-util",
- "hyper",
- "hyper-util",
  "jiff",
  "ring",
  "roxmltree",
- "rustls-native-certs",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
- "tokio-rustls",
 ]
 
 [[package]]
@@ -183,6 +179,7 @@ dependencies = [
  "anyrig-aws",
  "anyrig-base",
  "anyrig-fake",
+ "anyrig-http",
  "anyrig-provider-contract",
  "anyrig-types",
  "async-trait",

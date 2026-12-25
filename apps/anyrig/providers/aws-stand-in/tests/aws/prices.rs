@@ -87,7 +87,7 @@ async fn the_list_is_kept_for_a_day_and_no_longer() {
         "",
         "{}",
         &whole[..whole.len() / 2],
-        &whole.replace("\"version\":2", "\"version\":1"),
+        &whole.replace("\"version\":3", "\"version\":1"),
     ] {
         let before = rig.times(LIST);
         fs::write(&file, broken).expect("written");

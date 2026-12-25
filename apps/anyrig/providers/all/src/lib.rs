@@ -66,11 +66,19 @@ pub const fn is_tried(_name: &str) -> bool {
     false
 }
 
-/// The rights that a login needs at a provider, as that provider takes them, and no more than those.
+/// The rights that a login needs at a provider, as that provider takes them, and no more than those. What it needs
+/// for a further part comes under the name of that part, such as `aws/buckets`.
 pub fn policy(name: &str) -> Option<&'static str> {
     #[cfg(feature = "aws")]
-    if name == anyrig_aws::NAME {
-        return Some(anyrig_aws::POLICY);
+    {
+        if name == anyrig_aws::NAME {
+            return Some(anyrig_aws::POLICY);
+        }
+        if let Some((anyrig_aws::NAME, part)) = name.split_once('/') {
+            let mut parts = anyrig_aws::POLICIES.iter();
+            let found = parts.find(|(name, _, _)| *name == part);
+            return found.map(|(_, _, policy)| *policy);
+        }
     }
     let _ = name;
     None
@@ -103,7 +111,7 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
         return Ok(Box::new(anyrig_aws::Aws::new(anyrig_aws::Settings {
             profile: profile.to_owned(),
             logins: None,
-            place: anyrig_aws::Place::Aws,
+            place: anyrig_http::Place::Real,
             prices: home.join("prices"),
             renewing: home.join("locks").join("aws-sign-in.lock"),
             clock: clock(home),

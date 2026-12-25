@@ -36,9 +36,11 @@ These bind every agent on every change.
 - Several accounts are asked at once through `engine/actions/src/ask.rs`, each with a limit, because one silent provider would hold up all. Only questions go that way, never a change, because nobody hears how a late one went.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
-- `providers/aws/` writes and signs its own requests, because the official SDK makes the program five times as large and its first build twenty times as slow.
+- `providers/aws/` signs its own requests and sends them through `shared/http/`, because the official SDK makes the program five times as large and its first build twenty times as slow.
 - The feature `aws`, off by default, builds that provider in. It stays off until a run on a real account has proved it. The tests turn on its feature `only-here`, with which it reaches no address but 127.0.0.1 and takes a login only from files that are named. A release build with `only-here` does not compile.
-- `providers/aws/policy.json` holds the rights that a login needs. A test fails when a call needs one more or one less.
+- `providers/aws/policy.json` holds the rights that a login needs to start and end servers. A test fails when a call needs one more or one less. Each further part has a file of its own in `providers/aws/policies/`, because a login should not be able to do what nobody uses.
+- `providers/aws/` never buys, never shares what is kept and never changes the account. A test reads its source for the names of such calls.
+- `providers/aws/` asks only buckets whose name anyrig made, because the name holds the record, the account and the region, and nobody else can take one like it.
 - Only tests use `providers/aws-stand-in/`. It answers as AWS documents it, and the engine's own tests run over it a second time.
 - Only tests use `providers/fake/`. It never ships in a release. `cargo test` builds the program with it and with the step points, through the dev-dependencies of `interface/cli/`; `cargo build` never does. A home with a fake cloud in it runs on that cloud's clock, because the fake decides by it whether a server has ended.
 - A command that costs money or ends a server shows first what it would do, with the numbers of `engine/caps/`, and only `y` goes on. `--yes` and `--json` go on without a question, because a program has nobody to answer. Without a terminal and without either it refuses, because no answer is no yes.

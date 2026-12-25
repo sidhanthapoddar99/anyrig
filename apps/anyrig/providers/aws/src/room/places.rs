@@ -1,0 +1,41 @@
+//! Where each region of AWS is. AWS names a city or an area and no address, so these are the places that it names, and
+//! for an area its largest city. They serve to find a near region and nothing else. A new region has no place until
+//! it stands here.
+
+/// The region, its place, its country, and degrees north and east in thousandths.
+pub(super) const PLACES: [(&str, &str, &str, (i32, i32)); 34] = [
+    ("af-south-1", "Cape Town", "ZA", (-33_925, 18_424)),
+    ("ap-east-1", "Hong Kong", "HK", (22_320, 114_169)),
+    ("ap-east-2", "Taipei", "TW", (25_033, 121_565)),
+    ("ap-northeast-1", "Tokyo", "JP", (35_690, 139_692)),
+    ("ap-northeast-2", "Seoul", "KR", (37_567, 126_978)),
+    ("ap-northeast-3", "Osaka", "JP", (34_694, 135_502)),
+    ("ap-south-1", "Mumbai", "IN", (19_076, 72_878)),
+    ("ap-south-2", "Hyderabad", "IN", (17_385, 78_487)),
+    ("ap-southeast-1", "Singapore", "SG", (1_352, 103_820)),
+    ("ap-southeast-2", "Sydney", "AU", (-33_869, 151_209)),
+    ("ap-southeast-3", "Jakarta", "ID", (-6_208, 106_846)),
+    ("ap-southeast-4", "Melbourne", "AU", (-37_814, 144_963)),
+    ("ap-southeast-5", "Malaysia", "MY", (3_139, 101_687)),
+    ("ap-southeast-6", "New Zealand", "NZ", (-36_851, 174_764)),
+    ("ap-southeast-7", "Thailand", "TH", (13_756, 100_502)),
+    ("ca-central-1", "Montreal", "CA", (45_502, -73_567)),
+    ("ca-west-1", "Calgary", "CA", (51_045, -114_072)),
+    ("eu-central-1", "Frankfurt", "DE", (50_110, 8_682)),
+    ("eu-central-2", "Zurich", "CH", (47_377, 8_542)),
+    ("eu-north-1", "Stockholm", "SE", (59_329, 18_069)),
+    ("eu-south-1", "Milan", "IT", (45_464, 9_190)),
+    ("eu-south-2", "Spain", "ES", (41_649, -889)),
+    ("eu-west-1", "Ireland", "IE", (53_350, -6_260)),
+    ("eu-west-2", "London", "GB", (51_507, -128)),
+    ("eu-west-3", "Paris", "FR", (48_857, 2_352)),
+    ("il-central-1", "Tel Aviv", "IL", (32_085, 34_782)),
+    ("me-central-1", "UAE", "AE", (25_205, 55_271)),
+    ("me-south-1", "Bahrain", "BH", (26_223, 50_587)),
+    ("mx-central-1", "Mexico", "MX", (20_589, -100_390)),
+    ("sa-east-1", "São Paulo", "BR", (-23_551, -46_633)),
+    ("us-east-1", "N. Virginia", "US", (39_044, -77_487)),
+    ("us-east-2", "Ohio", "US", (39_961, -82_999)),
+    ("us-west-1", "N. California", "US", (37_775, -122_419)),
+    ("us-west-2", "Oregon", "US", (45_840, -119_700)),
+];

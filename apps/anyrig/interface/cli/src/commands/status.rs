@@ -23,7 +23,8 @@ pub(crate) struct Status {
     /// Ask no provider, and show only what this computer knows
     #[arg(long, conflicts_with = "policy")]
     offline: bool,
-    /// Print the smallest set of rights that anyrig needs at this provider, such as aws
+    /// Print the smallest set of rights that anyrig needs at this provider, such as aws, or for one more part of
+    /// it, such as aws/buckets
     #[arg(long, value_name = "PROVIDER")]
     policy: Option<String>,
 }
@@ -88,14 +89,16 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
 }
 
 fn rights(provider: &str, output: Output) -> Result<(), Refusal> {
-    if !PROVIDERS.names.contains(&provider) {
+    // A further part of a provider's rights stands behind its name, such as `aws/buckets`.
+    let name = provider.split('/').next().unwrap_or(provider);
+    if !PROVIDERS.names.contains(&name) {
         return Err(Refusal::new(
             Cause::Usage,
             format!("anyrig knows no provider called {provider}"),
             format!("Use one of: {}", PROVIDERS.names.join(", ")),
         ));
     }
-    let title = (PROVIDERS.title)(provider);
+    let title = (PROVIDERS.title)(name);
     let policy = (PROVIDERS.policy)(provider).ok_or_else(|| {
         Refusal::new(
             Cause::Unsupported,
