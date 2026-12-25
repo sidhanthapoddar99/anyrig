@@ -2,12 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use anyrig_provider_contract::{Failure, Machine, Order};
+use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::{DISK_PRICE, Held, Operation, Trouble, doors::Door, trouble::lost_answer, types};
+use crate::{
+    DISK_PRICE, Held, Limits, Operation, Trouble, doors::Door, trouble::lost_answer, types,
+};
 
 mod others;
 
@@ -95,6 +97,12 @@ pub(crate) struct Cloud {
     /// Whoever asks whether one of these servers is gone never hears a word.
     #[serde(default)]
     pub(crate) quiet: Vec<String>,
+    /// Which ends it holds, where it does not hold every one.
+    #[serde(default)]
+    pub(crate) limits: Option<Limits>,
+    /// It says what a disk that stays costs in an hour.
+    #[serde(default)]
+    pub(crate) tells_after_end: bool,
 }
 
 impl Cloud {
@@ -118,6 +126,8 @@ impl Cloud {
             crowd: 0,
             calls: None,
             quiet: Vec::new(),
+            limits: None,
+            tells_after_end: false,
         }
     }
 
@@ -156,7 +166,15 @@ impl Cloud {
         disk
     }
 
-    pub(crate) fn start(&mut self, order: &Order, trouble: Option<Trouble>) -> Machine {
+    pub(crate) fn start(
+        &mut self,
+        order: &Order,
+        trouble: Option<Trouble>,
+    ) -> Result<Machine, Failure> {
+        let end = match &self.limits {
+            Some(limits) => limits.first(self.now, order.end)?,
+            None => order.end,
+        };
         self.starts += 1;
         let (id, disk) = (self.new_id("server"), self.new_disk());
         let late = match trouble {
@@ -177,7 +195,7 @@ impl Cloud {
             disks: vec![disk],
             started_at: self.now,
             visible_at: self.now + late,
-            end: (trouble != Some(Trouble::NoTimer)).then_some(order.end),
+            end: (trouble != Some(Trouble::NoTimer)).then_some(end),
             gone_at: None,
             disk_gone_at: None,
             door: door.flatten(),
@@ -187,7 +205,13 @@ impl Cloud {
         };
         let machine = server.machine();
         self.servers.push(server);
-        machine
+        if let Some(Trouble::TakenBack { minutes }) = trouble {
+            self.now += SignedDuration::from_mins(minutes.into());
+            self.end(&machine.id, &machine.parts, None);
+            let why = "fake: the server ran, and it was taken back";
+            return Err(Failure::new(FailureKind::NoCapacity, why).after_it_ran());
+        }
+        Ok(machine)
     }
 
     /// The servers of the open account that run and can be seen now.
@@ -272,10 +296,15 @@ impl Cloud {
             .find(|s| s.id == id && s.gone_at.is_none() && s.account_id == account)
     }
 
-    pub(crate) fn move_end(&mut self, id: &str, end: Timestamp) {
+    pub(crate) fn move_end(&mut self, id: &str, end: Timestamp) -> Result<(), Failure> {
+        let (now, limits) = (self.now, self.limits);
         if let Some(server) = self.running(id) {
-            server.end = Some(end);
+            server.end = Some(match (limits, server.end) {
+                (Some(limits), Some(old)) => limits.later(now, old, end)?,
+                _ => end,
+            });
         }
+        Ok(())
     }
 
     pub(crate) fn break_timer(&mut self, id: &str) {

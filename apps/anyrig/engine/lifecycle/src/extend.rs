@@ -34,7 +34,7 @@ impl Lifecycle<'_> {
     /// Says what a later end would take, and refuses what [`Lifecycle::extend`] would refuse without asking
     /// the provider. It writes nothing.
     pub fn quote_extension(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
-        let (record, _) = self.in_use(id, end)?;
+        let (record, _, end) = self.in_use(id, end)?;
         let proofs = self.home.proofs()?;
         self.longer(record, end, proofs, &self.store.list(false)?)
     }
@@ -43,7 +43,7 @@ impl Lifecycle<'_> {
     /// proved end changes only when the server was read back to hold the new one.
     pub async fn extend(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
         let _lock = self.lock(id.as_str()).await?;
-        let (record, provider_id) = self.in_use(id, end)?;
+        let (record, provider_id, end) = self.in_use(id, end)?;
         self.same_account(&record.account.account_id).await?;
         self.still_ours(&record).await?;
         let mut longer = self.reserve_until(record, end)?;
@@ -80,8 +80,13 @@ impl Lifecycle<'_> {
         Ok(longer)
     }
 
-    /// The record of a server that is in use here and can get this later end, and the provider's ID of it.
-    fn in_use(&self, id: &RecordId, end: Timestamp) -> Result<(Record, String), Refusal> {
+    /// The record of a server that is in use here and can get a later end, the provider's ID of it, and that end as
+    /// the provider keeps it.
+    fn in_use(
+        &self,
+        id: &RecordId,
+        asked: Timestamp,
+    ) -> Result<(Record, String, Timestamp), Refusal> {
         let record = match self.store.get(id)? {
             Some(Row::Sound(record)) if record.owner == *self.node => *record,
             Some(Row::Sound(record)) => return Err(another_computers(id, record.owner.as_str())),
@@ -117,15 +122,9 @@ impl Lifecycle<'_> {
                 "Start another server for the rest of the work",
             ));
         }
-        if end <= proved {
-            return Err(Refusal::new(
-                Cause::Usage,
-                "It already runs that long",
-                "Give a later end",
-            ));
-        }
+        let end = self.later_end(proved, asked)?;
         let provider_id = provider_id.clone();
-        Ok((record, provider_id))
+        Ok((record, provider_id, end))
     }
 
     /// Refuses unless the proof of this record names a server that runs now.

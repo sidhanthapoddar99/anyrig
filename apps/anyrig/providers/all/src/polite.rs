@@ -158,6 +158,10 @@ impl Provider for Polite {
         self.inner.ends()
     }
 
+    fn moves_before(&self) -> SignedDuration {
+        self.inner.moves_before()
+    }
+
     fn offers_stay(&self) -> SignedDuration {
         self.inner.offers_stay()
     }

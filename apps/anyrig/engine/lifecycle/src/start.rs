@@ -148,7 +148,11 @@ impl Lifecycle<'_> {
             Err(failure) => failure,
         };
         if !failure.may_have_happened() {
-            self.close_unasked(record).await?;
+            if failure.has_run {
+                self.close_taken_back(record).await?;
+            } else {
+                self.close_unasked(record).await?;
+            }
             return Err(failure.into());
         }
         for _ in 0..SEARCHES {
@@ -217,6 +221,14 @@ impl Lifecycle<'_> {
     /// Closes the record of a server that does not exist.
     async fn close_unasked(&self, record: &mut Record) -> Result<(), Refusal> {
         self.close(record, self.clock.now(), Some(Usd::ZERO)).await
+    }
+
+    /// Closes the record of a server that ran and that its provider took back during the start. Nobody said when
+    /// it began to bill, so it counts from the moment it was asked for.
+    async fn close_taken_back(&self, record: &mut Record) -> Result<(), Refusal> {
+        let asked_at = record.created_at;
+        server_mut(record)?.started_at = Some(asked_at);
+        self.close(record, self.clock.now(), None).await
     }
 
     /// Ends a server that cannot be used, for this cause, and says so whatever the end itself brings.

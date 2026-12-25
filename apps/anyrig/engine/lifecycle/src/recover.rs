@@ -17,7 +17,6 @@ use anyrig_types::{
     server::{LATE, ServerState},
 };
 
-use jiff::SignedDuration;
 use tokio::time::timeout;
 
 use crate::{AtWork, Lifecycle, not_a_server, own_end::Made};
@@ -251,9 +250,16 @@ impl Lifecycle<'_> {
                     let region = Some(server.region.as_str());
                     return Err(self.no_proof(id, &record.account, region, Some(&provider_id)));
                 }
-                // An end can sit in whole seconds, and then it is that much sooner.
-                let is_moved = proved
-                    .is_none_or(|end| reserved.duration_since(end) >= SignedDuration::from_secs(1));
+                // Where a disk or an address bills on, a server that is over is ended at once, although money is
+                // set aside for longer: the provider may have taken it back, or its later end was never set.
+                if self.provider.abilities().bills_after_own_end {
+                    let runs = async { Ok(self.provider.look(&provider_id).await?.is_some()) };
+                    if !self.in_time(answer, runs).await? {
+                        return self.finish(&mut record).await.map(|_| Outcome::Ended);
+                    }
+                }
+                // A provider keeps an end in steps, and then it is up to one step sooner.
+                let is_moved = proved.is_none_or(|end| reserved.duration_since(end) >= self.step());
                 if is_moved {
                     // An extend stopped halfway. The server knows which end it holds.
                     let made = Made {

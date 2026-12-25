@@ -153,8 +153,16 @@ impl Caller {
             // Whatever comes of it, only what is read back counts.
             let _ = self.close(dseq).await;
             steps::reached("akash.abandoned");
-            if self.deployment(dseq).await.is_ok_and(|now| now.is_over()) {
-                return nothing_runs(why);
+            if let Ok(now) = self.deployment(dseq).await
+                && now.is_over()
+            {
+                let why = nothing_runs(why);
+                // A lease bills from its first block on, also one that was closed again at once.
+                return if now.leases.is_empty() {
+                    why
+                } else {
+                    why.after_it_ran()
+                };
             }
         }
         Failure::new(
@@ -178,7 +186,7 @@ fn not_asked(why: Failure) -> Failure {
     Failure {
         kind,
         fix: why.fix.or_else(|| Some("Try again".to_owned())),
-        message: why.message,
+        ..why
     }
 }
 

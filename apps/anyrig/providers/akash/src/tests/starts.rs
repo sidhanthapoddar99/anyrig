@@ -13,6 +13,9 @@ use super::{
 
 const TIME: SignedDuration = SignedDuration::from_hours(3);
 
+/// What goes wrong in a start.
+type Breaks<'a> = &'a dyn Fn(&Bench);
+
 async fn fails(bench: &Bench) -> Failure {
     let order = bench.order("cpu.2", TIME);
     bench.akash.start(&order).await.expect_err("no server")
@@ -56,14 +59,19 @@ async fn a_start_gives_a_server_that_ends_before_its_money_does() {
 }
 
 #[tokio::test]
-async fn the_shortest_time_that_is_named_is_enough_a_moment_later() {
-    let bench = Bench::new();
-    let shortest = bench.akash.ends().shortest;
-    let order = bench.order("cpu.2", shortest);
-    bench.hands.turn(SignedDuration::from_secs(5));
-    let made = bench.akash.start(&order).await.expect("a server");
-    let end = bench.akash.prove_end(&made.id).await.expect("an answer");
-    assert!(end.expect("an end") <= order.end);
+async fn the_shortest_and_the_longest_time_that_are_named_hold_a_moment_later() {
+    let ends = Bench::new().akash.ends();
+    let longest = ends.longest.expect("there is one");
+    for (time, hours) in [(ends.shortest, 1), (longest, 48)] {
+        let bench = Bench::new();
+        let order = bench.order("cpu.2", time);
+        bench.hands.turn(SignedDuration::from_secs(5));
+        let made = bench.akash.start(&order).await.expect("a server");
+        let end = bench.akash.prove_end(&made.id).await.expect("an answer");
+        assert!(end.expect("an end") <= order.end);
+        let given = bench.see(|world| world.there.as_ref().and_then(|there| there.hours));
+        assert_eq!(given, Some(hours));
+    }
 }
 
 #[tokio::test]
@@ -110,17 +118,23 @@ async fn a_start_that_cannot_go_on_leaves_nothing_open() {
         let what = Break::Say(502, "manifest_not_delivered");
         bench.see(|world| world.breaks.push(("POST", "/v1/leases", what, true)));
     };
-    let cases: [(&str, &dyn Fn(&Bench)); 4] = [
+    let dropped = |bench: &Bench| bench.see(|world| world.drops_leases = true);
+    let cases: [(&str, Breaks<'_>); 5] = [
         ("nobody bids", &nobody),
         ("the limit is not there", &no_limit),
         ("the document is wrong", &bad_document),
         ("the document does not arrive", &undelivered),
+        ("the lease is closed at once", &dropped),
     ];
     for (name, breaks) in cases {
         let bench = Bench::new();
         breaks(&bench);
         let why = fails(&bench).await;
         assert!(!why.may_have_happened(), "{name}: {why}");
+        let had_lease =
+            bench.see(|world| world.there.as_ref().is_some_and(|its| its.lease.is_some()));
+        assert_eq!(why.has_run, had_lease, "only a lease bills: {name}: {why}");
+        assert_eq!(had_lease, name.starts_with("the lease"), "{name}");
         assert!(is_closed(&bench), "{name}");
     }
 }

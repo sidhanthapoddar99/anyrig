@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use anyrig_base::random;
 use anyrig_caps::{Room, cost_of};
+use anyrig_provider_contract::Offer;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -107,12 +108,13 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// What the provider wants for an hour of what is asked for. Refuses a request that no server fits.
-    pub(crate) async fn price(
+    /// What the provider offers for what is asked for. Refuses a request that no server fits, and an end that the
+    /// provider cannot hold.
+    pub(crate) async fn offer(
         &self,
         request: &Request,
         size: Option<Size>,
-    ) -> Result<Usd, Refusal> {
+    ) -> Result<Offer, Refusal> {
         if let Some(key) = &request.key {
             key::check(key)?;
         }
@@ -144,6 +146,7 @@ impl Lifecycle<'_> {
                 "Name an account of another provider",
             ));
         }
+        self.first_end(self.clock.now(), request.time)?;
         anyrig_access::check_tools()?;
         let offers = self.provider.offers(&request.region).await?;
         offers
@@ -151,7 +154,6 @@ impl Lifecycle<'_> {
             .find(|offer| {
                 offer.server_type == request.server_type && offer.capacity == request.capacity
             })
-            .map(|offer| offer.price_per_hour)
             .ok_or_else(|| {
                 Refusal::new(
                     Cause::WrongRegion,
@@ -170,12 +172,11 @@ impl Lifecycle<'_> {
         request: &Request,
         size: Option<Size>,
         account_id: &str,
-        price_per_hour: Usd,
+        offer: &Offer,
     ) -> Result<Vec<Record>, Refusal> {
         let now = self.clock.now();
-        let end = now
-            .checked_add(request.time)
-            .map_err(|_| Refusal::new(Cause::Usage, "That time is too long", "Give fewer hours"))?;
+        // One moment counts for all of them, or their steps would not count from the same one.
+        let end = self.first_end(now, request.time)?;
         let servers = size.map_or(1, |size| size.count);
         let ids = (0..servers).map(|_| random::record_id(now));
         let mut ids: Vec<_> = ids.collect::<Result<_, _>>()?;
@@ -213,7 +214,8 @@ impl Lifecycle<'_> {
                 region: request.region.clone(),
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
-                price_per_hour,
+                price_per_hour: offer.price_per_hour,
+                after_end_per_hour: offer.more.after_end_per_hour,
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,

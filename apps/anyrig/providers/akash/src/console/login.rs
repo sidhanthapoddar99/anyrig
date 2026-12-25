@@ -94,10 +94,10 @@ impl Login {
             Some(folder) => folder.clone(),
             None => folder_of_this_user()?,
         };
-        self.from_file(&folder.join("contexts").join(profile).join(FILE))
+        self.key_in(&folder.join("contexts").join(profile).join(FILE))
     }
 
-    fn from_file(&self, file: &Path) -> Result<Key, Failure> {
+    fn key_in(&self, file: &Path) -> Result<Key, Failure> {
         let found = files::read_private(file).map_err(|why| no_login(why.message, why.fix))?;
         let shown = file.display();
         let Some(found) = found else {

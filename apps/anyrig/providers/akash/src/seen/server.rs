@@ -242,7 +242,8 @@ fn rig_of(one: &Deployment) -> Option<Rig> {
     }
     let machine = &unit["resource"];
     let whole = |number: u64, by: u64| {
-        (number % by == 0)
+        number
+            .is_multiple_of(by)
             .then(|| u32::try_from(number / by).ok())
             .flatten()
     };

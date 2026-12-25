@@ -29,7 +29,7 @@ use anyrig_base::clock::Clock;
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Balance, Bill, Billing, Boot, Ends, Failure, Machine, Market, Notice,
-    Offer, Order, OwnEnd, PricePoint, Provider, Quota, Region, Reservation, Seen, WhyGone,
+    Offer, Order, OwnEnd, PricePoint, Provider, Quota, Region, Reservation, Seen, Step, WhyGone,
 };
 use anyrig_types::{cause::Refusal, id::RecordId};
 use async_trait::async_trait;
@@ -38,7 +38,7 @@ use serde::Deserialize;
 
 use console::{call::Caller, login::Login, paths, refused::unreadable};
 use offer::{catalog, types};
-use rental::limit::{HOUR, MOST, UNTIL_LEASE};
+use rental::limit::{HOUR, MOST, STEP, UNTIL_LEASE};
 use seen::ids::Id;
 
 pub const NAME: &str = "akash";
@@ -175,12 +175,15 @@ impl Provider for Akash {
     fn ends(&self) -> Ends {
         Ends {
             shortest: HOUR + UNTIL_LEASE,
-            // By extensions. A start takes 48 hours at most, and says so itself.
-            longest: Some(SignedDuration::from_hours(i64::from(MOST))),
-            step: HOUR,
-            // The Console closes at the limit, and looks once an hour for one that it missed. It pays nothing
-            // past the limit in the meantime.
-            takes: HOUR,
+            longest: Some(SignedDuration::from_hours(i64::from(STEP)) + UNTIL_LEASE),
+            longest_moved: Some(SignedDuration::from_hours(i64::from(MOST))),
+            step: Step::FromItsBegin {
+                every: HOUR,
+                begins_within: UNTIL_LEASE,
+            },
+            // A close is asked for and waited for in one call. How long the Console takes to close at the limit is
+            // another matter: it looks once an hour for one that it missed, and pays nothing past the limit.
+            takes: SignedDuration::from_mins(5),
         }
     }
 

@@ -203,6 +203,7 @@ dependencies = [
  "base64",
  "jiff",
  "ring",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",

@@ -9,6 +9,7 @@
 mod cloud;
 mod doors;
 mod inside;
+mod limits;
 mod provider;
 mod trouble;
 mod types;
@@ -23,6 +24,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
 pub use doors::{Doors, PROMPT};
+pub use limits::Limits;
 pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
@@ -240,6 +242,16 @@ impl Fake {
     /// From now on a server that ends by itself leaves its disk, and the disk goes on billing.
     pub fn let_disks_stay(&self) {
         self.with(|cloud| cloud.disks_stay = true);
+    }
+
+    /// From now on its offers say what a disk that stays costs in an hour.
+    pub fn tell_what_stays(&self) {
+        self.with(|cloud| cloud.tells_after_end = true);
+    }
+
+    /// From now on it holds only such ends, as some real clouds do, and refuses every other one.
+    pub fn hold_only(&self, limits: Limits) {
+        self.with(|cloud| cloud.limits = Some(limits));
     }
 
     /// From now on it rents more than the one type, and the cheapest of them says nothing about itself.

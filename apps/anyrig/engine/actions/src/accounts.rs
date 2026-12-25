@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use anyrig_base::{clock::Clock, home::Home, random};
 use anyrig_config::{Account, Config};
+use anyrig_lifecycle::SHORTEST;
 use anyrig_provider_contract::{Failure, FailureKind, Keys, Order, Provider};
 use anyrig_types::{
     cause::{Cause, Refusal},
     server::Capacity,
 };
-use jiff::SignedDuration;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -211,7 +211,8 @@ async fn ask(provider: &dyn Provider, clock: &dyn Clock, region: Option<&str>) -
         server_type: server_type.to_owned(),
         region: region.to_owned(),
         capacity: Capacity::OnDemand,
-        end: now + SignedDuration::from_hours(1),
+        // The shortest that every start has, or that this provider takes.
+        end: now + provider.ends().shortest.max(SHORTEST),
         keys: Keys {
             login: String::new(),
             host: String::new(),

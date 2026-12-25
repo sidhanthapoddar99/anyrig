@@ -112,7 +112,8 @@ pub async fn agreed(
     request.max_usd = if quote.is_reused {
         Some(Usd::ZERO)
     } else {
-        quote.most
+        // Their own limit still holds.
+        [quote.most, request.max_usd].into_iter().flatten().min()
     };
     let started = life.start_group(&request, size, stop).await;
     started.map_err(|why| {

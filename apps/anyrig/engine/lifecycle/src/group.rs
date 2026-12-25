@@ -8,7 +8,7 @@
 use std::{cell::RefCell, path::PathBuf, time::Instant};
 
 use anyrig_base::{files, lock::Lock, random, together::together};
-use anyrig_caps::{Room, sum};
+use anyrig_caps::{Room, cost_of, sum};
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -17,9 +17,10 @@ use anyrig_types::{
     record::{Body, Record, Reservation},
     words::count,
 };
+use jiff::SignedDuration;
 
 use crate::{
-    Lifecycle, Request, Size, Stop, key,
+    Lifecycle, Request, Size, Stop, key, not_a_server,
     request::{at_least, most, within},
     stop::{Halt, nothing_started},
 };
@@ -31,7 +32,8 @@ pub struct GroupQuote {
     /// servers that have the request's key already.
     pub servers: Vec<Record>,
     pub is_reused: bool,
-    /// The most that all of them together can cost until their end. Nothing when a record of that is missing.
+    /// The most that all of them together can cost until their end, also when the start comes a moment later and
+    /// the provider's clock then holds a later end. Nothing when a record of that is missing.
     pub most: Option<Usd>,
     /// What would be left of each cap that covers them. Empty when nothing new would start.
     pub rooms: Vec<Room>,
@@ -89,11 +91,11 @@ impl Lifecycle<'_> {
         request: &Request,
         size: Option<Size>,
     ) -> Result<GroupQuote, Refusal> {
-        let price = self.price(request, size).await?;
+        let offer = self.offer(request, size).await?;
         let proofs = self.home.proofs()?;
         let mut records = self.store.list(false)?;
         // Which account the login opens is for the start to find out.
-        let mut wanted = self.plan(request, size, "", price)?;
+        let mut wanted = self.plan(request, size, "", &offer)?;
         let first = key::holders(&records, &wanted[0]);
         if let Some(one) = first.first() {
             let its = &one.account.account_id;
@@ -121,13 +123,23 @@ impl Lifecycle<'_> {
         }
         let fit = self.fit(proofs, &mut records, &wanted, size, request.max_usd)?;
         wanted.truncate(fit.count);
+        let most = wanted.iter().map(|one| self.most_soon(one, request.time));
+        let most = most.collect::<Result<Vec<_>, _>>()?;
         Ok(GroupQuote {
             servers: wanted,
             is_reused: false,
-            most: Some(fit.most),
+            most: Some(sum(most.into_iter())?),
             rooms: fit.rooms,
             why_not_all: fit.why_not_all,
         })
+    }
+
+    /// The most that this server can cost when it is asked for within the next moments, for the same time.
+    fn most_soon(&self, record: &Record, time: SignedDuration) -> Result<Usd, Refusal> {
+        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
+        let (from, end) = (record.created_at, server.reserved_end);
+        let end = self.latest_soon(from, end, time);
+        cost_of(server.price_per_hour, from, end)
     }
 
     /// Starts several servers side by side, or without a size one alone. It gives those that are ready for use, or
@@ -141,9 +153,9 @@ impl Lifecycle<'_> {
     ) -> Result<StartedGroup, Refusal> {
         let began = Instant::now();
         loop {
-            let price = self.price(request, size).await?;
+            let offer = self.offer(request, size).await?;
             let account_id = self.provider.account_id().await?;
-            let mut wanted = self.plan(request, size, &account_id, price)?;
+            let mut wanted = self.plan(request, size, &account_id, &offer)?;
             // Held until it is decided whether they stay, so a repeated request never gets one that is ended
             // a moment later.
             let mut locks = Vec::new();

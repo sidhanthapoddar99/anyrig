@@ -1,5 +1,6 @@
 //! The servers of a group that a start gave, or would give.
 
+use anyrig_caps::sum;
 use anyrig_lifecycle::{NotStarted, Size};
 use anyrig_types::{
     cause::Refusal,
@@ -11,7 +12,7 @@ use anyrig_types::{
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{Outcome, Rented};
+use super::{Outcome, Rented, one::after_end};
 use crate::{
     CapLeft, Settled,
     room::{Line, Say, caps},
@@ -39,6 +40,9 @@ pub struct RentedGroup {
     pub why_not_all: Option<Refusal>,
     /// What all of `servers` together cost in an hour.
     pub price_per_hour: Usd,
+    /// What stays of all of them bills this much in an hour after their end.
+    #[serde(skip)]
+    pub(super) after_end_per_hour: Option<Usd>,
     /// The most that they can cost together until their end. Nothing when it cannot be told.
     pub most_they_can_cost: Option<Usd>,
     /// What is left of each cap that covers them, with their money set aside. Empty when nothing new starts.
@@ -72,12 +76,10 @@ impl RentedGroup {
             .and_then(|one| one.group.as_ref())
             .map(|group| (Some(group.id.clone()), group.name.clone()))
             .ok_or_else(|| Refusal::internal("A group has no server"))?;
-        let mut price = Usd::ZERO;
-        for one in &servers {
-            price = price
-                .checked_add(one.price_per_hour)
-                .ok_or_else(|| Refusal::internal("The price of a group is too large to count"))?;
-        }
+        let price = sum(servers.iter().map(|one| one.price_per_hour))?;
+        // They are of one kind, so either all of them say it or none.
+        let after = servers.iter().map(|one| one.after_end_per_hour);
+        let after = after.collect::<Option<Vec<_>>>();
         Ok(Self {
             outcome,
             id,
@@ -88,6 +90,7 @@ impl RentedGroup {
             missing: Vec::new(),
             why_not_all: None,
             price_per_hour: price,
+            after_end_per_hour: after.map(|all| sum(all.into_iter())).transpose()?,
             most_they_can_cost: None,
             caps: Vec::new(),
             settled: Vec::new(),
@@ -98,18 +101,25 @@ impl RentedGroup {
         let mut lines = vec![("Servers", self.names())];
         lines.extend(self.servers.first().into_iter().flat_map(Rented::about));
         lines.extend(self.numbers(say));
+        let after = self.after_end_per_hour;
+        lines.extend(after.map(|hour| after_end(hour, &self.together())));
         if let Some(note) = self.note() {
             lines.push(("To know", note));
         }
         lines
     }
 
-    pub(super) fn numbers(&self, say: Say) -> Vec<Line> {
-        let together = match self.servers.len() {
+    /// Whom a number is about.
+    fn together(&self) -> String {
+        match self.servers.len() {
             1 => String::new(),
             2 => " for both".to_owned(),
             all => format!(" for all {all}"),
-        };
+        }
+    }
+
+    pub(super) fn numbers(&self, say: Say) -> Vec<Line> {
+        let together = self.together();
         // They are asked for at one moment, so one end holds for all.
         let its = self.servers.first();
         let end = its.map_or_else(String::new, |one| one.view.when(one.reserved_end));

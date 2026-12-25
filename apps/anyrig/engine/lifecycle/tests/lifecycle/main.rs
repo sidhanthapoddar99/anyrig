@@ -2,6 +2,7 @@
 
 mod caps;
 mod crashes;
+mod ends;
 mod failures;
 mod groups;
 mod keys;

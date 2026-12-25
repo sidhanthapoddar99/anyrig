@@ -56,6 +56,10 @@ pub fn title(name: &str) -> &str {
 }
 
 /// Whether this version can use the provider `name`.
+#[allow(
+    clippy::match_like_matches_macro,
+    reason = "every arm says yes only in a build with all of them"
+)]
 pub fn is_built(name: &str) -> bool {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
@@ -96,6 +100,10 @@ pub fn policy(name: &str) -> Option<&'static str> {
     #[cfg(feature = "google-cloud")]
     if name == anyrig_google_cloud::NAME {
         return Some(anyrig_google_cloud::POLICY);
+    }
+    #[cfg(feature = "azure")]
+    if name == anyrig_azure::NAME {
+        return Some(anyrig_azure::ROLE);
     }
     let _ = name;
     None
@@ -169,8 +177,10 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             place: anyrig_http::Place::Real,
             home: home.root().to_owned(),
             clock: clock(home.root()),
+            az: None,
         })?;
-        return Ok((provider, PATIENCE));
+        // It makes its calls again by itself.
+        return Ok((provider, Duration::ZERO));
     }
     #[cfg(feature = "vast-ai")]
     if name == anyrig_vast_ai::NAME {

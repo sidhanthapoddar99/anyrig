@@ -3,15 +3,15 @@
 use std::ffi::OsString;
 
 use anyrig_provider_contract::{
-    Abilities, Address, Does, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
-    Tool,
+    Abilities, Address, Does, Ends, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider,
+    Seen, Tool,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
-    Fake, NAME, REGION, TYPE,
+    DISK_PRICE, Fake, NAME, REGION, TYPE,
     cloud::Cloud,
     trouble::{Operation, Trouble, lost_answer},
     types,
@@ -85,7 +85,10 @@ impl Provider for Fake {
                 price_per_hour: Usd::from_micros(kind.price.micros() * times),
                 specs: kind.specs,
                 as_of: cloud.now,
-                more: anyrig_provider_contract::More::default(),
+                more: anyrig_provider_contract::More {
+                    after_end_per_hour: cloud.tells_after_end.then_some(DISK_PRICE),
+                    ..anyrig_provider_contract::More::default()
+                },
             };
             types::all(cloud.rents_more)
                 .into_iter()
@@ -95,9 +98,13 @@ impl Provider for Fake {
         .await
     }
 
-    async fn may_start(&self, _order: &Order) -> Result<(), Vec<Failure>> {
-        let answer = self.call(Operation::MayStart, |_, _| ());
-        answer.await.map_err(|failure| vec![failure])
+    async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
+        let answer = self.call(Operation::MayStart, |cloud, _| {
+            let limits = cloud.limits.map(|its| its.first(cloud.now, order.end));
+            limits.transpose().map(|_| ())
+        });
+        let answer = answer.await.and_then(|answer| answer);
+        answer.map_err(|failure| vec![failure])
     }
 
     fn usual_type(&self) -> Option<&'static str> {
@@ -119,7 +126,7 @@ impl Provider for Fake {
         self.call(Operation::Start, |cloud, trouble| {
             cloud.start(order, trouble)
         })
-        .await
+        .await?
     }
 
     async fn find(&self, tag: &RecordId, _region: &str) -> Result<Vec<Machine>, Failure> {
@@ -144,7 +151,17 @@ impl Provider for Fake {
 
     async fn move_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
         self.call(Operation::MoveEnd, |cloud, _| cloud.move_end(id, end))
-            .await
+            .await?
+    }
+
+    fn ends(&self) -> Ends {
+        let limits = self.with(|cloud| cloud.limits);
+        limits.map_or(Ends::ANY, |limits| limits.ends)
+    }
+
+    fn moves_before(&self) -> SignedDuration {
+        let limits = self.with(|cloud| cloud.limits);
+        limits.map_or(SignedDuration::ZERO, |limits| limits.moves_before)
     }
 
     async fn ends_when_off(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {

@@ -62,15 +62,43 @@ pub struct Inside {
 }
 
 /// Which ends a provider can hold, so that a wrong one is refused before a person agrees to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ends {
+    /// How far ahead the end of a new server lies at least. How late the end of one that runs can still be moved
+    /// is for [`Provider::moves_before`] to say.
     pub shortest: SignedDuration,
-    /// `None` when there is no limit of the provider's own.
+    /// How far ahead the end of a new server lies at most. `None` when there is no limit of the provider's own.
     pub longest: Option<SignedDuration>,
-    /// The provider keeps an end only to this step, and takes the earlier one.
-    pub step: SignedDuration,
-    /// How long it may take until everything of a server is gone.
+    /// The same for a later end of a server that runs.
+    pub longest_moved: Option<SignedDuration>,
+    pub step: Step,
+    /// How long it may take until everything of a server is gone, once anyrig has asked for its end.
     pub takes: SignedDuration,
+}
+
+impl Ends {
+    /// Every end, to the second.
+    pub const ANY: Self = Self {
+        shortest: SignedDuration::ZERO,
+        longest: None,
+        longest_moved: None,
+        step: Step::OfTheClock(SignedDuration::from_secs(1)),
+        takes: SignedDuration::from_mins(5),
+    };
+}
+
+/// The moments at which a provider can end a server. Of two it takes the earlier one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Step {
+    /// Every so often on the clock in UTC, such as at each full minute.
+    OfTheClock(SignedDuration),
+    /// Whole steps from the moment that the server begins, which only the provider knows.
+    FromItsBegin {
+        every: SignedDuration,
+        /// The most that passes between the question and that moment. The end moves with it, so money is set
+        /// aside for this time too.
+        begins_within: SignedDuration,
+    },
 }
 
 /// A look from inside whether the provider is about to take the server away.
@@ -362,12 +390,13 @@ pub trait Provider: Send + Sync {
     }
 
     fn ends(&self) -> Ends {
-        Ends {
-            shortest: SignedDuration::ZERO,
-            longest: None,
-            step: SignedDuration::from_secs(1),
-            takes: SignedDuration::from_mins(5),
-        }
+        Ends::ANY
+    }
+
+    /// How long before a server's end that end can still be moved. Closer to it the provider would take the
+    /// change too late, so it is refused before a person agrees to it.
+    fn moves_before(&self) -> SignedDuration {
+        SignedDuration::ZERO
     }
 
     /// How long a price list may be kept.

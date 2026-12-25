@@ -251,6 +251,7 @@ impl Samples<'_> {
                 Capacity::OnDemand
             },
             price_per_hour: price,
+            after_end_per_hour: None,
             reserved_end: at(times.end),
             proved_end: proved.then(|| at(times.end)),
             started_at: Some(at(times.started)),

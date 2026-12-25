@@ -141,6 +141,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             server_type: TYPE.to_owned(),
             capacity: Capacity::OnDemand,
             price_per_hour: price,
+            after_end_per_hour: None,
             reserved_end: end,
             proved_end: (state == ServerState::Proved).then_some(end),
             started_at: (!is_unseen).then_some(started),

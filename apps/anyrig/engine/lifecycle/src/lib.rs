@@ -15,6 +15,7 @@
 //! that found room for it under every cap. Ending a server never asks for a cap.
 
 mod end;
+mod ends;
 mod extend;
 mod group;
 mod job;
@@ -54,9 +55,8 @@ pub use request::{Quote, Request, SHORTEST, Size};
 pub use start::Started;
 pub use stop::Stop;
 
-/// The time between two questions to a provider that has not finished yet, and how many are asked.
+/// The time between two questions to a provider that has not finished yet.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
-const TRIES: u32 = 30;
 
 /// How long work on a server waits for a look at it, in real time. A look asks the provider, and it ends the
 /// server when nothing else would.

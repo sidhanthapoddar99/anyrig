@@ -1,5 +1,7 @@
 //! The work itself, on its own thread.
 
+use std::cell::Cell;
+
 use anyrig_base::steps;
 use anyrig_config::Config;
 use anyrig_lifecycle::{Lifecycle, Progress, Request, Size};
@@ -8,6 +10,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
+    server::Server as Its,
     words::{clean, cost, count},
 };
 use jiff::Timestamp;
@@ -151,7 +154,9 @@ fn left_of_a_start(engine: &Engine, handle: &Handle) -> Left {
     for id in servers {
         match engine.store.get(id) {
             Ok(Some(Row::Sound(record))) if !record.is_open() => {
-                had_one |= record.server().is_some_and(|it| it.provider_id.is_some());
+                // One that its provider took back during the start has no ID, and it ran all the same.
+                let ran = |it: &Its| it.provider_id.is_some() || it.started_at.is_some();
+                had_one |= record.server().is_some_and(ran);
             }
             _ => left.push(id.clone()),
         }
@@ -198,7 +203,8 @@ pub(super) fn extend(
     let opened = shared
         .config()
         .and_then(|config| Engine::open(shared.providers, shared.home.clone(), config));
-    let engine = opened.map_err(|why| still_runs(name, id, None, why))?;
+    let engine = opened.map_err(|why| still_runs(name, id, None, None, why))?;
+    let reached = Cell::new(None);
     let work = || {
         let server = crate::find::one(&engine, id.as_str())?;
         let pays = Login {
@@ -206,13 +212,14 @@ pub(super) fn extend(
             profile: &server.profile,
         };
         notes(handle, &run(engine.look_first(pays))?);
+        reached.set(money_until(&engine, id));
         let provider = engine.provider(&server.provider, &server.profile)?;
         let life = engine.life(&*provider);
         is_as_seen(life.quote_extension(id, until)?.most, seen)?;
         let longer = run(life.extend(id, until))?;
         Extended::done(longer, &engine)
     };
-    let extended = work().map_err(|why| still_runs(name, id, Some(&engine), why))?;
+    let extended = work().map_err(|why| still_runs(name, id, Some(&engine), reached.get(), why))?;
     Ok(Finished {
         title: format!("{name} ends later now"),
         says: extended.says(),
@@ -221,8 +228,22 @@ pub(super) fn extend(
     })
 }
 
-/// An extension that did not work leaves a server that runs on. Its record says until when.
-fn still_runs(name: &str, id: &RecordId, engine: Option<&Engine>, why: Refusal) -> Failed {
+fn money_until(engine: &Engine, id: &RecordId) -> Option<Timestamp> {
+    match engine.store.get(id) {
+        Ok(Some(Row::Sound(record))) => record.server().map(|server| server.reserved_end),
+        _ => None,
+    }
+}
+
+/// An extension that did not work leaves a server that runs on. Its record says until when. `reached` is how far its
+/// money reached before: only when it reaches further now can the server hold the new end.
+fn still_runs(
+    name: &str,
+    id: &RecordId,
+    engine: Option<&Engine>,
+    reached: Option<Timestamp>,
+    why: Refusal,
+) -> Failed {
     let record = engine.and_then(|engine| match engine.store.get(id) {
         Ok(Some(Row::Sound(record))) => Some((engine.view(), record)),
         _ => None,
@@ -233,7 +254,7 @@ fn still_runs(name: &str, id: &RecordId, engine: Option<&Engine>, why: Refusal) 
     let says = match server {
         Some((_, _, false)) => "The provider says that the server is gone.".to_owned(),
         Some((view, server, true)) => match server.proved_end {
-            Some(end) if server.reserved_end > end => format!(
+            Some(end) if server.reserved_end > reached.unwrap_or(end) => format!(
                 "{name} runs on and costs money. It ends by itself at its old end, {}, or at the new one.",
                 view.when(end)
             ),

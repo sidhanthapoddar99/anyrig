@@ -24,7 +24,7 @@ use anyrig_base::clock::Clock;
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Buckets, Ends, Failure, FailureKind, Images, Machine, Market,
-    NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, WhyGone,
+    NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, Step, WhyGone,
 };
 use anyrig_types::{cause::Refusal, id::RecordId};
 use async_trait::async_trait;
@@ -128,7 +128,9 @@ impl Provider for GoogleCloud {
         Ends {
             shortest: start::SHORTEST,
             longest: Some(start::LONGEST),
-            step: SignedDuration::from_secs(1),
+            // No end moves here.
+            longest_moved: Some(start::LONGEST),
+            step: Step::OfTheClock(SignedDuration::from_secs(1)),
             // It may begin half a minute late, and a disk needs a moment after its server.
             takes: SignedDuration::from_mins(5),
         }

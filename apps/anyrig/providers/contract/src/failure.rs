@@ -80,6 +80,8 @@ pub struct Failure {
     pub message: String,
     /// What to do about it, when the provider knows better than the kind does, such as the exact command.
     pub fix: Option<String>,
+    /// Something of a failed start did run and is gone again. It is a clear no, and what it cost still counts.
+    pub has_run: bool,
 }
 
 impl Failure {
@@ -88,6 +90,7 @@ impl Failure {
             kind,
             message: message.into(),
             fix: None,
+            has_run: false,
         }
     }
 
@@ -95,6 +98,14 @@ impl Failure {
     pub fn with_fix(self, fix: impl Into<String>) -> Self {
         Self {
             fix: Some(fix.into()),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn after_it_ran(self) -> Self {
+        Self {
+            has_run: true,
             ..self
         }
     }

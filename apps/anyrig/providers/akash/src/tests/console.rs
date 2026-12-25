@@ -53,6 +53,8 @@ pub(super) struct World {
     pub(super) has_bids: bool,
     /// The Console forgets the limit that a start asked for.
     pub(super) forgets_limit: bool,
+    /// Whoever got the lease closes it in the same moment.
+    pub(super) drops_leases: bool,
     pub(super) creates: u32,
     pub(super) lease_requests: u32,
     pub(super) keys_in_public: u32,
@@ -70,6 +72,7 @@ impl World {
             region: None,
             has_bids: true,
             forgets_limit: false,
+            drops_leases: false,
             creates: 0,
             lease_requests: 0,
             keys_in_public: 0,
@@ -197,7 +200,7 @@ impl World {
             provider: (*provider).to_owned(),
             price: (*price).to_owned(),
             at: now,
-            ended: None,
+            ended: self.drops_leases.then_some("closed"),
         });
         good(self.shown().expect("a deployment"))
     }

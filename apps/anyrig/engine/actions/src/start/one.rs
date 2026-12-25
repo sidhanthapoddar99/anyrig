@@ -59,6 +59,8 @@ pub struct Rented {
     /// The computer that asked for it.
     pub requester: NodeId,
     #[serde(skip)]
+    pub(super) after_end_per_hour: Option<Usd>,
+    #[serde(skip)]
     pub(super) view: View,
 }
 
@@ -72,6 +74,15 @@ pub enum Outcome {
     Started,
     /// The request key had this server already, and it still runs. Nothing was started.
     Reused,
+}
+
+/// The most that it can cost ends with the server, so what is not in there has to be said.
+pub(super) fn after_end(hour: Usd, together: &str) -> Line {
+    let what = format!(
+        "{}{together} for what stays of it, until anyrig deletes that. A computer with anyrig has to be on",
+        price(hour)
+    );
+    ("After its end", what)
 }
 
 impl Rented {
@@ -104,6 +115,7 @@ impl Rented {
             caps: Vec::new(),
             settled: Vec::new(),
             requester: record.requester,
+            after_end_per_hour: server.after_end_per_hour,
             view: engine.view(),
         })
     }
@@ -122,6 +134,7 @@ impl Rented {
         let mut lines = vec![("Server", self.name.clone())];
         lines.extend(self.about());
         lines.extend(self.numbers(say));
+        lines.extend(self.after_end_per_hour.map(|hour| after_end(hour, "")));
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));
         }

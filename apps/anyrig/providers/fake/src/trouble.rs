@@ -47,6 +47,10 @@ pub enum Trouble {
     Silent,
     /// A start happens, and the server never gets an address.
     NoAddress,
+    /// A start happens, the server runs for this many minutes, and the provider takes it back and says so.
+    TakenBack {
+        minutes: u32,
+    },
     /// An end is accepted and never finishes, until the test says so.
     Hangs,
     /// The provider takes the question and never says a word.
@@ -74,6 +78,7 @@ impl Trouble {
             | Self::AnotherHostKey
             | Self::Silent
             | Self::NoAddress
+            | Self::TakenBack { .. }
             | Self::Hangs
             | Self::NeverAnswers => {
                 return None;
