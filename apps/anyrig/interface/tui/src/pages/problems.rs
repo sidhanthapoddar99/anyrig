@@ -18,7 +18,9 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
                 Role::Dim,
             ),
         ];
-        return View::of(vec![Block::Boxed(Boxed::new("Problems", items))]);
+        let mut blocks = vec![Block::Boxed(Boxed::new("Problems", items))];
+        blocks.extend(notices(cx));
+        return View::of(blocks);
     }
     let all = problems.len();
     let boxes = problems.iter().enumerate().map(|(at, problem)| {
@@ -39,5 +41,17 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
         let title = format!("Problem {} of {all}", at + 1);
         Block::Boxed(Boxed::new(title, items).note(problem.refusal.cause.name()))
     });
-    View::of(boxes.collect())
+    View::of(boxes.chain(notices(cx)).collect())
+}
+
+/// What is worth a word although nothing is wrong. Nothing when there is none.
+pub(super) fn notices(cx: &Cx<'_>) -> Option<Block> {
+    let all = &cx.snapshot.notices;
+    let items = all.iter().flat_map(|notice| {
+        [
+            Item::Words(format!("○ {}.", notice.message), Role::Warn),
+            Item::Words(notice.fix.clone(), Role::Dim),
+        ]
+    });
+    (!all.is_empty()).then(|| Block::Boxed(Boxed::new("Worth a look", items.collect())))
 }

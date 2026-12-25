@@ -60,6 +60,7 @@ export function Control(props: ControlProps) {
         />
       );
     case "hours":
+    case "minutes":
     case "dollars":
       return <Box {...props} />;
   }

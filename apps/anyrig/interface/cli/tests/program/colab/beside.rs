@@ -136,3 +136,44 @@ fn a_first_push_asks_nothing_on_either() {
     }
     its.result(&["down", "demo", "--yes"]);
 }
+
+/// Each contact keeps a session awake that would end when nobody uses it. So nobody goes there to see how busy it is,
+/// and only the samples of a command say so.
+#[test]
+fn how_busy_it_is_never_keeps_it_awake() {
+    let lab = Lab::new();
+    let its = &lab.computer;
+    let servers = OwnServers::new(its.dir.path(), 1);
+    lab.adds("box", &servers);
+    lab.up();
+    let session = lab.google.sessions().remove(0);
+    let asked = || (lab.google.asked().len(), lab.google.kernels(&session));
+    let before = asked();
+    let refused = its.refused(&["usage", "demo", "--look"], Cause::Unsupported);
+    let fix = refused["fix"].as_str().expect("a way");
+    assert!(fix.contains("exec --sample"), "{refused}");
+    let all = its.result(&["usage", "--look"]);
+    assert_eq!(asked(), before, "{all}");
+    let of = |all: &Value, name: &str| {
+        let mut servers = all["servers"].as_array().expect("a list").iter();
+        servers.find(|one| one["name"] == name).expect(name).clone()
+    };
+    assert!(of(&all, "box")["looked_at"].is_string(), "{all}");
+    let demo = of(&all, "demo");
+    assert_eq!(
+        (&demo["looked_at"], &demo["may_be_looked_at"]),
+        (&Value::Null, &json!(false))
+    );
+    assert_eq!(demo["stands"]["is"], "not-known");
+    assert!(its.run(&["usage"]).status.success() && its.run(&["ps", "--use"]).status.success());
+    assert_eq!(asked(), before);
+
+    // A command that is sampled says something on its way, over the connection that it has anyhow.
+    let output = its.run(&["exec", "--sample", "demo", "--", "sleep", "2.3"]);
+    assert!(output.status.success(), "{output:?}");
+    let after = asked();
+    let demo = of(&its.result(&["usage"]), "demo");
+    assert!(demo["looked_at"].is_string(), "{demo}");
+    assert_eq!(asked(), after);
+    its.result(&["down", "demo", "--yes"]);
+}

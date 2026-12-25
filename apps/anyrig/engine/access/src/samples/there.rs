@@ -11,46 +11,15 @@
 /// What marks the programs that it starts, because they are none of the command's.
 pub(crate) const VARIABLE: &str = "ANYRIG_SAMPLER";
 
-/// Stands before the command. Everything that it starts runs beside the command, and never holds up its end.
+/// Stands before the command, behind [`SHELL`](crate::counters::SHELL), whose functions it calls. Everything that it
+/// starts runs beside the command, and never holds up its end.
 ///
-/// - `p` says how large the server is, and picks its disks and its network devices. What only stands for another
-///   one, such as a volume group or a bridge, would count everything twice.
-/// - `r` sends one reading of what the kernel has counted since the server started. The averages are made here
-///   and not there, so a reading that is lost makes a gap and no wrong number.
 /// - `e` ends what was started, and looks first whether that is still its own.
 /// - The loop sleeps to the next whole second of the server's own clock, so that it never falls behind. A server
 ///   whose `sleep` knows only whole seconds drifts a little.
 /// - Nothing here catches a signal, because the shells differ in when they notice one.
 /// - All of it ends within a second when the script is gone or when nobody listens any more.
-pub(crate) const BEGIN: &str = r#"p() {
-  n=0 D= N=
-  while read -r k v; do case $k in cpu) ;; cpu*) n=$((n+1));; *) break;; esac; done </proc/stat
-  read -r k t v </proc/meminfo
-  for x in /sys/block/*; do
-    case ${x##*/} in loop*|ram*|zram*|dm-*|md*|zd*|sr*|fd*|nbd*|nvme*c*n*) ;; *) D="$D $x/stat";; esac
-  done
-  for x in /sys/class/net/*; do
-    [ -e "$x/device" ] && [ ! -e "$x/master/device" ] && N="$N $x/statistics"
-  done
-  [ -n "$N" ] || for x in /sys/class/net/*; do
-    [ "$x" = /sys/class/net/lo ] || N="$N $x/statistics"
-  done
-  m "h $n $t"
-}
-r() {
-  read -r u v </proc/uptime && read -r v a b c d e f h i v </proc/stat || return
-  while read -r k v w; do
-    case $k in MemFree:) y=$v;; MemAvailable:) y=$v; break;; esac
-  done </proc/meminfo
-  o=0 z=0 q=0 s=0
-  for x in $D; do read -r v v g v v v j v <"$x" && o=$((o+g)) z=$((z+j)); done
-  for x in $N; do
-    read -r v <"$x/rx_bytes" && q=$((q+v))
-    read -r v <"$x/tx_bytes" && s=$((s+v))
-  done
-  m "$1 $u $a $b $c $d $e $f $h $i $y $o $z $q $s"
-}
-e() { for x in "$@"; do read -r v v v k v <"/proc/$x/stat" && [ "$k" = $$ ] && kill "$x"; done; }
+pub(crate) const BEGIN: &str = r#"e() { for x in "$@"; do read -r v v v k v <"/proc/$x/stat" && [ "$k" = $$ ] && kill "$x"; done; }
 S= G=
 if [ -r "$proc/uptime" ]; then
   p; r s
@@ -63,9 +32,8 @@ if [ -r "$proc/uptime" ]; then
       kill -0 $$ && r s || exit
     done
   ) </dev/null >/dev/null & S=$!
-  if command -v nvidia-smi >/dev/null; then
-    ANYRIG_SAMPLER=1 nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total \
-      --format=csv,noheader,nounits -l 1 </dev/null 3>&- |
+  if i; then
+    ANYRIG_SAMPLER=1 nvidia-smi $Q -l 1 </dev/null 3>&- |
       while read -r x && kill -0 $$; do m "g $x"; done >/dev/null & G=$!
   fi
 fi
@@ -189,7 +157,8 @@ mod tests {
                 scope.spawn(move || {
                     let trial = format!("ends-{}-{number}", std::process::id());
                     // It cannot see how it is watched, and what it leaves behind is not waited for.
-                    let command = "[ -z \"$ANYRIG_SAMPLER$S$G$D$N\" ] || exit 8; sleep 2.6; exit 7";
+                    let command =
+                        "[ -z \"$ANYRIG_SAMPLER$S$G$D$N$B$C$Q\" ] || exit 8; sleep 2.6; exit 7";
                     let mut child = begins(&shell, folder, &trial, command);
                     let marks = marks(&mut child);
                     assert_eq!(child.wait().expect("ended").code(), Some(7), "{shell:?}");
@@ -206,7 +175,7 @@ mod tests {
                     assert_eq!(marks.last().map(String::as_str), Some("code 7"));
                     for mark in &marks[..marks.len() - 1] {
                         assert!(
-                            crate::samples::Word::of(mark).is_some(),
+                            crate::counters::Word::of(mark).is_some(),
                             "{shell:?}: {mark}"
                         );
                     }

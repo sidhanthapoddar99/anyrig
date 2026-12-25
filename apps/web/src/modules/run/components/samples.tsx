@@ -33,6 +33,11 @@ function Charts({ all }: { all: Sampled }) {
           ["All of them", <CopyText key="all" text={`anyrig samples ${all.run} --csv`} what="the command that writes them as a table" />],
         ]}
       />
+      {all.not_known.map((what) => (
+        <p key={what} className="text-sm text-fg-2">
+          Not known: {what}
+        </p>
+      ))}
       <div className="grid gap-4 @3xl:grid-cols-2">
         {MEASURES.map((measure) => {
           const figures = figuresOf(measure, all);

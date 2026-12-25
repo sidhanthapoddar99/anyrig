@@ -2,8 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use anyrig_types::sample::{Gpu, Sample};
+use anyrig_types::{
+    look::{GpuLook, per_second},
+    sample::{Gpu, Sample},
+};
 use jiff::{SignedDuration, Timestamp};
+
+use crate::counters::{Counts, Gpus, OneGpu, Size, together};
 
 /// Two readings that are further apart than this, in hundredths of a second, leave a gap. What happened between
 /// them would else be spread over seconds that nobody saw.
@@ -12,118 +17,16 @@ const TOO_FAR: u64 = 250;
 const TOO_SHORT: u64 = 25;
 /// For how many readings the last word of a GPU holds.
 const OLD: u32 = 2;
-/// Linux counts what a disk moved in parts of this size, whatever the disk itself does.
-const SECTOR: u64 = 512;
-const KIB: u64 = 1024;
 
-/// What the script says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Word {
-    /// How many cores the server has, and how much memory in bytes.
-    Size(Option<u32>, u64),
-    /// What its kernel has counted so far. True for the reading after the end of the command.
-    Counts(Counts, bool),
-    Gpu(u8, OneGpu),
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Counts {
-    /// Hundredths of a second since the server started.
-    at: u64,
-    /// The time of all cores in which they worked, and in which they did not.
-    busy: u64,
-    idle: [u64; 3],
-    /// Bytes that a program could still get.
-    free: u64,
-    disk_read: u64,
-    disk_written: u64,
-    received: u64,
-    sent: u64,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct OneGpu {
-    /// Hundredths.
-    busy: u32,
-    used: u64,
-    total: u64,
-}
-
-impl Word {
-    /// Nothing for what this version does not know.
-    pub(super) fn of(text: &str) -> Option<Self> {
-        let (kind, rest) = text.split_once(' ')?;
-        match kind {
-            "h" => {
-                let (cores, memory) = rest.split_once(' ')?;
-                let cores = cores.parse().ok().filter(|cores| *cores > 0);
-                Some(Self::Size(
-                    cores,
-                    memory.parse::<u64>().ok()?.checked_mul(KIB)?,
-                ))
-            }
-            "s" | "e" => Some(Self::Counts(Counts::of(rest)?, kind == "e")),
-            "g" => {
-                let mut words = rest.split(',').map(str::trim);
-                let index = words.next()?.parse().ok()?;
-                let mut number = || words.next()?.parse::<u64>().ok();
-                let busy = u32::try_from(number()?.min(100)).ok()?;
-                let mut bytes = || Some(u64::from(u32::try_from(number()?).ok()?) * KIB * KIB);
-                let (used, total) = (bytes()?, bytes()?);
-                Some(Self::Gpu(index, OneGpu { busy, used, total }))
-            }
-            _ => None,
-        }
-    }
-}
-
-impl Counts {
-    fn of(text: &str) -> Option<Self> {
-        let (at, rest) = text.split_once(' ')?;
-        let (seconds, parts) = at.split_once('.')?;
-        let at = seconds.parse::<u32>().ok()?;
-        let at = u64::from(at) * 100 + u64::from(parts.parse::<u8>().ok()?);
-        let numbers: Option<Vec<u64>> = rest.split(' ').map(|word| word.parse().ok()).collect();
-        let [
-            user,
-            nice,
-            system,
-            idle,
-            waits,
-            irq,
-            soft,
-            stolen,
-            free,
-            disk_read,
-            disk_written,
-            received,
-            sent,
-        ] = numbers?.try_into().ok()?;
-        Some(Self {
-            at,
-            busy: [user, nice, system, irq, soft]
-                .into_iter()
-                .try_fold(0, u64::checked_add)?,
-            // What the machine below gave to somebody else was no work of this server.
-            idle: [idle, waits, stolen],
-            free: free.checked_mul(KIB)?,
-            disk_read: disk_read.checked_mul(SECTOR)?,
-            disk_written: disk_written.checked_mul(SECTOR)?,
-            received,
-            sent,
-        })
-    }
-
-    /// The whole second that it is nearest to.
-    const fn second(&self) -> u64 {
-        (self.at + 50) / 100
-    }
+/// The whole second that a reading is nearest to.
+const fn second(counts: &Counts) -> u64 {
+    (counts.at + 50) / 100
 }
 
 /// Makes a sample of every two readings.
 #[derive(Debug, Default)]
 pub(super) struct Rates {
-    memory: u64,
+    size: Option<Size>,
     /// The second of the server that all others are counted from.
     from: u64,
     /// The reading before, and its second.
@@ -132,22 +35,35 @@ pub(super) struct Rates {
     gpus: BTreeMap<u8, (OneGpu, u32)>,
     /// How many there were at the reading before. Their words come one by one.
     known: usize,
+    /// What is known without a word of a single one.
+    word: Option<Gpus>,
 }
 
 impl Rates {
-    pub(super) const fn has_memory(&mut self, memory: u64) {
-        self.memory = memory;
+    pub(super) const fn has_size(&mut self, size: Size) {
+        self.size = Some(size);
+    }
+
+    /// Whether there is none, or one that does not say what it does.
+    pub(super) const fn has_gpus(&mut self, word: Gpus) {
+        self.word = Some(word);
     }
 
     pub(super) fn has_gpu(&mut self, index: u8, one: OneGpu) {
         self.gpus.insert(index, (one, 0));
     }
 
-    /// The GPUs, once all of them have said something.
-    pub(super) fn gpus(&self) -> Option<(u32, u64)> {
-        let is_known = self.known > 0 && self.known == self.gpus.len();
-        let memory = self.gpus.values().map(|(one, _)| one.total).sum();
-        is_known.then_some((u32::try_from(self.known).ok()?, memory))
+    /// The GPUs, once all of them have said something. Without one the count is 0.
+    pub(super) fn gpus(&self) -> Option<GpuLook> {
+        match self.word {
+            Some(Gpus::None) => Some(GpuLook::NONE),
+            // The others would look like all of them.
+            Some(Gpus::Unread) => None,
+            Some(Gpus::Asked) | None => {
+                let is_known = self.known > 0 && self.known == self.gpus.len();
+                together(self.gpus.values().map(|(one, _)| one)).filter(|_| is_known)
+            }
+        }
     }
 
     /// The moment that the seconds are counted from, when the first reading came at this one.
@@ -163,69 +79,65 @@ impl Rates {
     pub(super) fn next(&mut self, now: Counts, is_last: bool) -> Option<Sample> {
         let gpu = self.gpu();
         let Some((second_before, before)) = &self.before else {
-            self.from = now.second();
+            self.from = second(&now);
             self.before = Some((0, now));
             return None;
         };
         let passed = now.at.checked_sub(before.at)?;
-        let mut second = u32::try_from(now.second().saturating_sub(self.from)).ok()?;
-        if second <= *second_before {
+        let mut at = u32::try_from(second(&now).saturating_sub(self.from)).ok()?;
+        if at <= *second_before {
             if !is_last || passed < TOO_SHORT {
                 // The next one then stands for this time too.
                 return None;
             }
-            second = second_before + 1;
+            at = second_before + 1;
         }
-        let sample = Self::between(before, &now, passed).map(|sample| Sample {
-            second,
-            seen: second - second_before,
-            memory: self.memory.saturating_sub(now.free),
+        let between = self
+            .size
+            .and_then(|size| Self::between(&size, before, &now, passed));
+        let sample = between.map(|sample| Sample {
+            second: at,
+            seen: at - second_before,
             gpu,
             ..sample
         });
-        self.before = Some((second, now));
+        self.before = Some((at, now));
         sample
     }
 
     /// What happened between the two. Nothing when they are too far apart, or when something was counted from the
     /// beginning again, as for a device that went away and came back.
-    fn between(before: &Counts, now: &Counts, passed: u64) -> Option<Sample> {
+    fn between(size: &Size, before: &Counts, now: &Counts, passed: u64) -> Option<Sample> {
         if passed == 0 || passed >= TOO_FAR {
             return None;
         }
-        let rate = |before: u64, now: u64| {
-            let more = u128::from(now.checked_sub(before)?);
-            u64::try_from(more * 100 / u128::from(passed)).ok()
+        // What the server never counted is not known, and one that began again makes no sample at all.
+        let rate = |of: fn(&Counts) -> Option<u64>| match of(before).zip(of(now)) {
+            Some((before, now)) => per_second(before, now, u128::from(passed) * 10).map(Some),
+            None => Some(None),
         };
-        let busy = u128::from(now.busy.checked_sub(before.busy)?);
-        // The kernel itself takes a little of these back now and then.
-        let pairs = before.idle.iter().zip(&now.idle);
-        let idle = pairs.map(|(before, now)| u128::from(now.saturating_sub(*before)));
-        let idle: u128 = idle.sum();
-        let cpu = (busy * 1000).checked_div(busy + idle)?;
         Some(Sample {
-            cpu: u32::try_from(cpu).ok()?,
-            disk_read: rate(before.disk_read, now.disk_read)?,
-            disk_written: rate(before.disk_written, now.disk_written)?,
-            received: rate(before.received, now.received)?,
-            sent: rate(before.sent, now.sent)?,
+            cpu: now.cpu(size)?.since(&before.cpu(size)?)?,
+            memory: now.used(size)?,
+            disk_read: rate(|counts| counts.disk_read)?,
+            disk_written: rate(|counts| counts.disk_written)?,
+            received: rate(|counts| counts.received)?,
+            sent: rate(|counts| counts.sent)?,
             ..Sample::default()
         })
     }
 
     /// All GPUs together. Nothing while one of them says nothing, because the rest would look like all of them.
     fn gpu(&mut self) -> Option<Gpu> {
-        let is_known = self.known > 0 && self.known == self.gpus.len();
+        let all = self.gpus().filter(|all| all.count > 0);
         self.known = self.gpus.len();
         let is_fresh = self.gpus.values().all(|(_, age)| *age < OLD);
         for (_, age) in self.gpus.values_mut() {
             *age += 1;
         }
-        let all = || self.gpus.values().map(|(one, _)| one);
-        let busy: u32 = all().map(|one| one.busy * 10).sum();
-        (is_known && is_fresh).then_some(Gpu {
-            busy: busy.checked_div(u32::try_from(self.known).ok()?)?,
-            memory: all().map(|one| one.used).sum(),
+        all.filter(|_| is_fresh).map(|all| Gpu {
+            busy: all.busy,
+            memory: all.memory.used,
         })
     }
 }
@@ -233,25 +145,43 @@ impl Rates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counters::Word;
+
+    const KIB: u64 = 1024;
+
+    fn read(text: &str) -> Counts {
+        match Word::of(text) {
+            Some(Word::Counts(counts, _)) => counts,
+            other => panic!("{text}: {other:?}"),
+        }
+    }
 
     /// A reading at this moment of a server with one core. It works a quarter of the time, reads 1 MB and sends
     /// 200 kB in each second, and stands still in none of the numbers.
     fn at(hundredths: u64) -> Counts {
+        with(hundredths, hundredths * 2000)
+    }
+
+    /// The same, when it has sent so many bytes until then.
+    fn with(hundredths: u64, sent: u64) -> Counts {
         let text = format!(
-            "{}.{:02} {} 0 0 {} 0 0 0 0 600 {} 0 50 {}",
+            "s {}.{:02} {} 0 0 {} 0 0 0 0 600 {} 0 50 {}",
             hundredths / 100,
             hundredths % 100,
             hundredths / 4,
             hundredths - hundredths / 4,
             hundredths * 1_000_000 / 512 / 100,
-            hundredths * 2000,
+            sent,
         );
-        Counts::of(&text).expect("a reading")
+        read(&text)
     }
 
     fn rates() -> Rates {
         let mut rates = Rates::default();
-        rates.has_memory(1000 * KIB);
+        let Some(Word::Size(size)) = Word::of("h 1 1000 whole") else {
+            panic!("no size");
+        };
+        rates.has_size(size);
         rates
     }
 
@@ -266,11 +196,9 @@ mod tests {
         samples
             .inspect(|sample| {
                 assert!((230..=260).contains(&sample.cpu), "{sample:?}");
-                assert!(
-                    (900_000..1_100_000).contains(&sample.disk_read),
-                    "{sample:?}"
-                );
-                assert_eq!((sample.sent, sample.received), (200_000, 0));
+                let read = sample.disk_read.expect("counted");
+                assert!((900_000..1_100_000).contains(&read), "{sample:?}");
+                assert_eq!((sample.sent, sample.received), (Some(200_000), Some(0)));
                 assert_eq!(sample.memory, 400 * KIB);
             })
             .map(|sample| (sample.second, sample.seen))
@@ -312,15 +240,9 @@ mod tests {
     fn a_count_that_began_again_makes_no_number() {
         let mut rates = rates();
         assert_eq!(rates.next(at(1000), false), None);
-        let mut less = at(1100);
-        less.received = 3;
-        assert_eq!(rates.next(less, false), None);
-        let mut next = at(1200);
-        next.received = 5;
-        // The kernel takes back a little of the time in which nothing ran, and that is no new beginning.
-        next.idle[1] = less.idle[1].saturating_sub(1);
-        let sample = rates.next(next, false).expect("a sample");
-        assert_eq!((sample.second, sample.seen, sample.received), (2, 1, 2));
+        assert_eq!(rates.next(with(1100, 3), false), None);
+        let sample = rates.next(with(1200, 5), false).expect("a sample");
+        assert_eq!((sample.second, sample.seen, sample.sent), (2, 1, Some(2)));
         // A clock that goes back can only be another server.
         assert_eq!(rates.next(at(100), false), None);
     }
@@ -344,12 +266,15 @@ mod tests {
         says(&mut rates, 0, 50);
         // The second one may be on its way.
         assert_eq!(
-            (next(&mut rates), rates.gpus().map(|(count, _)| count)),
+            (next(&mut rates), rates.gpus().map(|all| all.count)),
             (None, Some(1))
         );
         says(&mut rates, 1, 100);
         assert_eq!(
-            (next(&mut rates), rates.gpus()),
+            (
+                next(&mut rates),
+                rates.gpus().map(|all| (all.count, all.memory.total))
+            ),
             (None, Some((2, 2000 * KIB * KIB)))
         );
         let both = |busy| {
@@ -369,24 +294,28 @@ mod tests {
     }
 
     #[test]
-    fn what_is_no_number_is_no_reading() {
-        for text in [
-            "",
-            "s",
-            "h 4",
-            "h 4 x",
-            "s 1.00 1 2 3",
-            "s 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
-            "s 1.00 1 1 1 1 1 1 1 1 1 1 1 1 -1",
-            "s 1.00 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
-            "g 0, [N/A], 5, 6",
-            "g 0, 5, 5",
-            "x 1 2 3",
-        ] {
-            assert_eq!(Word::of(text), None, "{text:?}");
-        }
-        assert_eq!(Word::of("h 0 5"), Some(Word::Size(None, 5 * KIB)));
-        let most = format!("s 1.00{}", format!(" {}", u64::MAX).repeat(13));
-        assert_eq!(Word::of(&most), None);
+    fn no_gpu_is_a_zero_and_one_that_says_nothing_is_not() {
+        let mut rates = rates();
+        assert_eq!(rates.gpus(), None);
+        rates.has_gpus(Gpus::None);
+        assert_eq!(rates.gpus(), Some(GpuLook::NONE));
+        assert_eq!(rates.next(at(1000), false), None);
+        assert_eq!(rates.next(at(1100), false).expect("a sample").gpu, None);
+        // The second one gives no numbers, so the first one alone would look like both.
+        rates.has_gpu(0, OneGpu::default());
+        rates.has_gpus(Gpus::Unread);
+        let gpus = [1200, 1300].map(|time| rates.next(at(time), false).expect("a sample").gpu);
+        assert_eq!((gpus, rates.gpus()), ([None, None], None));
+    }
+
+    #[test]
+    fn what_is_not_counted_is_not_known_and_the_rest_is() {
+        let mut rates = rates();
+        let bare = |second: u64| read(&format!("s {second}.00 {second} 0 0 0 0 0 0 0 600 - - 7 -"));
+        assert_eq!(rates.next(bare(10), false), None);
+        let sample = rates.next(bare(11), false).expect("a sample");
+        assert_eq!((sample.cpu, sample.memory), (1000, 400 * KIB));
+        assert_eq!((sample.disk_read, sample.disk_written), (None, None));
+        assert_eq!((sample.received, sample.sent), (Some(0), None));
     }
 }

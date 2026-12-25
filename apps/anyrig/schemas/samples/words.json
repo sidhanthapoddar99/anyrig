@@ -264,6 +264,9 @@
       "gpus": 1,
       "may_still_run": false,
       "memory_total_bytes": 32000000000,
+      "not_known": [
+        "It does not say how warm it is."
+      ],
       "run": "rec_0000000001040g2081040g2081",
       "samples": [
         {

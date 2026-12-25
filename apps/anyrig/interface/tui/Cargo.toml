@@ -12,6 +12,7 @@ anyrig-config.workspace = true
 anyrig-inventory.workspace = true
 anyrig-pages.workspace = true
 anyrig-types.workspace = true
+anyrig-usage.workspace = true
 crossterm.workspace = true
 jiff.workspace = true
 ratatui.workspace = true

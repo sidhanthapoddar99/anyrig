@@ -38,6 +38,7 @@ fn sampled(rig: &Rig, seconds: u32) -> RecordId {
                 step: 1,
                 cores: Some(2),
                 memory: 1000,
+                is_of_the_host: false,
                 gpus: None,
                 gpu_memory: None,
             }),

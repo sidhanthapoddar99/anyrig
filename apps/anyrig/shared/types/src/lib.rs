@@ -4,6 +4,7 @@
 pub mod answer;
 pub mod cause;
 pub mod id;
+pub mod look;
 pub mod money;
 pub mod own;
 pub mod record;
@@ -11,4 +12,5 @@ pub mod sample;
 pub mod server;
 pub mod specs;
 pub mod units;
+pub mod used;
 pub mod words;

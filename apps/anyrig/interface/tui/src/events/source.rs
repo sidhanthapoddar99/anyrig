@@ -12,6 +12,7 @@ use std::{
 use anyrig_actions::jobs::{Job, Jobs, Search};
 use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_types::cause::Refusal;
+use anyrig_usage as usage;
 use serde_json::Value;
 
 use super::threads::{Mail, start};
@@ -80,6 +81,16 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Samples(run) => {
             Answer::Samples(inventory.samples(Some(&run), Some(DRAWN)).map(Box::new))
         }
+        Ask::Usage { now } => {
+            let asked = usage::Asked::default();
+            Answer::Usage(usage::ask::servers(
+                jobs.providers(),
+                inventory,
+                &asked,
+                now,
+            ))
+        }
+        Ask::Runs => Answer::Runs(usage::ask::runs(inventory.home())),
     }
 }
 

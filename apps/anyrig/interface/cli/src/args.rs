@@ -9,7 +9,7 @@ use crate::commands::{
     clean::Clean, cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, forward::Forward,
     history::History, login::Login, ps::Ps, pull::Pull, push::Push, run::Run, samples::Samples,
     server::Server, service::ServiceCommand, ssh::Ssh, status::Status, stop::Stop, types::Types,
-    unblock::Unblock, up::Up,
+    unblock::Unblock, up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -65,6 +65,8 @@ pub(crate) enum Command {
     Samples(Samples),
     /// Write down what a past server did cost when its record is damaged, so that the caps can be told again
     Cost(Cost),
+    /// Show how busy the open servers are and which do nothing, or what a run used and what would have done
+    Usage(Usage),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
     /// Sign in at a provider, with its own program, in this terminal. anyrig never sees or keeps the login

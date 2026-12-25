@@ -9,6 +9,7 @@ import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { money } from "@/lib/money";
 import { commandLine, endOf, goesOn, runSays, thereNow } from "@/lib/run-state";
 import { Samples } from "./components/samples";
+import { Used } from "./components/used";
 
 /** Everything about one command. */
 export function RunPage({ id }: { id: string }) {
@@ -61,6 +62,7 @@ export function RunPage({ id }: { id: string }) {
           <Samples id={run.id} hasEnded={!goesOn(run, isThere)} />
         </Part>
       )}
+      {run.ended_at && <Used id={run.id} />}
       <Part title="What it printed">
         {run.stdout && run.stderr ? (
           <Facts

@@ -21,10 +21,12 @@ export function readEntry(field: Field, text: string): Entry {
     if (amount === null) return { ok: false, why: "Give an amount of US dollars, such as 20 or 0.35" };
     return { ok: true, send: typed, amount };
   }
-  const most = field.is === "hours" ? field.most : Number.MAX_SAFE_INTEGER;
-  const hours = /^\d+$/.test(typed) ? Number(typed) : 0;
-  if (hours < 1 || hours > most) return { ok: false, why: `Give a whole number of hours from 1 to ${most}` };
-  return { ok: true, send: hours, amount: hours };
+  const least = field.is === "minutes" ? field.least : 1;
+  const most = field.is === "hours" || field.is === "minutes" ? field.most : Number.MAX_SAFE_INTEGER;
+  const time = /^\d+$/.test(typed) ? Number(typed) : -1;
+  const unit = field.is === "minutes" ? "minutes" : "hours";
+  if (time < least || time > most) return { ok: false, why: `Give a whole number of ${unit} from ${least} to ${most}` };
+  return { ok: true, send: time, amount: time };
 }
 
 /** Whether a change lets anyrig spend more, or run longer, than now. Then the page asks first. */

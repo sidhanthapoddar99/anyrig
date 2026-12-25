@@ -30,6 +30,7 @@ const snapshot = {
   settings: { file: "/config.toml", fields: [], in_force: [] },
   problems: [],
   service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
+  notices: [],
 };
 const line = (version: string) => `${JSON.stringify({ schema: 2, ok: true, result: { version, snapshot, jobs: [] } })}\n`;
 const REFUSED = '{"schema":2,"ok":false,"error":{"cause":"home","message":"Others can change it","fix":"chmod 700"}}\n';

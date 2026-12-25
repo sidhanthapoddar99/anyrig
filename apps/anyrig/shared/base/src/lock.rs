@@ -3,7 +3,7 @@
 
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
-    io::Write,
+    io::{self, Write},
     os::unix::fs::OpenOptionsExt,
     path::Path,
     time::{Duration, Instant},
@@ -62,11 +62,21 @@ impl Lock {
         }
     }
 
-    /// Whether nobody holds it. Any number may ask at the same moment, and none takes another for a holder.
-    pub fn is_free(path: &Path) -> Result<bool, Refusal> {
-        match Self::open(path)?.try_lock_shared() {
-            Ok(()) => Ok(true),
-            Err(TryLockError::WouldBlock) => Ok(false),
+    /// Whether somebody holds it now. It makes no file, so whoever only looks changes nothing. Any number may ask
+    /// at the same moment, and none takes another for a holder.
+    pub fn is_held(path: &Path) -> Result<bool, Refusal> {
+        let file = match File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(refusal(path, "opened", &e)),
+        };
+        match file.try_lock_shared() {
+            Ok(()) => {
+                // Freed by itself and not by closing the file, for the reason that `Drop` gives.
+                let _ = file.unlock();
+                Ok(false)
+            }
+            Err(TryLockError::WouldBlock) => Ok(true),
             Err(TryLockError::Error(e)) => Err(refusal(path, "locked", &e)),
         }
     }
@@ -171,17 +181,17 @@ mod tests {
     }
 
     #[test]
-    fn asking_whether_a_lock_is_free_takes_it_from_nobody() {
+    fn asking_for_a_lock_takes_it_from_nobody_and_makes_no_file() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("one.lock");
-        let is_free = || Lock::is_free(&path).expect("it opens");
-        assert!(is_free(), "nobody ever had it");
+        let is_held = || Lock::is_held(&path).expect("it opens");
+        assert!(!is_held() && !path.exists(), "nobody ever had it");
         let held = Lock::try_take(&path).expect("it opens").expect("free");
-        assert!(!is_free() && !is_free());
+        assert!(is_held() && is_held());
         drop(held);
         thread::scope(|scope| {
             let all: Vec<_> = (0..8)
-                .map(|_| scope.spawn(|| (0..200).all(|_| is_free())))
+                .map(|_| scope.spawn(|| (0..200).all(|_| !is_held())))
                 .collect();
             for one in all {
                 assert!(

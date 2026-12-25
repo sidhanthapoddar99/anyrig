@@ -4,7 +4,7 @@ use anyrig_inventory::view::Span;
 use anyrig_types::words;
 use ratatui::text::{Line, Span as Words};
 
-use super::{Cx, View, jobs, runs, servers, service, spending};
+use super::{Cx, View, jobs, problems, runs, servers, service, spending};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, Item, SET_ASIDE, Tile, USED},
@@ -30,6 +30,7 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
         blocks.push(first_steps(cx));
         return View::of(blocks);
     }
+    blocks.extend(problems::notices(cx));
     blocks.push(Block::Table(servers::open(cx)));
     blocks.extend(service::note(cx));
     blocks.push(Block::Pair(Box::new([

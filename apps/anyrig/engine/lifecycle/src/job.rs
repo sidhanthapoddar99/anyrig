@@ -32,7 +32,7 @@ impl AtWork {
 
     /// Whether the program of this job died before it had ended its server.
     pub fn is_left(home: &Home, job: &RecordId) -> Result<bool, Refusal> {
-        Lock::is_free(&home.lock(job.as_str()))
+        Lock::is_held(&home.lock(job.as_str())).map(|is_held| !is_held)
     }
 
     /// Once no open server belongs to it any more.

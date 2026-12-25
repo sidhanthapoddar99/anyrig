@@ -48,20 +48,18 @@ impl Measure {
 
     /// Nothing when this one sample does not have it.
     #[expect(clippy::cast_precision_loss, reason = "a drawing needs no single byte")]
-    pub const fn of(self, sample: &SampleView) -> Option<f64> {
-        Some(match self {
-            Self::Cpu => sample.cpu_percent,
-            Self::Memory => sample.memory_bytes as f64,
-            Self::DiskRead => sample.disk_read_bytes_per_second as f64,
-            Self::DiskWritten => sample.disk_written_bytes_per_second as f64,
-            Self::Received => sample.received_bytes_per_second as f64,
-            Self::Sent => sample.sent_bytes_per_second as f64,
+    pub fn of(self, sample: &SampleView) -> Option<f64> {
+        let bytes = match self {
+            Self::Cpu => return Some(sample.cpu_percent),
             Self::Gpu => return sample.gpu_percent,
-            Self::GpuMemory => match sample.gpu_memory_bytes {
-                Some(bytes) => bytes as f64,
-                None => return None,
-            },
-        })
+            Self::Memory => Some(sample.memory_bytes),
+            Self::DiskRead => sample.disk_read_bytes_per_second,
+            Self::DiskWritten => sample.disk_written_bytes_per_second,
+            Self::Received => sample.received_bytes_per_second,
+            Self::Sent => sample.sent_bytes_per_second,
+            Self::GpuMemory => sample.gpu_memory_bytes,
+        };
+        bytes.map(|bytes| bytes as f64)
     }
 
     /// The most that there can be. Nothing for what has no such limit.
@@ -96,10 +94,10 @@ impl Measure {
         let its = match self {
             Self::Cpu => share(summary.cpu_percent),
             Self::Memory => amount(summary.memory_bytes),
-            Self::DiskRead => amount(summary.disk_read_bytes_per_second),
-            Self::DiskWritten => amount(summary.disk_written_bytes_per_second),
-            Self::Received => amount(summary.received_bytes_per_second),
-            Self::Sent => amount(summary.sent_bytes_per_second),
+            Self::DiskRead => amount(summary.disk_read_bytes_per_second?),
+            Self::DiskWritten => amount(summary.disk_written_bytes_per_second?),
+            Self::Received => amount(summary.received_bytes_per_second?),
+            Self::Sent => amount(summary.sent_bytes_per_second?),
             Self::Gpu => share(summary.gpu_percent?),
             Self::GpuMemory => amount(summary.gpu_memory_bytes?),
         };

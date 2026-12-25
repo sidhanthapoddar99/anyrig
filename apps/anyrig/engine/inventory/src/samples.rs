@@ -5,7 +5,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::{Body, EndedBy, Record, Run},
-    sample::{Sample, Sampled, gaps, put_together},
+    sample::{KEPT_FOR, Sample, Sampled, gaps, mean, put_together},
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -36,8 +36,9 @@ pub struct RunSamples {
     /// Nothing when the server did not say it.
     pub cores: Option<u32>,
     pub memory_total_bytes: u64,
-    /// How many GPUs it has, and the memory of all of them. Nothing without one.
+    /// How many GPUs it has, and 0 for none. Nothing when nobody can tell.
     pub gpus: Option<u32>,
+    /// Of all of them together. Nothing without one.
     pub gpu_memory_total_bytes: Option<u64>,
     /// Nothing while there is no sample yet.
     pub summary: Option<Summary>,
@@ -45,6 +46,8 @@ pub struct RunSamples {
     pub samples: Vec<SampleView>,
     /// The times that nobody saw.
     pub gaps: Vec<Gap>,
+    /// What the server does not say, in sentences. Nothing in its place is a zero.
+    pub not_known: Vec<String>,
 }
 
 /// What a server did in one second, or in one step of a long run. What is in use is then the most of that time,
@@ -60,10 +63,11 @@ pub struct SampleView {
     /// Of all cores together, so it is never more than 100.
     pub cpu_percent: f64,
     pub memory_bytes: u64,
-    pub disk_read_bytes_per_second: u64,
-    pub disk_written_bytes_per_second: u64,
-    pub received_bytes_per_second: u64,
-    pub sent_bytes_per_second: u64,
+    /// Nothing for what the server does not count, here and in the next three.
+    pub disk_read_bytes_per_second: Option<u64>,
+    pub disk_written_bytes_per_second: Option<u64>,
+    pub received_bytes_per_second: Option<u64>,
+    pub sent_bytes_per_second: Option<u64>,
     /// Of all GPUs together. Nothing without one, and when one of them did not answer.
     pub gpu_percent: Option<f64>,
     pub gpu_memory_bytes: Option<u64>,
@@ -86,10 +90,10 @@ pub struct Gap {
 pub struct Summary {
     pub cpu_percent: Percent,
     pub memory_bytes: Amount,
-    pub disk_read_bytes_per_second: Amount,
-    pub disk_written_bytes_per_second: Amount,
-    pub received_bytes_per_second: Amount,
-    pub sent_bytes_per_second: Amount,
+    pub disk_read_bytes_per_second: Option<Amount>,
+    pub disk_written_bytes_per_second: Option<Amount>,
+    pub received_bytes_per_second: Option<Amount>,
+    pub sent_bytes_per_second: Option<Amount>,
     pub gpu_percent: Option<Percent>,
     pub gpu_memory_bytes: Option<Amount>,
 }
@@ -131,11 +135,7 @@ impl Inventory {
             return Err(no_run(&record.id));
         };
         let Some(sampled) = run.sampled else {
-            return Err(Refusal::new(
-                Cause::NotFound,
-                format!("Run {} has no samples", record.id),
-                "They are kept when the command is run with --sample",
-            ));
+            return Err(without(&record, run, self.clock.now()));
         };
         let mut samples = store.samples(&record.id)?;
         // The figures are those of the samples that were kept, however few of them are asked for.
@@ -165,6 +165,18 @@ impl Inventory {
             None => Err(no_run(id)),
         }
     }
+}
+
+fn without(record: &Record, run: &Run, now: Timestamp) -> Refusal {
+    let id = &record.id;
+    let end = run.ended_at.or(run.lost_at);
+    let fix = if end.is_some_and(|end| now.duration_since(end) >= KEPT_FOR) {
+        let days = KEPT_FOR.as_hours() / 24;
+        format!("Samples are kept for {days} days. What the run used stays: anyrig usage {id}")
+    } else {
+        "They are kept when the command is run with --sample".to_owned()
+    };
+    Refusal::new(Cause::NotFound, format!("Run {id} has no samples"), fix)
 }
 
 fn no_run(id: &RecordId) -> Refusal {
@@ -224,7 +236,42 @@ fn view(
         summary: None,
         samples: samples.iter().map(|one| sample(one, &sampled)).collect(),
         gaps: gaps.into_iter().map(gap).collect(),
+        not_known: not_known(&sampled, samples),
     }
+}
+
+/// What the server does not say of itself. Nothing before the first sample.
+fn not_known(sampled: &Sampled, samples: &[Sample]) -> Vec<String> {
+    let mut all = Vec::new();
+    if samples.is_empty() {
+        return all;
+    }
+    if sampled.is_of_the_host {
+        all.push(
+            "It is a container that does not say which share of its host it may use, so these are the numbers of \
+             the whole host."
+                .to_owned(),
+        );
+    }
+    let mut add = |is_known: bool, what: &str| {
+        if !is_known {
+            all.push(format!("It does not say {what}."));
+        }
+    };
+    let any = |of: fn(&Sample) -> bool| samples.iter().any(of);
+    add(
+        any(|one| one.disk_read.is_some() && one.disk_written.is_some()),
+        "what its disks read and write",
+    );
+    add(
+        any(|one| one.received.is_some() && one.sent.is_some()),
+        "what goes over its network",
+    );
+    add(
+        sampled.gpus.is_some(),
+        "what its GPU does, or whether it has one",
+    );
+    all
 }
 
 /// The time between the last sample and the end of a run that nobody saw to its end. For one on an own server it
@@ -262,32 +309,27 @@ fn sample(one: &Sample, sampled: &Sampled) -> SampleView {
 
 /// Nothing without a sample. The GPUs only count while they were seen.
 fn summary(samples: &[Sample]) -> Option<Summary> {
-    let amount = |of: &dyn Fn(&Sample) -> Option<u64>| {
-        let known = || samples.iter().filter_map(|one| of(one).zip(Some(one.seen)));
-        let seen: u128 = known().map(|(_, seen)| u128::from(seen)).sum();
-        let all: u128 = known()
-            .map(|(number, seen)| u128::from(number) * u128::from(seen))
-            .sum();
+    let amount = |of: fn(&Sample) -> Option<u64>| {
         Some(Amount {
-            average: u64::try_from(all.checked_div(seen)?).ok()?,
-            highest: known().map(|(number, _)| number).max()?,
+            average: mean(Sample::weighted(samples, of))?,
+            highest: samples.iter().filter_map(of).max()?,
         })
     };
-    let share = |of: &dyn Fn(&Sample) -> Option<u32>| {
-        let its = amount(&|one| of(one).map(u64::from))?;
+    let share = |of: fn(&Sample) -> Option<u64>| {
+        let its = amount(of)?;
         Some(Percent {
             average: percent(u32::try_from(its.average).ok()?),
             highest: percent(u32::try_from(its.highest).ok()?),
         })
     };
     Some(Summary {
-        cpu_percent: share(&|one| Some(one.cpu))?,
-        memory_bytes: amount(&|one| Some(one.memory))?,
-        disk_read_bytes_per_second: amount(&|one| Some(one.disk_read))?,
-        disk_written_bytes_per_second: amount(&|one| Some(one.disk_written))?,
-        received_bytes_per_second: amount(&|one| Some(one.received))?,
-        sent_bytes_per_second: amount(&|one| Some(one.sent))?,
-        gpu_percent: share(&|one| Some(one.gpu?.busy)),
-        gpu_memory_bytes: amount(&|one| Some(one.gpu?.memory)),
+        cpu_percent: share(|one| Some(one.cpu.into()))?,
+        memory_bytes: amount(|one| Some(one.memory))?,
+        disk_read_bytes_per_second: amount(|one| one.disk_read),
+        disk_written_bytes_per_second: amount(|one| one.disk_written),
+        received_bytes_per_second: amount(|one| one.received),
+        sent_bytes_per_second: amount(|one| one.sent),
+        gpu_percent: share(|one| Some(one.gpu?.busy.into())),
+        gpu_memory_bytes: amount(|one| Some(one.gpu?.memory)),
     })
 }

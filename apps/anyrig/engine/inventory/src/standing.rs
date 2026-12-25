@@ -207,6 +207,11 @@ impl RunView {
         self.may_still_run || self.ended_by.is_some_and(EndedBy::was_not_seen)
     }
 
+    /// Whether it is over and somebody saw when. Only then can anybody tell how long it ran and what it used.
+    pub fn is_end_seen(&self) -> bool {
+        self.ended_at.is_some() && EndedBy::is_end_seen(self.exit_code, self.ended_by)
+    }
+
     /// When it ended, in words that a person can trust: the moment, or why there is none.
     pub fn end(&self) -> Result<Timestamp, &'static str> {
         match self.ended_at {

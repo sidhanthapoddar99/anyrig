@@ -32,6 +32,7 @@ use anyrig_types::{
     money::Usd,
     server::Capacity,
 };
+use anyrig_usage::view::{RunReport, ServersUse};
 use jiff::Timestamp;
 use schemars::{Schema, schema_for};
 use serde::Serialize;
@@ -61,7 +62,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 39] = [
+    let all: [(&str, Schema); 41] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("up-count", schema_for!(Envelope<RentedGroup>)),
@@ -86,6 +87,8 @@ fn the_schema_files_match_the_answers() {
         ("types", schema_for!(Envelope<Listing>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
+        ("usage", schema_for!(Envelope<ServersUse>)),
+        ("run-use", schema_for!(Envelope<RunReport>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
         ("web", schema_for!(Envelope<WebOpened>)),
@@ -178,10 +181,10 @@ fn measured() -> Value {
         seen_seconds: 1,
         cpu_percent: share,
         memory_bytes: amount,
-        disk_read_bytes_per_second: 0,
-        disk_written_bytes_per_second: amount / 1000,
-        received_bytes_per_second: amount / 7,
-        sent_bytes_per_second: 12,
+        disk_read_bytes_per_second: Some(0),
+        disk_written_bytes_per_second: Some(amount / 1000),
+        received_bytes_per_second: Some(amount / 7),
+        sent_bytes_per_second: Some(12),
         gpu_percent: Some(share),
         gpu_memory_bytes: Some(amount),
     };
@@ -205,10 +208,10 @@ fn measured() -> Value {
         summary: Some(Summary {
             cpu_percent: share(4.2, 97.4),
             memory_bytes: amount(1_500_000_000, 12_000_000_000),
-            disk_read_bytes_per_second: amount(0, 0),
-            disk_written_bytes_per_second: amount(1_500_000, 12_000_000),
-            received_bytes_per_second: amount(214_285_714, 1_714_285_714),
-            sent_bytes_per_second: amount(12, 12),
+            disk_read_bytes_per_second: Some(amount(0, 0)),
+            disk_written_bytes_per_second: Some(amount(1_500_000, 12_000_000)),
+            received_bytes_per_second: Some(amount(214_285_714, 1_714_285_714)),
+            sent_bytes_per_second: Some(amount(12, 12)),
             gpu_percent: Some(share(9.96, 100.0)),
             gpu_memory_bytes: Some(amount(999, 1000)),
         }),
@@ -222,6 +225,7 @@ fn measured() -> Value {
             after_second: 1,
             seconds: 6,
         }],
+        not_known: vec!["It does not say how warm it is.".to_owned()],
     };
     let summary = all.summary.expect("it has one");
     let charts = Measure::ALL.map(|it| {

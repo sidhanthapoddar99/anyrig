@@ -13,10 +13,10 @@ use std::{
 };
 
 use anyrig_base::{files, home::Home, lock::Lock, random, steps, stop::Asked};
-use anyrig_store::Store;
+use anyrig_store::{Row, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
+    id::{NodeId, RecordId},
     own::{OWN, Process},
     record::{Body, EndedBy, RECORD_VERSION, Record, Run},
     words::clean,
@@ -351,39 +351,53 @@ impl Host<'_> {
 
     /// Writes down that nobody follows this run any more. It stays open, because it may still run.
     fn lose_run(&self, record: &mut Record, at: Timestamp) -> Result<(), Refusal> {
-        if let Body::Run(run) = &mut record.body {
-            run.lost_at = run.lost_at.or(Some(at));
-        }
-        record.changed_at = at;
-        self.store.write(|write| write.put(record))?;
-        files::remove(&self.home.lock(record.id.as_str()))
+        lose(self.home, self.store, record, at)
     }
 
-    /// Closes the runs whose anyrig died. Nobody has seen how they ended, and their records say so. One on an own
-    /// server stays open and counts as lost from sight, because nothing has ended that server since. This asks
-    /// no server.
+    /// Settles the runs here whose anyrig died, see [`settle_runs`].
     pub fn settle_runs(&self) -> Result<(), Refusal> {
-        for record in self.store.list(true)?.sound {
-            if !matches!(record.body, Body::Run(_)) || record.owner != *self.node {
-                continue;
-            }
-            let Some(_lock) = Lock::try_take(&self.home.lock(record.id.as_str()))? else {
-                continue;
-            };
-            // Read again under the lock, because its anyrig may just have finished.
-            let row = self.store.get(&record.id)?;
-            if let Some(anyrig_store::Row::Sound(mut record)) = row.filter(|row| row.is_open()) {
-                if record.account.provider == OWN {
-                    self.lose_run(&mut record, self.clock.now())?;
-                } else {
-                    self.close_run(&mut record, self.clock.now(), None, None)?;
-                }
-            } else {
-                files::remove(&self.home.lock(record.id.as_str()))?;
-            }
-        }
-        Ok(())
+        settle_runs(self.home, self.store, self.node, self.clock.now())
     }
+}
+
+/// Closes the runs whose anyrig died, whatever server they belong to. Nobody has seen how they ended, and their
+/// records say so. One on an own server stays open and counts as lost from sight, because nothing has ended that
+/// server since. This asks no server.
+pub fn settle_runs(
+    home: &Home,
+    store: &Store,
+    node: &NodeId,
+    now: Timestamp,
+) -> Result<(), Refusal> {
+    for record in store.list(true)?.sound {
+        if !matches!(record.body, Body::Run(_)) || record.owner != *node {
+            continue;
+        }
+        let Some(_lock) = Lock::try_take(&home.lock(record.id.as_str()))? else {
+            continue;
+        };
+        // Read again under the lock, because its anyrig may just have finished.
+        let row = store.get(&record.id)?;
+        if let Some(Row::Sound(mut record)) = row.filter(Row::is_open) {
+            if record.account.provider == OWN {
+                lose(home, store, &mut record, now)?;
+            } else {
+                close(home, store, &mut record, (now, None, None))?;
+            }
+        } else {
+            files::remove(&home.lock(record.id.as_str()))?;
+        }
+    }
+    Ok(())
+}
+
+fn lose(home: &Home, store: &Store, record: &mut Record, at: Timestamp) -> Result<(), Refusal> {
+    if let Body::Run(run) = &mut record.body {
+        run.lost_at = run.lost_at.or(Some(at));
+    }
+    record.changed_at = at;
+    store.write(|write| write.put(record))?;
+    files::remove(&home.lock(record.id.as_str()))
 }
 
 /// Writes down how a run ended, and why when it did not end by itself.

@@ -129,6 +129,11 @@ impl Jobs {
         }))
     }
 
+    /// The providers that it works with, for a screen that asks them something of its own.
+    pub fn providers(&self) -> Providers {
+        self.0.providers
+    }
+
     /// Every piece that is at work or was finished lately, newest first.
     pub fn list(&self) -> Vec<Job> {
         self.0

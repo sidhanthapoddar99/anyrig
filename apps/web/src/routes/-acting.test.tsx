@@ -30,6 +30,7 @@ const server = (id: string, more: Partial<Server>) =>
     state: "proved",
     open: true,
     mine: true,
+    has_ssh: true,
     account: "work",
     provider: "fake",
     server_type: "t3.small",
@@ -58,6 +59,7 @@ const home = (servers: Server[]) =>
     computer: { newer: null },
     problems: [],
     service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
+    notices: [],
   }) as unknown as Snapshot;
 
 const job = (more: Partial<Job>) =>
@@ -90,7 +92,9 @@ const buttons = (html: string) =>
 
 test("only a server that this computer asked for can run longer or end here", () => {
   const ours = draw(<ServerPage id="a" />, home([server("a", {})]));
-  expect(buttons(ours)).toEqual(["Run longer", "End it"]);
+  expect(buttons(ours)).toEqual(["Run longer", "End it", "Look now"]);
+  // A look would keep a machine awake that only its provider reaches, so nobody offers one.
+  expect(buttons(draw(<ServerPage id="a" />, home([server("a", { has_ssh: false })])))).toEqual(["Run longer", "End it"]);
   const others = draw(<ServerPage id="a" />, home([server("a", { mine: false })]));
   expect(buttons(others)).toEqual([]);
   expect(others).toContain("Another computer asked for this server");

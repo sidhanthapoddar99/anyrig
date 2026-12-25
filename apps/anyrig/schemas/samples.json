@@ -411,6 +411,7 @@
           }
         },
         "gpu_memory_total_bytes": {
+          "description": "Of all of them together. Nothing without one.",
           "type": [
             "integer",
             "null"
@@ -419,7 +420,7 @@
           "minimum": 0
         },
         "gpus": {
-          "description": "How many GPUs it has, and the memory of all of them. Nothing without one.",
+          "description": "How many GPUs it has, and 0 for none. Nothing when nobody can tell.",
           "type": [
             "integer",
             "null"
@@ -435,6 +436,13 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "not_known": {
+          "description": "What the server does not say, in sentences. Nothing in its place is a zero.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "run": {
           "$ref": "#/$defs/RecordId"
@@ -486,7 +494,8 @@
         "step_seconds",
         "memory_total_bytes",
         "samples",
-        "gaps"
+        "gaps",
+        "not_known"
       ]
     },
     "SampleView": {
@@ -503,12 +512,19 @@
           "format": "double"
         },
         "disk_read_bytes_per_second": {
-          "type": "integer",
+          "description": "Nothing for what the server does not count, here and in the next three.",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
         "disk_written_bytes_per_second": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
@@ -534,7 +550,10 @@
           "minimum": 0
         },
         "received_bytes_per_second": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         },
@@ -550,7 +569,10 @@
           "minimum": 0
         },
         "sent_bytes_per_second": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint64",
           "minimum": 0
         }
@@ -560,11 +582,7 @@
         "second",
         "seen_seconds",
         "cpu_percent",
-        "memory_bytes",
-        "disk_read_bytes_per_second",
-        "disk_written_bytes_per_second",
-        "received_bytes_per_second",
-        "sent_bytes_per_second"
+        "memory_bytes"
       ]
     },
     "Sampled": {
@@ -579,10 +597,24 @@
           "$ref": "#/$defs/Percent"
         },
         "disk_read_bytes_per_second": {
-          "$ref": "#/$defs/Amount"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Amount"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "disk_written_bytes_per_second": {
-          "$ref": "#/$defs/Amount"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Amount"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "gpu_memory_bytes": {
           "anyOf": [
@@ -608,19 +640,29 @@
           "$ref": "#/$defs/Amount"
         },
         "received_bytes_per_second": {
-          "$ref": "#/$defs/Amount"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Amount"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "sent_bytes_per_second": {
-          "$ref": "#/$defs/Amount"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Amount"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "cpu_percent",
-        "memory_bytes",
-        "disk_read_bytes_per_second",
-        "disk_written_bytes_per_second",
-        "received_bytes_per_second",
-        "sent_bytes_per_second"
+        "memory_bytes"
       ]
     }
   }

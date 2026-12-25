@@ -454,6 +454,136 @@
         "things"
       ]
     },
+    "HourView": {
+      "description": "What a server did in one hour. The means are over the time that was seen.",
+      "type": "object",
+      "properties": {
+        "cpu_highest_percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "cpu_percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "gpu_highest_percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "gpu_percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "hour": {
+          "type": "string"
+        },
+        "idle_seconds": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "memory_percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "network_bytes_per_second": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "seconds_seen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "words": {
+          "description": "The means in words, so that every face rounds them alike.",
+          "$ref": "#/$defs/HourWords"
+        }
+      },
+      "required": [
+        "hour",
+        "seconds_seen",
+        "idle_seconds",
+        "words"
+      ]
+    },
+    "HourWords": {
+      "type": "object",
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "gpu": {
+          "type": "string"
+        },
+        "memory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cpu",
+        "memory",
+        "gpu"
+      ]
+    },
+    "Idling": {
+      "type": "object",
+      "properties": {
+        "cost": {
+          "description": "Nothing when it cannot be told, and nothing for an own server.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_words": {
+          "description": "The same in words, with the units that it used.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seconds": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "seconds"
+      ]
+    },
+    "Is": {
+      "type": "string",
+      "enum": [
+        "busy",
+        "idle",
+        "not-known"
+      ]
+    },
     "Kind": {
       "oneOf": [
         {
@@ -492,6 +622,13 @@
             "$ref": "#/$defs/Holding"
           }
         },
+        "notices": {
+          "description": "What a person may want to know, although nothing is wrong, such as a server that does nothing.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Notice"
+          }
+        },
         "open_servers": {
           "description": "How many may still cost money on this computer, whatever was asked for. When it is more than all the\nservers, some cannot be read, and `problems` says which.",
           "type": "integer",
@@ -521,6 +658,16 @@
           "items": {
             "$ref": "#/$defs/ServerView"
           }
+        },
+        "usage": {
+          "description": "With `--use`, how busy each of the servers is.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ServerUse"
+          }
         }
       },
       "required": [
@@ -528,12 +675,50 @@
         "servers",
         "open_servers",
         "own_runs",
-        "problems"
+        "problems",
+        "notices"
       ]
     },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
+    },
+    "Notice": {
+      "description": "Something that is worth a word, and what a person can do about it.",
+      "type": "object",
+      "properties": {
+        "fix": {
+          "description": "What to do about it.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The same for as long as it is about the same thing, so that nobody is told twice.",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "server": {
+          "description": "The server it is about, when it is one of `servers`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "fix",
+        "since"
+      ]
     },
     "OwnPrice": {
       "description": "What an hour of a server costs in the unit that its account really pays with, as its offer said at the\nstart. A later rate changes nothing about a server that was started before.",
@@ -799,6 +984,237 @@
         }
       ]
     },
+    "ServerUse": {
+      "description": "How busy one server is.",
+      "type": "object",
+      "properties": {
+        "cores": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cpu_percent": {
+          "description": "Of all cores together, between the last two looks or in the last second of a run that is sampled.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "disk_total_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "disk_used_bytes": {
+          "description": "The disk that holds `/`. Only a look reads it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "gpu_memory_total_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "gpu_memory_used_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "gpu_percent": {
+          "description": "Of all GPUs together, when somebody last saw it. Nothing without one.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "gpus": {
+          "description": "0 when it has none, and nothing when nobody can tell.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "hours": {
+          "description": "The last 24 hours, first to last. An hour that nobody saw is not in it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HourView"
+          }
+        },
+        "idle_cost": {
+          "description": "What it cost since it is idle. Nothing for one that is not, and nothing for an own server.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "idle_cost_words": {
+          "description": "The same in words, with the units that it used.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idle_in_all": {
+          "description": "All that it was idle, and what that cost, as far as anybody saw. Only when one server is asked for.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Idling"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_own": {
+          "description": "One of the person's own servers. Nobody bills it and nothing ends it, so it costs nothing while it is idle.",
+          "type": "boolean"
+        },
+        "looked_at": {
+          "description": "When somebody last saw something of it, by a look or by the samples of a run.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "may_be_looked_at": {
+          "description": "Whether a look from outside is possible. Without ssh none is, and only the samples of a run say something.\n`stands` says why not.",
+          "type": "boolean"
+        },
+        "memory_total_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "memory_used_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "not_known": {
+          "description": "Each value that nobody could tell, in a sentence.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "price": {
+          "description": "The price in words. Dollars that come from units never stand anywhere without them.",
+          "type": "string"
+        },
+        "price_per_hour": {
+          "description": "On an own server the price that the person set. Nothing when they set none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "received_bytes_per_second": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sent_bytes_per_second": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "server": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "server_type": {
+          "description": "Nothing for an own server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "silent_since": {
+          "description": "Since when it gives no answer. Nothing when it answered the last time.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "silent_why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stands": {
+          "$ref": "#/$defs/Stands"
+        },
+        "words": {
+          "description": "The same in words, so that every face says it alike.",
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "server",
+        "name",
+        "is_own",
+        "price",
+        "open",
+        "stands",
+        "words",
+        "hours",
+        "not_known",
+        "may_be_looked_at"
+      ]
+    },
     "ServerView": {
       "type": "object",
       "properties": {
@@ -1007,6 +1423,43 @@
         "is_of_a_job"
       ]
     },
+    "Stands": {
+      "description": "Whether it does something. Nothing is ever ended by it.",
+      "type": "object",
+      "properties": {
+        "fix": {
+          "description": "How to end it. Only for an idle rented one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idle_since": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is": {
+          "$ref": "#/$defs/Is"
+        },
+        "why": {
+          "description": "Why nobody can tell.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "word": {
+          "description": "The sign and the word, such as `○ idle for 2h 05m`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "is",
+        "word"
+      ]
+    },
     "Usd": {
       "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",
       "type": "integer",
@@ -1040,6 +1493,38 @@
           "type": "string",
           "const": "somebody-else"
         }
+      ]
+    },
+    "Words": {
+      "type": "object",
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "disk": {
+          "type": "string"
+        },
+        "gpu": {
+          "type": "string"
+        },
+        "looked": {
+          "description": "How long ago somebody last saw something of it.",
+          "type": "string"
+        },
+        "memory": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cpu",
+        "memory",
+        "disk",
+        "gpu",
+        "network",
+        "looked"
       ]
     }
   }

@@ -34,10 +34,10 @@ impl Change<'_> {
                     one.seen,
                     one.cpu,
                     signed(one.memory),
-                    signed(one.disk_read),
-                    signed(one.disk_written),
-                    signed(one.received),
-                    signed(one.sent),
+                    one.disk_read.map(signed),
+                    one.disk_written.map(signed),
+                    one.received.map(signed),
+                    one.sent.map(signed),
                     one.gpu.map(|gpu| gpu.busy),
                     one.gpu.map(|gpu| signed(gpu.memory)),
                 ])?;
@@ -61,7 +61,9 @@ fn read(connection: &Connection, run: &RecordId) -> rusqlite::Result<Vec<Sample>
         "SELECT {COLUMNS} FROM samples WHERE run = ?1 ORDER BY second"
     ))?;
     let rows = query.query_map([run.as_str()], |row| {
-        let number = |column| row.get::<_, i64>(column).map(unsigned);
+        let some = |column| -> rusqlite::Result<Option<u64>> {
+            Ok(row.get::<_, Option<i64>>(column)?.map(unsigned))
+        };
         let gpu = row
             .get::<_, Option<u32>>(8)?
             .zip(row.get::<_, Option<i64>>(9)?);
@@ -69,11 +71,11 @@ fn read(connection: &Connection, run: &RecordId) -> rusqlite::Result<Vec<Sample>
             second: row.get(0)?,
             seen: row.get(1)?,
             cpu: row.get(2)?,
-            memory: number(3)?,
-            disk_read: number(4)?,
-            disk_written: number(5)?,
-            received: number(6)?,
-            sent: number(7)?,
+            memory: row.get(3).map(unsigned)?,
+            disk_read: some(4)?,
+            disk_written: some(5)?,
+            received: some(6)?,
+            sent: some(7)?,
             gpu: gpu.map(|(busy, memory)| Gpu {
                 busy,
                 memory: unsigned(memory),

@@ -21,6 +21,7 @@ mod service;
 pub(crate) mod settings;
 pub(crate) mod spending;
 pub(crate) mod start;
+mod usage;
 
 use anyrig_inventory::view::Snapshot;
 use anyrig_pages::{Page, Section, State};
@@ -114,6 +115,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("servers", "start") => start::start(cx),
         ("servers", "all") => holdings::everything(cx),
         ("servers", "groups") => groups::groups(cx),
+        ("servers", "use") => usage::servers(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),

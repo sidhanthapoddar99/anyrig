@@ -94,7 +94,7 @@ impl Open {
     /// died. That is asked anew each time, because a program that dies writes nothing down.
     pub fn is_left(&self, home: &Home) -> bool {
         let is_begun = self.is_halfway || self.has_lost_its_job(home);
-        is_begun && Lock::is_free(&home.lock(&self.id)).unwrap_or(false)
+        is_begun && Lock::is_held(&home.lock(&self.id)).is_ok_and(|is_held| !is_held)
     }
 
     fn has_lost_its_job(&self, home: &Home) -> bool {

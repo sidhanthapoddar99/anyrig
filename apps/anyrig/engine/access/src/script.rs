@@ -16,7 +16,7 @@ use anyrig_types::{
 
 use self::ending::start_watcher;
 pub(crate) use self::ending::{ALL_GONE, GROUP_GONE, RESTARTED, UNKNOWN, What, stop};
-use crate::samples::there;
+use crate::{counters::SHELL, samples::there};
 
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.
 const LONGEST: usize = 120 * 1024;
@@ -132,11 +132,13 @@ fn add_run(
 ) -> Vec<u8> {
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
     add(&format!("printf '\\000{secret} out\\000'\n"));
-    let (begin, end) = match around.samples {
-        true => (there::BEGIN, there::END),
-        false => ("", ""),
+    let end = if around.samples {
+        add(SHELL);
+        add(there::BEGIN);
+        there::END
+    } else {
+        ""
     };
-    add(begin);
     add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
     for word in command {
         script.push(b' ');

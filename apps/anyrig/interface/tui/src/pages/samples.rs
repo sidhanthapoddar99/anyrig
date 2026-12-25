@@ -48,6 +48,8 @@ pub(super) fn blocks(run: &RunView, cx: &Cx<'_>) -> Vec<Block> {
         ));
         return boxed(items);
     };
+    let not_known = all.not_known.iter();
+    items.extend(not_known.map(|what| Item::Fact("Not known", what.clone(), Role::Dim)));
     let mut blocks = boxed(items);
     let all = Rc::new((**all).clone());
     // The two of a pair belong together, such as what is read and what is written.

@@ -21,6 +21,7 @@ use anyrig_actions::{
 use anyrig_config::Project;
 use anyrig_inventory::samples::RunSamples;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
+use anyrig_usage::view::{RunReport, ServersUse};
 use jiff::Timestamp;
 
 use self::{form::Filling, look::Looks};
@@ -57,12 +58,18 @@ pub(crate) enum Ask {
     },
     Stop(String),
     Forget(String),
-    /// These four change nothing.
+    /// All that follow change nothing.
     Types,
     Accounts,
     OwnServers,
     Everything,
     Samples(RecordId),
+    /// How busy the servers are, as it is kept, or after a look at them now.
+    Usage {
+        now: bool,
+    },
+    /// What the newest runs used.
+    Runs,
 }
 
 /// What it says to that.
@@ -79,6 +86,8 @@ pub(crate) enum Answer {
     OwnServers(Result<Vec<Trouble>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
     Samples(Result<Box<RunSamples>, Refusal>),
+    Usage(Result<ServersUse, Refusal>),
+    Runs(Result<Vec<RunReport>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

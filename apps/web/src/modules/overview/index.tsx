@@ -1,6 +1,6 @@
 import { PageLink } from "@/components/page-link";
 import { CircleCheck } from "lucide-react";
-import { Callout, Problem } from "@/components/callout";
+import { Callout, Notice, Problem } from "@/components/callout";
 import { Card } from "@/components/card";
 import { Days } from "@/components/chart/days";
 import { Runs } from "@/components/list/runs";
@@ -35,7 +35,7 @@ const More = ({ to }: { to: string }) => (
 
 /** What runs, what it costs and what needs a person. A new computer sees the first steps instead. */
 export function Overview({ page }: PageProps) {
-  const { servers, open_servers, runs, spending, problems, computer } = useSnapshot();
+  const { servers, open_servers, runs, spending, problems, notices, computer } = useSnapshot();
   const failed = useJobs().filter((job) => job.state === "failed");
   const needsNobody = problems.length === 0 && failed.length === 0;
   const open = servers.filter((server) => server.open);
@@ -50,6 +50,13 @@ export function Overview({ page }: PageProps) {
           ))}
           {failed.map((job) => (
             <Failed key={job.key} job={job} />
+          ))}
+        </Part>
+      )}
+      {notices.length > 0 && (
+        <Part title="Worth a look">
+          {notices.map((notice) => (
+            <Notice key={notice.id} notice={notice} />
           ))}
         </Part>
       )}

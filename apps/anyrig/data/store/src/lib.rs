@@ -5,6 +5,7 @@ mod agreements;
 mod migrate;
 mod rows;
 mod samples;
+mod usage;
 
 use std::{fs::OpenOptions, io, os::unix::fs::OpenOptionsExt, path::Path, time::Duration};
 

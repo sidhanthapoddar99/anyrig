@@ -6,7 +6,7 @@ use std::{
     process::ExitCode,
 };
 
-use anyrig_inventory::view::Problem;
+use anyrig_inventory::view::{Notice, Problem};
 use anyrig_types::{
     answer::Envelope,
     cause::{Cause, Refusal},
@@ -110,6 +110,12 @@ pub(crate) fn problems(problems: &[Problem]) -> String {
         format!("\nProblem: {}\nTo fix it: {}\n", clean(message), clean(fix))
     };
     problems.iter().map(text).collect()
+}
+
+/// What is worth a word although nothing is wrong, below any other text.
+pub(crate) fn notices(notices: &[Notice]) -> String {
+    let text = |its: &Notice| format!("\n{}. {}\n", clean(&its.message), clean(&its.fix));
+    notices.iter().map(text).collect()
 }
 
 fn json(value: &impl Serialize) -> Result<String, Refusal> {

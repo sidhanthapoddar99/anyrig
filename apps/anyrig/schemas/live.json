@@ -896,6 +896,43 @@
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
     },
+    "Notice": {
+      "description": "Something that is worth a word, and what a person can do about it.",
+      "type": "object",
+      "properties": {
+        "fix": {
+          "description": "What to do about it.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The same for as long as it is about the same thing, so that nobody is told twice.",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "server": {
+          "description": "The server it is about, when it is one of `servers`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "fix",
+        "since"
+      ]
+    },
     "OwnPrice": {
       "description": "What an hour of a server costs in the unit that its account really pays with, as its offer said at the\nstart. A later rate changes nothing about a server that was started before.",
       "type": "object",
@@ -1867,6 +1904,31 @@
           ]
         },
         {
+          "description": "A whole number of minutes.",
+          "type": "object",
+          "properties": {
+            "is": {
+              "type": "string",
+              "const": "minutes"
+            },
+            "least": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "most": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "is",
+            "least",
+            "most"
+          ]
+        },
+        {
           "description": "US dollars, such as `20` or `0.35`. Nothing means no limit.",
           "type": "object",
           "properties": {
@@ -1993,6 +2055,13 @@
             "$ref": "#/$defs/Limit"
           }
         },
+        "notices": {
+          "description": "What a person may want to know, although nothing is wrong.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Notice"
+          }
+        },
         "open_servers": {
           "description": "How many may still bill. It counts those too whose record cannot be read or was lost. They are not in\n`servers`, and each is one of the `problems`.",
           "type": "integer",
@@ -2071,7 +2140,8 @@
         "own_servers",
         "settings",
         "service",
-        "problems"
+        "problems",
+        "notices"
       ]
     },
     "Span": {

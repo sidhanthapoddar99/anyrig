@@ -95,34 +95,38 @@ pub struct Asked {
     pub problem: Option<Refusal>,
 }
 
+/// The price of an hour in what the account really pays with. Nothing where that is dollars.
+pub fn own_price(offer: &Offer) -> Option<OwnPrice> {
+    let Some(Amount::Units {
+        name,
+        thousandths,
+        worth,
+    }) = &offer.more.own_price
+    else {
+        return None;
+    };
+    Some(OwnPrice {
+        unit: name.clone(),
+        thousandths_per_hour: *thousandths,
+        rate: worth.as_ref().map(|worth| Rate {
+            each: worth.each,
+            from: worth.from.clone(),
+            as_of: worth.as_of,
+        }),
+    })
+}
+
 impl Offered {
     pub(crate) fn of(account: &str, provider: &str, offer: Offer) -> Self {
+        let price = units::price(offer.price_per_hour, own_price(&offer).as_ref());
         Self {
             account: account.to_owned(),
             provider: provider.to_owned(),
+            price,
             region: offer.region,
             server_type: offer.server_type,
             capacity: offer.capacity,
             price_per_hour: offer.price_per_hour,
-            price: match &offer.more.own_price {
-                Some(Amount::Units {
-                    name,
-                    thousandths,
-                    worth,
-                }) => {
-                    let own = OwnPrice {
-                        unit: name.clone(),
-                        thousandths_per_hour: *thousandths,
-                        rate: worth.as_ref().map(|worth| Rate {
-                            each: worth.each,
-                            from: worth.from.clone(),
-                            as_of: worth.as_of,
-                        }),
-                    };
-                    units::price(offer.price_per_hour, Some(&own))
-                }
-                _ => units::price(offer.price_per_hour, None),
-            },
             has: Has {
                 cpus: offer.specs.cpus_text(),
                 memory: offer.specs.memory_text(),

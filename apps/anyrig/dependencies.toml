@@ -53,9 +53,6 @@ anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-stor
 # they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
 # providers in, so the engine still names none.
 anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
-# The background service. It looks at the open servers through the same rules as every other program, reads
-# the accounts from the config for their price lists, and knows neither a provider nor the web page.
-anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions"]
 # What is kept, run, rented together, billed, offered and used. Each owns its own tables, names no provider and
 # leaves every start and every end to the lifecycle, so that the rules about money stay in one place.
 anyrig-storage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
@@ -63,13 +60,19 @@ anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "
 anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-catalog = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
-anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+# It opens the engine as every way in does, asks no second rule what fits a need, and shows the inventory's own
+# servers. The inventory cannot use it, so the program hands its notices in there.
+anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
+# The background service. It looks at the open servers through the same rules as every other program, reads
+# the accounts from the config for their price lists, and knows neither a provider nor the web page. How busy the
+# servers are is seen right after such a look, so that nothing else needs a time of its own.
+anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions", "anyrig-usage"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.
 # Its tests start, extend and end servers of the fake provider through the screen.
-anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
+anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-usage", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
 # A page sends back the project file that it saw with a price, and the config says what stands in one. Its tests
 # start servers on the fake provider and look into the records afterwards.
-anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]
+anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-usage", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]
 anyrig = ["*"]

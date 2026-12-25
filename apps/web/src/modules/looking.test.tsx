@@ -52,6 +52,7 @@ const home = (more: Partial<Snapshot> = {}) =>
     project: null,
     problems: [],
     service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
+    notices: [],
     ...more,
   }) as unknown as Snapshot;
 

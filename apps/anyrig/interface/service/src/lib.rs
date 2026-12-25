@@ -5,6 +5,7 @@ mod actions;
 mod live;
 mod page;
 mod sign_in;
+mod usage;
 
 use std::{
     io,
@@ -49,6 +50,7 @@ pub struct App {
     inventory: Inventory,
     sign_in: Arc<SignIn>,
     jobs: Jobs,
+    providers: Providers,
     pulse: Pulse,
     /// True once the service stops, so that no open page holds it up.
     closing: watch::Sender<bool>,
@@ -71,6 +73,7 @@ impl App {
             }),
             inventory,
             sign_in,
+            providers,
             pulse,
             closing: watch::Sender::new(false),
         }
@@ -169,6 +172,7 @@ pub async fn run(
 
 fn router(app: Arc<App>) -> Router {
     let actions = actions::routes()
+        .merge(usage::routes())
         .route("/api/settings", post(change))
         .layer(middleware::from_fn_with_state(
             app.clone(),
