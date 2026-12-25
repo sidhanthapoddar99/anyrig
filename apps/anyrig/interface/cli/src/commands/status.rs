@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::{
-    commands::PROVIDERS,
+    commands::{PROVIDERS, close::Close},
     output::{Answer, Output, problems},
     table::table,
 };
@@ -25,6 +25,9 @@ pub(crate) struct Status {
     /// Ask no provider, and show only what this computer knows
     #[arg(long, conflicts_with = "policy")]
     offline: bool,
+    /// Show how many calls anyrig made at each provider, and how many it allows. It asks nobody
+    #[arg(long, conflicts_with_all = ["offline", "policy"])]
+    calls: bool,
     /// Print the smallest set of rights that anyrig needs at this provider, such as aws, or for one more part of
     /// it, such as aws/buckets
     #[arg(long, value_name = "PROVIDER")]
@@ -44,6 +47,8 @@ pub(crate) struct Ready {
     pub(crate) open_servers: usize,
     /// Every account in the config, as its provider sees it now.
     pub(crate) accounts: Vec<Checked>,
+    /// What is close to a limit, or not known.
+    pub(crate) limits: Close,
     pub(crate) providers: Vec<ProviderView>,
     /// The person's own servers as each last answered. Nobody asks them for this.
     pub(crate) own_servers: Vec<OwnServerView>,
@@ -73,14 +78,26 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
     if let Some(provider) = &status.policy {
         return rights(provider, output);
     }
+    if status.calls {
+        return super::calls::run(output);
+    }
     let now = super::inventory()?.read()?;
     let home = Home::open()?;
     // What is wrong with the file is one of the problems.
     let config = Config::read(&home.config(), PROVIDERS.names).unwrap_or_default();
-    let accounts = if status.offline {
-        unasked(PROVIDERS, &config)
+    let (accounts, limits) = if status.offline {
+        (unasked(PROVIDERS, &config), Close::offline()?)
     } else {
-        check(PROVIDERS, &home, &config, LIMIT)
+        // At the same time, because each waits for the slowest provider.
+        std::thread::scope(|scope| {
+            let limits = scope.spawn(|| Close::ask(&home, &config));
+            let accounts = check(PROVIDERS, &home, &config, LIMIT);
+            let limits = limits.join();
+            let broke = |_| Err(Refusal::internal("The question for the quotas broke off"));
+            limits
+                .unwrap_or_else(broke)
+                .map(|limits| (accounts, limits))
+        })?
     };
     output.answer(&Ready {
         version: now.computer.version,
@@ -88,6 +105,7 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
         node: now.computer.id,
         open_servers: now.open_servers,
         accounts,
+        limits,
         providers: now.providers,
         own_servers: now.own_servers,
         read_at: now.read_at,
@@ -141,6 +159,7 @@ impl Answer for Ready {
         text += "\n";
         text += &self.accounts();
         text += &self.own_servers();
+        text += &self.limits.text();
         text += &self.trials();
         text + &problems(&self.problems)
     }

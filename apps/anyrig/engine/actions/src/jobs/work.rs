@@ -20,7 +20,7 @@ use super::{
     handle::{Failed, Finished, Handle},
 };
 use crate::{
-    Engine, Login, Settled, end,
+    Engine, Login, Settled, beforehand, end,
     extend::Extended,
     find::Server,
     form::Wrong,
@@ -47,7 +47,7 @@ pub(super) struct Asked {
 pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Finished, Failed> {
     let Asked {
         account,
-        request,
+        mut request,
         size,
         seen,
     } = asked;
@@ -62,7 +62,7 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
         let settled = engine.look_first(engine.login(&account)).await?;
         notes(handle, &settled);
         let quote = engine.life(&*provider);
-        let quote = quote.quote_group(&request, size).await?;
+        let (quote, _) = beforehand::quote(&quote, &mut request, size).await?;
         let heard = start::Heard::of(quote.servers.len());
         let say = |progress| {
             // Of several, the slowest says how far they are.

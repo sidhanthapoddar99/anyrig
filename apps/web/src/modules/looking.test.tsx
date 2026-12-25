@@ -9,6 +9,8 @@ import { CloudAccounts } from "./cloud-accounts";
 import { Limits } from "./limits";
 import { OnTheAccounts } from "./on-the-accounts";
 import { ProjectFile } from "./project-file";
+import { Quotas } from "./quotas";
+import { Reserved } from "./reserved";
 import { Start } from "./start";
 import { Types } from "./types";
 
@@ -151,6 +153,18 @@ test("everything on the accounts is only for looking, whoever started it", () =>
 });
 
 test("an account shows whether it is ready, what is missing and how to fix it", () => {
+  const call = {
+    provider: "aws",
+    profile: "p",
+    region: "us-west-2",
+    name: "searches",
+    last_minute: 212,
+    at_once: 50,
+    each_minute: 600,
+    holds_until: "2026-01-01T00:00:12Z",
+    refused_at: null,
+    says: "looking around waits for 12s more",
+  };
   const checked: Checked = {
     account: "main",
     provider: "aws",
@@ -163,16 +177,69 @@ test("an account shows whether it is ready, what is missing and how to fix it", 
     may_start: false,
     asked_about: "t3.nano",
     missing: [lapsed],
+    calls: [call],
   };
   const text = draw(<CloudAccounts page={page} />, home(), [[["accounts"], [checked]]]);
   expect(text).toContain("main: not ready The login opens account 123456789012.");
   expect(text).toContain("It was asked about a t3.nano, and nothing was started. The login has expired Log in again");
+  expect(text).toContain("searches us-west-2 212 600 looking around waits for 12s more");
   expect(text).toContain("AWS aws Built, never tried for real");
   expect(text).toContain("Vast.ai vast Soon");
   expect(text).not.toContain("Works");
   // One that was added since they were asked.
   const added = { ...home().accounts[0], name: "new" } as Snapshot["accounts"][number];
   expect(draw(<CloudAccounts page={page} />, home({ accounts: [added] }), [[["accounts"], [checked]]])).toContain("new Default not asked");
+});
+
+const heard = { account: "main", provider: "aws", region: "us-west-2", age: "2m", old: null, problem: null };
+const silent = { ...heard, account: "lab", age: null, problem: lapsed };
+
+test("the quotas say what is close, what nobody knows and which account said nothing", () => {
+  const quota = {
+    account: "main",
+    provider: "aws",
+    region: "us-west-2",
+    name: "Running On-Demand servers",
+    capacity: "on-demand",
+    measure: "vCPUs",
+    most: 32,
+    used: 28,
+    used_says: "28 vCPUs",
+    allowed_says: "32 vCPUs",
+    percent: 87,
+    is_close: true,
+    more: "https://example.test/more",
+  };
+  const unknown = { ...quota, name: "GPUs", used: null, used_says: "not known", percent: null, is_close: false, more: null };
+  const said = { quotas: [quota, unknown], asked: [heard, silent] };
+  const text = draw(<Quotas page={page} />, home(), [[["quotas"], said]]);
+  expect(text).toContain("Running On-Demand servers on demand 28 vCPUs 32 vCPUs 87%, close main us-west-2 The provider's page");
+  expect(text).toContain("GPUs on demand not known 32 vCPUs not known main us-west-2 in the provider's console");
+  expect(text).toContain("The quotas of lab are not known. The login has expired Log in again");
+});
+
+test("what is reserved says what bills unused, and never that there is none while an account is silent", () => {
+  const one = {
+    account: "main",
+    provider: "aws",
+    id: "cr-1",
+    kind: "capacity reservation",
+    region: "us-west-2",
+    server_type: "t3.a",
+    count: 2,
+    free: 1,
+    price_per_hour: null,
+    price: "not known",
+    ends: null,
+    ends_says: "not known",
+    is_wasted: true,
+  };
+  const asked = [{ ...heard, count: 1 }, { ...silent, count: null }];
+  const drawn = (reserved: unknown[]) => draw(<Reserved page={page} />, home(), [[["reserved"], { reserved, asked }]]);
+  expect(drawn([one])).toContain("capacity reservation cr-1 t3.a 2 1, billed unused not known not known main us-west-2");
+  expect(drawn([])).toContain("The reservations of lab are not known.");
+  expect(drawn([])).toContain("Nothing was seen");
+  expect(drawn([])).not.toContain("No account has reserved anything");
 });
 
 test("a project file shows where it changes a start", () => {

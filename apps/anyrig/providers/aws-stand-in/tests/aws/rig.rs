@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyrig_aws::Aws;
 use anyrig_aws_stand_in::{StandIn, aws};
-use anyrig_base::{clock::Clock, random};
+use anyrig_base::{clock::Clock, files, random};
 use anyrig_fake::{Fake, REGION, TYPE};
 use anyrig_provider_contract::{Keys, Label, Machine, Order, Provider};
 use anyrig_types::server::Capacity;
@@ -22,7 +22,7 @@ impl Rig {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let home = dir.path().join("home");
-        std::fs::create_dir(&home).expect("made");
+        files::private_folder(&home).expect("made");
         let fake = Fake::at(&home);
         let stand_in = StandIn::open(&fake, &home);
         Self {

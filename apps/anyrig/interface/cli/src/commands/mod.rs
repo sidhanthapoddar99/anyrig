@@ -1,7 +1,9 @@
 //! One file for each command.
 
+pub(crate) mod calls;
 pub(crate) mod clean;
 pub(crate) mod cli;
+pub(crate) mod close;
 pub(crate) mod config;
 pub(crate) mod cost;
 pub(crate) mod down;
@@ -14,6 +16,8 @@ pub(crate) mod last;
 pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
+pub(crate) mod quotas;
+pub(crate) mod reserved;
 pub(crate) mod run;
 pub(crate) mod samples;
 pub(crate) mod serve;

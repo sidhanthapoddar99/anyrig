@@ -26,7 +26,7 @@ mod tests;
 
 use std::{path::PathBuf, time::Duration};
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Boot, Ends, Failure, FailureKind, Inside, Machine, Market, Offer,
@@ -58,6 +58,8 @@ pub struct Settings {
     pub clock: Box<dyn Clock>,
     /// How long one request is asked again while Vast.ai says that there are too many.
     pub patience: Duration,
+    /// Each request is counted there before it goes out, and hears of it when there were too many.
+    pub manners: Manners,
 }
 
 pub struct VastAi {
@@ -80,6 +82,7 @@ impl VastAi {
                 login: Login::new(settings.profile, settings.key_file),
                 clock: settings.clock,
                 patience: settings.patience,
+                manners: settings.manners,
             },
             floor: Floor {
                 only_data_centers: settings.only_data_centers,

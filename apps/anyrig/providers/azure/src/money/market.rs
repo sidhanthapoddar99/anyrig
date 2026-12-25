@@ -54,8 +54,8 @@ fn quota_of(usage: &Usage, sizes: &[Size], place: &str) -> Option<Quota> {
         })
         .map(|size| size.name.clone())
         .collect();
-    // The rest counts disks, sets and whatever else is not started here.
-    if counts.is_empty() {
+    // The rest counts disks, sets and whatever else is not started here. One without a limit is no quota.
+    if counts.is_empty() || usage.most == u64::MAX {
         return None;
     }
     Some(Quota {
@@ -144,3 +144,44 @@ one=$(printf %s "$said" | tr -d '\n' | tr '{' '\n' | grep -E '"EventType": *"Pre
 at=$(printf %s "$one" | sed -n 's/.*"NotBefore": *"\([^"]*\)".*/\1/p')
 date -u -d "${at:-now}" +%Y-%m-%dT%H:%M:%SZ || exit 2
 "#;
+
+#[cfg(test)]
+mod tests {
+    use anyrig_types::specs::Specs;
+
+    use super::*;
+
+    /// Azure writes a name now with a big letter and now with a small one, and the biggest number for "no limit".
+    #[test]
+    fn a_quota_names_the_sizes_that_it_counts() {
+        let size = |name: &str, family: &str, spot| Size {
+            name: name.to_owned(),
+            family: Some(family.to_owned()),
+            specs: Specs::default(),
+            generations: None,
+            spot,
+            barred: None,
+        };
+        let sizes = [
+            size("a", "standardDSv5Family", true),
+            size("b", "other", false),
+        ];
+        let of = |name: &str, most| {
+            let usage = Usage {
+                name: name.to_owned(),
+                title: "its title".to_owned(),
+                used: 4,
+                most,
+            };
+            let its = quota_of(&usage, &sizes, "eastus")?;
+            Some((its.server_types.join(" "), its.capacity, its.most, its.used))
+        };
+        let (demand, spot) = (Some(Capacity::OnDemand), Some(Capacity::Spot));
+        let is = |types: &str, how| Some((types.to_owned(), how, 10, Some(4)));
+        assert_eq!(of("StandardDSv5Family", 10), is("a", demand));
+        assert_eq!(of(ALL_CORES, 10), is("a b", demand));
+        assert_eq!(of(SPOT_CORES, 10), is("a", spot));
+        assert_eq!(of(ALL_CORES, u64::MAX), None);
+        assert_eq!(of("disks", 10), None);
+    }
+}

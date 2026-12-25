@@ -17,7 +17,7 @@ use anyrig_lifecycle::{AtWork, Look, Outcome, Recovered};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    server::{LATE, Server, ServerState},
+    server::{Server, ServerState},
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -185,51 +185,68 @@ impl Engine {
         Ok(open)
     }
 
-    /// What came of each login, all of them at once.
+    /// What came of each login, all of them at once. What has to end is settled at every login first. Only then is
+    /// anything looked at, so an end that is due never stands behind the look at another login.
     async fn settle_each(
         &self,
         without: &[RecordId],
         gives_way: bool,
     ) -> Result<Vec<((String, String), Vec<Settled>)>, Refusal> {
-        let logins = self.logins()?;
-        let in_a_hurry = self.in_a_hurry(without)?;
-        let asked = logins.iter().map(|(login, ids)| async {
-            let look = Look {
-                answer: self.providers.answer,
-                without,
-            };
-            let may_wait = gives_way && ids.is_disjoint(&in_a_hurry);
-            let rests = || !Pace::of(&self.home, &login.0, &login.1).rest().is_zero();
-            let recovered = match self.provider(&login.0, &login.1) {
-                _ if may_wait && rests() => {
-                    let title = (self.providers.title)(&login.0);
-                    let why = Refusal::new(
-                        Cause::RateLimited,
-                        format!("{title} asked anyrig to slow down"),
-                        "Nothing needs to be done. It is looked at again soon",
-                    );
-                    ids.iter().map(|id| not_opened(id, &why)).collect()
-                }
-                Ok(provider) => self.life(&*provider).recover(look).await?,
-                Err(why) => ids.iter().map(|id| not_opened(id, &why)).collect(),
-            };
-            let settled = recovered.into_iter().filter_map(told).collect();
-            Ok((login.clone(), settled))
+        let look = Look {
+            answer: self.providers.answer,
+            without,
+        };
+        let logins = self.logins()?.into_iter().map(|(login, ids)| {
+            let provider = self.provider(&login.0, &login.1);
+            (login, ids, provider)
         });
-        let all = together(asked.collect()).await;
+        let logins: Vec<_> = logins.collect();
+        let ends = logins.iter().map(|(_, ids, provider)| async move {
+            match provider {
+                Ok(provider) => {
+                    let (ended, rest) = self.life(&**provider).recover_ends(look).await?;
+                    Ok((ended, Some(rest)))
+                }
+                Err(why) => Ok((ids.iter().map(|id| no_answer(id, why)).collect(), None)),
+            }
+        });
+        let ends: Vec<_> = together(ends.collect()).await;
+        let ends: Vec<(Vec<_>, _)> = ends.into_iter().collect::<Result<_, Refusal>>()?;
+        let all = logins.iter().zip(ends);
+        let all = all.map(
+            |((login, ids, provider), (mut recovered, rest))| async move {
+                if let (Ok(provider), Some(rest)) = (provider, rest) {
+                    recovered.extend(match self.too_many(login).filter(|_| gives_way) {
+                        Some(why) => {
+                            let is_open = |id: &&String| {
+                                recovered.iter().all(|one| one.id != **id)
+                                    && without.iter().all(|one| one.as_str() != id.as_str())
+                            };
+                            let left = ids.iter().filter(is_open);
+                            left.map(|id| no_answer(id, &why)).collect()
+                        }
+                        None => self.life(&**provider).recover_rest(rest, look).await?,
+                    });
+                }
+                let settled = recovered.into_iter().filter_map(told).collect();
+                Ok((login.clone(), settled))
+            },
+        );
+        let all = together(all.collect()).await;
         all.into_iter().collect()
     }
 
-    /// What has to be ended now, because it stopped halfway or its own end did not come. Nobody has to hurry for
-    /// a server that somebody is ending.
-    fn in_a_hurry(&self, without: &[RecordId]) -> Result<BTreeSet<String>, Refusal> {
-        let now = self.now();
-        let is_late = |one: &Open| one.until.is_some_and(|until| until + LATE < now);
-        let open = self.still_open()?.into_iter();
-        let open =
-            open.filter(|one| one.is_halfway || is_late(one) || one.has_lost_its_job(&self.home));
-        let open = open.filter(|one| without.iter().all(|id| id.as_str() != one.id));
-        Ok(open.map(|one| one.id).collect())
+    /// Why nobody looks around at this login right now.
+    fn too_many(&self, login: &(String, String)) -> Option<Refusal> {
+        let rest = Pace::of(&self.home, &login.0, &login.1).rest();
+        (!rest.is_zero()).then(|| {
+            let title = (self.providers.title)(&login.0);
+            Refusal::new(
+                Cause::RateLimited,
+                format!("{title} asked anyrig to slow down"),
+                "Nothing needs to be done. It is looked at again soon",
+            )
+        })
     }
 
     /// Every login that an open server was started with, and those servers. A provider that this version can use
@@ -262,7 +279,7 @@ impl Engine {
     }
 }
 
-fn not_opened(id: &str, why: &Refusal) -> Recovered {
+fn no_answer(id: &str, why: &Refusal) -> Recovered {
     Recovered {
         id: id.to_owned(),
         outcome: Outcome::NoAnswer(why.clone()),

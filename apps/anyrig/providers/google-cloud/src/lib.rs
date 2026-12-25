@@ -20,7 +20,7 @@ mod zones;
 
 use std::{path::PathBuf, time::Duration};
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Buckets, Ends, Failure, FailureKind, Images, Machine, Market,
@@ -61,6 +61,8 @@ pub struct Settings {
     /// anyrig's home. Only public lists go there, and never a login.
     pub home: PathBuf,
     pub clock: Box<dyn Clock>,
+    /// Each request is counted there before it goes out, and hears of it when there were too many.
+    pub manners: Manners,
 }
 
 pub(crate) struct GoogleCloud {
@@ -87,6 +89,7 @@ impl GoogleCloud {
                 client: Client::new(settings.place),
                 login: Login::new(settings.profile, gcloud),
                 clock: settings.clock,
+                manners: settings.manners,
             },
             prices: settings.home.join("prices"),
         }

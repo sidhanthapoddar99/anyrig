@@ -5,13 +5,13 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Limits {
+pub struct HeldEnds {
     pub ends: Ends,
     /// How long before its end a server can still get a later one.
     pub moves_before: SignedDuration,
 }
 
-impl Limits {
+impl HeldEnds {
     /// A schedule that knows only a time of day, in full minutes.
     pub const DAILY: Self = Self {
         ends: Ends {

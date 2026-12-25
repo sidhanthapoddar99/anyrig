@@ -7,8 +7,9 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     clean::Clean, cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, forward::Forward,
-    history::History, ps::Ps, pull::Pull, push::Push, run::Run, samples::Samples, server::Server,
-    service::ServiceCommand, ssh::Ssh, status::Status, stop::Stop, types::Types, up::Up,
+    history::History, ps::Ps, pull::Pull, push::Push, quotas::Of, run::Run, samples::Samples,
+    server::Server, service::ServiceCommand, ssh::Ssh, status::Status, stop::Stop, types::Types,
+    up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -70,6 +71,10 @@ pub(crate) enum Command {
     Types(Types),
     /// Run the provider's own command line with an account of yours. It starts no server unless you force it
     Cli(Cli),
+    /// Show how many servers each account may have at once, and how many it has
+    Quotas(Of),
+    /// List what your accounts have paid for already, such as savings plans. anyrig never buys any
+    Reserved(Of),
     /// Look at the settings
     Config {
         #[command(subcommand)]

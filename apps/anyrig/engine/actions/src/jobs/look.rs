@@ -1,12 +1,16 @@
 //! What a screen asks the providers without changing anything. Every account is asked at once, and none is
 //! waited for longer than its limit.
 
-use anyrig_config::Config;
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_config::{CLOCKS, Config};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    words::Times,
+};
+use jiff::tz::TimeZone;
 use serde::Deserialize;
 
 use super::{Jobs, Shared};
-use crate::{accounts, everything, own, types};
+use crate::{accounts, everything, own, quota, reserved, types};
 
 /// What was typed into the search of the types. An empty field was left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -43,6 +47,14 @@ impl Search {
     }
 }
 
+/// Every account, each in its own region.
+fn on_a_screen() -> quota::Whose {
+    quota::Whose {
+        again: true,
+        ..quota::Whose::default()
+    }
+}
+
 impl Shared {
     /// The person's own config. A broken project file stops a start, and never a look.
     fn own_config(&self) -> Result<Config, Refusal> {
@@ -71,6 +83,24 @@ impl Jobs {
         let (providers, home) = (self.0.providers, &self.0.home);
         let (config, filter) = (self.0.own_config()?, search.filter()?);
         types::list(providers, home, &config, &filter, types::LIMIT)
+    }
+
+    /// How many servers each account may have at once, and how many it has.
+    pub fn quotas(&self) -> Result<quota::Limits, Refusal> {
+        let (providers, home) = (self.0.providers, &self.0.home);
+        let (config, whose) = (self.0.own_config()?, on_a_screen());
+        quota::list(providers, home, &config, &whose, quota::LIMIT)
+    }
+
+    /// What the accounts have paid for already.
+    pub fn reserved(&self) -> Result<reserved::Listing, Refusal> {
+        let (providers, home) = (self.0.providers, &self.0.home);
+        let (config, whose) = (self.0.own_config()?, on_a_screen());
+        let times = Times {
+            zone: TimeZone::system(),
+            twelve_hours: config.tui.clock == CLOCKS[1],
+        };
+        reserved::list(providers, home, &config, &whose, &times, reserved::LIMIT)
     }
 
     /// Everything that can cost money on the accounts, whoever started it.

@@ -29,7 +29,7 @@ use std::{
 };
 
 use anyrig_aws::{Aws, Logins, Settings};
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, home::Home, manners::Manners};
 use anyrig_fake::{Fake, REGION};
 use anyrig_http::Place;
 use anyrig_provider_contract::{Failure, FailureKind};
@@ -265,7 +265,7 @@ pub fn settings(fake: &Fake, home: &Path) -> Settings {
         renewing: home.with_file_name("aws-sign-in.lock"),
         clock: Box::new(fake.clone()),
         patience: Duration::from_millis(400),
-        pace: None,
+        manners: Manners::of(&Home::at(home).expect("a home"), "aws", PROFILE),
     }
 }
 

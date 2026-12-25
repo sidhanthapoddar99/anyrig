@@ -3,6 +3,7 @@
 use anyrig_types::{money::Usd, server::Capacity};
 use async_trait::async_trait;
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::{Failure, FailureKind};
 
@@ -20,7 +21,7 @@ pub struct Region {
 }
 
 /// How many the account may have of something at once.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Quota {
     /// The provider's own name of it.
     pub name: String,
@@ -38,19 +39,34 @@ pub struct Quota {
     pub more: Option<String>,
 }
 
+/// Whether a server that anyrig starts gets a free place in a reservation. anyrig never names one in a start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gets {
+    /// The provider gives the next server of this type a free place.
+    Surely,
+    /// It depends on something that nobody here decides, such as the zone, or on what others start.
+    Perhaps,
+    /// Such a one goes only to servers that name it, or to another kind of server.
+    Never,
+}
+
 /// Machines the account has already paid for. anyrig looks at them and never buys one.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reservation {
     pub id: String,
     /// The provider's own word, such as `savings plan`.
     pub kind: String,
     pub region: Option<String>,
     pub server_type: Option<String>,
+    /// 0 when nothing is held, and this only says what it would cost.
     pub count: Option<u32>,
     pub used: Option<u32>,
     pub ends: Option<Timestamp>,
     /// What an hour costs under it. `None` when the provider does not say it.
     pub price_per_hour: Option<Usd>,
+    /// It holds machines, which bill also while nobody uses them. Anything else only lowers the price of what runs.
+    pub holds_machines: bool,
+    pub gets: Gets,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,6 +1,20 @@
 # The providers
 
-Rules for the crates in this folder, beside those of the root brief. Each one is about a single provider, and nothing outside this folder may depend on it.
+Rules for the crates in this folder, beside those of the root brief. Those under a provider's name are about that one alone, and nothing outside this folder may depend on them.
+
+## How many calls
+
+- `shared/base/src/manners.rs` is the one way of holding calls back. An adapter asks it before each request that it really sends, also one that it sends again, and tells it when the provider refused one because there were too many. That empties the count and slows every program of the home down.
+- anyrig plans with half of each limit that a provider publishes, because its console and other tools draw from the same one. The numbers stand as `Bucket` in the crate that sends: `aws/src/throttle.rs`, `azure/src/ask/call.rs`, `google-cloud/src/call.rs` and `vast-ai/src/call.rs`. Google and Vast.ai publish none, so theirs are low ones to begin with. Akash has none, and there only a refusal counts.
+- `all/src/polite.rs` says what each question is for. Whoever only looks waits first, a start waits for some of the room, and what an end needs, or the proof of one, never waits, because a held-up end costs money. Every method of the contract has to be passed on there, because one with a default would be lost without a word. A test holds it to that.
+- The request that starts a server goes out once, whatever the answer is, because only a person asks for a second start. What follows it, up to the proof of its end, counts as an end.
+
+## Quotas and reservations
+
+- `Quota` names the types that it counts exactly as `offers` names them. Without a type it counts nothing that anyrig starts. A number that is no limit is left out, such as the 0 that Google shows for Spot until a project has a quota for it.
+- `Reservation::gets` says whether a new server takes such a place. It is `Surely` only when the provider promises it to a server that names no reservation. AWS, Azure and Google Cloud choose the zone or tie it to one, so theirs are `Perhaps`, and `Never` when it has to be named or is for another system. `up --need` takes a free `Surely` before a cheaper type.
+- `Reservation::holds_machines` says that the provider counts its machines as used already, so a server that gets one needs no more room in a quota.
+- No code and no right in a policy buys, changes or gives back any of it.
 
 ## AWS
 

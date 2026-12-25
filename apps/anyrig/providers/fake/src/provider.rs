@@ -3,8 +3,8 @@
 use std::ffi::OsString;
 
 use anyrig_provider_contract::{
-    Abilities, Address, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Offer, Order,
-    OwnEnd, Provider, Seen, Tool,
+    Abilities, Address, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Market, Offer,
+    Order, OwnEnd, Provider, Seen, Tool,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -20,13 +20,15 @@ use crate::{
 
 impl Fake {
     /// Runs one call, with whatever trouble waits for it.
-    async fn call<T>(
+    pub(crate) async fn call<T>(
         &self,
         on: Operation,
         act: impl FnOnce(&mut Cloud, Option<Trouble>) -> T + Send,
     ) -> Result<T, Failure> {
+        self.spend(on).await;
         let answer = self.with(|cloud| {
             let trouble = cloud.trouble(on)?;
+            cloud.allowance.allows(cloud.now, on)?;
             if trouble == Some(Trouble::NeverAnswers) {
                 return Ok(None);
             }
@@ -105,7 +107,7 @@ impl Provider for Fake {
 
     async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
         let answer = self.call(Operation::MayStart, |cloud, _| {
-            let limits = cloud.limits.map(|its| its.first(cloud.now, order.end));
+            let limits = cloud.held_ends.map(|its| its.first(cloud.now, order.end));
             limits.transpose().map(|_| ())
         });
         let answer = answer.await.and_then(|answer| answer);
@@ -130,6 +132,8 @@ impl Provider for Fake {
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
         self.call(Operation::Start, |cloud, trouble| {
+            let running = cloud.running_of(&order.server_type);
+            cloud.allowance.may_start(&order.server_type, running)?;
             cloud.start(order, trouble)
         })
         .await?
@@ -141,6 +145,15 @@ impl Provider for Fake {
 
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
         self.call(Operation::Look, |cloud, _| cloud.look(id)).await
+    }
+
+    async fn look_many(&self, _region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        self.call(Operation::LookMany, |cloud, _| cloud.look_many(ids))
+            .await
+    }
+
+    fn market(&self) -> Option<&dyn Market> {
+        Some(self)
     }
 
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {
@@ -161,12 +174,12 @@ impl Provider for Fake {
     }
 
     fn ends(&self) -> Ends {
-        let limits = self.with(|cloud| cloud.limits);
+        let limits = self.with(|cloud| cloud.held_ends);
         limits.map_or(Ends::ANY, |limits| limits.ends)
     }
 
     fn moves_before(&self) -> SignedDuration {
-        let limits = self.with(|cloud| cloud.limits);
+        let limits = self.with(|cloud| cloud.held_ends);
         limits.map_or(SignedDuration::ZERO, |limits| limits.moves_before)
     }
 

@@ -8,7 +8,8 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DISK_PRICE, Held, Limits, Operation, Trouble, doors::Door, trouble::lost_answer, types,
+    DISK_PRICE, Held, HeldEnds, Operation, Trouble, allowance::Allowance, doors::Door,
+    trouble::lost_answer, types,
 };
 
 mod behind;
@@ -106,13 +107,16 @@ pub(crate) struct Cloud {
     pub(crate) quiet: Vec<String>,
     /// Which ends it holds, where it does not hold every one.
     #[serde(default)]
-    pub(crate) limits: Option<Limits>,
+    pub(crate) held_ends: Option<HeldEnds>,
     /// It says what a disk that stays costs in an hour.
     #[serde(default)]
     pub(crate) tells_after_end: bool,
     /// It rents strangers' machines as containers.
     #[serde(default)]
     pub(crate) market: Option<Market>,
+    /// How many calls and servers the account may have, and what it has paid for already.
+    #[serde(default)]
+    pub(crate) allowance: Allowance,
 }
 
 impl Cloud {
@@ -136,9 +140,10 @@ impl Cloud {
             crowd: 0,
             calls: None,
             quiet: Vec::new(),
-            limits: None,
+            held_ends: None,
             tells_after_end: false,
             market: None,
+            allowance: Allowance::default(),
         }
     }
 
@@ -182,7 +187,7 @@ impl Cloud {
         order: &Order,
         trouble: Option<Trouble>,
     ) -> Result<Machine, Failure> {
-        let end = match &self.limits {
+        let end = match &self.held_ends {
             Some(limits) => limits.first(self.now, order.end)?,
             None => order.end,
         };
@@ -243,6 +248,20 @@ impl Cloud {
     pub(crate) fn look(&self, id: &str) -> Option<Machine> {
         let mut running = self.visible().filter(|s| !s.is_stopped);
         running.find(|s| s.id == id).map(Server::machine)
+    }
+
+    /// One that it is quiet about is missing in the answer, as in a short answer of a real provider.
+    pub(crate) fn look_many(&self, ids: &[String]) -> Vec<Machine> {
+        self.visible()
+            .filter(|s| ids.contains(&s.id) && !self.quiet.contains(&s.id))
+            .map(Server::machine)
+            .collect()
+    }
+
+    /// How many servers of this type the open account runs.
+    pub(crate) fn running_of(&self, server_type: &str) -> u64 {
+        let its = |s: &&Server| s.server_type == server_type;
+        self.visible().filter(its).count() as u64
     }
 
     pub(crate) fn held(&self) -> Vec<Held> {
@@ -311,7 +330,7 @@ impl Cloud {
     }
 
     pub(crate) fn move_end(&mut self, id: &str, end: Timestamp) -> Result<(), Failure> {
-        let (now, limits) = (self.now, self.limits);
+        let (now, limits) = (self.now, self.held_ends);
         if let Some(server) = self.running(id) {
             server.end = Some(match (limits, server.end) {
                 (Some(limits), Some(old)) => limits.later(now, old, end)?,

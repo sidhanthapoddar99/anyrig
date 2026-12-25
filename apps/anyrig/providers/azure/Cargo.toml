@@ -28,6 +28,8 @@ sha2.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+# So that a test can reach a stand-in on this computer, and nobody else.
+anyrig-http = { workspace = true, features = ["only-here"] }
 tempfile.workspace = true
 
 [lints]

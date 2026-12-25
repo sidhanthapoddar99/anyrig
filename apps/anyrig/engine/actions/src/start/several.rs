@@ -15,6 +15,7 @@ use serde::Serialize;
 use super::{Outcome, Rented, one::after_end};
 use crate::{
     CapLeft, Settled,
+    beforehand::Beforehand,
     room::{Line, Say, caps},
 };
 
@@ -47,6 +48,8 @@ pub struct RentedGroup {
     pub most_they_can_cost: Option<Usd>,
     /// What is left of each cap that covers them, with their money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
+    /// What the account's quotas and reservations say about a plan. Empty for servers that are there.
+    pub beforehand: Beforehand,
     /// What earlier programs had left halfway. A plan settles nothing.
     pub settled: Vec<Settled>,
 }
@@ -93,6 +96,7 @@ impl RentedGroup {
             after_end_per_hour: after.map(|all| sum(all.into_iter())).transpose()?,
             most_they_can_cost: None,
             caps: Vec::new(),
+            beforehand: Beforehand::default(),
             settled: Vec::new(),
         })
     }
@@ -101,6 +105,7 @@ impl RentedGroup {
         let mut lines = vec![("Servers", self.names())];
         lines.extend(self.servers.first().into_iter().flat_map(Rented::about));
         lines.extend(self.numbers(say));
+        lines.extend(self.beforehand.lines());
         let after = self.after_end_per_hour;
         lines.extend(after.map(|hour| after_end(hour, &self.together())));
         if let Some(note) = self.note() {

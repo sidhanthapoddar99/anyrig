@@ -5,7 +5,12 @@
 
 use std::{collections::BTreeSet, path::PathBuf, sync::Mutex};
 
-use anyrig_base::{clock::Clock, random};
+use anyrig_base::{
+    budget::Bucket,
+    clock::Clock,
+    manners::{EVERYWHERE, Manners},
+    random,
+};
 use anyrig_http::{Answer, Client, Lost, Request};
 use anyrig_provider_contract::FailureKind;
 use anyrig_types::id::RecordId;
@@ -20,6 +25,11 @@ use crate::{
 };
 
 pub(crate) const HOST: &str = "management.azure.com";
+/// As the page on the limits of Azure's Resource Manager has them, for one subscription and login. The other
+/// services publish none.
+const READS: Bucket = Bucket::each_second("reads", 250, 25);
+const WRITES: Bucket = Bucket::each_second("writes", 200, 10);
+const DELETES: Bucket = Bucket::each_second("deletes", 200, 10);
 /// How often a request is sent in all when Azure has trouble of its own.
 const TRIES: u32 = 3;
 /// The wait before a second try, when Azure names none.
@@ -31,6 +41,7 @@ pub(crate) struct Caller {
     pub(crate) client: Client,
     pub(crate) login: Login,
     pub(crate) clock: Box<dyn Clock>,
+    pub(crate) manners: Manners,
     /// How long one request is asked again while Azure says that there are too many.
     pub(crate) patience: SignedDuration,
     /// The folder where the public price list is kept for a day.
@@ -54,6 +65,9 @@ pub(crate) struct Sent<'a> {
     pub(crate) audience: Option<Audience>,
     /// What is done, for an error: "Azure did not …".
     pub(crate) what: &'a str,
+    /// It goes out once, whatever comes of it. So does the start of a server, because only a person asks for a second
+    /// one.
+    pub(crate) is_once: bool,
 }
 
 impl<'a> Sent<'a> {
@@ -66,7 +80,21 @@ impl<'a> Sent<'a> {
             body: Vec::new(),
             audience: Some(Audience::Manage),
             what,
+            is_once: false,
         }
+    }
+
+    pub(crate) fn once(mut self) -> Self {
+        self.is_once = true;
+        self
+    }
+
+    fn bucket(&self) -> Option<&'static Bucket> {
+        (self.host == HOST).then_some(match self.method {
+            "GET" | "HEAD" => &READS,
+            "DELETE" => &DELETES,
+            _ => &WRITES,
+        })
     }
 
     pub(crate) fn json(mut self, body: &Value) -> Self {
@@ -133,6 +161,17 @@ impl Caller {
         Said::read(what, &self.send(sent).await?)
     }
 
+    /// The request that starts a server.
+    pub(crate) async fn start(
+        &self,
+        path: &str,
+        body: &Value,
+        what: &str,
+    ) -> Result<Said, Refused> {
+        let sent = Sent::manage("PUT", path.to_owned(), what).json(body).once();
+        Said::read(what, &self.send(sent).await?)
+    }
+
     /// Every item of a list, over all its pages. A page that fails makes the whole answer an error, because a
     /// list with a hole looks like a shorter one.
     pub(crate) async fn all(&self, path: &str, what: &str) -> Result<Vec<Value>, Refused> {
@@ -156,7 +195,8 @@ impl Caller {
     pub(crate) async fn send(&self, sent: Sent<'_>) -> Result<Answer, Refused> {
         let is_change = !matches!(sent.method, "GET" | "HEAD");
         let begun = self.clock.now();
-        let (mut tries, mut had_new_token, mut may_have_happened) = (0, false, false);
+        // What goes out once does not go out again with another token either.
+        let (mut tries, mut had_new_token, mut may_have_happened) = (0, sent.is_once, false);
         loop {
             let tried = self.attempt(&sent).await;
             let (refused, wait) = match tried {
@@ -180,7 +220,7 @@ impl Caller {
                 may_have_happened |= is_change;
             }
             let waited = self.clock.now().duration_since(begun) + wait;
-            if tries >= TRIES || (is_busy && waited > self.patience) {
+            if sent.is_once || tries >= TRIES || (is_busy && waited > self.patience) {
                 return Err(unclear(refused, may_have_happened));
             }
             self.clock.sleep(wait).await;
@@ -212,6 +252,9 @@ impl Caller {
             headers,
             body: sent.body.clone(),
         };
+        self.manners
+            .before(&*self.clock, EVERYWHERE, sent.bucket())
+            .await;
         let answer = match self.client.send(request).await {
             Ok(answer) => answer,
             Err(Lost::NeverSent(why)) => {
@@ -225,6 +268,11 @@ impl Caller {
             return Tried::Done(answer);
         }
         let refused = Refused::read(sent.what, &answer);
+        if refused.failure.kind == FailureKind::RateLimited {
+            self.manners
+                .refused(&*self.clock, EVERYWHERE, sent.bucket())
+                .await;
+        }
         match answer.status {
             429 => Tried::Again(refused, wait_of(&answer)),
             500 | 502 | 503 | 504 => Tried::Again(refused, wait_of(&answer)),
@@ -252,17 +300,4 @@ fn wait_of(answer: &Answer) -> SignedDuration {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_no_after_a_lost_answer_is_not_a_no() {
-        let refused = || Refused {
-            status: 409,
-            codes: Vec::new(),
-            failure: anyrig_provider_contract::Failure::new(FailureKind::QuotaFull, "full"),
-        };
-        assert!(unclear(refused(), true).failure.may_have_happened());
-        assert!(!unclear(refused(), false).failure.may_have_happened());
-    }
-}
+mod tests;

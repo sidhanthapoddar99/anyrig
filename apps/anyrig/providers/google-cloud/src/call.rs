@@ -8,8 +8,13 @@ pub(crate) mod words;
 
 use std::time::Duration;
 
-use anyrig_base::{clock::Clock, random};
-use anyrig_http::{Answer, Client, Request};
+use anyrig_base::{
+    budget::Bucket,
+    clock::Clock,
+    manners::{EVERYWHERE, Manners},
+    random,
+};
+use anyrig_http::{Answer, Client, Lost, Request};
 use anyrig_provider_contract::FailureKind;
 use jiff::{SignedDuration, Timestamp};
 use serde::de::DeserializeOwned;
@@ -22,6 +27,18 @@ use crate::call::{
 };
 
 pub(crate) const COMPUTE: &str = "compute.googleapis.com";
+/// Google names these two for Compute Engine and gives no numbers. These are low ones to begin with, and a refusal
+/// empties the bucket, so a wrong one costs a pause.
+pub(crate) const READS: Bucket = Bucket {
+    name: "reads",
+    size: 600,
+    per_minute: 600,
+};
+const WRITES: Bucket = Bucket {
+    name: "writes",
+    size: 60,
+    per_minute: 60,
+};
 /// Google counts requests by the minute, so within this time a count starts again.
 const PATIENCE: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_secs(1);
@@ -32,6 +49,7 @@ pub(crate) struct Caller {
     pub(crate) client: Client,
     pub(crate) login: Login,
     pub(crate) clock: Box<dyn Clock>,
+    pub(crate) manners: Manners,
 }
 
 /// When a request may be sent again.
@@ -44,6 +62,8 @@ pub(crate) enum Again {
     SameTwice,
     /// Only when Google says that it did not even look at it.
     WhenTooMany,
+    /// Not even then. It is the start of a server, and only a person asks for a second one.
+    Never,
 }
 
 /// It has no `Debug`, because the server's first key may stand in its body.
@@ -94,7 +114,31 @@ impl<'a> Ask<'a> {
     }
 }
 
+impl Ask<'_> {
+    fn bucket(&self) -> Option<&'static Bucket> {
+        let is_read = self.method == "GET" || self.again == Again::Reads;
+        (self.host == COMPUTE).then_some(if is_read { &READS } else { &WRITES })
+    }
+}
+
 impl Caller {
+    /// Sends one request in its turn, and tells everybody when there were too many.
+    pub(crate) async fn politely(
+        &self,
+        bucket: Option<&Bucket>,
+        sent: impl Future<Output = Result<Answer, Lost>>,
+    ) -> Result<Answer, Lost> {
+        self.manners.before(&*self.clock, EVERYWHERE, bucket).await;
+        let answer = sent.await;
+        // It says so in more than one way.
+        let is_too_many =
+            |answer: &Answer| !answer.is_good() && refused("", "", answer).is_too_many();
+        if answer.as_ref().is_ok_and(is_too_many) {
+            self.manners.refused(&*self.clock, EVERYWHERE, bucket).await;
+        }
+        answer
+    }
+
     /// One request, sent again with longer and longer pauses while that is safe and may help.
     pub(crate) async fn ask(&self, ask: &Ask<'_>) -> Result<Answer, Refused> {
         let (mut pause, mut waited, mut lost) = (PAUSE, Duration::ZERO, 0);
@@ -105,8 +149,13 @@ impl Caller {
             };
             let is_unclear = refused.failure.may_have_happened();
             lost += u32::from(is_unclear);
-            let is_worth_it = refused.failure.kind == FailureKind::RateLimited
-                || is_unclear && ask.again != Again::WhenTooMany && lost < TRIES;
+            let is_worth_it = match ask.again {
+                Again::Never => false,
+                Again::WhenTooMany => refused.is_too_many(),
+                Again::Reads | Again::SameTwice => {
+                    refused.is_too_many() || is_unclear && lost < TRIES
+                }
+            };
             if is_worth_it && waited < PATIENCE {
                 // Programs that were refused together do not come back together.
                 let part = random::bytes::<1>().map_or(255, |[byte]| byte);
@@ -125,7 +174,8 @@ impl Caller {
         }
     }
 
-    /// With one more token when Google does not take the one that is held. A 401 did nothing.
+    /// With one more token when Google does not take the one that is held. A 401 did nothing. The questions before a
+    /// start have shown that its token is good, so a start does not go out again for this either.
     async fn once(&self, ask: &Ask<'_>) -> Result<Answer, Refused> {
         let project = self.login.project().await?;
         for _ in 0..2 {
@@ -143,7 +193,8 @@ impl Caller {
                 headers,
                 body: ask.body.clone(),
             };
-            let answer = self.client.send(request).await?;
+            let answer = self.client.send(request);
+            let answer = self.politely(ask.bucket(), answer).await?;
             if answer.is_good() {
                 return Ok(answer);
             }
@@ -151,6 +202,9 @@ impl Caller {
                 return Err(refused(ask.right, project, &answer));
             }
             self.login.forget(&token).await;
+            if ask.again == Again::Never {
+                break;
+            }
         }
         Err(Refused {
             failure: self.login.expired(),

@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, home::Home, manners::Manners};
 use anyrig_http::Place;
 use anyrig_provider_contract::{Keys, Order, Wishes};
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
@@ -42,6 +42,7 @@ pub(super) struct Rig {
     pub(super) vast: VastAi,
     pub(super) there: StandIn,
     pub(super) clock: TestClock,
+    pub(super) home: Home,
     _folder: TempDir,
 }
 
@@ -60,6 +61,7 @@ pub(super) fn rig(world: World) -> Rig {
     let there = StandIn::open(world);
     let started = Timestamp::from_second(STARTED).expect("a time");
     let clock = TestClock(Arc::new(Mutex::new(started)));
+    let home = Home::at(&folder.path().join("home")).expect("a home");
     let vast = VastAi::new(Settings {
         profile: "default".to_owned(),
         key_file: Some(key_file),
@@ -67,11 +69,13 @@ pub(super) fn rig(world: World) -> Rig {
         only_data_centers: false,
         clock: Box::new(clock.clone()),
         patience: Duration::from_secs(60),
+        manners: Manners::of(&home, "vast-ai", "default"),
     });
     Rig {
         vast,
         there,
         clock,
+        home,
         _folder: folder,
     }
 }

@@ -45,6 +45,134 @@
         "arm64"
       ]
     },
+    "AskedLimits": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "age": {
+          "description": "How long ago the provider said so, in words.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "old": {
+          "description": "Why it is an old answer, when the provider was asked and gave no new one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "account",
+        "provider"
+      ]
+    },
+    "Called": {
+      "description": "One limit on the calls of a login, as the provider publishes it.",
+      "type": "object",
+      "properties": {
+        "at_once": {
+          "description": "How many calls the provider allows at once.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "each_minute": {
+          "description": "How many more it allows each minute.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "holds_until": {
+          "description": "Until when anyrig holds back whoever only looks. A server's end never waits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_minute": {
+          "description": "The calls of every anyrig on this computer in the last minute. Those of other programs are not in it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "Which calls it counts.",
+          "type": "string"
+        },
+        "profile": {
+          "description": "The name of the login in the provider's own config.",
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "refused_at": {
+          "description": "When the provider last said that there were too many.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "says": {
+          "description": "How it stands, in words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "profile",
+        "region",
+        "name",
+        "last_minute",
+        "at_once",
+        "each_minute",
+        "says"
+      ]
+    },
+    "Capacity": {
+      "description": "How the capacity is bought.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "on-demand"
+          ]
+        },
+        {
+          "description": "Cheaper, and the provider may take it back at any time.",
+          "type": "string",
+          "const": "spot"
+        }
+      ]
+    },
     "Cause": {
       "description": "One reason, with a stable name and an exit code of its own.",
       "oneOf": [
@@ -277,6 +405,13 @@
             "null"
           ]
         },
+        "calls": {
+          "description": "How many calls anyrig made with this login, for each limit that the provider publishes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Called"
+          }
+        },
         "may_start": {
           "description": "Whether the login may start a server there. Nothing when nobody can tell.",
           "type": [
@@ -323,7 +458,39 @@
         "profile",
         "state",
         "says",
-        "missing"
+        "missing",
+        "calls"
+      ]
+    },
+    "Close": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "description": "The limits on calls that anyrig holds back for now.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Called"
+          }
+        },
+        "quotas": {
+          "description": "The quotas of which at least four fifths are used.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Limit"
+          }
+        },
+        "unknown": {
+          "description": "The accounts whose quotas nobody could read, each with the reason.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskedLimits"
+          }
+        }
+      },
+      "required": [
+        "quotas",
+        "unknown",
+        "calls"
       ]
     },
     "Gpus": {
@@ -355,6 +522,93 @@
       },
       "required": [
         "count"
+      ]
+    },
+    "Limit": {
+      "description": "One quota of an account.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "allowed_says": {
+          "type": "string"
+        },
+        "capacity": {
+          "description": "How the servers that it counts are paid for. Nothing when it counts all of them.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Capacity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_close": {
+          "description": "Whether at least four fifths of it are used.",
+          "type": "boolean"
+        },
+        "measure": {
+          "description": "What it counts, such as CPUs.",
+          "type": "string"
+        },
+        "more": {
+          "description": "How a person asks the provider for more. anyrig never does it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "most": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "description": "The provider's own name of it.",
+          "type": "string"
+        },
+        "percent": {
+          "description": "In whole percent. More than 100 when the quota was lowered under what runs.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "used": {
+          "description": "Nothing when the provider does not say it. That is not zero.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "used_says": {
+          "description": "How much is in use, in words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "provider",
+        "region",
+        "name",
+        "measure",
+        "most",
+        "used_says",
+        "allowed_says",
+        "is_close"
       ]
     },
     "NodeId": {
@@ -817,6 +1071,10 @@
         "home": {
           "type": "string"
         },
+        "limits": {
+          "description": "What is close to a limit, or not known.",
+          "$ref": "#/$defs/Close"
+        },
         "node": {
           "description": "This computer's own ID, made from its public key.",
           "$ref": "#/$defs/NodeId"
@@ -868,6 +1126,7 @@
         "node",
         "open_servers",
         "accounts",
+        "limits",
         "providers",
         "own_servers",
         "problems"

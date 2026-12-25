@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Reserved  What have I paid for already?
+│ 1     │ ‹ 1  Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│       │ ╭───────────────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ What your accounts pay for already. anyrig only looks at it, and  │
+│ 3     │ │ never buys, changes or ends any. The caps count the full price of │
+│ 4     │ │ every server all the same.                                        │
+│       │ │ Asked just now. r asks again.                                     │
+│       │ │ main: The provider could not be reached                           │
+│ 5     │ ╰───────────────────────────────────────────────────────────────────╯
+│▌6     │ ╭ Reserved ────────────────────────────────────── 2 columns hidden ─╮
+│       │ │ WHAT            TYPE          COUNT     FREE      PRICE  ACCOUNT  │
+│       │ │▌capacity rese…  g5.xlarge         2        1   $1.006/h  main     │
+│ 7     │ │ savings plan    any        not kno…  not kn…  not known  main     │
+│ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
+│ 9     │
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

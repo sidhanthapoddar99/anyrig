@@ -20,6 +20,7 @@ mod extend;
 mod group;
 mod job;
 mod key;
+mod one_look;
 mod own_end;
 mod proof;
 mod reach;
@@ -50,8 +51,8 @@ pub use extend::Longer;
 pub use group::{GroupQuote, NotStarted, StartedGroup};
 pub use job::AtWork;
 pub use reach::Progress;
-pub use recover::{Look, Outcome, Recovered};
-pub use request::{Quote, Request, SHORTEST, Size};
+pub use recover::{Look, Outcome, Recovered, Rest};
+pub use request::{Full, Quote, Request, SHORTEST, Size};
 pub use start::Started;
 pub use stop::Stop;
 

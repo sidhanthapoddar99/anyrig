@@ -2,6 +2,7 @@
 //! of pages, and every number comes from the snapshot as it stands there.
 
 mod accounts;
+mod allowed;
 mod catalog;
 pub(crate) mod groups;
 mod help;
@@ -118,6 +119,8 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
         ("spending", "limits") => spending::limits(cx),
+        ("catalog", "quotas") => allowed::quotas(cx),
+        ("catalog", "reserved") => allowed::reserved(cx),
         ("catalog", _) => catalog::types(cx),
         ("accounts", "cloud") => accounts::cloud(cx),
         ("accounts", "own-servers") => own_servers::list(cx),
@@ -141,6 +144,7 @@ pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         .or_else(|| accounts::details(id, cx))
         .or_else(|| catalog::details(id, cx))
         .or_else(|| holdings::details(id, cx))
+        .or_else(|| allowed::details(id, cx))
 }
 
 /// What went wrong, and what to do about it.

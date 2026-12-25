@@ -16,6 +16,7 @@ use serde::Serialize;
 
 use crate::{
     CapLeft, Engine, Settled,
+    beforehand::Beforehand,
     engine::View,
     find,
     room::{Line, Say, caps},
@@ -53,6 +54,8 @@ pub struct Rented {
     pub most_it_can_cost: Option<Usd>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
+    /// What the account's quotas and reservations say about a plan. Empty for a server that is there.
+    pub beforehand: Beforehand,
     /// The other open servers with the same name, so that only an ID tells them apart.
     pub same_name: Vec<RecordId>,
     /// What earlier programs had left halfway. A plan settles nothing.
@@ -120,6 +123,7 @@ impl Rented {
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
             caps: Vec::new(),
+            beforehand: Beforehand::default(),
             settled: Vec::new(),
             requester: record.requester,
             after_end_per_hour: server.after_end_per_hour,
@@ -142,6 +146,7 @@ impl Rented {
         let mut lines = vec![("Server", self.name.clone())];
         lines.extend(self.about());
         lines.extend(self.numbers(say));
+        lines.extend(self.beforehand.lines());
         lines.extend(self.after_end_per_hour.map(|hour| after_end(hour, "")));
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));

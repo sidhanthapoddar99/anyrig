@@ -299,5 +299,6 @@ pub(crate) fn request() -> Request {
         max_usd: None,
         key: None,
         job: None,
+        room: None,
     }
 }

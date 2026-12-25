@@ -1,6 +1,6 @@
 //! Clouds that hold only some ends, for the program as a person or an agent runs it: `up`, `up --count` and `run`.
 
-use anyrig_fake::Limits;
+use anyrig_fake::HeldEnds;
 use anyrig_types::cause::Cause;
 use jiff::SignedDuration;
 use serde_json::Value;
@@ -25,7 +25,7 @@ fn for_hours(words: &[&'static str], hours: &'static str) -> Vec<&'static str> {
 #[test]
 fn an_end_that_is_too_far_starts_nothing_and_sets_no_money_aside() {
     let computer = Computer::ready();
-    computer.cloud().hold_only(Limits::DAILY);
+    computer.cloud().hold_only(HeldEnds::DAILY);
     for words in [&UP[..], &THREE, &RUN] {
         let output = computer.run(&for_hours(words, "24h"));
         let said = text(&output.stderr);
@@ -49,7 +49,7 @@ fn whole_hours_from_the_start_hold_for_all_three() {
     for words in [&UP[..], &THREE, &RUN] {
         let computer = Computer::ready();
         let cloud = computer.cloud();
-        cloud.hold_only(Limits::HOURLY);
+        cloud.hold_only(HeldEnds::HOURLY);
         cloud.pass_time(SignedDuration::from_mins(12 * 60 + 34));
         let output = computer.run(&for_hours(words, "70m"));
         assert!(output.status.success(), "{}", text(&output.stderr));
@@ -68,7 +68,7 @@ fn whole_hours_from_the_start_hold_for_all_three() {
 fn the_service_deletes_what_stays_of_a_whole_group() {
     let computer = watched(Computer::ready);
     let cloud = computer.cloud();
-    cloud.hold_only(Limits::DAILY);
+    cloud.hold_only(HeldEnds::DAILY);
     cloud.let_disks_stay();
     cloud.tell_what_stays();
     computer.result(&for_hours(&THREE, "1h"));

@@ -103,7 +103,7 @@ pub(crate) fn run(run: &Run, output: Output) -> Result<u8, Refusal> {
     // The output is for the command alone.
     let show = |text: &str| output.beside(text);
     let Then::Start(consent) = then else {
-        let plan = anyrig_actions::run(renting.plan())?.1;
+        let plan = anyrig_actions::run(renting.plan())?;
         if output.json {
             output.answer(&Job::planned(one(plan)?))?;
         } else {

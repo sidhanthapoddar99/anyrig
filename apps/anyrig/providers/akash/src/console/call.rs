@@ -1,6 +1,9 @@
 //! One request to the Console: with the key where it is needed, read, and asked again where that is safe.
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{
+    clock::Clock,
+    manners::{EVERYWHERE, Manners},
+};
 use anyrig_http::{Answer, Client, Request};
 use anyrig_provider_contract::Failure;
 use jiff::SignedDuration;
@@ -23,6 +26,7 @@ pub(crate) struct Caller {
     pub(crate) client: Client,
     pub(crate) login: Login,
     pub(crate) clock: Box<dyn Clock>,
+    pub(crate) manners: Manners,
     /// How long one question is asked again.
     pub(crate) patience: SignedDuration,
 }
@@ -135,6 +139,9 @@ impl Caller {
         };
         let answer = self.client.send(request).await;
         let answer = answer.map_err(|why| lost(asked, why))?;
+        if answer.status == 429 {
+            self.manners.refused(&*self.clock, EVERYWHERE, None).await;
+        }
         if answer.body.len() > MOST {
             return Err(unreadable(name(path), "it is too long").into());
         }

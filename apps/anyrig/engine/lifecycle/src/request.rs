@@ -41,6 +41,16 @@ pub struct Request {
     pub key: Option<String>,
     /// The job that ends it once its work is done.
     pub job: Option<RecordId>,
+    /// The account has no room for more than this at the provider. It counts like a cap that is reached.
+    pub room: Option<Full>,
+}
+
+/// A limit of the provider's own that has room for so many servers, and no more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Full {
+    pub servers: usize,
+    /// Why there is no room for one more.
+    pub why: Refusal,
 }
 
 /// How many servers of one kind to start together. The name in the [`Request`] is then the group's, and its key

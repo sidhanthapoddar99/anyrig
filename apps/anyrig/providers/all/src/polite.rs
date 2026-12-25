@@ -1,12 +1,23 @@
 //! Good manners towards a provider, around whichever one it is.
 //!
-//! "Too many requests" means that the provider did not even look at the call, so asking again is safe for every
-//! one of them. All programs of this home hear of it at once and slow down together. Only what looks around
-//! waits for that: a call that a server's end needs goes at once.
+//! Here stands what each call is made for, once for all providers. The calls of an account are counted before they go
+//! out, and by that word a look leaves room for starts, and both leave room for ends.
+//!
+//! "Too many requests" means that the provider did not even look at the call, so asking again is safe. All programs of
+//! this home hear of it at once and slow down together. Only what looks around waits for that: a call that a server's
+//! end needs goes at once. A start is never made again, by no layer, because only a person asks for a second server.
+
+mod market;
+#[cfg(test)]
+mod tests;
 
 use std::{ffi::OsString, time::Duration};
 
-use anyrig_base::{pace::Pace, random};
+use anyrig_base::{
+    budget::{self, Purpose},
+    manners::Manners,
+    random,
+};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
     Machine, Market, NoticeCheck, Offer, Order, Provider, Registry, Seen, Tool, WhyGone, link,
@@ -23,7 +34,7 @@ const AT_MOST: Duration = Duration::from_secs(if crate::HAS_FAKE { 2 } else { 20
 
 pub(crate) struct Polite {
     pub(crate) inner: Box<dyn Provider>,
-    pub(crate) pace: Pace,
+    pub(crate) manners: Manners,
     /// How long one call is made again while there are too many. An adapter that does this by itself needs no
     /// more of it here.
     pub(crate) patience: Duration,
@@ -35,7 +46,7 @@ impl Polite {
     async fn looks_around(&self) -> Result<(), Failure> {
         let mut waited = Duration::ZERO;
         loop {
-            let rest = self.pace.rest();
+            let rest = self.manners.rest();
             if rest.is_zero() {
                 return Ok(());
             }
@@ -52,15 +63,16 @@ impl Polite {
     }
 }
 
-/// Makes this call, and makes it again while the provider says that there are too many.
+/// Makes this call for this purpose, and makes it again while the provider says that there are too many.
 macro_rules! again {
-    ($self:ident, $method:ident ( $($argument:expr),* )) => {{
+    ($self:ident, $its:expr, $purpose:ident, $method:ident ( $($argument:expr),* )) => {{
         let (mut pause, mut waited) = (PAUSE, Duration::ZERO);
         loop {
-            let answer = $self.inner.$method($($argument),*).await;
+            let call = $its.$method($($argument),*);
+            let answer = budget::with(Purpose::$purpose, call).await;
             match answer {
                 Err(failure) if failure.kind == FailureKind::RateLimited => {
-                    $self.pace.told();
+                    $self.manners.slow_down();
                     if waited >= $self.patience {
                         break Err(failure);
                     }
@@ -76,6 +88,7 @@ macro_rules! again {
         }
     }};
 }
+use again;
 
 #[async_trait]
 impl Provider for Polite {
@@ -92,21 +105,29 @@ impl Provider for Polite {
     }
 
     async fn account_id(&self) -> Result<String, Failure> {
-        again!(self, account_id())
+        again!(self, self.inner, End, account_id())
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
         self.looks_around().await?;
-        again!(self, offers(region))
+        again!(self, self.inner, Look, offers(region))
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
-        again!(self, start(order))
+        // It waits a little for the others. A server that somebody asked for is not refused because of them.
+        let _ = self.looks_around().await;
+        let started = budget::with(Purpose::Change, self.inner.start(order)).await;
+        if let Err(failure) = &started
+            && failure.kind == FailureKind::RateLimited
+        {
+            self.manners.slow_down();
+        }
+        started
     }
 
     async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
         self.looks_around().await.map_err(|failure| vec![failure])?;
-        self.inner.may_start(order).await
+        budget::with(Purpose::Change, self.inner.may_start(order)).await
     }
 
     fn usual_type(&self) -> Option<&'static str> {
@@ -115,19 +136,19 @@ impl Provider for Polite {
 
     async fn everything(&self, region: &str) -> Result<Vec<Seen>, Failure> {
         self.looks_around().await?;
-        again!(self, everything(region))
+        again!(self, self.inner, Look, everything(region))
     }
 
     async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure> {
-        again!(self, find(tag, region))
+        again!(self, self.inner, End, find(tag, region))
     }
 
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
-        again!(self, look(id))
+        again!(self, self.inner, End, look(id))
     }
 
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {
-        again!(self, address(id))
+        again!(self, self.inner, End, address(id))
     }
 
     fn address_moves(&self) -> bool {
@@ -135,15 +156,15 @@ impl Provider for Polite {
     }
 
     async fn prove_end(&self, id: &str) -> Result<Option<Timestamp>, Failure> {
-        again!(self, prove_end(id))
+        again!(self, self.inner, End, prove_end(id))
     }
 
     async fn move_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
-        again!(self, move_end(id, end))
+        again!(self, self.inner, End, move_end(id, end))
     }
 
     async fn ends_when_off(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
-        again!(self, ends_when_off(id, parts))
+        again!(self, self.inner, End, ends_when_off(id, parts))
     }
 
     fn inside(&self) -> Option<Inside> {
@@ -151,15 +172,15 @@ impl Provider for Polite {
     }
 
     async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
-        again!(self, ends_from_inside(id))
+        again!(self, self.inner, End, ends_from_inside(id))
     }
 
     async fn lasts_until(&self, id: &str, end: Timestamp, most: Usd) -> Result<(), Failure> {
-        again!(self, lasts_until(id, end, most))
+        again!(self, self.inner, End, lasts_until(id, end, most))
     }
 
     async fn note_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
-        again!(self, note_end(id, end))
+        again!(self, self.inner, End, note_end(id, end))
     }
 
     fn boots_with(&self) -> Boot {
@@ -187,23 +208,24 @@ impl Provider for Polite {
     }
 
     async fn why_gone(&self, id: &str) -> Result<WhyGone, Failure> {
-        again!(self, why_gone(id))
+        again!(self, self.inner, Look, why_gone(id))
     }
 
     async fn look_many(&self, region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
-        again!(self, look_many(region, ids))
+        self.looks_around().await?;
+        again!(self, self.inner, Look, look_many(region, ids))
     }
 
     async fn mark_proved(&self, id: &str) -> Result<(), Failure> {
-        again!(self, mark_proved(id))
+        again!(self, self.inner, End, mark_proved(id))
     }
 
     async fn end(&self, id: &str, parts: &[String]) -> Result<(), Failure> {
-        again!(self, end(id, parts))
+        again!(self, self.inner, End, end(id, parts))
     }
 
     async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure> {
-        again!(self, is_gone(id, parts, since))
+        again!(self, self.inner, End, is_gone(id, parts, since))
     }
 
     fn tool(&self, region: Option<&str>) -> Option<Tool> {
@@ -215,11 +237,11 @@ impl Provider for Polite {
     }
 
     fn billing(&self) -> Option<&dyn Billing> {
-        self.inner.billing()
+        self.inner.billing().map(|_| self as &dyn Billing)
     }
 
     fn market(&self) -> Option<&dyn Market> {
-        self.inner.market()
+        self.inner.market().map(|_| self as &dyn Market)
     }
 
     fn buckets(&self) -> Option<&dyn Buckets> {
@@ -235,7 +257,7 @@ impl Provider for Polite {
     }
 
     async fn link(&self, id: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {
-        again!(self, link(id))
+        again!(self, self.inner, End, link(id))
     }
 
     fn identity(&self) -> link::Identity {
@@ -252,83 +274,5 @@ impl Provider for Polite {
 
     fn cannot(&self, what: &str) -> Failure {
         self.inner.cannot(what)
-    }
-}
-
-#[cfg(test)]
-mod passed_on {
-    /// The names of the functions between the line that begins with `from` and the next one that is a bare `}`.
-    fn functions(source: &'static str, from: &str) -> Vec<&'static str> {
-        let lines = source.lines().skip_while(|line| !line.starts_with(from));
-        let lines = lines.take_while(|line| *line != "}");
-        let names = lines.filter_map(|line| line.strip_prefix("    "));
-        let names = names.map(|line| line.strip_prefix("async ").unwrap_or(line));
-        let names = names.filter_map(|line| line.strip_prefix("fn "));
-        names
-            .filter_map(|line| line.split(['(', '<']).next())
-            .collect()
-    }
-
-    /// A call that is missing here would take its answer from the interface, which is "cannot" or "nothing", and
-    /// a provider that can do it would never be asked.
-    #[test]
-    fn every_call_of_the_interface_reaches_the_provider() {
-        let interface = include_str!("../../contract/src/lib.rs");
-        let wanted = functions(interface, "pub trait Provider");
-        let here = functions(include_str!("polite.rs"), "impl Provider for Polite");
-        assert!(wanted.len() > 30, "the interface was read: {wanted:?}");
-        let missing: Vec<_> = wanted.iter().filter(|name| !here.contains(name)).collect();
-        assert!(missing.is_empty(), "not passed on: {missing:?}");
-    }
-}
-
-#[cfg(all(test, feature = "fake"))]
-mod tests {
-    use std::time::Instant;
-
-    use anyrig_base::home::Home;
-    use anyrig_fake::{Fake, Operation, REGION, Trouble};
-
-    use super::*;
-
-    fn polite(home: &Home, patience: Duration) -> Polite {
-        Polite {
-            inner: Box::new(Fake::at(home.root())),
-            pace: Pace::of(home, "fake", "default"),
-            patience,
-        }
-    }
-
-    #[tokio::test]
-    async fn every_call_is_made_again_and_only_looking_around_waits_for_the_others() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let home = Home::at(&dir.path().join("home")).expect("a home");
-        let (one, two) = (
-            polite(&home, Duration::from_secs(20)),
-            polite(&home, Duration::ZERO),
-        );
-        let cloud = Fake::at(home.root());
-        cloud.count();
-        cloud.make_trouble(Operation::IsGone, Trouble::TooManyRequests);
-        cloud.make_trouble(Operation::IsGone, Trouble::TooManyRequests);
-        let gone = one.is_gone("server-9", &[], Timestamp::UNIX_EPOCH).await;
-        assert_eq!(gone, Ok(true), "the third answer is one");
-        assert_eq!(cloud.calls(Operation::IsGone), 3);
-
-        // One without patience passes the word on, and everybody hears it.
-        cloud.make_trouble(Operation::Find, Trouble::TooManyRequests);
-        let tag = RecordId::from_parts(1, [1; 10]);
-        let refused = two.find(&tag, REGION).await.expect_err("too many");
-        assert_eq!(refused.kind, FailureKind::RateLimited);
-        assert!(one.pace.rest() > Duration::ZERO);
-        let gone = one.is_gone("server-9", &[], Timestamp::UNIX_EPOCH).await;
-        assert_eq!(gone, Ok(true));
-        assert!(
-            one.pace.rest() > Duration::ZERO,
-            "what an end needs did not wait"
-        );
-        let (began, rest) = (Instant::now(), one.pace.rest());
-        one.offers(REGION).await.expect("a list");
-        assert!(began.elapsed() >= rest, "a look around did");
     }
 }

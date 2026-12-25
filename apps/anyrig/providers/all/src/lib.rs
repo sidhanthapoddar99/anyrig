@@ -8,7 +8,7 @@ use std::{path::Path, time::Duration};
 use anyrig_base::{
     clock::{Clock, SystemClock},
     home::Home,
-    pace::Pace,
+    manners::Manners,
 };
 use anyrig_provider_contract::Provider;
 use anyrig_types::cause::{Cause, Refusal};
@@ -125,12 +125,13 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
 }
 
 /// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps its public
-/// price list, and the fake one keeps its cloud there. Whichever it is, it is asked politely.
+/// price list, and the fake one keeps its cloud there. How often each is called stands there too, for all programs
+/// together. Whichever it is, it is asked politely.
 pub fn open(name: &str, profile: &str, home: &Home) -> Result<Box<dyn Provider>, Refusal> {
     let (inner, patience) = alone(name, profile, home)?;
     Ok(Box::new(Polite {
         inner,
-        pace: Pace::of(home, name, profile),
+        manners: Manners::of(home, name, profile),
         patience,
     }))
 }
@@ -158,7 +159,7 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             renewing: home.lock("aws-sign-in"),
             clock: clock(home.root()),
             patience: PATIENCE,
-            pace: Some(Pace::of(home, name, profile)),
+            manners: Manners::of(home, name, profile),
         });
         // It makes its calls again by itself, because it knows more of them than whether they were too many.
         return Ok((Box::new(aws), Duration::ZERO));
@@ -170,6 +171,7 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             place: anyrig_http::Place::Real,
             home: home.root().to_owned(),
             clock: clock(home.root()),
+            manners: Manners::of(home, name, profile),
         })?;
         // It makes its calls again by itself.
         return Ok((provider, Duration::ZERO));
@@ -182,6 +184,7 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             home: home.root().to_owned(),
             clock: clock(home.root()),
             az: None,
+            manners: Manners::of(home, name, profile),
         })?;
         // It makes its calls again by itself.
         return Ok((provider, Duration::ZERO));
@@ -195,6 +198,7 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             only_data_centers: false,
             clock: clock(home.root()),
             patience: PATIENCE,
+            manners: Manners::of(home, name, profile),
         })?;
         // It makes its calls again by itself.
         return Ok((provider, Duration::ZERO));
@@ -206,6 +210,7 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             place: anyrig_http::Place::Real,
             home: home.root().to_owned(),
             clock: clock(home.root()),
+            manners: Manners::of(home, name, profile),
         })?;
         // It makes its calls again by itself.
         return Ok((provider, Duration::ZERO));

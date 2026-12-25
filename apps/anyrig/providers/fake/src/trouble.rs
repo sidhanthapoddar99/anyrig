@@ -15,6 +15,8 @@ pub enum Operation {
     Start,
     Find,
     Look,
+    /// Several servers in one question.
+    LookMany,
     Address,
     ProveEnd,
     MoveEnd,
@@ -23,6 +25,8 @@ pub enum Operation {
     MarkProved,
     End,
     IsGone,
+    Quotas,
+    Reservations,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

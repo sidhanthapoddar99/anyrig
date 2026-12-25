@@ -1,6 +1,6 @@
 //! Clouds that hold only some ends, and servers that ran although their start failed, as a screen shows them.
 
-use anyrig_fake::{DISK_PRICE, Limits};
+use anyrig_fake::{DISK_PRICE, HeldEnds};
 use anyrig_types::words::price;
 
 use super::*;
@@ -18,7 +18,7 @@ fn several() -> Form {
 fn a_start_goes_on_when_a_minute_has_passed_since_it_was_seen() {
     for form in [named("demo"), several()] {
         let rig = Rig::new(DAY);
-        rig.fake.hold_only(Limits::DAILY);
+        rig.fake.hold_only(HeldEnds::DAILY);
         rig.fake.pass_time(SignedDuration::from_secs(40));
         let quote = rig.jobs.quote_start(&form).expect("a quote");
         rig.fake.pass_time(SignedDuration::from_secs(25));
@@ -44,7 +44,7 @@ fn a_start_goes_on_when_a_minute_has_passed_since_it_was_seen() {
 #[test]
 fn a_time_that_the_cloud_cannot_hold_is_refused_in_the_form() {
     let rig = Rig::new(DAY);
-    rig.fake.hold_only(Limits::DAILY);
+    rig.fake.hold_only(HeldEnds::DAILY);
     for form in [named("demo"), several()] {
         let form = Form {
             time: "24h".to_owned(),
@@ -60,7 +60,7 @@ fn a_time_that_the_cloud_cannot_hold_is_refused_in_the_form() {
 #[test]
 fn an_extension_that_was_refused_names_only_the_end_that_can_be_true() {
     let rig = Rig::new(DAY);
-    rig.fake.hold_only(Limits::HOURLY);
+    rig.fake.hold_only(HeldEnds::HOURLY);
     let id = rig.started("demo");
     let server = rig.record(&id).server().cloned().expect("a server");
     assert!(server.proved_end < Some(server.reserved_end));
@@ -119,7 +119,7 @@ fn what_stays_after_the_end_is_said_before_a_person_agrees() {
 /// A try asks for an end that the cloud takes, or it would call every account of that cloud not ready.
 #[test]
 fn an_account_is_tried_with_an_end_that_its_cloud_holds() {
-    for limits in [Limits::DAILY, Limits::HOURLY] {
+    for limits in [HeldEnds::DAILY, HeldEnds::HOURLY] {
         let rig = Rig::new(DAY);
         rig.fake.hold_only(limits);
         let checked = rig.jobs.accounts().expect("an answer").remove(0);

@@ -12,27 +12,27 @@
 │ Catalog            6 │ │ ▲ The login may not do ec2:DescribeVolumes                                                 │
 │                      │ │ To fix it: Give it the rights that this prints: anyrig status --policy aws                 │
 │ Connect              │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│▌Accounts           7 │ ╭ Providers ─────────────────────────────────────────────────────────────────────────────────╮
-│ Nodes            ↑ 8 │ │ aws           AWS           ● built, never tried for real                                  │
-│ Integrations       9 │ │ google-cloud  Google Cloud  ◇ not built yet                                                │
+│▌Accounts           7 │ ╭ Calls to the providers ────────────────────────────────────────────────────────────────────╮
+│ Nodes            ↑ 8 │ │ main                                                                                       │
+│ Integrations       9 │ │ ▲ searches in us-east-1: 212 in the last minute, 600 a minute are allowed. looking around  │
+│                      │ │ waits for 12s more                                                                         │
+│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Settings           0 │ ╭ Providers ─────────────────────────────────────────────────────────────────────────────────╮
+│ Health          ▲1 H │ │ aws           AWS           ● built, never tried for real                                  │
+│ Help               ? │ │ google-cloud  Google Cloud  ◇ not built yet                                                │
 │                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ anyrig               │ ╭ Add an account ────────────────────────────────────────────────────────────────────────────╮
-│ Settings           0 │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the     │
-│ Health          ▲1 H │ │ file then.                                                                                 │
-│ Help               ? │ │                                                                                            │
+│                      │ ╭ Add an account ────────────────────────────────────────────────────────────────────────────╮
+│                      │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the     │
+│                      │ │ file then.                                                                                 │
+│                      │ │                                                                                            │
 │                      │ │   [accounts.work]          # a name of your own                                            │
 │                      │ │   provider = "aws"         # one of the providers above                                    │
 │                      │ │   profile = "work"         # the login in the provider's own config                        │
-│                      │ │   region = "us-east-1"                                                                     │
-│                      │ │   day = 20                 # dollars, may be left out                                      │
-│                      │ │                                                                                            │
-│                      │ │ The file        /home/sample/.anyrig/config.toml                                           │
-│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ 24 hours $18.10 left │
-│ ━━━━━╸╍╍╍╍╍╍──────── │
-│            of $40.00 │
-│ Month       ≥ $61.14 │
-│ ━━━╸╍─────────────── │
+│ 24 hours $18.10 left │ │   region = "us-east-1"                                                                     │
+│ ━━━━━╸╍╍╍╍╍╍──────── │ │   day = 20                 # dollars, may be left out                                      │
+│            of $40.00 │ │                                                                                            │
+│ Month       ≥ $61.14 │ │ The file        /home/sample/.anyrig/config.toml                                           │
+│ ━━━╸╍─────────────── │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │     spent of $400.00 │
 │ Now       $4.95032/h │
 ╰──────────────────────╯

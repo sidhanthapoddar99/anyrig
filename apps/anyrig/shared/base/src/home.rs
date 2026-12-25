@@ -160,6 +160,12 @@ impl Home {
         self.run(run).join("stderr")
     }
 
+    /// How many calls every program of the home `root` made at each provider. The folder is there from the first
+    /// call on.
+    pub fn calls_in(root: &Path) -> PathBuf {
+        root.join("calls")
+    }
+
     /// The sign-in that a running service leaves for the program that takes its place in the same process.
     /// It is there only for that moment.
     pub fn web_sign_in(&self, process: u32) -> PathBuf {
@@ -267,6 +273,8 @@ impl Home {
             (self.answers(), "", ".json"),
             (self.service(), WAY_IN, ".html"),
             (self.prices(), "", ".json"),
+            (Self::calls_in(&self.root), "", ".json"),
+            (Self::calls_in(&self.root), "", ".lock"),
         ] {
             for path in inside(&folder)? {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -283,7 +291,7 @@ impl Home {
                 }
             }
         }
-        let last = [self.prices(), self.root.clone()];
+        let last = [self.prices(), Self::calls_in(&self.root), self.root.clone()];
         for folder in self.folders().into_iter().chain(last) {
             if inside(&folder)?.is_empty() {
                 gone(&folder, fs::remove_dir)?;

@@ -25,7 +25,7 @@ mod tests;
 
 use std::path::PathBuf;
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Balance, Bill, Billing, Boot, Ends, Failure, Machine, Market, Notice,
@@ -53,6 +53,8 @@ pub struct Settings {
     /// anyrig's home. Only public lists and locks go there, and never a login.
     pub home: PathBuf,
     pub clock: Box<dyn Clock>,
+    /// Akash publishes no limit, so nothing is counted, and everybody hears of it when there were too many.
+    pub manners: Manners,
 }
 
 /// It asks nobody and reads no login. Both wait for the first request.
@@ -75,6 +77,7 @@ impl Akash {
                 client: Client::new(settings.place),
                 login: Login::new(settings.profile, logins),
                 clock: settings.clock,
+                manners: settings.manners,
                 patience: PATIENCE,
             },
             prices: settings.home.join("prices"),

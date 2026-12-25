@@ -38,6 +38,33 @@
     "ok"
   ],
   "$defs": {
+    "Beforehand": {
+      "description": "What was found out. All of it is only said, and nothing is decided by it later.",
+      "type": "object",
+      "properties": {
+        "covered": {
+          "description": "Whether the account has paid for all of these servers already.",
+          "$ref": "#/$defs/Covered"
+        },
+        "quota": {
+          "description": "How much room the quotas have, in words, or why nobody can tell. Nothing where the provider has none, and\nnothing where there is not enough, because that is said beside the number of servers.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reservation": {
+          "description": "The same in words, where there is something to say.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "covered"
+      ]
+    },
     "CapLeft": {
       "description": "What is left of one cap that covers a server, once the server's money is set aside.",
       "type": "object",
@@ -298,6 +325,32 @@
         }
       ]
     },
+    "Covered": {
+      "description": "Whether the account has paid already for a server that is about to start.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "no"
+          ]
+        },
+        {
+          "description": "The provider says that a place for exactly this type is free.",
+          "type": "string",
+          "const": "yes"
+        },
+        {
+          "description": "There is something that this server may get, and nobody can tell for certain, or only some of several get it.",
+          "type": "string",
+          "const": "maybe"
+        },
+        {
+          "description": "The provider gave no new answer, or it has no such thing.",
+          "type": "string",
+          "const": "not-known"
+        }
+      ]
+    },
     "Group": {
       "description": "The servers that one request started together, and the place of this one among them.",
       "type": "object",
@@ -383,6 +436,10 @@
         "account": {
           "description": "The account's name in the config.",
           "type": "string"
+        },
+        "beforehand": {
+          "description": "What the account's quotas and reservations say about a plan. Empty for a server that is there.",
+          "$ref": "#/$defs/Beforehand"
         },
         "capacity": {
           "$ref": "#/$defs/Capacity"
@@ -510,6 +567,7 @@
         "price_per_hour",
         "reserved_end",
         "caps",
+        "beforehand",
         "same_name",
         "settled",
         "requester"

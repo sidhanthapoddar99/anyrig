@@ -1,5 +1,6 @@
 //! A start gives one server with its end, or it says that something may run. Never a third thing.
 
+use anyrig_base::manners::Manners;
 use anyrig_provider_contract::{Failure, FailureKind, Provider};
 use anyrig_types::money::Usd;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -224,11 +225,29 @@ fn opening_it_reads_no_login_and_asks_nobody() {
         place: anyrig_http::Place::Real,
         home: "/nonexistent".into(),
         clock: Box::new(anyrig_base::clock::SystemClock),
+        manners: Manners::default(),
     };
     let akash = crate::open(settings);
     let akash = akash.as_ref().map(|akash| (akash.name(), akash.profile()));
     assert_eq!(
         akash.map_err(|why| &why.message),
         Ok(("akash", Some("work")))
+    );
+}
+
+/// The Console publishes no number, so nothing is counted before a request. A refusal is heard by everybody, and the
+/// start does not go out again.
+#[tokio::test]
+async fn too_many_requests_to_a_start_are_told_and_it_goes_out_once() {
+    let bench = Bench::new();
+    let what = Break::Say(429, "too many");
+    bench.see(|world| world.breaks.push(("POST", "/v1/deployments", what, false)));
+    assert!(bench.pace().rest().is_zero());
+    assert_eq!(fails(&bench).await.kind, FailureKind::RateLimited);
+    assert!(!bench.pace().rest().is_zero());
+    assert_eq!(
+        bench.see(|world| world.creates),
+        0,
+        "the second try would have made one"
     );
 }

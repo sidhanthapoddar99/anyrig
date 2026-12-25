@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::{
     GoogleCloud,
     call::{
-        COMPUTE, Caller,
+        COMPUTE, Caller, READS,
         refused::{Refused, unreadable},
         words::encoded,
     },
@@ -127,7 +127,8 @@ impl Caller {
             headers: vec![("authorization", format!("Bearer {narrow}"))],
             body: Vec::new(),
         };
-        let answer = self.client.send(request).await;
+        let answer = self.client.send(request);
+        let answer = self.politely(Some(&READS), answer).await;
         let answer = answer.map_err(|lost| Refused::from(lost).failure)?;
         if matches!(answer.status, 401 | 403) {
             return Ok(());
@@ -172,7 +173,8 @@ impl Caller {
             headers: vec![("content-type", kind.to_owned())],
             body: body.into_bytes(),
         };
-        let answer = self.client.send(request).await;
+        let answer = self.client.send(request);
+        let answer = self.politely(None, answer).await;
         let answer = answer.map_err(|lost| Refused::from(lost).failure)?;
         if !answer.is_good() {
             let why = format!("Google refused {what}, with status {}", answer.status);

@@ -15,6 +15,8 @@ use anyrig_actions::{
     jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
     need::SHORT,
     own::check::Trouble,
+    quota::Limits,
+    reserved,
     start::{Rented, RentedGroup},
     types::{Listing, Offered},
 };
@@ -38,6 +40,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::commands::{
+    calls::Calls,
     clean::Emptied,
     config::Settings,
     cost::Costs,
@@ -61,7 +64,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 39] = [
+    let all: [(&str, Schema); 42] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("up-count", schema_for!(Envelope<RentedGroup>)),
@@ -84,6 +87,9 @@ fn the_schema_files_match_the_answers() {
         ("status-policy", schema_for!(Envelope<Rights>)),
         ("cost", schema_for!(Envelope<Costs>)),
         ("types", schema_for!(Envelope<Listing>)),
+        ("status-calls", schema_for!(Envelope<Calls>)),
+        ("quotas", schema_for!(Envelope<Limits>)),
+        ("reserved", schema_for!(Envelope<reserved::Listing>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
         ("config-show", schema_for!(Envelope<Settings>)),

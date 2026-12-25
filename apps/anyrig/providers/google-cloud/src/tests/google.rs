@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, home::Home, manners::Manners};
 use anyrig_http::Place;
 use anyrig_provider_contract::Provider;
 use async_trait::async_trait;
@@ -34,7 +34,13 @@ pub(super) struct Google {
 }
 
 /// A clock that nobody waits for.
-struct Quick(Mutex<Timestamp>);
+pub(super) struct Quick(Mutex<Timestamp>);
+
+impl Quick {
+    pub(super) fn new() -> Self {
+        Self(Mutex::new(now()))
+    }
+}
 
 #[async_trait]
 impl Clock for Quick {
@@ -102,9 +108,19 @@ impl Google {
             profile: "work".to_owned(),
             place: Place::At(self.at),
             home: self.folder.path().to_owned(),
-            clock: Box::new(Quick(Mutex::new(now()))),
+            clock: Box::new(Quick::new()),
+            manners: self.manners(),
         };
         open_with(settings, self.folder.path().join("gcloud"))
+    }
+
+    /// What the calls of these tests are counted with.
+    pub(super) fn manners(&self) -> Manners {
+        Manners::of(&self.home(), "google-cloud", "work")
+    }
+
+    pub(super) fn home(&self) -> Home {
+        Home::at(&self.folder.path().join("home")).expect("a home")
     }
 
     /// Every request, such as `GET /compute/v1/projects/p-1`.

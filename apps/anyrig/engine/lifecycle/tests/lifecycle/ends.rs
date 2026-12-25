@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anyrig_base::random;
-use anyrig_fake::{Limits, Operation, Trouble};
+use anyrig_fake::{HeldEnds, Operation, Trouble};
 use anyrig_lifecycle::{AtWork, Look, Outcome, Request, Size, Stop};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -45,7 +45,7 @@ fn minutes(time: i64) -> SignedDuration {
 }
 
 /// It is 12:34:40 on the first day of the year.
-fn rig(limits: Limits) -> Rig {
+fn rig(limits: HeldEnds) -> Rig {
     let rig = Rig::new();
     rig.fake.hold_only(limits);
     let time = SignedDuration::from_secs((12 * 60 + 34) * 60 + 40);
@@ -95,13 +95,13 @@ async fn end_all(rig: &Rig) {
 #[tokio::test]
 async fn an_end_that_is_too_near_or_too_far_is_refused_before_anything_is_set_aside() {
     for (limits, time, says) in [
-        (Limits::DAILY, minutes(24 * 60), "more than 23h 00m ahead"),
+        (HeldEnds::DAILY, minutes(24 * 60), "more than 23h 00m ahead"),
         (
-            Limits::HOURLY,
+            HeldEnds::HOURLY,
             minutes(69),
             "less than 1h 10m ahead, and this one is 1h 09m",
         ),
-        (Limits::HOURLY, minutes(50 * 60), "more than 2d 0h ahead"),
+        (HeldEnds::HOURLY, minutes(50 * 60), "more than 2d 0h ahead"),
     ] {
         for kind in kinds(time) {
             let why = refused(&rig(limits), &kind).await;
@@ -120,7 +120,7 @@ async fn whole_hours_count_from_the_start_and_the_money_reaches_to_the_latest_of
         (130, "2026-01-01T14:44:40Z", "2026-01-01T14:39:40Z"),
     ] {
         for kind in kinds(minutes(time)) {
-            let rig = rig(Limits::HOURLY);
+            let rig = rig(HeldEnds::HOURLY);
             let its_job = kind.0.job.clone();
             let at_work = its_job.map(|job| AtWork::begin(&rig.home, job).expect("free"));
             for server in started(&rig, &kind).await {
@@ -141,7 +141,7 @@ async fn whole_hours_count_from_the_start_and_the_money_reaches_to_the_latest_of
 
 #[tokio::test]
 async fn a_later_end_is_whole_hours_after_the_old_one() {
-    let rig = rig(Limits::HOURLY);
+    let rig = rig(HeldEnds::HOURLY);
     let [alone, ..] = kinds(minutes(70));
     let id = rig.start(&alone.0).await;
     let old = at("2026-01-01T13:39:40Z");
@@ -181,7 +181,7 @@ async fn a_later_end_is_whole_hours_after_the_old_one() {
 /// It has a quarter of an hour left, so the shortest time of a new server would refuse one hour more.
 #[tokio::test]
 async fn a_server_that_ends_soon_can_still_get_one_more_hour() {
-    let rig = rig(Limits::HOURLY);
+    let rig = rig(HeldEnds::HOURLY);
     let [alone, ..] = kinds(minutes(70));
     let id = rig.start(&alone.0).await;
     let old = rig.server(&id).proved_end.expect("an end");
@@ -195,7 +195,7 @@ async fn a_server_that_ends_soon_can_still_get_one_more_hour() {
 #[tokio::test]
 async fn full_minutes_count_on_the_clock_for_every_kind_of_start() {
     for kind in kinds(minutes(120)) {
-        let rig = rig(Limits::DAILY);
+        let rig = rig(HeldEnds::DAILY);
         let (request, size) = &kind;
         let quote = rig
             .life()
@@ -224,7 +224,7 @@ async fn full_minutes_count_on_the_clock_for_every_kind_of_start() {
 
 #[tokio::test]
 async fn an_end_that_would_move_too_late_is_refused_before_money_is_set_aside() {
-    let rig = rig(Limits::DAILY);
+    let rig = rig(HeldEnds::DAILY);
     let [alone, ..] = kinds(minutes(120));
     let id = rig.start(&alone.0).await;
     let old = rig.server(&id).proved_end.expect("an end");

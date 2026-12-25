@@ -1,6 +1,6 @@
 //! What is reserved already, and what an hour costs under a contract. Nobody can buy one here.
 
-use anyrig_provider_contract::{Failure, FailureKind, Reservation};
+use anyrig_provider_contract::{Failure, FailureKind, Gets, Reservation};
 use anyrig_types::money::Usd;
 use jiff::Timestamp;
 use serde_json::Value;
@@ -44,6 +44,13 @@ fn reservation(value: &Value) -> Option<Reservation> {
         used: None,
         ends,
         price_per_hour: None,
+        holds_machines: false,
+        // Azure takes it off the price of whatever fits, and who else uses it today nobody can tell.
+        gets: if of("properties/provisioningState").is_none_or(|state| state == "Succeeded") {
+            Gets::Perhaps
+        } else {
+            Gets::Never
+        },
     })
 }
 
@@ -95,6 +102,8 @@ impl Caller {
                 used: None,
                 ends: None,
                 price_per_hour: Some(price),
+                holds_machines: false,
+                gets: Gets::Never,
             })
         };
         let reserved = TERMS.into_iter().filter_map(|term| {
