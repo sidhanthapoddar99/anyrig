@@ -13,6 +13,7 @@ use anyrig_actions::{
     Engine, Providers,
     jobs::{BillSearch, CreditSearch, Job, Jobs, RegionSearch, ReportSearch, Search},
 };
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_jobs::JobsShown;
 use anyrig_money::Report;
@@ -138,6 +139,15 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
             typed,
         } => begun(jobs.kept(&key, &act, &seen, &typed)),
         Ask::Background => Answer::Background(background(jobs.providers(), inventory)),
+        Ask::Fleets => Answer::Fleets(
+            jobs.to_look()
+                .and_then(|engine| fleet::listed(&engine, false)),
+        ),
+        Ask::Pools => Answer::Pools(jobs.to_look().and_then(|engine| pool::listed(&engine))),
+        Ask::Models => Answer::Models(
+            jobs.to_look()
+                .and_then(|engine| model::listed(&engine, false)),
+        ),
     }
 }
 

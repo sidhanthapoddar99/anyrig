@@ -27,7 +27,7 @@ export const serverUse = z.object({
   price: z.string(),
   open: z.boolean(),
   stands: z.object({
-    is: z.enum(["busy", "idle", "not-known"]),
+    is: z.enum(["busy", "idle", "waiting", "not-known"]),
     word: z.string(),
     idle_since: maybe(time),
     why: maybe(z.string()),

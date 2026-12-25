@@ -34,6 +34,7 @@ pub(crate) fn job() -> Job {
         started_at: Some(now),
         ended_at: None,
         exit_code: None,
+        never_began: false,
         why: None,
         process: Some(Process {
             number: 7,

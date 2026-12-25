@@ -10,7 +10,12 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-use super::{Ask, By, HoursSeen, ReportRow, group::Picked, idle::Sum};
+use super::{
+    Ask, By, Known, ReportRow, Waiting,
+    group::Picked,
+    idle::Sum,
+    waiting::{Sum as Waited, given},
+};
 use crate::{Desk, Idle};
 
 /// A cell of a file. A number is written as it is. A text may come from anybody and is made harmless.
@@ -68,6 +73,15 @@ pub(crate) fn idle(idle: Option<&Idle>) -> [Cell; 4] {
     ]
 }
 
+/// The names of what [`waiting`] gives.
+pub(crate) const WAITING: [&str; 2] = ["waiting_seconds", "waiting_cost_usd"];
+
+/// How long servers waited in a pool, and what that cost.
+pub(crate) fn waiting(its: Option<&Waiting>) -> [Cell; 2] {
+    let (seconds, cost) = its.map_or((0, Usd::ZERO), |its| (its.seconds, its.cost));
+    [Cell::Number(seconds.to_string()), money(cost.micros())]
+}
+
 /// A time in UTC, to the second.
 fn time(at: Option<Timestamp>) -> Cell {
     text(at.map_or_else(String::new, |at| {
@@ -76,7 +90,7 @@ fn time(at: Option<Timestamp>) -> Cell {
 }
 
 /// One line for each server that ran in this time, with what it cost in it.
-pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Lines, Refusal> {
+pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: Known<'_>) -> Result<Lines, Refusal> {
     let picked = Picked::of(book, ask, seen);
     let mut rows = Vec::new();
     for one in picked.servers() {
@@ -93,11 +107,15 @@ pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Li
         if !is_in {
             continue;
         }
-        let mut its = Sum::default();
+        let (mut its, mut waited) = (Sum::default(), Waited::default());
         match one.cost {
             Some(cost) => {
-                let hours = seen.get(&record.id).map_or(&[][..], Vec::as_slice);
-                its.add(one, cost, hours, (ask.from, ask.to));
+                let given = given(one, seen.starters);
+                waited.add(one, cost, given, (ask.from, ask.to));
+                let hours = seen.hours.get(&record.id).map_or(&[][..], Vec::as_slice);
+                if let Some(from) = given.map(|given| given.max(ask.from)) {
+                    its.add(one, cost, hours, (from, ask.to.max(from)));
+                }
             }
             None => its.miss(),
         }
@@ -116,6 +134,7 @@ pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Li
             amount.map_or_else(|| text(""), |amount| money(amount.micros())),
         ];
         row.extend(idle(its.told()?.as_ref()));
+        row.extend(waiting(waited.told()?.as_ref()));
         row.push(text("USD"));
         rows.push(row);
     }
@@ -136,6 +155,8 @@ pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Li
             IDLE[1],
             IDLE[2],
             IDLE[3],
+            WAITING[0],
+            WAITING[1],
             "currency",
         ],
         rows,
@@ -143,7 +164,7 @@ pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Li
 }
 
 /// One line for each bucket, snapshot and image that was there in this time, with what it cost in it.
-pub(crate) fn kept(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Lines, Refusal> {
+pub(crate) fn kept(book: &Book<'_>, ask: &Ask, seen: Known<'_>) -> Result<Lines, Refusal> {
     let picked = Picked::of(book, ask, seen);
     let is_in = |one: &&&KeptMoney<'_>| one.was_there(ask.from, ask.to);
     let mut rows = Vec::new();
@@ -189,7 +210,7 @@ pub(crate) fn kept(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Lines
 
 /// One line for each command that began in this time. A command line can hold a secret, so it is written only when
 /// somebody asked for the runs.
-pub(crate) fn runs(records: &Records, book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Lines {
+pub(crate) fn runs(records: &Records, book: &Book<'_>, ask: &Ask, seen: Known<'_>) -> Lines {
     let picked = Picked::of(book, ask, seen);
     let is_meant = |record: &&Record| record.created_at >= ask.from && record.created_at < ask.to;
     let mut rows = Vec::new();
@@ -238,7 +259,7 @@ pub(crate) fn days(
     desk: Desk<'_>,
     book: &Book<'_>,
     ask: &Ask,
-    seen: &HoursSeen,
+    seen: Known<'_>,
 ) -> Result<Lines, Refusal> {
     let by_day = Ask {
         by: By::Day,
@@ -257,6 +278,7 @@ pub(crate) fn days(
             money(row.kept_cost.micros()),
         ];
         cells.extend(idle(row.idle.as_ref()));
+        cells.extend(waiting(row.waiting.as_ref()));
         cells.push(text("USD"));
         cells
     };
@@ -273,6 +295,8 @@ pub(crate) fn days(
             IDLE[1],
             IDLE[2],
             IDLE[3],
+            WAITING[0],
+            WAITING[1],
             "currency",
         ],
         rows: rows.into_iter().map(row).collect(),

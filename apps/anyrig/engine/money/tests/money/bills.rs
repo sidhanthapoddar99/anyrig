@@ -326,9 +326,9 @@ fn a_server_whose_cost_nobody_knows_stands_first_and_not_at_zero() {
         assert!(line.expect("a line").contains(",0,,true,"), "{file}");
         // Nobody looked at any of them.
         assert_eq!(report.total.idle, None);
-        let head = ",units,idle_seconds,idle_is_at_least,idle_cost_usd,idle_units,currency\r\n";
+        let head = ",units,idle_seconds,idle_is_at_least,idle_cost_usd,idle_units,waiting_seconds,waiting_cost_usd,currency\r\n";
         assert!(file.starts_with("name,") && file.contains(head), "{file}");
-        assert!(file.contains(",,true,,,USD\r\n"), "{file}");
+        assert!(file.contains(",,true,,,0,0.000000,USD\r\n"), "{file}");
     });
 }
 

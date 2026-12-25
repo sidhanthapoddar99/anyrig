@@ -31,6 +31,7 @@ use anyrig_actions::{
 };
 use anyrig_catalog::need::SHORT;
 use anyrig_config::Project;
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_inventory::{
     measure::{Measure, length, rhythm, unseen},
     samples::{Amount, Gap, Percent, RunSamples, SampleView, Summary},
@@ -82,7 +83,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 74] = [
+    let all: [(&str, Schema); 82] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("up-count", schema_for!(Envelope<RentedGroup>)),
@@ -158,6 +159,14 @@ fn the_schema_files_match_the_answers() {
         ("registry-show", schema_for!(Envelope<Images>)),
         ("kept-quote", schema_for!(Envelope<KeptQuote>)),
         ("registries", schema_for!(Envelope<Vec<Registry>>)),
+        ("fleets", schema_for!(Envelope<fleet::Listed>)),
+        ("fleet", schema_for!(Envelope<fleet::Shown>)),
+        ("fleet-plan", schema_for!(Envelope<fleet::PlanView>)),
+        ("pools", schema_for!(Envelope<pool::Listed>)),
+        ("pool-plan", schema_for!(Envelope<pool::PlanView>)),
+        ("models", schema_for!(Envelope<model::Listed>)),
+        ("model", schema_for!(Envelope<model::Shown>)),
+        ("model-plan", schema_for!(Envelope<model::PlanView>)),
     ];
     for (name, schema) in &all {
         compare(&folder.join(format!("{name}.json")), schema);

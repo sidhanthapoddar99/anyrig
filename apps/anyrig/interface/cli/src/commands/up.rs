@@ -10,15 +10,28 @@ use anyrig_lifecycle::Stop;
 use anyrig_types::cause::Refusal;
 
 use crate::{
+    commands::pooled::{self, Asks},
     output::Output,
     renting::{Kind, Then},
     signals,
 };
 
-#[derive(Debug, clap::Args)]
+#[derive(Clone, Debug, clap::Args)]
 pub(crate) struct Up {
     #[command(flatten)]
     kind: Kind,
+    /// Take a server that waits in this pool. When none is ready, an ordinary one of the same kind is started. The pool
+    /// says itself what its servers are, and with --for you see what more time costs
+    #[arg(
+        long,
+        value_name = "NAME",
+        value_parser = given::word,
+        conflicts_with_all = [
+            "dry_run", "max_usd", "count", "server_type", "need", "account", "region", "near", "capacity",
+            "traffic_out", "from", "image",
+        ]
+    )]
+    pool: Option<String>,
     /// A key for this request. Asking again with it gives the same server back and starts no second one
     #[arg(long, value_parser = given::word)]
     key: Option<String>,
@@ -39,9 +52,24 @@ pub(crate) struct Up {
 }
 
 pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
+    let ordinary = match &up.pool {
+        None => None,
+        Some(pool) => {
+            let ask = Asks {
+                kind: &up.kind,
+                key: up.key.as_deref(),
+                yes: up.yes,
+            };
+            match pooled::take(&ask, pool, output)? {
+                Some(ordinary) => Some(ordinary),
+                None => return Ok(()),
+            }
+        }
+    };
+    let kind = ordinary.as_ref().unwrap_or(&up.kind);
     let size = size(up.count, up.at_least).map_err(|wrong| wrong.refusal)?;
     let then = || Then::of(up.dry_run, up.yes, output);
-    let (renting, then) = up.kind.opens(up.key.as_deref(), size, output, then)?;
+    let (renting, then) = kind.opens(up.key.as_deref(), size, output, then)?;
     anyrig_actions::run(async {
         let Then::Start(consent) = then else {
             output.answer(&renting.plan().await?)?;

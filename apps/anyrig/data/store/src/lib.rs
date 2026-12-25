@@ -3,6 +3,7 @@
 
 mod agreements;
 pub mod catalog;
+mod fleets;
 mod kept;
 mod migrate;
 pub mod money;
@@ -22,6 +23,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
+pub use fleets::{Shared, Starters};
 pub use kept::{BucketCopy, KnownFile, Pieces, Sent};
 pub use own::refused;
 pub use rows::{Damaged, Records, Row};

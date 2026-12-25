@@ -74,6 +74,8 @@ const fn role(is: Is) -> Role {
     match is {
         Is::Busy => Role::Good,
         Is::Idle => Role::Warn,
+        // It does what it was started for, and it costs.
+        Is::Waiting => Role::Info,
         Is::NotKnown => Role::Dim,
     }
 }

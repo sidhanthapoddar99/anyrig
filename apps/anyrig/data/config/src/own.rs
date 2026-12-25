@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyrig_types::{money::Usd, own::is_plain};
 use serde::{Deserialize, Serialize};
 
-use crate::{Config, dollars};
+use crate::{Config, amount::dollars};
 
 /// The port of ssh.
 const PORT: u16 = 22;

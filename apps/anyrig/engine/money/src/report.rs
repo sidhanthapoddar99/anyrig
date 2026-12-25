@@ -7,8 +7,10 @@
 mod group;
 mod idle;
 mod single;
+mod waiting;
 
 use anyrig_caps::Book;
+use anyrig_store::Starters;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -23,8 +25,10 @@ use crate::{Desk, Net};
 
 pub use idle::{HoursSeen, Idle};
 pub(crate) use single::{
-    Cell, IDLE, Lines, cost, days, idle as idle_cells, kept, money, runs, servers, text,
+    Cell, IDLE, Lines, WAITING, cost, days, idle as idle_cells, kept, money, runs, servers, text,
+    waiting as waiting_cells,
 };
+pub use waiting::Waiting;
 
 /// What a row stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,6 +135,15 @@ impl std::str::FromStr for Sort {
     }
 }
 
+/// What a report knows of the servers beside their costs.
+#[derive(Clone, Copy)]
+pub(crate) struct Known<'a> {
+    /// What somebody saw of them.
+    pub(crate) hours: &'a HoursSeen,
+    /// What each was started for.
+    pub(crate) starters: &'a Starters,
+}
+
 /// What a report is about.
 #[derive(Clone, Debug)]
 pub struct Ask {
@@ -190,6 +203,9 @@ pub struct ReportRow {
     /// The part of that time in which its servers did nothing. Nothing when nobody knows it, which is not the same as
     /// 0.
     pub idle: Option<Idle>,
+    /// The part in which its servers waited in a pool. That is not idle, and it costs all the same. Nothing when none
+    /// did.
+    pub waiting: Option<Waiting>,
     pub cost: Usd,
     /// The part of `cost` for what is kept.
     pub kept_cost: Usd,
@@ -252,7 +268,12 @@ impl Report {
                 "Give an earlier start or a later end",
             ));
         }
-        let picked = group::Picked::of(book, ask, seen);
+        let starters = desk.store.starters()?;
+        let known = Known {
+            hours: seen,
+            starters: &starters,
+        };
+        let picked = group::Picked::of(book, ask, known);
         let mut rows = if ask.by.is_time() {
             picked.by_time(desk, ask)?
         } else {

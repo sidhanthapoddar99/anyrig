@@ -36,7 +36,7 @@ pub const STOPPING: &str =
     "stopping. What was started is ended first. Press Ctrl+C again to stop at once";
 
 /// What is asked for, as far as somebody said it. What was left out comes from the config.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wanted {
     pub account: Option<String>,
     pub server_type: Option<String>,
@@ -246,6 +246,9 @@ impl Wanted {
             job: None,
             room: None,
             from: self.from.clone(),
+            shared: None,
+            most_per_hour: None,
+            place: None,
         };
         Ok((name, request))
     }

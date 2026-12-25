@@ -5,6 +5,8 @@
 //! - Nothing is installed there. All of it lies in one folder of the user, which nobody else can open.
 //! - How it ended is only ever what that shell wrote down. Without that, nobody knows, and this says so.
 
+#[cfg(all(test, target_os = "linux"))]
+mod begins;
 mod follow;
 mod look;
 

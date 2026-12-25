@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Served models › chat
+│ 1     │ ‹ 3  On the accounts   Groups   Use   Fleets   Pools   Served models
+│       │ ╭ The model ────────────────────────────────────────────────────────╮
+│▌2  ●6 │ │ Its server ends in 20m                                            │
+│ 3     │ │ State              answering                                      │
+│ 4     │ │ Runs               vllm/vllm-openai:v1.2.3 --model Qwen/Qwen3-8B  │
+│       │ │ Requests           2 now, 1 wait                                  │
+│       │ │ Address            http://127.0.0.1:41234/v1                      │
+│ 5     │ │ Memory for them    42% full                                       │
+│ 6     │ │ Tokens so far      1250000                                        │
+│       │ │ Cost so far        $1.21                                          │
+│       │ │ A million tokens   $0.97                                          │
+│ 7     │ │ Price              $1.21/h                                        │
+│ 8   ↑ │ │ A whole day costs  $29.04                                         │
+│ 9     │ │ Ends               14:25                                          │
+│       │ │ Without requests   ends after 1h 00m                              │
+│       │ │ Output             anyrig jobs output                             │
+│ 0     │ │                    rec_01m3250v00e5rq2wbhe5rq2wbh                 │
+│ H  ▲1 │ ╰───────────────────────────────────────────────────────────────────╯
+│ ?     │ ╭ In a terminal ────────────────────────────────────────────────────╮
+╰───────╯  ↓ 4 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

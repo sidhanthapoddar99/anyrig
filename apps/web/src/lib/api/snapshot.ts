@@ -86,6 +86,10 @@ const server = z.object({
   group: maybe(together),
   /** Whether a job started it, and ends it once its work is done. */
   is_of_a_job: z.boolean(),
+  /** The fleet, the pool or the model that it was started for. */
+  started_for: maybe(
+    z.object({ what: z.enum(["fleet", "pool", "model"]), id: z.string(), name: z.string(), given_at: maybe(time) }),
+  ),
   /** Why it ran there, when anyrig chose the place. */
   chosen_because: maybe(z.string()),
 });
@@ -362,6 +366,10 @@ export const snapshot = z.object({
   servers: z.array(server),
   /** More than `servers` holds when the record of one cannot be read. */
   open_servers: z.number(),
+  /** What waiting costs, for each pool that has servers ready. */
+  waiting: z.array(
+    z.object({ pool: z.string(), servers: z.array(z.string()), price_per_hour: usd, since: time, text: z.string() }),
+  ),
   groups: z.array(group),
   runs: z.array(run),
   copies: z.array(copy),

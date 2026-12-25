@@ -42,12 +42,20 @@ pub enum What {
     CleanUps,
     /// The background jobs, and what follows once one of them has ended or has lost its server.
     Jobs,
+    /// The fleets, the pools and the models: their work, their lost servers and their ends.
+    Fleets,
     /// The types and prices of each account.
     Prices,
 }
 
 impl What {
-    pub const ALL: [Self; 4] = [Self::Servers, Self::CleanUps, Self::Jobs, Self::Prices];
+    pub const ALL: [Self; 5] = [
+        Self::Servers,
+        Self::CleanUps,
+        Self::Jobs,
+        Self::Fleets,
+        Self::Prices,
+    ];
 
     /// What a person calls it.
     pub const fn title(self) -> &'static str {
@@ -55,6 +63,7 @@ impl What {
             Self::Servers => "Watch the open servers",
             Self::CleanUps => "Finish what stopped halfway",
             Self::Jobs => "Carry the background jobs on",
+            Self::Fleets => "Carry the fleets, pools and models on",
             Self::Prices => "Keep the prices fresh",
         }
     }

@@ -15,6 +15,7 @@ import type { PageProps } from "@/lib/page-props";
 import { FirstSteps } from "./components/first-steps";
 import { Numbers } from "./components/numbers";
 import { Stays } from "./components/stays";
+import { Waits } from "./components/waits";
 
 const FEW = 5;
 /** All of them stand on the page of the problems. */
@@ -74,6 +75,7 @@ export function Overview({ page }: PageProps) {
         <>
           <Numbers />
           <Stays />
+          <Waits />
           {needsNobody && (
             <p className="flex items-center gap-2 text-fg-2">
               <CircleCheck className="size-4 text-good" aria-hidden />

@@ -1,27 +1,22 @@
 //! How much of each cap is taken, and whether something more fits under all of them.
 
 use anyrig_config::Config;
-use anyrig_store::Damaged;
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
     money::Usd,
     record::Record,
-    server::ServerState,
     words::count,
 };
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{Ahead, Book, Hidden, Money, sum};
+use crate::{Ahead, Book, doubt::Doubt, sum};
 
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
-const DAY: SignedDuration = SignedDuration::from_hours(24);
+pub(crate) const DAY: SignedDuration = SignedDuration::from_hours(24);
 
 /// The person's own file, as every refusal calls it.
 const CONFIG: &str = "config.toml";
-
-const UPDATE: &str = "Update anyrig, and it can be read again: anyrig update";
 
 /// The time a cap counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,14 +60,6 @@ pub struct Room {
     pub span: Span,
     pub cap: Usd,
     pub left: Usd,
-}
-
-/// Something that hides a cost, so that nobody can tell what is left of a cap.
-#[derive(Clone, Debug)]
-pub struct Doubt {
-    cause: Cause,
-    why: String,
-    fix: String,
 }
 
 impl Taken {
@@ -154,6 +141,33 @@ enum Whose<'a> {
     /// Those of this account, or of all of them.
     Account(Option<&'a str>),
     Project(&'a str),
+    /// Those whose request key begins so, such as the servers of one fleet.
+    Keys(&'a str),
+}
+
+impl Whose<'_> {
+    fn has(self, account: Option<&str>, record: &Record) -> bool {
+        match self {
+            Self::Account(None) => true,
+            Self::Account(its) => account == its,
+            Self::Project(name) => record.project.as_deref() == Some(name),
+            Self::Keys(keys) => has_keys(record, keys),
+        }
+    }
+}
+
+/// Whether this is a server whose request key begins so.
+pub(crate) fn has_keys(record: &Record, keys: &str) -> bool {
+    let request = record.server().and_then(|server| server.request.as_ref());
+    request.is_some_and(|its| its.key.starts_with(keys))
+}
+
+/// What is taken of a limit since one moment. Every limit is added up by this one sum.
+pub(crate) struct Tally {
+    pub(crate) used: Usd,
+    pub(crate) reserved: Usd,
+    pub(crate) kept: Usd,
+    pub(crate) doubt: Option<Doubt>,
 }
 
 impl Book<'_> {
@@ -183,16 +197,50 @@ impl Book<'_> {
             Span::Day => self.now - DAY,
             Span::Month => self.month,
         };
-        let its = || {
-            self.servers.iter().filter(|one| match whose {
-                Whose::Account(None) => true,
-                Whose::Account(account) => one.account == account,
-                Whose::Project(name) => one.record.project.as_deref() == Some(name),
-            })
-        };
         let (account, project) = match whose {
             Whose::Account(account) => (account, None),
             Whose::Project(name) => (None, Some(name)),
+            Whose::Keys(_) => (None, None),
+        };
+        let Tally {
+            used,
+            reserved,
+            kept,
+            doubt,
+        } = self.tally(whose, (from, from), span)?;
+        Ok(Taken {
+            account: account.map(ToOwned::to_owned),
+            project: project.map(ToOwned::to_owned),
+            span,
+            cap,
+            used,
+            reserved,
+            kept,
+            doubt,
+        })
+    }
+
+    /// The same for the servers with these keys. What a person said of a server that nobody can read counts here too,
+    /// because it may have been one of them.
+    ///
+    /// A limit with a beginning of its own counts all that they ever cost. The first of them may have started in that
+    /// very moment by the clock of its provider, and a part of its first hour would be left out.
+    pub(crate) fn tally_of(&self, keys: &str, since: Option<Timestamp>) -> Result<Tally, Refusal> {
+        let from = since.unwrap_or(self.now - DAY);
+        let its = since.map_or(from, |_| Timestamp::MIN);
+        self.tally(Whose::Keys(keys), (from, its), Span::Day)
+    }
+
+    /// `its` is the moment from which the servers themselves count.
+    fn tally(
+        &self,
+        whose: Whose<'_>,
+        (from, its_from): (Timestamp, Timestamp),
+        span: Span,
+    ) -> Result<Tally, Refusal> {
+        let its = || {
+            let all = self.servers.iter();
+            all.filter(|one| whose.has(one.account, one.record))
         };
         let mut open = self
             .damaged
@@ -201,28 +249,21 @@ impl Book<'_> {
         let mut hidden = self.hidden.iter().filter(|one| one.may_count(from));
         let said = self.stated().filter(|one| match whose {
             Whose::Account(Some(account)) => one.account.is_none_or(|its| its == account),
-            Whose::Account(None) | Whose::Project(_) => true,
+            _ => true,
         });
         let said = said.map(|one| one.cost);
         let kept = || {
-            self.kept.iter().filter(|one| match whose {
-                Whose::Account(None) => true,
-                Whose::Account(account) => one.account == account,
-                Whose::Project(name) => one.record.project.as_deref() == Some(name),
-            })
+            let all = self.kept.iter();
+            all.filter(|one| whose.has(one.account, one.record))
         };
         let kept_cost = kept().map(|one| one.since(from));
         let kept_cost = kept_cost.collect::<Result<Vec<_>, _>>()?;
         let ahead = sum(kept().map(|one| one.ahead().under(span)))?;
-        Ok(Taken {
-            account: account.map(ToOwned::to_owned),
-            project: project.map(ToOwned::to_owned),
-            span,
-            cap,
+        Ok(Tally {
             used: sum(its()
                 .filter_map(|one| one.counted)
-                .chain(said)
-                .map(|cost| cost.since(from))
+                .map(|cost| cost.since(its_from))
+                .chain(said.map(|cost| cost.since(from)))
                 .chain(kept_cost))?,
             reserved: sum(its().filter_map(|one| one.still_reserved).chain([ahead]))?,
             kept: ahead,
@@ -329,101 +370,6 @@ impl Book<'_> {
         };
         Ok(rooms.into_iter().map(room).collect())
     }
-}
-
-impl Doubt {
-    fn by_open(one: &Damaged) -> Self {
-        let id = &one.id;
-        Self {
-            cause: Cause::RecordDamaged,
-            why: format!("record {id} cannot be read, so its cost is not known"),
-            fix: if one.is_newer {
-                UPDATE.to_owned()
-            } else if one.is_kept() {
-                format!(
-                    "Delete what it stands for: anyrig snapshot rm {id}, which takes any of these IDs"
-                )
-            } else {
-                format!("End its server first: anyrig down {id}")
-            },
-        }
-    }
-
-    /// A damaged record may belong to any account, because a row whose body cannot be read proves nothing else
-    /// about itself.
-    fn by_hidden(one: &Hidden<'_>) -> Self {
-        let id = one.id;
-        Self {
-            cause: Cause::RecordDamaged,
-            why: format!("record {id} cannot be read, so its cost is not known"),
-            fix: if one.is_newer {
-                UPDATE.to_owned()
-            } else {
-                say_it(id)
-            },
-        }
-    }
-
-    /// It may belong to any account, because the one in its proof can have another name by now.
-    fn by_proof(id: &RecordId) -> Self {
-        Self {
-            cause: Cause::RecordDamaged,
-            why: format!(
-                "anyrig started server {id} here, and the database knows nothing about it"
-            ),
-            fix: format!("End that server first: anyrig down {id}"),
-        }
-    }
-
-    fn by_kept_proof(id: &RecordId) -> Self {
-        Self {
-            cause: Cause::RecordDamaged,
-            why: format!(
-                "anyrig made something with the ID {id} here that is kept at a provider, and the database knows \
-                 nothing about it"
-            ),
-            fix: "See what it is, and how to delete it: anyrig status".to_owned(),
-        }
-    }
-
-    /// Whether the money of this server hides a cost since `from`.
-    fn by_server(one: &Money<'_>, from: Timestamp) -> Option<Self> {
-        let (id, server) = (&one.record.id, one.server);
-        let is_open = one.record.is_open();
-        if is_open && one.still_reserved.is_none() {
-            return Some(Self {
-                cause: Cause::RecordDamaged,
-                why: format!("the record of what is set aside for server {id} is missing"),
-                fix: format!("End that server first: anyrig down {id}"),
-            });
-        }
-        // All that is set aside for a start counts until its result is known, so nothing is missing then.
-        let is_counted = is_open && server.state == ServerState::Wanted;
-        let is_past = server.gone_at.is_some_and(|gone| gone < from);
-        if one.counted.is_some() || is_counted || is_past {
-            return None;
-        }
-        Some(if is_open {
-            Self {
-                cause: Cause::CannotTell,
-                why: format!("nobody knows what server {id} has cost"),
-                fix: format!("End that server first: anyrig down {id}"),
-            }
-        } else {
-            Self {
-                cause: Cause::RecordDamaged,
-                why: format!("the record of what server {id} did cost is missing"),
-                fix: say_it(id.as_str()),
-            }
-        })
-    }
-}
-
-/// How the caps can be told again.
-fn say_it(id: &str) -> String {
-    format!(
-        "Look in the provider's own bill what it did cost, and write that down: anyrig cost {id} <dollars>"
-    )
 }
 
 fn no_account(provider: &str, profile: &str) -> Refusal {

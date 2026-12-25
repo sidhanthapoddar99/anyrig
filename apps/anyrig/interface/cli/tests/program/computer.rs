@@ -401,6 +401,18 @@ impl Drop for Paused {
     }
 }
 
+/// Does the same with each of these, four at a time, because a test that kills a program at each of its steps spends
+/// nearly all of its time waiting.
+pub(crate) fn with_each<T: Sync>(all: &[T], work: impl Fn(&T) + Sync) {
+    for some in all.chunks(4) {
+        thread::scope(|scope| {
+            for one in some {
+                scope.spawn(|| work(one));
+            }
+        });
+    }
+}
+
 /// Looks again and again until there is something.
 #[track_caller]
 pub(crate) fn wait<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {

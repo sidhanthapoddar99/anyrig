@@ -5,6 +5,7 @@ mod actions;
 mod background;
 mod catalog;
 mod dates;
+mod fleets;
 mod kept;
 mod live;
 mod money;
@@ -184,6 +185,7 @@ fn router(app: Arc<App>) -> Router {
         .merge(background::routes())
         .merge(usage::routes())
         .route("/api/settings", post(change))
+        .merge(fleets::changes())
         .layer(middleware::from_fn_with_state(
             app.clone(),
             actions::of_this_version,
@@ -192,6 +194,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/snapshot", get(snapshot))
         .route("/api/runs/{id}/samples", get(samples))
         .route("/api/live", get(live::live))
+        .merge(fleets::looks())
         .merge(actions)
         .layer(middleware::from_fn_with_state(app.clone(), signed_in));
     Router::new()

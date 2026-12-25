@@ -4,13 +4,16 @@ use std::fmt::Write;
 
 use clap::{Command, CommandFactory};
 
-use crate::args::Args;
+use crate::{
+    args::Args,
+    fleets_help::{FLEETS, MODELS, POOLS},
+};
 
 /// A command's example, by its name.
 type Example = (&'static str, &'static str);
 
 /// What a person wants to do, and the commands for it.
-const GROUPS: [(&str, &[Example]); 8] = [
+const GROUPS: [(&str, &[Example]); 9] = [
     (
         "See if you are ready, and what you can start",
         &[
@@ -32,6 +35,20 @@ const GROUPS: [(&str, &[Example]); 8] = [
             ("run", "anyrig run --type t3.small --push . -- ls -la"),
             ("extend", "anyrig extend demo --for 1h"),
             ("down", "anyrig down demo"),
+        ],
+    ),
+    (
+        "Keep servers without looking after them",
+        &[
+            (
+                "fleets",
+                "anyrig fleets start bench --count 10 --type t3.small --max-usd 5 --each -- ./bench.sh",
+            ),
+            ("pools", "anyrig pools on ci"),
+            (
+                "models",
+                "anyrig models start chat --vllm Qwen/Qwen3-8B --need gpus=1,gpu-mem=24G --for 4h --idle 1h",
+            ),
         ],
     ),
     (
@@ -299,6 +316,9 @@ pub(crate) fn command() -> Command {
                 "cli" => format!("\n\n{RAW}"),
                 "server" => format!("\n\n{OWN}"),
                 "jobs" => format!("\n\n{JOBS}"),
+                "fleets" => format!("\n\n{FLEETS}"),
+                "pools" => format!("\n\n{POOLS}"),
+                "models" => format!("\n\n{MODELS}"),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {

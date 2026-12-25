@@ -976,6 +976,17 @@
             "null"
           ]
         },
+        "started_for": {
+          "description": "The fleet, the pool or the model that it was started for. Nothing for one that a person asked for.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartedFor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "state": {
           "$ref": "#/$defs/ServerState"
         },
@@ -1018,6 +1029,32 @@
         "requester",
         "mine",
         "is_of_a_job"
+      ]
+    },
+    "StartedFor": {
+      "type": "object",
+      "properties": {
+        "given_at": {
+          "description": "When its pool gave it to somebody. From then on it is that person's server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/What"
+        }
+      },
+      "required": [
+        "what",
+        "id",
+        "name"
       ]
     },
     "Taking": {
@@ -1070,6 +1107,14 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "What": {
+      "type": "string",
+      "enum": [
+        "fleet",
+        "pool",
+        "model"
+      ]
     }
   }
 }

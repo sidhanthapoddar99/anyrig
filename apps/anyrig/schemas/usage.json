@@ -406,11 +406,20 @@
       ]
     },
     "Is": {
-      "type": "string",
-      "enum": [
-        "busy",
-        "idle",
-        "not-known"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "busy",
+            "idle",
+            "not-known"
+          ]
+        },
+        {
+          "description": "It waits in a pool for somebody who needs it.",
+          "type": "string",
+          "const": "waiting"
+        }
       ]
     },
     "RecordId": {

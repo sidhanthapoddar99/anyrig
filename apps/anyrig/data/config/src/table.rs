@@ -11,8 +11,8 @@ use crate::{
     Config, OwnServer,
     edit::{TRIES, end_of_line, put, start_of_line, with_lines},
     error,
+    file::text_of,
     own::is_name,
-    text_of,
 };
 
 impl Config {

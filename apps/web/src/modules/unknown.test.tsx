@@ -41,7 +41,7 @@ const home = (more: Partial<Snapshot>) =>
     open_servers: 0,
     runs: [],
     copies: [],
-    kept: [],
+    kept: [], waiting: [],
     spending: {
       zone: "UTC",
       today: 0,

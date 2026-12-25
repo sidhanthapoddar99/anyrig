@@ -940,6 +940,11 @@
           "description": "The request key had this server already, and it still runs. Nothing was started.",
           "type": "string",
           "const": "reused"
+        },
+        {
+          "description": "It waited in a pool, and it was given to this request. Nothing was started.",
+          "type": "string",
+          "const": "taken"
         }
       ]
     },

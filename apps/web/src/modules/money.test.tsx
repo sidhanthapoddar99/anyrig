@@ -175,7 +175,7 @@ test("a thing without a price says so and is in no sum", () => {
 });
 
 test("a report ends with the service's own total", () => {
-  const line = { name: "loom", server: null, kept_id: null, servers: 2, kept: 0, seconds: 9000, idle: null, cost: 5_000_000, kept_cost: 0, at_least: false, before: null, units: [], billed: null };
+  const line = { name: "loom", server: null, kept_id: null, servers: 2, kept: 0, seconds: 9000, idle: null, waiting: null, cost: 5_000_000, kept_cost: 0, at_least: false, before: null, units: [], billed: null };
   const said: Report = {
     from: "2026-12-01T00:00:00Z",
     to: "2027-01-01T00:00:00Z",

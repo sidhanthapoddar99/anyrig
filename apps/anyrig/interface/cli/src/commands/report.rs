@@ -118,7 +118,7 @@ impl Answer for Exported {
 }
 
 /// Each cell of a line. `knows_idle` is false when nobody knows it of any line, and a sentence says so instead.
-fn row(row: &ReportRow, knows_idle: bool) -> [String; 10] {
+fn row(row: &ReportRow, knows_idle: bool) -> [String; 11] {
     let units: Vec<_> = row.units.iter().map(|its| its.text.clone()).collect();
     let or_none = |text: Option<String>| text.unwrap_or_else(|| NONE.to_owned());
     let at_least = if row.at_least { "at least " } else { "" };
@@ -135,6 +135,7 @@ fn row(row: &ReportRow, knows_idle: bool) -> [String; 10] {
         or_none((row.kept > 0).then(|| cost(row.kept_cost))),
         idle(|its| &its.time_words),
         idle(|its| &its.cost_words),
+        or_none(row.waiting.as_ref().map(|its| its.text.clone())),
         or_none(row.before.map(cost)),
         or_none(Some(units.join(" + ")).filter(|text| !text.is_empty())),
         or_none(row.billed.map(Net::text)),
@@ -159,6 +160,7 @@ impl Answer for anyrig_money::Report {
             ("Of it kept", true),
             ("Idle", true),
             ("Idle cost", true),
+            ("Waited in a pool", true),
             ("The time before", true),
             ("Units", true),
             ("The bill", true),

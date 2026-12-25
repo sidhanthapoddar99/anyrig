@@ -1072,7 +1072,7 @@
           ]
         },
         "what": {
-          "$ref": "#/$defs/What"
+          "$ref": "#/$defs/What2"
         }
       },
       "required": [
@@ -2049,6 +2049,17 @@
             "null"
           ]
         },
+        "started_for": {
+          "description": "The fleet, the pool or the model that it was started for. Nothing for one that a person asked for.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartedFor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "state": {
           "$ref": "#/$defs/ServerState"
         },
@@ -2509,6 +2520,13 @@
           "items": {
             "$ref": "#/$defs/UnitsLimit"
           }
+        },
+        "waiting": {
+          "description": "The pools of which a server waits, by their names, with what that costs.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WaitingView"
+          }
         }
       },
       "required": [
@@ -2517,6 +2535,7 @@
         "servers",
         "open_servers",
         "groups",
+        "waiting",
         "runs",
         "copies",
         "kept",
@@ -2664,6 +2683,32 @@
         "by_project",
         "at_least",
         "open_at_least"
+      ]
+    },
+    "StartedFor": {
+      "type": "object",
+      "properties": {
+        "given_at": {
+          "description": "When its pool gave it to somebody. From then on it is that person's server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/What"
+        }
+      },
+      "required": [
+        "what",
+        "id",
+        "name"
       ]
     },
     "State": {
@@ -2834,7 +2879,49 @@
         }
       ]
     },
+    "WaitingView": {
+      "description": "The servers of one pool that wait for somebody. Nobody uses them, and they cost money all the same.",
+      "type": "object",
+      "properties": {
+        "pool": {
+          "type": "string"
+        },
+        "price_per_hour": {
+          "description": "What they cost together.",
+          "$ref": "#/$defs/Usd"
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordId"
+          }
+        },
+        "since": {
+          "description": "Since when nobody took one, or else since the oldest of them is there.",
+          "type": "string"
+        },
+        "text": {
+          "description": "All of it in a sentence without its end, such as `2 servers wait in pool ci for $0.20 an hour`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pool",
+        "servers",
+        "price_per_hour",
+        "since",
+        "text"
+      ]
+    },
     "What": {
+      "type": "string",
+      "enum": [
+        "fleet",
+        "pool",
+        "model"
+      ]
+    },
+    "What2": {
       "description": "One record kind holds all three, because their state, proof, date and money follow the same rules.",
       "type": "string",
       "enum": [

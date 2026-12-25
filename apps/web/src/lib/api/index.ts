@@ -38,6 +38,25 @@ export {
   type Skipped,
 } from "./catalog";
 export { asServiceError, type Refusal, ServiceError } from "./client";
+export {
+  endFleet,
+  endModel,
+  type Fleet,
+  listFleets,
+  listModels,
+  listPools,
+  type Member,
+  type Model,
+  type Numbers,
+  type Pool,
+  type PoolPlan,
+  quotePool,
+  showFleet,
+  showModel,
+  type Task,
+  turnPoolOff,
+  turnPoolOn,
+} from "./fleets";
 export { doKept, type KeptAct, type KeptQuote, quoteKept, type Registry, registries } from "./kept";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {

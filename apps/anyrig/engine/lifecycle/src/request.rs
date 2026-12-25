@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use anyrig_base::random;
 use anyrig_caps::{Room, cost_with};
 use anyrig_provider_contract::{More, Offer};
+use anyrig_store::Shared;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -56,6 +57,13 @@ pub struct Request {
     pub room: Option<Full>,
     /// The image or snapshot of this computer that it starts from. Without one it is the provider's plain system.
     pub from: Option<RecordId>,
+    /// The limit in dollars that it shares with others, such as the other servers of a fleet. It is asked in the same
+    /// change that sets the money aside, like every cap.
+    pub shared: Option<Shared>,
+    /// Refuse when an hour of one server costs more than this.
+    pub most_per_hour: Option<Usd>,
+    /// The place in a group that started before, for a server that comes later. It is one server then, without a size.
+    pub place: Option<Group>,
 }
 
 /// The job that a server is started for, and what it can send from there.
@@ -213,6 +221,19 @@ impl Lifecycle<'_> {
                 "Choose another region or type",
             ));
         };
+        if let Some(most) = request
+            .most_per_hour
+            .filter(|most| offer.price_per_hour > *most)
+        {
+            return Err(Refusal::new(
+                Cause::CapReached,
+                format!(
+                    "{} costs {} an hour now, and the most for one is {most}",
+                    offer.server_type, offer.price_per_hour
+                ),
+                "Wait until it is cheaper, or agree to a higher price",
+            ));
+        }
         let servers = servers_of(size);
         match offer.more.most_servers.filter(|most| servers > *most) {
             None => Ok(offer),
@@ -266,18 +287,29 @@ impl Lifecycle<'_> {
         // Every list of records goes by their IDs, and there the first of a group should stand first too.
         ids.sort();
         let first = ids.first().cloned().ok_or_else(no_server)?;
+        let place = |number| {
+            let later = request.place.clone();
+            later.or_else(|| {
+                size.map(|size| Group {
+                    id: first.clone(),
+                    name: request.name.clone(),
+                    number,
+                    asked: size.count,
+                })
+            })
+        };
         let mut labels = request.labels.clone();
-        if size.is_some() {
+        if let Some(group) = place(1) {
             let its = labels.entry(Group::LABEL.to_owned());
-            its.or_insert_with(|| request.name.clone());
+            its.or_insert(group.name);
         }
         let one = |(number, id): (u32, RecordId)| Record {
             version: RECORD_VERSION,
             id,
             owner: self.node.clone(),
             requester: self.node.clone(),
-            name: match size {
-                Some(_) => format!("{}-{number}", request.name),
+            name: match place(number) {
+                Some(group) => format!("{}-{}", group.name, group.number),
                 None => request.name.clone(),
             },
             description: request.description.clone(),
@@ -312,12 +344,7 @@ impl Lifecycle<'_> {
                     key,
                     time: request.time,
                 }),
-                group: size.map(|size| Group {
-                    id: first.clone(),
-                    name: request.name.clone(),
-                    number,
-                    asked: size.count,
-                }),
+                group: place(number),
                 job: request.job.clone(),
                 from: request.from.clone(),
                 taking: Taking {

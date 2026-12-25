@@ -1,6 +1,7 @@
 //! Snapshots for the tests. Nothing in them is real, and nothing in them depends on when a test runs.
 
 pub(crate) mod alone;
+pub(crate) mod going;
 mod kept;
 pub(crate) mod looks;
 mod servers;
@@ -74,6 +75,7 @@ pub(crate) fn empty() -> Snapshot {
         },
         servers: Vec::new(),
         open_servers: 0,
+        waiting: Vec::new(),
         groups: Vec::new(),
         runs: Vec::new(),
         copies: Vec::new(),

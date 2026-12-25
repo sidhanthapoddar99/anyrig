@@ -240,3 +240,41 @@ fn a_need_goes_by_the_persons_own_rate() {
     let planned = its.result(&plan);
     assert_eq!(planned["server_type"], "t4", "{planned}");
 }
+
+/// A session ends when nobody is in contact with it, so nothing that goes on alone can live there.
+#[test]
+fn a_fleet_a_pool_and_a_model_are_refused_before_anybody_agrees() {
+    let lab = Lab::new();
+    let fleet = [
+        "fleets",
+        "start",
+        "bench",
+        "--type",
+        "t4",
+        "--count",
+        "1",
+        "--max-usd",
+        "5",
+        "--yes",
+    ];
+    let model = [
+        "models", "start", "chat", "--type", "t4", "--port", "8000", "--yes", "--json", "--",
+        "./serve",
+    ];
+    for words in [&fleet[..], &model] {
+        let (code, answer) = lab.computer.json_of(words);
+        let cause = answer["error"]["cause"].as_str().expect("a cause");
+        assert_eq!(cause, Cause::Unsupported.name(), "{answer}");
+        assert_eq!(code, i32::from(Cause::Unsupported.exit_code()));
+    }
+    let path = lab.computer.home().join("config.toml");
+    let config = fs::read_to_string(&path).expect("read");
+    let config = config + "\n[pools.ci]\ntype = \"t4\"\nday = 5\n";
+    fs::write(&path, config).expect("written");
+    fs::remove_file(lab.computer.work().join("anyrig.toml")).expect("it was there");
+    let mut pty = lab.at_a_terminal(&["pools", "on", "ci", "--yes"]);
+    let code = pty.ended().code();
+    let said = pty.text();
+    assert_eq!(code, Some(Cause::Unsupported.exit_code().into()), "{said}");
+    assert_eq!(lab.computer.result(&["ps"])["servers"], json!([]));
+}

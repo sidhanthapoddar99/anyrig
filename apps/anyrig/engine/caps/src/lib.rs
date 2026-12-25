@@ -7,8 +7,10 @@
 
 mod book;
 mod cost;
+mod doubt;
 mod hidden;
 mod kept;
+mod shared;
 mod smallest;
 mod taken;
 mod units;
@@ -20,6 +22,7 @@ pub use book::{Book, Money};
 pub use cost::{Cost, cost_of, cost_so_far, cost_with};
 pub use hidden::{Hidden, Stated};
 pub use kept::{Ahead, KeptMoney, ListPrice, Running, ahead_of, cost_of_keeping, per_month};
+pub use shared::{Sum, with_keys};
 pub use taken::{Room, Span, Taken, covered};
 pub use units::{UnitsTaken, most_units};
 

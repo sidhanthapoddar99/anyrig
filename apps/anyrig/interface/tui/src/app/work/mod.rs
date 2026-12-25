@@ -29,6 +29,7 @@ use anyrig_actions::{
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_inventory::samples::RunSamples;
 use anyrig_jobs::JobsShown;
 use anyrig_money::{Bills, Credits, Report, StillBilling};
@@ -106,6 +107,10 @@ pub(crate) enum Ask {
     Registries,
     /// It looks at the servers of the background jobs. What was agreed to when one was started may follow.
     Background,
+    /// What this computer keeps going, from its own records. No provider hears of it.
+    Fleets,
+    Pools,
+    Models,
 }
 
 /// What it says to that.
@@ -136,6 +141,9 @@ pub(crate) enum Answer {
     KeptQuote(Result<KeptQuote, Refusal>),
     Registries(Result<Vec<Registry>, Refusal>),
     Background(Result<JobsShown, Refusal>),
+    Fleets(Result<fleet::Listed, Refusal>),
+    Pools(Result<pool::Listed, Refusal>),
+    Models(Result<model::Listed, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

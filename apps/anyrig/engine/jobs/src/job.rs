@@ -152,6 +152,9 @@ pub struct Job {
     pub ended_at: Option<Timestamp>,
     /// Its own code. Nothing when nobody saw how it ended.
     pub exit_code: Option<i32>,
+    /// Whether it certainly never began, so that nothing of it was done.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub never_began: bool,
     /// Why there is no code, or what a person should know of the end.
     pub why: Option<String>,
     /// The process on the server.

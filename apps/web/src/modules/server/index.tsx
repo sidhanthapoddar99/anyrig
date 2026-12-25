@@ -18,6 +18,7 @@ import { money } from "@/lib/money";
 import { costOf, hourOf } from "@/lib/server-money";
 import { endOf, serverSays } from "@/lib/server-state";
 import { useNow } from "@/lib/stores/clock";
+import { startedFor } from "@/lib/fleets-state";
 import { endedHow, warningOf } from "@/lib/taking";
 import { UseOfServer } from "./components/use";
 
@@ -130,6 +131,7 @@ function Machine({ server }: { server: Server }) {
         ["Profile", server.profile],
         ["Account ID", server.account_id],
         ["ID at the provider", server.provider_id ?? NOT_KNOWN],
+        ["Started for", server.started_for && startedFor(server.started_for)],
         ["Why there", server.chosen_because],
         ["Project", server.project ?? "No project"],
         [

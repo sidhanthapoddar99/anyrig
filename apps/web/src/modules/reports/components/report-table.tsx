@@ -31,6 +31,9 @@ export function ReportTable({ said }: { said: Report }) {
       { head: "Idle cost", number: true, cell: ({ idle }) => idle?.cost_words ?? "not known" },
     );
   }
+  if (rows.some((row) => row.waiting !== null)) {
+    columns.push({ head: "Waited in a pool", number: true, cell: ({ waiting }) => waiting?.text ?? "–" });
+  }
   if (rows.some((row) => row.before !== null)) {
     columns.push({ head: "The time before", number: true, cell: ({ before }) => (before === null ? "–" : money(before)) });
   }

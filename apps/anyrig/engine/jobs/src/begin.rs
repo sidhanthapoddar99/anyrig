@@ -70,6 +70,7 @@ impl Jobs<'_> {
             }
             Err(why) => {
                 job.state = JobState::Lost;
+                job.never_began = true;
                 job.why = Some(format!("It never began: {}", why.message));
                 job.problem = Some(why.clone());
                 // The first server is for whoever started it.
@@ -155,8 +156,7 @@ impl Jobs<'_> {
         job.seen_at = Some(self.now());
         job.problem = None;
         if let Some(again) = &mut job.again {
-            again.failed = 0;
-            again.not_there.clear();
+            again.tries.worked();
         }
         Ok(())
     }

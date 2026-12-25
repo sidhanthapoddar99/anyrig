@@ -5,34 +5,35 @@
 //! provider's own config.
 
 mod account;
+mod amount;
 mod edit;
 mod fields;
+mod file;
 mod images;
 mod money;
 pub mod own;
 mod place;
+mod pools;
 mod project;
 mod secret;
 mod table;
 
 use std::{
     collections::BTreeMap,
-    fmt,
     path::{Path, PathBuf},
 };
 
-use anyrig_base::files;
-use anyrig_types::{
-    cause::{Cause, Refusal},
-    money::Usd,
-};
+use anyrig_types::{cause::Refusal, money::Usd};
 use schemars::JsonSchema;
-use serde::{Deserialize, Deserializer, Serialize, de};
+use serde::{Deserialize, Serialize};
 
+use amount::dollars;
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
+use file::{error, text_of};
 pub use images::OwnImage;
 pub use money::{Credits, OWN_RATE, Rates};
 pub use own::OwnServer;
+pub use pools::Pool;
 pub use project::{Place, Project};
 
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
@@ -67,6 +68,8 @@ pub struct Config {
     /// The images that the person builds. A project may name one of these and never an ID, so a project from
     /// somebody else cannot choose what a server starts from.
     pub images: BTreeMap<String, OwnImage>,
+    /// Servers that are kept ready. None is ever started before somebody turned its pool on.
+    pub pools: BTreeMap<String, Pool>,
     /// The project file in force. It is no part of this file, and whoever reads both puts it here.
     #[serde(skip)]
     pub project: Option<Project>,
@@ -226,65 +229,6 @@ const ANY_ACCOUNT: &str = "any";
 
 /// The names of the values that hold money, in every table of the file.
 const MONEY: [&str; 4] = ["day", "month", "usd_per_hour", "colab-unit"];
-
-/// The largest amount, in dollars. Every answer holds money as a number of millionths, and a reader of JSON
-/// counts exactly only up to 2^53. Above that a screen would show another amount, or none.
-const MOST_DOLLARS: u64 = 9_007_199_254;
-
-/// An amount of dollars, as a person writes it.
-enum Amount {
-    Good(Usd),
-    TooMuch,
-    Wrong,
-}
-
-impl Amount {
-    fn of(text: &str) -> Self {
-        // Digits that do not fit are too many of them, and not a wrong amount.
-        let too_long = || {
-            let whole = text.split_once('.').map_or(text, |(whole, _)| whole);
-            whole.trim_start_matches('0').len() > 10
-                && text.bytes().all(|b| b.is_ascii_digit() || b == b'.')
-        };
-        match Usd::parse(text) {
-            Some(usd) if usd.micros() <= MOST_DOLLARS * 1_000_000 => Self::Good(usd),
-            Some(_) => Self::TooMuch,
-            None if too_long() => Self::TooMuch,
-            None => Self::Wrong,
-        }
-    }
-}
-
-/// Reads an amount of dollars exactly as it was written: `20`, `0.35` or `"0.35"`.
-fn dollars<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Usd>, D::Error> {
-    struct Dollars;
-    impl de::Visitor<'_> for Dollars {
-        type Value = Option<Usd>;
-
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("an amount of US dollars, such as 20 or 0.35")
-        }
-
-        fn visit_i64<E: de::Error>(self, value: i64) -> Result<Self::Value, E> {
-            self.visit_str(&value.to_string())
-        }
-
-        fn visit_f64<E: de::Error>(self, value: f64) -> Result<Self::Value, E> {
-            self.visit_str(&value.to_string())
-        }
-
-        fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-            match Amount::of(value) {
-                Amount::Good(usd) => Ok(Some(usd)),
-                Amount::TooMuch => Err(E::custom(format!(
-                    "this is more than anyrig can count, which is {MOST_DOLLARS} dollars"
-                ))),
-                Amount::Wrong => Err(E::invalid_value(de::Unexpected::Str(value), &self)),
-            }
-        }
-    }
-    deserializer.deserialize_any(Dollars)
-}
 
 impl Config {
     /// Reads the file, or gives the defaults when there is none. `providers` are the names an account may
@@ -471,6 +415,11 @@ impl Config {
                 "Lower it, or raise caps.hours".to_owned(),
             );
         }
+        for (name, pool) in &self.pools {
+            if let Err((field, what, fix)) = pool.check(self) {
+                return wrong(&format!("pools.{name}.{field}"), what, fix);
+            }
+        }
         Ok(())
     }
 
@@ -523,30 +472,6 @@ impl Config {
         walk("", all, &self.lines, &mut out);
         out
     }
-}
-
-/// The file's text, and nothing when there is no file.
-fn text_of(path: &Path) -> Result<Option<String>, Refusal> {
-    let Some(bytes) = files::read_private(path)? else {
-        return Ok(None);
-    };
-    String::from_utf8(bytes).map(Some).map_err(|_| {
-        error(
-            path,
-            None,
-            "it is not text in UTF-8",
-            "Save it again as UTF-8",
-        )
-    })
-}
-
-fn error(path: &Path, line: Option<usize>, what: &str, fix: &str) -> Refusal {
-    let place = line.map_or_else(String::new, |line| format!(":{line}"));
-    Refusal::new(
-        Cause::Config,
-        format!("{}{place}: {what}", path.display()),
-        fix,
-    )
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! What `anyrig up` and `anyrig run` share: the kind of server that is wanted, what it can cost, the question,
 //! and the start.
 
+mod place;
+
 use std::{
     io::{self, IsTerminal},
     path::Path,
@@ -10,26 +12,22 @@ use anyrig_actions::{
     ANY, Asking, Engine, Settled,
     choose::{Chosen, Wish, choose},
     given,
-    kept::find::{of_project, to_start_from},
     project::is_as_seen,
     start::{self, Heard, Outcome, Rental, Seen, Wanted, look_at, unseen, usual_time},
     strangers::nobody_agreed,
 };
 use anyrig_base::{home::Home, steps};
-use anyrig_catalog::{choosing::Allowed, need::Need};
-use anyrig_config::Config;
+use anyrig_catalog::need::Need;
+use anyrig_config::{Config, Pool};
 use anyrig_lifecycle::{JobSends, Lifecycle, Request, Size, StartedAny, Stop};
 use anyrig_provider_contract::Provider;
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
-    kept::What,
     money::Usd,
-    server::Capacity,
-    words::{clean, span},
 };
-use clap::ValueEnum;
 use jiff::SignedDuration;
+
+pub(crate) use place::{How, Place, StartFrom};
 
 use crate::{
     ask::Consent,
@@ -39,7 +37,7 @@ use crate::{
 };
 
 /// The kind of server that is wanted, and what it may cost.
-#[derive(Debug, clap::Args)]
+#[derive(Clone, Debug, clap::Args)]
 pub(crate) struct Kind {
     /// The provider's own word for the size of the server, such as t3.small
     #[arg(long = "type", value_name = "TYPE", value_parser = given::word)]
@@ -71,106 +69,6 @@ pub(crate) struct Kind {
     labels: Vec<(String, String)>,
     #[command(flatten)]
     start: StartFrom,
-}
-
-/// What a server starts from, for a choice alone and for a start.
-#[derive(Clone, Debug, clap::Args)]
-pub(crate) struct StartFrom {
-    /// Start it from this snapshot, by its name or its ID, instead of a plain system. It runs only where that lies
-    #[arg(long, value_name = "SNAPSHOT", value_parser = given::word, conflicts_with = "image")]
-    from: Option<String>,
-    /// Start it from the newest image of this name. The default is the image of the project's anyrig.toml
-    #[arg(long, value_name = "IMAGE", value_parser = given::word)]
-    image: Option<String>,
-}
-
-impl StartFrom {
-    /// The snapshot or image that it means. A name that means none is refused, and never becomes a plain start.
-    pub(crate) fn record(
-        &self,
-        engine: &Engine,
-        output: Output,
-    ) -> Result<Option<RecordId>, Refusal> {
-        let record = match (&self.from, &self.image) {
-            (Some(name), _) => Some(to_start_from(engine, What::Snapshot, name)?),
-            (None, Some(name)) => Some(to_start_from(engine, What::Image, name)?),
-            (None, None) => of_project(engine)?,
-        };
-        let Some(record) = record else {
-            return Ok(None);
-        };
-        if !output.json {
-            let what = record.kept().map_or(What::Image, |kept| kept.what);
-            let age = span(engine.now().duration_since(record.created_at));
-            let (word, name) = (what.word(), clean(&record.name));
-            output.note(&format!(
-                "it starts from {word} {name}, {}, made {age} ago",
-                record.id
-            ));
-            let built = record.kept().and_then(|kept| kept.built.as_ref());
-            if built.is_some_and(|built| !built.is_tried) {
-                output.note("no server from this image has worked yet");
-            }
-        }
-        Ok(Some(record.id))
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub(crate) enum How {
-    OnDemand,
-    Spot,
-    /// Whichever is cheaper now
-    Any,
-}
-
-impl How {
-    /// The one of the two that is meant. Nothing when both are.
-    pub(crate) const fn only(self) -> Option<Capacity> {
-        match self {
-            Self::OnDemand => Some(Capacity::OnDemand),
-            Self::Spot => Some(Capacity::Spot),
-            Self::Any => None,
-        }
-    }
-
-    /// The same for a choice.
-    pub(crate) fn allowed(self) -> Allowed {
-        start::How::from(self).allowed()
-    }
-}
-
-impl From<How> for start::How {
-    fn from(how: How) -> Self {
-        match how {
-            How::OnDemand => Self::OnDemand,
-            How::Spot => Self::Spot,
-            How::Any => Self::Any,
-        }
-    }
-}
-
-/// Where a job may run, for a choice alone and for a start.
-#[derive(Clone, Debug, clap::Args)]
-pub(crate) struct Place {
-    /// The account in config.toml that pays, or the word any for all of them. The default is defaults.account. With
-    /// a need it is all of them when that is not set
-    #[arg(long, value_name = "NAME", value_parser = given::word)]
-    pub(crate) account: Option<String>,
-    /// Where it runs, or the word any for every region that is on. The default is the region of each account
-    #[arg(long, value_parser = given::word)]
-    pub(crate) region: Option<String>,
-    /// Look in the country of this region, or else in the nearest one
-    #[arg(long, value_name = "REGION", value_parser = given::word, conflicts_with = "region")]
-    pub(crate) near: Option<String>,
-    /// How it may be paid for. A spot server is cheaper, and the provider may take it back at any time. With any it
-    /// takes whichever is cheaper now, and when that spot server is gone by the start, the same one on demand if that
-    /// is the best of those
-    #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
-    pub(crate) capacity: How,
-    /// How much each server sends to the internet, such as 100G. The price of all of it is set aside from the start
-    #[arg(long, value_name = "AMOUNT", value_parser = given::traffic)]
-    pub(crate) traffic_out: Option<u64>,
 }
 
 /// How the request goes on once it is known what it would start.
@@ -295,6 +193,42 @@ impl Kind {
         self.place.capacity.into()
     }
 
+    /// Whether the person named the one account that pays.
+    pub(crate) fn names_an_account(&self) -> bool {
+        let account = self.place.account.as_deref();
+        account.is_some_and(|name| name != ANY)
+    }
+
+    /// The same with the kind of server that a pool has, for a request that finds none ready.
+    pub(crate) fn like(&self, pool: &str, its: &Pool) -> Result<Self, Refusal> {
+        let need = its.need.as_ref().map(|need| need.parse());
+        let need = need.transpose().map_err(|why: String| {
+            Refusal::new(
+                Cause::Config,
+                format!("`pools.{pool}.need` in config.toml cannot be used: {why}"),
+                "Correct that line",
+            )
+        })?;
+        let mut kind = self.clone();
+        (kind.server_type, kind.need) = (its.server_type.clone(), need);
+        kind.start.image.clone_from(&its.image);
+        kind.place.account.clone_from(&its.account);
+        kind.place.region.clone_from(&its.region);
+        if its.spot {
+            kind.place.capacity = How::Spot;
+        }
+        Ok(kind)
+    }
+
+    /// What it is to be called, and the person's own limit.
+    pub(crate) fn name_and_limit(&self) -> (Option<&str>, Option<Usd>) {
+        (self.name.as_deref(), self.max_usd)
+    }
+
+    pub(crate) const fn time(&self) -> Option<SignedDuration> {
+        self.time
+    }
+
     /// Whether something is left for anyrig to choose. With a type and a place nothing is.
     fn is_open(&self) -> bool {
         let place = &self.place;
@@ -329,7 +263,7 @@ impl Kind {
         }
     }
 
-    fn wanted(&self, key: Option<&str>, size: Option<Size>) -> Wanted {
+    pub(crate) fn wanted(&self, key: Option<&str>, size: Option<Size>) -> Wanted {
         Wanted {
             account: self.place.account.clone(),
             server_type: self.server_type.clone(),
@@ -529,7 +463,7 @@ impl Answer for Rental {
         match self.outcome() {
             Outcome::Planned => format!("{says}\n"),
             Outcome::Started => format!("\n{says}\n{}", lines(self.next())),
-            Outcome::Reused => {
+            Outcome::Reused | Outcome::Taken => {
                 let last = self.next().pop().into_iter().collect();
                 format!("\n{says}\n{}", lines(last))
             }

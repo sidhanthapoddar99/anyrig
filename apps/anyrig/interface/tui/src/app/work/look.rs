@@ -14,6 +14,7 @@ use anyrig_actions::{
     reserved,
     types::Listing,
 };
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_inventory::{samples::RunSamples, view::RunView};
 use anyrig_jobs::JobsShown;
 use anyrig_money::{Bills, Credits, Report, StillBilling};
@@ -69,6 +70,9 @@ pub(crate) struct Looks {
     pub(crate) usage: Look<ServersUse>,
     pub(crate) runs: Look<Vec<RunReport>>,
     pub(crate) background: Look<JobsShown>,
+    pub(crate) fleets: Look<fleet::Listed>,
+    pub(crate) pools: Look<pool::Listed>,
+    pub(crate) models: Look<model::Listed>,
 }
 
 impl Looks {
@@ -248,6 +252,9 @@ impl App {
             }
             ("storage", "registries") => (looks.registries.begins(again, number), Ask::Registries),
             ("runs", "jobs") => (looks.background.begins(again, number), Ask::Background),
+            ("servers", "fleets") => (looks.fleets.begins(again, number), Ask::Fleets),
+            ("servers", "pools") => (looks.pools.begins(again, number), Ask::Pools),
+            ("servers", "models") => (looks.models.begins(again, number), Ask::Models),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -255,6 +262,13 @@ impl App {
             ask: Box::new(ask),
         });
         effect.into_iter().collect()
+    }
+
+    /// Reads the open page again with every new snapshot, when it comes from this computer's own records. Those
+    /// change while a fleet works, and no provider is asked for them.
+    pub(in crate::app) fn look_at_own(&mut self) -> Vec<Effect> {
+        let is_own = ["fleets", "pools", "models"].contains(&self.page().id);
+        if is_own { self.look(true) } else { Vec::new() }
     }
 
     /// Opens the question whether to pay for the bill, when asking for it costs something.
@@ -308,6 +322,9 @@ impl App {
             Answer::Runs(said) => looks.runs.heard(number, said, now),
             Answer::Registries(said) => looks.registries.heard(number, said, now),
             Answer::Background(said) => looks.background.heard(number, said, now),
+            Answer::Fleets(said) => looks.fleets.heard(number, said, now),
+            Answer::Pools(said) => looks.pools.heard(number, said, now),
+            Answer::Models(said) => looks.models.heard(number, said, now),
             other => return Some(other),
         }
         None

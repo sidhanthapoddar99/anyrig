@@ -244,3 +244,34 @@ fn every_command_goes_to_the_address_that_the_rental_has_now() {
     let got = computer.result(&["pull", "demo", "in", "back"]);
     assert_eq!(got["files"], 1);
 }
+
+/// A fleet would send the folder to each of its servers, also to those that come later.
+#[test]
+fn a_fleet_sends_no_folder_that_nobody_agreed_to() {
+    let computer = with_src();
+    let words = [
+        "fleets",
+        "start",
+        "bench",
+        "--type",
+        "t3.small",
+        "--count",
+        "2",
+        "--max-usd",
+        "5",
+        "--each",
+        "--push",
+        "src",
+        "--yes",
+        "--json",
+        "--",
+        "true",
+    ];
+    let (_, answer) = computer.json_of(&words);
+    assert_eq!(
+        answer["error"]["cause"],
+        Cause::NotOptedIn.name(),
+        "{answer}"
+    );
+    assert_eq!(computer.cloud().starts(), 0);
+}

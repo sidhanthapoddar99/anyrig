@@ -11,15 +11,18 @@ mod copies;
 mod cost;
 mod ends;
 mod faces;
+mod fleets;
 mod groups;
 mod jobs;
 mod kept;
 mod life;
 mod lost;
+mod models;
 mod money;
 #[cfg(target_os = "linux")]
 mod own_server;
 mod own_ssh;
+mod pools;
 #[path = "../../../tui/src/testing/pty.rs"]
 #[expect(dead_code, reason = "the terminal UI's own tests use the rest of it")]
 mod pty;

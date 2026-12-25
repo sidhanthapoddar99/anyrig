@@ -156,6 +156,23 @@ impl Host<'_> {
         }
     }
 
+    /// Whether somebody could work on it now: the login and the server's own key are right, and a command runs there.
+    pub async fn answers(&self) -> Result<(), Refusal> {
+        let without_ssh = |id: &RecordId| {
+            Refusal::new(
+                Cause::Unsupported,
+                format!("No ssh reaches server {id}"),
+                "Work on it with anyrig exec",
+            )
+        };
+        match self.over_ssh(without_ssh).await {
+            Ok(access) => access.answers().await,
+            // Its start proved the way that its provider offers.
+            Err(why) if why.cause == Cause::Unsupported => Ok(()),
+            Err(why) => Err(why),
+        }
+    }
+
     /// What config.toml says of an own server. Nothing for a rented one, and for one on which nobody may work.
     pub(crate) fn entry(&self) -> Option<&Entry> {
         match &self.route.to {

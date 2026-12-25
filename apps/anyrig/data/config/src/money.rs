@@ -3,7 +3,7 @@
 use anyrig_types::money::Usd;
 use serde::{Deserialize, Serialize};
 
-use crate::dollars;
+use crate::amount::dollars;
 
 /// Where a rate of the person's own comes from, in the words of every screen.
 pub const OWN_RATE: &str = "your own setting";

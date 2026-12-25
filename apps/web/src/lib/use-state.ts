@@ -2,7 +2,7 @@
 import type { HourUse, ServerUse } from "./api";
 import type { Tone } from "./server-state";
 
-const TONES: Record<ServerUse["stands"]["is"], Tone> = { busy: "good", idle: "warn", "not-known": "plain" };
+const TONES: Record<ServerUse["stands"]["is"], Tone> = { busy: "good", idle: "warn", waiting: "info", "not-known": "plain" };
 
 /** The service's word begins with its own sign. A badge has one already. */
 export const saysOfUse = ({ stands }: ServerUse): { word: string; tone: Tone } => ({

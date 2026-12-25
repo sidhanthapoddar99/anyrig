@@ -36,6 +36,8 @@ impl Lifecycle<'_> {
     /// a record, as after the database was lost, the proof alone is enough.
     pub async fn end(&self, id: &RecordId) -> Result<Ended, Refusal> {
         let _lock = self.lock(id.as_str()).await?;
+        // Only here does somebody ask for it. A note that cannot be written never keeps a server alive.
+        let _ = self.store.end_was_asked(id, self.clock.now());
         match self.store.get(id)? {
             None => self.end_unrecorded(id).await,
             Some(Row::Damaged(damaged)) => self.end_damaged(id, &damaged).await,

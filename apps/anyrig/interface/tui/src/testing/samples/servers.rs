@@ -173,6 +173,7 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         }),
         group,
         is_of_a_job: false,
+        started_for: None,
         requester: NodeId::from_key_hash(&[7; 32]),
         mine: true,
         chosen_because: None,

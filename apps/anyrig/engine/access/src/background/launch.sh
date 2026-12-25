@@ -24,11 +24,18 @@ ANYRIG_JOB=$id ANYRIG_SAVED=$saved ANYRIG_NOTICE=/run/anyrig/notice
 export ANYRIG_JOB ANYRIG_SAVED ANYRIG_NOTICE
 # The small shell stays beside the command until it has ended, and writes down how, here and in the bucket for the
 # saves. Its three streams lie on the server's disk, so it needs nobody who listens.
+#
+# It also begins what saves the work. The script out here gives up after some seconds on a busy server, and whoever asks
+# again later only hears that the job runs. What saves is none of the job's own programs, so that a stop leaves it time
+# for the last save.
 setsid sh -c "$begins"'
 j=$1
 shift
 born "$$" >"$j/born" 2>/dev/null
 printf "%s\n" "$(date -u +%s)" >"$j/started" && printf "%s\n" "$$" >"$j/pid.new" && mv -f "$j/pid.new" "$j/pid" || exit 1
+if [ -s "$j/save/save.sh" ]; then
+  (unset ANYRIG_RUN; exec setsid sh "$j/save/save.sh" "$j" loop) &
+fi
 (exec "$@") >>"$j/out" 2>>"$j/err" </dev/null
 c=$?
 printf "%s %s\n" "$c" "$(date -u +%s)" >"$j/ended.new" && sync
@@ -43,9 +50,4 @@ while [ ! -s "$j/pid" ] && [ "$i" -lt 100 ]; do
   i=$((i + 1))
 done
 [ -s "$j/pid" ] || { echo unknown; exit 0; }
-# What saves the work is none of the job's own programs, so that a stop leaves it time for the last save.
-if [ -s "$j/save/save.sh" ]; then
-  unset ANYRIG_RUN
-  setsid sh "$j/save/save.sh" "$j" loop </dev/null >/dev/null 2>&1 &
-fi
 echo "begun $(cat "$j/pid") $(cat "$j/started") $(cat "$j/born" 2>/dev/null)"

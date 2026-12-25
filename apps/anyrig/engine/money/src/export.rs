@@ -15,7 +15,8 @@ use serde_json::{Map, Value};
 use crate::{
     Desk, Report,
     report::{
-        Ask, Cell, HoursSeen, IDLE, Lines, cost, days, idle_cells, kept, money, runs, servers, text,
+        Ask, Cell, HoursSeen, IDLE, Known, Lines, WAITING, cost, days, idle_cells, kept, money,
+        runs, servers, text, waiting_cells,
     },
 };
 
@@ -110,6 +111,11 @@ pub fn export(
     seen: &HoursSeen,
     (rows, format): (Rows, Format),
 ) -> Result<String, Refusal> {
+    let starters = desk.store.starters()?;
+    let known = Known {
+        hours: seen,
+        starters: &starters,
+    };
     let lines = match rows {
         Rows::Groups => {
             let report = Report::make(desk, book, ask, seen)?;
@@ -118,10 +124,10 @@ pub fn export(
             }
             groups(&report)
         }
-        Rows::Servers => servers(book, ask, seen)?,
-        Rows::Kept => kept(book, ask, seen)?,
-        Rows::Runs => runs(records, book, ask, seen),
-        Rows::Days => days(desk, book, ask, seen)?,
+        Rows::Servers => servers(book, ask, known)?,
+        Rows::Kept => kept(book, ask, known)?,
+        Rows::Runs => runs(records, book, ask, known),
+        Rows::Days => days(desk, book, ask, known)?,
     };
     match format {
         Format::Csv => Ok(csv(&lines)),
@@ -148,6 +154,7 @@ fn groups(report: &Report) -> Lines {
             text(units.join(" + ")),
         ];
         cells.extend(idle_cells(row.idle.as_ref()));
+        cells.extend(waiting_cells(row.waiting.as_ref()));
         cells.push(text("USD"));
         cells
     };
@@ -168,6 +175,8 @@ fn groups(report: &Report) -> Lines {
             IDLE[1],
             IDLE[2],
             IDLE[3],
+            WAITING[0],
+            WAITING[1],
             "currency",
         ],
         rows: report.rows.iter().map(row).collect(),

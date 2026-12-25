@@ -113,6 +113,7 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
     Ok(Finished {
         title: match rented.outcome() {
             start::Outcome::Reused => format!("{} still runs", clean(rented.name())),
+            start::Outcome::Taken => format!("{} waited in its pool", clean(rented.name())),
             _ => format!("{} was started", clean(rented.name())),
         },
         says: rented.says(),

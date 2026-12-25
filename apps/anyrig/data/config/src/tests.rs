@@ -1,5 +1,8 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
+use anyrig_base::files;
+use anyrig_types::cause::Cause;
+
 use super::*;
 
 const PROVIDERS: &[&str] = &["aws", "azure", "google-colab"];
@@ -257,5 +260,55 @@ fn a_unit_that_is_worth_nothing_opens_no_cap() {
         let refusal = parse(text).expect_err(text);
         assert_eq!(refusal.cause, Cause::Config);
         assert!(refusal.message.contains(key), "{}", refusal.message);
+    }
+}
+
+/// The tests' own pool, with these lines beside what it needs.
+fn pool(lines: &str) -> Result<Config, Refusal> {
+    parse(&format!(
+        "{GOOD}\n[pools.ci]\ntype = \"t3.small\"\n{lines}\n"
+    ))
+}
+
+#[test]
+fn a_pool_has_an_end_a_limit_and_an_image_of_its_own() {
+    let config = pool("day = 1.25\nimage = \"trained\"").expect("a good file");
+    let its = &config.pools["ci"];
+    assert_eq!(
+        (its.day, its.days, its.ready, its.hours),
+        (Usd::parse("1.25"), 7, 1, 2)
+    );
+    assert_eq!(its.image.as_deref(), Some("trained"));
+    assert_eq!(its.idle(), Some(jiff::SignedDuration::from_mins(30)));
+}
+
+#[test]
+fn a_pool_that_could_cost_without_an_end_is_refused() {
+    for (lines, names) in [
+        ("", "pools.ci.day"),
+        ("day = 0", "pools.ci.day"),
+        ("day = 5\ndays = 0", "pools.ci.days"),
+        ("day = 5\ndays = 91", "pools.ci.days"),
+        ("day = 5\nready = 11", "pools.ci.ready"),
+        ("day = 5\nhours = 1000", "pools.ci.hours"),
+        ("day = 5\nidle = \"0s\"", "pools.ci.idle"),
+        ("day = 5\nopen = \"9-9\"", "pools.ci.open"),
+        ("day = 5\nneed = \"cpus=8\"", "pools.ci.type"),
+        ("day = 5\naccount = \"nobody\"", "pools.ci.account"),
+    ] {
+        let refusal = pool(lines).expect_err(lines);
+        assert_eq!(refusal.cause, Cause::Config, "{lines}");
+        assert!(refusal.message.contains(names), "{}", refusal.message);
+    }
+}
+
+/// A pool that is on keeps what somebody agreed to, and that is compared with the file at every look.
+#[test]
+fn a_pool_reads_back_as_it_was_written_down() {
+    for day in ["1.25", "0.000001", "20"] {
+        let config = pool(&format!("day = {day}\nopen = \"09:00-19:00\"")).expect("a good file");
+        let its = &config.pools["ci"];
+        let text = serde_json::to_string(its).expect("written");
+        assert_eq!(serde_json::from_str::<Pool>(&text).ok().as_ref(), Some(its));
     }
 }

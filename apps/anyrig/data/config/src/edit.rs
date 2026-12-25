@@ -8,7 +8,11 @@ use anyrig_types::cause::{Cause, Refusal};
 use serde_json::Value;
 use toml_edit::{Document, Item, TableLike};
 
-use crate::{Amount, Config, FIELDS, Field, Kind, MOST_DOLLARS, error, text_of};
+use crate::{
+    Config, FIELDS, Field, Kind,
+    amount::{Amount, MOST_DOLLARS},
+    file::{error, text_of},
+};
 
 /// How often a change starts over because the file changed under it.
 pub(crate) const TRIES: usize = 5;

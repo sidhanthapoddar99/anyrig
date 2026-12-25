@@ -4,6 +4,7 @@ use anyrig_types::{
     own::{OWN, Reach},
     record::EndedBy,
     server::ServerState,
+    started_for::StartedFor,
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -251,6 +252,11 @@ impl ServerView {
     /// The end that is proved, and otherwise the one that money is set aside for.
     pub fn end(&self) -> Timestamp {
         self.proved_end.unwrap_or(self.reserved_end)
+    }
+
+    /// Whether it waits in a pool for somebody who needs it.
+    pub fn is_waiting(&self) -> bool {
+        self.started_for.as_ref().is_some_and(StartedFor::waits)
     }
 
     /// Since when it costs, or since when it was asked for.

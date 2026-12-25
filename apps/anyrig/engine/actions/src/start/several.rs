@@ -239,6 +239,7 @@ impl RentedGroup {
                  nothing new starts."
             ),
             Outcome::Started => format!("{servers} {were} started: {names}. {proved}"),
+            Outcome::Taken => format!("{servers} waited in a pool: {names}. {proved}"),
             Outcome::Reused => {
                 format!("{servers} still {run}, and nothing new was started: {names}. {proved}")
             }

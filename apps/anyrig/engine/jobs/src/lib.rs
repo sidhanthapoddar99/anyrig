@@ -40,7 +40,7 @@ pub use by_hand::{FetchedSave, Which};
 pub use due::Due;
 pub use job::{Came, Job, JobState, PartOf, Results, Sent, Stream, Wanted};
 pub use made::Begin;
-pub use plan::{Again, Frame, InBucket, NextServer, SavePlan, SaveTo};
+pub use plan::{Again, InBucket, NextServer, SavePlan, SaveTo};
 pub use sending::Sending;
 pub use table::{DamagedJob, Listed, Save};
 pub use tend::Tending;

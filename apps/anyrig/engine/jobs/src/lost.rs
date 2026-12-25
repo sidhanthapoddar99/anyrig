@@ -82,7 +82,7 @@ impl Jobs<'_> {
         // A server that came up and went before the job ran on it is no better than one that never came.
         let never_ran = job.state == JobState::Starting;
         if let Some(again) = job.again.as_mut().filter(|_| never_ran) {
-            again.failed += 1;
+            again.tries.failed += 1;
         }
         job.before.extend(job.server.take());
         job.state = JobState::Waiting;

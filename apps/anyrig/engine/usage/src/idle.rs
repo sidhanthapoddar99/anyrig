@@ -30,6 +30,11 @@ pub enum Use {
     Idle {
         since: Timestamp,
     },
+    /// It waits in a pool, which is its work, so it is not idle.
+    Waits {
+        since: Timestamp,
+        pool: String,
+    },
     /// It is never shown as idle, and never as busy.
     NotKnown {
         why: String,

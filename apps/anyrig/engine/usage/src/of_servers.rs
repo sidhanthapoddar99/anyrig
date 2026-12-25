@@ -178,6 +178,19 @@ pub(crate) struct Reading<'a> {
 impl Reading<'_> {
     /// How the server stands now, with the looks that say so.
     pub(crate) fn stands(&self) -> Result<(Vec<Look>, Use), Refusal> {
+        let (looks, its) = self.seen()?;
+        let its = match self.of.waits {
+            Some((since, pool)) if !self.of.is_gone => Use::Waits {
+                since,
+                pool: pool.to_owned(),
+            },
+            _ => its,
+        };
+        Ok((looks, its))
+    }
+
+    /// The same as far as the looks and the work on it say it.
+    fn seen(&self) -> Result<(Vec<Look>, Use), Refusal> {
         // Of one that anyrig lost sight of only the looks can say whether it does something.
         let work = self.work(|run| !run.may_still_run)?;
         let now = self.snapshot.read_at;
@@ -262,7 +275,7 @@ impl Reading<'_> {
         let total = last.and_then(|its| its.memory).map(|its| its.total);
         let idle_for = match &its {
             Use::Idle { since } => Some(now.duration_since(*since)),
-            Use::Busy | Use::NotKnown { .. } => None,
+            Use::Busy | Use::Waits { .. } | Use::NotKnown { .. } => None,
         };
         let idle_in_all = in_all.then(|| self.idle_in_all()).transpose()?;
         let seen_gpu = last.and_then(|its| its.gpus).filter(|gpus| gpus.count > 0);
@@ -316,7 +329,10 @@ impl Reading<'_> {
         };
         let sampled = self.runs().filter(|run| run.is_sampled);
         let all = kept.hours(Timestamp::MIN, sampled.map(|run| (&run.id, run.ended_at)))?;
-        let seconds: u64 = all.iter().map(|one| u64::from(one.idle_seconds)).sum();
+        // While it waited in a pool it was not idle. The hour in which it was given out can be of both.
+        let given = self.of.given_at.unwrap_or(Timestamp::MIN);
+        let its = all.iter().filter(|one| one.hour >= given);
+        let seconds: u64 = its.map(|one| u64::from(one.idle_seconds)).sum();
         let time = SignedDuration::from_secs(i64::try_from(seconds).unwrap_or(i64::MAX));
         Ok(Idling {
             seconds,

@@ -3,7 +3,7 @@
 use anyrig_types::{
     look::Filled,
     specs::NOT_KNOWN,
-    words::{bytes, count, span},
+    words::{bytes, clean, count, span},
 };
 use jiff::Timestamp;
 
@@ -29,6 +29,17 @@ pub(super) fn stands(its: &Use, server: &Subject<'_>, now: Timestamp) -> Stands 
             idle_since: Some(*since),
             why: None,
             fix: (!server.is_own).then(|| server.end()),
+        },
+        Use::Waits { since, pool } => Stands {
+            is: Is::Waiting,
+            word: format!(
+                "◌ waits in pool {} for {}",
+                clean(pool),
+                span(now.duration_since(*since))
+            ),
+            idle_since: None,
+            why: None,
+            fix: None,
         },
         Use::NotKnown { why } => Stands {
             is: Is::NotKnown,

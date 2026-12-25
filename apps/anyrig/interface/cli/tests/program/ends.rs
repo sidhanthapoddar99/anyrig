@@ -83,3 +83,25 @@ fn the_service_deletes_what_stays_of_a_whole_group() {
         (computer.result(&["ps"])["open_servers"] == 0).then_some(())
     });
 }
+
+/// A look asks the provider, and the ends come before the service has heard the answer. That answer says that all still
+/// run, and what stays costs money until the next look.
+#[test]
+fn ends_in_the_middle_of_a_look_are_seen_right_after_it() {
+    let computer = watched(Computer::ready);
+    let cloud = computer.cloud();
+    cloud.hold_only(HeldEnds::DAILY);
+    cloud.let_disks_stay();
+    cloud.tell_what_stays();
+    computer.result(&for_hours(&THREE, "1h"));
+    computer.result(&["service", "stop"]);
+    let words = ["service", "run"];
+    let service = computer.until_told("--default-signal=INT,HUP", "service.looked", &words);
+    assert_eq!(cloud.disks().len(), 3);
+    cloud.pass_time(SignedDuration::from_mins(65));
+    service.go();
+    wait("their disks", || cloud.disks().is_empty().then_some(()));
+    wait("their records", || {
+        (computer.result(&["ps"])["open_servers"] == 0).then_some(())
+    });
+}

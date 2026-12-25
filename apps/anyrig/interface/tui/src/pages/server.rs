@@ -210,6 +210,8 @@ fn machine(server: &ServerView) -> Block {
         ),
         maybe("Project", server.project.as_deref(), "none"),
     ];
+    let started_for = server.started_for.as_ref();
+    items.extend(started_for.map(|its| text("Started for", &its.text())));
     if !server.has_ssh {
         items.push(text("ssh", NO_SSH));
     }

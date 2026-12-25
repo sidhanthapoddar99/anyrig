@@ -70,7 +70,7 @@
           "type": "string"
         },
         "failed": {
-          "description": "How many starts in a row gave no server on which the job went on.",
+          "description": "How many starts in a row gave no server that could be used.",
           "type": "integer",
           "format": "uint32",
           "default": 0,
@@ -123,7 +123,7 @@
           ]
         },
         "next_try": {
-          "description": "When to try again after the provider had none.",
+          "description": "When to try again after there was none.",
           "type": [
             "string",
             "null"
@@ -485,13 +485,24 @@
       ]
     },
     "Frame": {
-      "description": "Where a person said that the servers of a job may run. Each one is chosen inside of it when it is needed, by the\nprices, the caps and the quotas of that moment.",
+      "description": "Where a person said that servers may run. Each one is chosen inside of it when it is needed, by the prices, the caps\nand the quotas of that moment.",
       "type": "object",
       "properties": {
         "is_named": {
           "description": "Whether the person named the account. Only then it may be one of strangers' machines without a word in the\nproject file.",
           "type": "boolean",
           "default": false
+        },
+        "most_per_hour": {
+          "description": "The most that an hour of one server may cost.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "near": {
           "type": [
@@ -667,6 +678,10 @@
         "name": {
           "description": "The beginning of its command.",
           "type": "string"
+        },
+        "never_began": {
+          "description": "Whether it certainly never began, so that nothing of it was done.",
+          "type": "boolean"
         },
         "no_room": {
           "description": "Why no more of the output comes here.",

@@ -89,6 +89,8 @@ pub struct ServerUse {
 pub enum Is {
     Busy,
     Idle,
+    /// It waits in a pool for somebody who needs it.
+    Waiting,
     NotKnown,
 }
 

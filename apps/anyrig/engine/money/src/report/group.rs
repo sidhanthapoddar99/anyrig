@@ -9,7 +9,11 @@ use anyrig_types::{
 };
 use jiff::{Timestamp, ToSpan};
 
-use super::{Ask, By, HoursSeen, ReportRow, UnitsUsed, idle::Sum};
+use super::{
+    Ask, By, Known, ReportRow, UnitsUsed,
+    idle::Sum,
+    waiting::{self, given},
+};
 use crate::{
     Desk, Month, Net,
     compare::{Whom, compare},
@@ -26,7 +30,7 @@ pub(crate) struct Picked<'a, 'b> {
     /// The same for one that may belong to another project or account than the one that is asked about.
     unsure: Vec<Cost>,
     book: &'a Book<'b>,
-    seen: &'a HoursSeen,
+    seen: Known<'a>,
 }
 
 /// The rows for what a person said. The records of these do not say what else they were.
@@ -36,7 +40,8 @@ const STATED: [(&str, bool); 2] = [
 ];
 
 impl<'a, 'b> Picked<'a, 'b> {
-    pub(crate) fn of(book: &'a Book<'b>, ask: &Ask, seen: &'a HoursSeen) -> Self {
+    /// `seen` is what somebody saw of the servers, and what each was started for.
+    pub(crate) fn of(book: &'a Book<'b>, ask: &Ask, seen: Known<'a>) -> Self {
         let is_meant = |record: &Record, named: Option<&str>| {
             let project = ask.project.as_deref();
             let account = ask.account.as_deref();
@@ -257,7 +262,7 @@ struct Who<'a, 'b> {
     stated: &'a [Stated<'b>],
     /// Nothing when nothing can be missing here.
     may_miss: Option<Missing>,
-    seen: &'a HoursSeen,
+    seen: Known<'a>,
 }
 
 impl Who<'_, '_> {
@@ -282,6 +287,7 @@ impl Who<'_, '_> {
         // The units of each kind, and whether some server's are missing in them.
         let mut units: BTreeMap<&str, (u64, bool)> = BTreeMap::new();
         let mut idle = Sum::default();
+        let mut waited = waiting::Sum::default();
         // Only a server can be idle.
         if self.may_miss.is_some_and(|its| its.server) {
             idle.miss();
@@ -307,8 +313,17 @@ impl Who<'_, '_> {
             out.servers += 1;
             out.seconds += seconds;
             costs.push(amount);
-            let seen = self.seen.get(&one.record.id).map_or(&[][..], Vec::as_slice);
-            idle.add(one, cost, seen, (from, to));
+            let given = given(one, self.seen.starters);
+            waited.add(one, cost, given, (from, to));
+            // While it waited in a pool it was not idle.
+            if let Some(from) = given.map(|given| given.max(from)).filter(|from| *from < to) {
+                let seen = self
+                    .seen
+                    .hours
+                    .get(&one.record.id)
+                    .map_or(&[][..], Vec::as_slice);
+                idle.add(one, cost, seen, (from, to));
+            }
             if let Some(unit) = unit {
                 let sum = units.entry(unit).or_default();
                 match one.units_since(from).zip(one.units_since(to)) {
@@ -344,6 +359,7 @@ impl Who<'_, '_> {
             .map(|(unit, (used, at_least))| UnitsUsed::of(unit, used, at_least))
             .collect();
         out.idle = idle.told()?;
+        out.waiting = waited.told()?;
         Ok(out)
     }
 

@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Account, Config, text_of};
+use crate::{Account, Config, file::text_of};
 
 /// The provider whose sign-in goes through an OAuth client of the person's own.
 const WITH_A_CLIENT: &str = "google-colab";

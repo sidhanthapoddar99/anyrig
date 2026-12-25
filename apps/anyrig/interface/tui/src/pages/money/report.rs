@@ -31,6 +31,8 @@ pub(in crate::pages) fn report(cx: &Cx<'_>) -> View {
             |its| format!("{}, for {}", its.time_words, its.cost_words),
         );
         items.push(Item::Fact("Idle", words, Role::Text));
+        let waited = first.total.waiting.as_ref();
+        items.extend(waited.map(|its| Item::Fact("Waited in pools", its.text.clone(), Role::Text)));
         items.push(Item::Fact("Cut in", clean(&first.zone), Role::Dim));
         if first.at_least {
             let words = "▲ The cost of something cannot be told, so the sums are the least it can be. To see the past ones: anyrig cost --not-known";
@@ -60,6 +62,7 @@ fn table(report: &Report, cx: &Cx<'_>) -> Table {
         Column::new("Of it kept", 10, 12, 1).right(),
         Column::new("Idle", 9, 20, 3).right(),
         Column::new("Idle cost", 9, 34, 4).right(),
+        Column::new("In a pool", 9, 34, 6).right(),
         Column::new("Month before", 12, 14, 7).right(),
         Column::new("Units", 8, 26, 8).right(),
         Column::new("The bill", 9, 12, 2).right(),
@@ -103,6 +106,10 @@ fn entry(by: &str, one: &ReportRow) -> Entry {
             },
             idle(|its| &its.time_words, |its| its.seconds),
             idle(|its| &its.cost_words, |its| its.worth.micros()),
+            match &one.waiting {
+                Some(its) => Cell::number(cost(its.cost), its.cost.micros(), Role::Dim),
+                None => Cell::missing("—"),
+            },
             or_none(one.before.map(cost)),
             or_none(Some(units.join(" + ")).filter(|text| !text.is_empty())),
             or_none(one.billed.map(Net::text)),

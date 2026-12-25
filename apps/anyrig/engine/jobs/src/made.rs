@@ -26,6 +26,8 @@ const NAME: usize = 60;
 pub struct Begin {
     /// The ID that it gets, when a server is started for it first and has to say whose it is.
     pub id: Option<RecordId>,
+    /// What it is called. Without one it is the beginning of its command.
+    pub name: Option<String>,
     /// The program and its arguments.
     pub command: Vec<OsString>,
     /// The folder on the server. Without one it is the one of the last push.
@@ -88,7 +90,10 @@ impl Jobs<'_> {
                 None => random::record_id(now)?,
             },
             owner: self.engine.node.clone(),
-            name: clean(&command.join(" ")).chars().take(NAME).collect(),
+            name: {
+                let name = begin.name.clone().unwrap_or_else(|| command.join(" "));
+                clean(&name).chars().take(NAME).collect()
+            },
             project: record.project.clone(),
             server: Some(record.id.clone()),
             before: Vec::new(),
@@ -105,6 +110,7 @@ impl Jobs<'_> {
             started_at: None,
             ended_at: None,
             exit_code: None,
+            never_began: false,
             why: None,
             process: None,
             out: Stream::default(),

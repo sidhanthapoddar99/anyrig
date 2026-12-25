@@ -2,6 +2,7 @@
 //! no cost of their own, so they never show two numbers for one thing.
 
 mod kept;
+mod own;
 
 use std::collections::BTreeMap;
 
@@ -12,7 +13,7 @@ use anyrig_types::{
     money::Usd,
     record::{CopyOutcome, Direction, EndedBy},
     server::{Capacity, Group, ServerState, Taking},
-    specs::Specs,
+    started_for::StartedFor,
     units::OwnPrice,
 };
 use jiff::Timestamp;
@@ -20,8 +21,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 pub use kept::KeptView;
-
-use crate::standing::OwnState;
+pub use own::OwnServerView;
 
 /// Everything, read at one moment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -38,6 +38,8 @@ pub struct Snapshot {
     /// The servers that belong together, the group that ends soonest on top. A group whose servers are all gone
     /// is none any more.
     pub groups: Vec<GroupView>,
+    /// The pools of which a server waits, by their names, with what that costs.
+    pub waiting: Vec<WaitingView>,
     /// Newest first.
     pub runs: Vec<RunView>,
     /// Newest first.
@@ -209,6 +211,8 @@ pub struct ServerView {
     pub chosen_because: Option<String>,
     /// The servers that were asked for with it. Nothing for one that was asked for alone.
     pub group: Option<Group>,
+    /// The fleet, the pool or the model that it was started for. Nothing for one that a person asked for.
+    pub started_for: Option<StartedFor>,
     /// Whether a job started it, and ends it once its work is done.
     pub is_of_a_job: bool,
 }
@@ -234,6 +238,20 @@ pub struct GroupView {
     /// When the first of them ends that may still bill.
     #[schemars(with = "String")]
     pub first_end: Timestamp,
+}
+
+/// The servers of one pool that wait for somebody. Nobody uses them, and they cost money all the same.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct WaitingView {
+    pub pool: String,
+    pub servers: Vec<RecordId>,
+    /// What they cost together.
+    pub price_per_hour: Usd,
+    /// Since when nobody took one, or else since the oldest of them is there.
+    #[schemars(with = "String")]
+    pub since: Timestamp,
+    /// All of it in a sentence without its end, such as `2 servers wait in pool ci for $0.20 an hour`.
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -411,55 +429,6 @@ pub struct AccountView {
     pub month: Usd,
     /// Those too whose record cannot be read or was lost.
     pub open_servers: usize,
-}
-
-/// One of the person's own servers. anyrig never starts or ends it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct OwnServerView {
-    /// The ID of its record. Nothing before somebody confirmed its host key.
-    pub id: Option<RecordId>,
-    pub name: String,
-    pub state: OwnState,
-    /// The command that a person types next, such as the one that confirms its host key. Nothing when all is
-    /// well. No screen does it for them, because a host key has to be compared.
-    pub next: Option<String>,
-    /// Where it answers, as config.toml says. Nothing when it stands there no more.
-    pub ssh: Option<String>,
-    pub description: String,
-    /// What an hour costs the person. Nothing when they set none, and then it is free.
-    pub price_per_hour: Option<Usd>,
-    /// The confirmed host key, as people compare it.
-    pub host_key_fingerprint: Option<String>,
-    /// When it was last asked how it is.
-    #[schemars(with = "Option<String>")]
-    pub asked_at: Option<Timestamp>,
-    /// When it last answered that. All facts below are from then, and each is nothing when it is not known.
-    #[schemars(with = "Option<String>")]
-    pub checked_at: Option<Timestamp>,
-    pub system: Option<String>,
-    pub specs: Option<Specs>,
-    /// The same as a person reads it.
-    pub has: Option<String>,
-    pub free_memory_mib: Option<u64>,
-    pub free_disk_mib: Option<u64>,
-    /// How many processes wanted to run at once over the last minute, in hundredths.
-    pub load_percent: Option<u64>,
-    /// Tools that a copy or a run needs and that are not there.
-    pub tools_missing: Option<Vec<String>>,
-    /// How far its clock is ahead of this computer's.
-    pub clock_off_seconds: Option<i64>,
-    /// The folder there under which anyrig works.
-    pub folder: Option<String>,
-    /// The own server through which it is reached.
-    pub via: Option<String>,
-    /// The program through which it is reached.
-    pub tunnel: Option<String>,
-    /// Commands of anyrig that are open on it.
-    pub open_runs: usize,
-    /// How long at least one command of anyrig ran on it, over all time. Nothing when it is not known.
-    pub seconds_used: Option<u64>,
-    /// What that time cost by the person's own price. It is in no total and in no cap.
-    pub cost: Option<Usd>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

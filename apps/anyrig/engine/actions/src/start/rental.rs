@@ -208,6 +208,22 @@ impl Rental {
         }
     }
 
+    /// The one server, or the first of them.
+    pub fn first(&self) -> Option<&Rented> {
+        match self {
+            Self::One(one) => Some(one),
+            Self::Several(all) => all.servers.first(),
+        }
+    }
+
+    /// The most that all of it can cost until its end. Nothing when it cannot be told.
+    pub const fn most(&self) -> Option<Usd> {
+        match self {
+            Self::One(one) => one.most_it_can_cost,
+            Self::Several(all) => all.most_they_can_cost,
+        }
+    }
+
     /// One server by its name, and a group by its own.
     pub fn name(&self) -> &str {
         match self {

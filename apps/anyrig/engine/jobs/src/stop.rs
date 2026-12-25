@@ -108,6 +108,7 @@ impl Jobs<'_> {
         // It never began there, so there is nothing to end and nothing to bring here.
         let Some(process) = job.process.clone() else {
             job.state = JobState::Stopped;
+            job.never_began = true;
             job.why = Some("it was stopped before it began".to_owned());
             return self.close_unbegun(job, record).await;
         };

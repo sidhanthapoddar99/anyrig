@@ -11,7 +11,7 @@ use anyrig_types::{
     units::{self, OwnPrice},
     words::price,
 };
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 
 pub(crate) struct Subject<'a> {
     pub(crate) id: &'a RecordId,
@@ -24,6 +24,10 @@ pub(crate) struct Subject<'a> {
     pub(crate) open: bool,
     pub(crate) is_gone: bool,
     pub(crate) is_own: bool,
+    /// The pool in which it waits, and since when.
+    pub(crate) waits: Option<(Timestamp, &'a str)>,
+    /// When its pool gave it to somebody.
+    pub(crate) given_at: Option<Timestamp>,
     /// Why nobody can look at it from here. Nothing for every other server.
     pub(crate) no_look: Option<String>,
 }
@@ -41,6 +45,12 @@ impl<'a> Subject<'a> {
             open: server.open,
             is_gone: server.state == ServerState::Gone,
             is_own: false,
+            waits: server
+                .started_for
+                .as_ref()
+                .filter(|its| its.waits())
+                .map(|its| (server.begin(), its.name.as_str())),
+            given_at: server.started_for.as_ref().and_then(|its| its.given_at),
             no_look: no_look(server),
         }
     }
@@ -60,6 +70,8 @@ impl<'a> Subject<'a> {
             open: server.state != OwnState::NotInTheFile,
             is_gone: false,
             is_own: true,
+            waits: None,
+            given_at: None,
             no_look: None,
         })
     }

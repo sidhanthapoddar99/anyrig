@@ -10,6 +10,7 @@ const snapshot = {
   open_servers: 0,
   runs: [],
   groups: [],
+  waiting: [],
   copies: [],
   kept: [],
   spending: {

@@ -36,6 +36,7 @@ mod run;
 mod samples;
 mod save;
 mod script;
+mod serve;
 mod session;
 mod shell;
 mod step;
@@ -60,7 +61,7 @@ pub use copy::{
     rename_pulled, settle_copies,
 };
 pub use end::{boot, container_boot};
-pub use forward::{Forward, Ports};
+pub use forward::{Forward, Ports, free_port};
 pub use host::{Entry, Host, Route};
 pub use left::{Remains, StopRun, leave_run};
 pub use look::{Load, Looker};
@@ -70,6 +71,7 @@ pub use samples::Sampling;
 pub use save::{
     Gate, Opened, PIECE, Restored, SAYS_ENDED, SavePlace, Saver, Wire, object, open_save,
 };
+pub use serve::{Docker, Reach, serves, serves_image};
 pub use tools::check as check_tools;
 pub use way::{Known, Login, Own, not_confirmed};
 

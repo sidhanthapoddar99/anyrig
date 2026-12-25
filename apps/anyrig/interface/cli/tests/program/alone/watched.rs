@@ -144,16 +144,17 @@ fn the_service_stays_for_a_job_that_waits_for_its_next_server() {
     alone.seen(&id);
     alone.computer.cloud().run_out_of_spot(false);
     alone.takes_back();
-    alone.comes_by_itself("the loss of its server", || {
-        alone.known(&id)["state"] == "waiting"
+    alone.comes_by_itself("a try for the next server", || {
+        alone.log().contains("no Spot server")
     });
+    assert_eq!(alone.known(&id)["state"], "waiting");
     std::thread::sleep(std::time::Duration::from_millis(1500));
     assert_eq!(alone.computer.services().len(), 1);
     alone.computer.cloud().run_out_of_spot(true);
-    alone.comes_by_itself("the next server", || {
-        alone.computer.cloud().pass_time(MINUTE);
-        alone.began().len() == 2
-    });
+    // The pause after a try that gave none, and no more: the hours of the next server count from its start, and a clock
+    // that ran on would end it before the job has begun there.
+    alone.computer.cloud().pass_time(MINUTE * 10);
+    alone.comes_by_itself("the next server", || alone.began().len() == 2);
     let said = alone.computer.run(&["service"]);
     assert!(text(&said.stdout).contains("job"), "{said:?}");
     alone.computer.result(&["jobs", "stop", &id]);

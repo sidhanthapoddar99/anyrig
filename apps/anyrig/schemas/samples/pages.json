@@ -78,50 +78,15 @@
             "title": "Fleets",
             "question": "How do many servers work as one?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "A fleet is a number of servers of one kind. anyrig starts them, spreads the work over them, replaces one that is lost, and ends them all."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Fleets",
-                  "columns": [
-                    "Fleet",
-                    "Wanted",
-                    "Running",
-                    "Work left",
-                    "Cost so far",
-                    "Ends"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
-            "id": "kept-ready",
-            "title": "Kept ready",
+            "id": "pools",
+            "title": "Pools",
             "question": "Which servers wait for work?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "Servers that are started ahead, so that work begins in seconds. Each one has an idle limit and an end of its own."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Pools",
-                  "columns": [
-                    "Pool",
-                    "Ready",
-                    "In use",
-                    "Idle limit",
-                    "Cost per hour"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -129,25 +94,7 @@
             "title": "Served models",
             "question": "Which models answer now?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "Keep a model running on a rented GPU, with its own address, its own end and its own cap."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Models",
-                  "columns": [
-                    "Model",
-                    "Server",
-                    "Address",
-                    "Requests",
-                    "Cost so far",
-                    "Ends"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           }
         ]

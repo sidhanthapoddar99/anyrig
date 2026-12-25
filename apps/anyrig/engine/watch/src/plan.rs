@@ -23,6 +23,8 @@ pub struct Rhythm {
     /// How often it looks at a background job. The job runs without that. But its last output is only on its server, and
     /// the job goes on with another one only when somebody saw it run shortly before this one went.
     pub job: SignedDuration,
+    /// How often it looks at the fleets, the pools and the models. A server without work costs as much as a busy one.
+    pub fleets: SignedDuration,
     pub prices: SignedDuration,
     /// How long it stays when there is nothing left to watch.
     pub linger: SignedDuration,
@@ -36,6 +38,7 @@ impl Rhythm {
         look: SignedDuration::from_mins(5),
         again: SignedDuration::from_secs(15),
         job: SignedDuration::from_mins(1),
+        fleets: SignedDuration::from_secs(15),
         prices: SignedDuration::from_hours(1),
         linger: SignedDuration::from_mins(1),
         page: SignedDuration::from_mins(10),
@@ -47,10 +50,12 @@ impl Rhythm {
         (self.again * twice).min(self.look)
     }
 
-    /// When it looks at the servers again, after a look at `last` that saw the servers `seen`.
+    /// When it looks at the servers again, after a look that began at `began`, was over at `last` and saw the servers
+    /// `seen`. The pauses count from its end. Each end that is due after its begin is looked at once more, because
+    /// what the provider said may be older than that end.
     pub(crate) fn next(
         &self,
-        last: Timestamp,
+        (began, last): (Timestamp, Timestamp),
         open: &[Open],
         seen: &BTreeSet<String>,
         troubles: u32,
@@ -67,7 +72,7 @@ impl Rhythm {
             [one.end, one.until.map(|until| until + LATE)]
         });
         let ends = ends.flatten().map(|end| end + AFTER_AN_END);
-        ends.filter(|at| *at > last)
+        ends.filter(|at| *at > began)
             .fold(last + usual, Timestamp::min)
     }
 }
@@ -106,7 +111,7 @@ mod tests {
 
     fn next(open: &[Open], troubles: u32) -> i64 {
         let seen = BTreeSet::from(["one".to_owned()]);
-        let next = Rhythm::USUAL.next(LAST, open, &seen, troubles);
+        let next = Rhythm::USUAL.next((LAST, LAST), open, &seen, troubles);
         next.duration_since(LAST).as_secs()
     }
 
@@ -124,6 +129,21 @@ mod tests {
             ..open(Some(7200), Some(7200))
         };
         assert_eq!(next(&[new], 0), 15, "nobody has seen it yet");
+    }
+
+    /// The provider may have answered before the end, and the answer came after it.
+    #[test]
+    fn an_end_in_the_middle_of_a_look_is_looked_at_again_at_once() {
+        let seen = BTreeSet::from(["one".to_owned()]);
+        let over = LAST + SignedDuration::from_mins(65);
+        let next = |began, troubles| {
+            let open = [open(Some(3600), Some(3600))];
+            Rhythm::USUAL.next((began, over), &open, &seen, troubles)
+        };
+        assert_eq!(next(LAST, 0), LAST + SignedDuration::from_secs(3620));
+        assert!(next(LAST, 6) < over, "a trouble does not put it off");
+        // The one after it began after the end, so it is an ordinary one again.
+        assert_eq!(next(over, 0), over + Rhythm::USUAL.look);
     }
 
     /// A look that comes too late loses the job: nobody saw it run until its server went.

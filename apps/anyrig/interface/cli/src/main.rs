@@ -5,7 +5,9 @@ mod ask;
 mod commands;
 mod copying;
 mod filter;
+mod fleets_help;
 mod help;
+mod lasting;
 mod look;
 mod output;
 mod renting;
@@ -71,6 +73,13 @@ fn run(args: Args, output: Output) -> Result<u8, Refusal> {
             }
             Ok(code)
         }
+        Some(Command::Fleets(fleets)) if !args.version => {
+            let code = commands::fleets::run(fleets, output)?;
+            if !fleets.waits() {
+                look::after_a_command(output);
+            }
+            Ok(code)
+        }
         _ => run_here(args, output).map(|()| 0),
     }
 }
@@ -93,6 +102,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Ps(ps)) => told(commands::ps::run(&ps, output), output),
         Some(Command::Extend(extend)) => told(commands::extend::run(&extend, output), output),
         Some(Command::Down(down)) => told(commands::down::run(&down, output), output),
+        Some(Command::Models(models)) => told(commands::models::run(&models, output), output),
+        Some(Command::Pools(pools)) => told(commands::pools::run(&pools, output), output),
         Some(Command::Push(push)) => told(commands::push::run(&push, output), output),
         Some(Command::Pull(pull)) => told(commands::pull::run(&pull, output), output),
         Some(Command::Stop(stop)) => told(commands::stop::run(&stop, output), output),
@@ -134,7 +145,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
             | Command::Exec(_)
             | Command::Run(_)
             | Command::Cli(_)
-            | Command::Jobs(_),
+            | Command::Jobs(_)
+            | Command::Fleets(_),
         ) => Err(Refusal::internal(
             "This command has an exit code of its own",
         )),

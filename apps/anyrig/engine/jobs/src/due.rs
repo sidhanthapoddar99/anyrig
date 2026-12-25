@@ -22,7 +22,7 @@ pub struct Due {
 
 impl Due {
     fn of(job: &Job) -> Self {
-        let next = job.again.as_ref().and_then(|again| again.next_try);
+        let next = job.again.as_ref().and_then(|again| again.tries.next_try);
         let plan = job.save.as_ref().filter(|plan| plan.to == SaveTo::Here);
         Self {
             id: job.id.clone(),

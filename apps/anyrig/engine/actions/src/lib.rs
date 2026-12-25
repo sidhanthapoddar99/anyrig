@@ -30,6 +30,7 @@ pub mod everything;
 pub mod extend;
 pub mod find;
 pub mod form;
+pub mod frame;
 pub mod given;
 pub mod jobs;
 pub mod kept;

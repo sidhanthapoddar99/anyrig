@@ -9,7 +9,7 @@ use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_inventory::{
     standing::Standing,
-    view::{Notice, Problem, RunView, ServerView, Snapshot},
+    view::{Notice, Problem, RunView, ServerView, Snapshot, WaitingView},
 };
 use anyrig_types::{
     cause::Refusal,
@@ -57,6 +57,8 @@ pub(crate) struct Listed {
     /// The commands of anyrig that are open on the person's own servers, newest first. Those servers have no end
     /// and no provider bills them, so they are not in `servers`. Empty when only some servers were asked for.
     pub(crate) own_runs: Vec<RunView>,
+    /// What the servers cost that wait in a pool, for each pool. They are among the servers.
+    pub(crate) waiting: Vec<WaitingView>,
     /// What is kept without a server and what it costs in a month. Nothing when nothing is kept.
     pub(crate) kept: Option<String>,
     /// What needs a person. Empty when all is well.
@@ -101,6 +103,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         open_servers,
         problems,
         mut notices,
+        waiting,
         ..
     } = now;
     runs.retain(|run| run.is_own() && run.ended_at.is_none() && filter.is_empty());
@@ -125,6 +128,11 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         servers,
         open_servers,
         own_runs: runs,
+        waiting: if filter.is_empty() {
+            waiting
+        } else {
+            Vec::new()
+        },
         kept,
         problems,
         notices,
@@ -202,6 +210,13 @@ impl Answer for Listed {
         );
         if !self.own_runs.is_empty() {
             text += &self.own();
+        }
+        for one in &self.waiting {
+            text += &format!(
+                "\n{}. Turn it off: anyrig pools off {}\n",
+                one.text,
+                clean(&one.pool)
+            );
         }
         if let Some(kept) = &self.kept {
             text += &format!(

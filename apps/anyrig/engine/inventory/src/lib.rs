@@ -13,6 +13,7 @@ pub mod samples;
 mod spending;
 pub mod standing;
 pub mod view;
+mod waiting;
 
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -124,6 +125,7 @@ impl Inventory {
         let store = Store::open(&self.home)?;
         let records = store.list(false)?;
         let mut reasons = store.choices()?;
+        let starters = store.starters()?;
         let mut lost = Lost::among(proofs, &records, &self.home);
         let (lost_kept, lost_problems) = kept::lost(kept_proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
@@ -180,6 +182,7 @@ impl Inventory {
             .map(|money| {
                 let mut server = server_view(money, &node.id);
                 server.chosen_because = reasons.remove(&server.id);
+                server.started_for = starters.of(money.record);
                 (server, money.cost)
             })
             .collect();
@@ -198,6 +201,7 @@ impl Inventory {
         let is_lost = !lost.ids.is_empty();
         let servers: Vec<_> = costs.iter().map(|(server, _)| server).collect();
         let groups = groups::among(&servers)?;
+        let waiting = waiting::among(&servers)?;
         let open_servers = costs.iter().filter(|(server, _)| server.open).count()
             + damaged::open_servers(damaged).count()
             + lost.ids.len();
@@ -228,6 +232,7 @@ impl Inventory {
                 home: self.home.root().display().to_string(),
             },
             groups,
+            waiting,
             runs: runs(&records.sound, &names, &self.home, now),
             copies: copies(&records.sound, &names),
             kept,
@@ -363,6 +368,7 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         group: server.group.clone(),
         is_of_a_job: server.job.is_some(),
         chosen_because: None,
+        started_for: None,
     }
 }
 

@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Served models  Which models answer now?
+│ 1     │ ‹ 3  On the accounts   Groups   Use   Fleets   Pools   Served models
+│       │ ╭───────────────────────────────────────────────────────────────────╮
+│▌2  ●6 │ │ Models on rented GPUs, reached only from this computer. Start     │
+│ 3     │ │ one: anyrig models start --help                                   │
+│ 4     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Models ──────────────────────────────────────── 2 columns hidden ─╮
+│       │ │ STATE      MODEL   ADDRESS                     COST SO FAR   ENDS │
+│ 5     │ │▌answering  chat    http://127.0.0.1:41234/v1         $1.21    20m │
+│ 6     │ │ loading    mine    none yet                      not known      — │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│ 7     │
+│ 8   ↑ │
+│ 9     │
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

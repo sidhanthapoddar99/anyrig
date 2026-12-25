@@ -238,7 +238,13 @@ impl Lifecycle<'_> {
             let rooms = full
                 .map_or(Ok(()), |full| Err(full.why.clone()))
                 .and_then(|()| within(together, fit.count + 1, request.max_usd))
-                .and_then(|()| self.room(proofs.clone(), records, record, |_| Ok(amount)));
+                .and_then(|()| {
+                    self.room(proofs.clone(), records, record, |book| {
+                        let shared = request.shared.as_ref();
+                        shared.map_or(Ok(()), |shared| book.check_shared(shared, amount))?;
+                        Ok(amount)
+                    })
+                });
             match rooms {
                 Ok(rooms) => {
                     let reservation = Record {

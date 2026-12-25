@@ -11,11 +11,12 @@ use anyrig_access::Picked;
 use anyrig_actions::{
     Engine,
     choose::agreed,
+    frame::{Frame, Tries},
     given, oneshot,
     start::{Rental, STOPPING, cut_off},
 };
 use anyrig_base::random;
-use anyrig_jobs::{Again, Begin, Frame, Jobs, no_job_there};
+use anyrig_jobs::{Again, Begin, Jobs, no_job_there};
 use anyrig_lifecycle::Stop;
 use anyrig_provider_contract::link::Identity;
 use anyrig_types::{
@@ -317,10 +318,8 @@ impl Start {
             time: request.time,
             max_usd,
             until,
-            next_try: None,
             next: None,
-            failed: 0,
-            not_there: Vec::new(),
+            tries: Tries::default(),
         }))
     }
 }

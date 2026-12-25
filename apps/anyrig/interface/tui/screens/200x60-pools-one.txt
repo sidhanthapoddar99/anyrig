@@ -1,0 +1,60 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0                                                                                                                               read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Pools › ci
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Use   Fleets   Pools   Served models
+│                      │ ╭ The pool ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Work                 │ │ State              on                                                                                                                                                      │
+│▌Servers         ●6 2 │ │ Ready              1 of 2, 1 starting                                                                                                                                      │
+│ Runs               3 │ │ In use             3                                                                                                                                                       │
+│ Storage            4 │ │ Type               c7i.2xlarge                                                                                                                                             │
+│                      │ │ Account            work                                                                                                                                                    │
+│ Money                │ │ Region             nowhere-1                                                                                                                                               │
+│ Spending           5 │ │ Waiting costs      $0.36/h                                                                                                                                                 │
+│ Catalog            6 │ │ Most in 24 hours   $10.00                                                                                                                                                  │
+│                      │ │ Rests after        30m without a request                                                                                                                                   │
+│ Connect              │ │ Turns itself off   31 Dec 14:05                                                                                                                                            │
+│ Accounts           7 │ │ Spent in 24 hours  $4.10                                                                                                                                                   │
+│ Nodes            ↑ 8 │ │ Of it for waiting  $1.25                                                                                                                                                   │
+│ Integrations       9 │ │ Only               09:00-19:00                                                                                                                                             │
+│                      │ │ · ci-7, ends 15:05                                                                                                                                                         │
+│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Settings           0 │ ╭ In a terminal ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Health          ▲1 H │ │ anyrig pools on ci    shows the price and asks                                                                                                                             │
+│ Help               ? │ │ anyrig pools off ci   ends the servers that wait                                                                                                                           │
+│                      │ │ anyrig up --pool ci   takes a server from it                                                                                                                               │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│ 24 hours $18.10 left │
+│ ━━━━━╸╍╍╍╍╍╍──────── │
+│            of $40.00 │
+│ Month       ≥ $61.14 │
+│ ━━━╸╍─────────────── │
+│     spent of $400.00 │
+│ Now       $4.95032/h │
+╰──────────────────────╯
+
+ Tab next page   Esc back   ← menu   0-9 H section   r read again   ? help   q quit

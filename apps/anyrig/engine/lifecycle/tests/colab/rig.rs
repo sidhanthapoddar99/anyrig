@@ -303,6 +303,9 @@ pub(crate) fn request(server_type: &str) -> Request {
         job: None,
         room: None,
         from: None,
+        shared: None,
+        most_per_hour: None,
+        place: None,
         sends: None,
     }
 }

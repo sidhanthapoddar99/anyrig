@@ -160,6 +160,8 @@ export const reportRow = z.object({
       cost_words: z.string(),
     }),
   ),
+  /** The part of that time in which they waited in a pool. That is not idle, and it costs. */
+  waiting: maybe(z.object({ seconds: z.number(), cost: usd, price_per_hour: usd, text: z.string() })),
   cost: usd,
   /** The part of the cost for what is kept. */
   kept_cost: usd,

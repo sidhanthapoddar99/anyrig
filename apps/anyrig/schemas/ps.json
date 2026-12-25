@@ -661,11 +661,20 @@
       ]
     },
     "Is": {
-      "type": "string",
-      "enum": [
-        "busy",
-        "idle",
-        "not-known"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "busy",
+            "idle",
+            "not-known"
+          ]
+        },
+        {
+          "description": "It waits in a pool for somebody who needs it.",
+          "type": "string",
+          "const": "waiting"
+        }
       ]
     },
     "Kind": {
@@ -759,6 +768,13 @@
           "items": {
             "$ref": "#/$defs/ServerUse"
           }
+        },
+        "waiting": {
+          "description": "What the servers cost that wait in a pool, for each pool. They are among the servers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WaitingView"
+          }
         }
       },
       "required": [
@@ -766,6 +782,7 @@
         "servers",
         "open_servers",
         "own_runs",
+        "waiting",
         "problems",
         "notices"
       ]
@@ -1500,6 +1517,17 @@
             "null"
           ]
         },
+        "started_for": {
+          "description": "The fleet, the pool or the model that it was started for. Nothing for one that a person asked for.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartedFor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "state": {
           "$ref": "#/$defs/ServerState"
         },
@@ -1581,6 +1609,32 @@
         "word"
       ]
     },
+    "StartedFor": {
+      "type": "object",
+      "properties": {
+        "given_at": {
+          "description": "When its pool gave it to somebody. From then on it is that person's server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/What"
+        }
+      },
+      "required": [
+        "what",
+        "id",
+        "name"
+      ]
+    },
     "Taking": {
       "description": "What belongs to a server that its provider may take back. Nothing of it is ever said of another one.",
       "type": "object",
@@ -1631,6 +1685,48 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "WaitingView": {
+      "description": "The servers of one pool that wait for somebody. Nobody uses them, and they cost money all the same.",
+      "type": "object",
+      "properties": {
+        "pool": {
+          "type": "string"
+        },
+        "price_per_hour": {
+          "description": "What they cost together.",
+          "$ref": "#/$defs/Usd"
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordId"
+          }
+        },
+        "since": {
+          "description": "Since when nobody took one, or else since the oldest of them is there.",
+          "type": "string"
+        },
+        "text": {
+          "description": "All of it in a sentence without its end, such as `2 servers wait in pool ci for $0.20 an hour`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pool",
+        "servers",
+        "price_per_hour",
+        "since",
+        "text"
+      ]
+    },
+    "What": {
+      "type": "string",
+      "enum": [
+        "fleet",
+        "pool",
+        "model"
+      ]
     },
     "Whose": {
       "oneOf": [

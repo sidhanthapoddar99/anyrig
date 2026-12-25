@@ -3,8 +3,9 @@
 use std::{thread, time::Duration};
 
 use anyrig_actions::{Engine, Open, Providers, Settled, Settling, run, types};
-use anyrig_base::home::Home;
+use anyrig_base::{home::Home, steps};
 use anyrig_config::Config;
+use anyrig_fleets::keeper;
 use anyrig_jobs::{Due, Jobs};
 use anyrig_provider_contract::names::without_names;
 use anyrig_types::{cause::Refusal, words::count};
@@ -41,16 +42,25 @@ pub(crate) fn servers(providers: Providers, home: &Home) -> Result<Looked, Refus
     let engine = Engine::to_look(providers, home.clone())?;
     let settled = run(engine.settle(&[]))?;
     let open = engine.still_open()?;
+    steps::reached("service.looked");
     Ok(Looked { settled, open })
 }
 
-/// The servers and the jobs that are open, by the records alone.
-pub(crate) fn still_open(
-    providers: Providers,
-    home: &Home,
-) -> Result<(Vec<Open>, Vec<Due>), Refusal> {
+/// What is open, by the records alone.
+pub(crate) struct StillOpen {
+    pub(crate) servers: Vec<Open>,
+    pub(crate) jobs: Vec<Due>,
+    /// Whether a fleet, a pool or a model is.
+    pub(crate) has_fleets: bool,
+}
+
+pub(crate) fn still_open(providers: Providers, home: &Home) -> Result<StillOpen, Refusal> {
     let engine = Engine::to_look(providers, home.clone())?;
-    Ok((engine.still_open()?, Jobs::of(&engine).due()?))
+    Ok(StillOpen {
+        servers: engine.still_open()?,
+        jobs: Jobs::of(&engine).due()?,
+        has_fleets: keeper::has_work(&engine)?,
+    })
 }
 
 /// Asks for the types and prices of every account, so that the next person who wants them has them at once.

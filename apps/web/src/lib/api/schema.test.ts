@@ -10,10 +10,14 @@ import creditsSchema from "../../../../anyrig/schemas/credits.json";
 import endQuoteSchema from "../../../../anyrig/schemas/end-quote.json";
 import everythingSchema from "../../../../anyrig/schemas/everything.json";
 import extendQuoteSchema from "../../../../anyrig/schemas/extend-quote.json";
+import fleetSchema from "../../../../anyrig/schemas/fleet.json";
 import liveSchema from "../../../../anyrig/schemas/live.json";
+import modelSchema from "../../../../anyrig/schemas/model.json";
 import offersSchema from "../../../../anyrig/schemas/offers.json";
 import ownServersSchema from "../../../../anyrig/schemas/own-servers.json";
 import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
+import poolPlanSchema from "../../../../anyrig/schemas/pool-plan.json";
+import poolsSchema from "../../../../anyrig/schemas/pools.json";
 import pricesSchema from "../../../../anyrig/schemas/prices.json";
 import regionsSchema from "../../../../anyrig/schemas/regions.json";
 import runUseSchema from "../../../../anyrig/schemas/run-use.json";
@@ -26,6 +30,7 @@ import typesSchema from "../../../../anyrig/schemas/types.json";
 import usageSchema from "../../../../anyrig/schemas/usage.json";
 import { endQuote, endRow, extendQuote, filled, startQuote } from "./actions";
 import { alternative, askedRegions, cheapGpu, chosen, machine, prices, priceView, region, regions, skipped } from "./catalog";
+import { fleet, member, model, numbers, pool, poolPlan, task } from "./fleets";
 import { fact, job, live } from "./live";
 import { called, checked, held, holding, listing, offered, trouble } from "./looks";
 import { menu } from "./menu";
@@ -44,6 +49,8 @@ test.each([
   ["WorkView", shape.service.shape.work.element.shape],
   ["ServerView", shape.servers.element.shape],
   ["Group", together.shape],
+  ["StartedFor", shape.servers.element.shape.started_for.def.in.def.innerType.def.innerType.shape],
+  ["WaitingView", shape.waiting.element.shape],
   ["GroupView", shape.groups.element.shape],
   ["KeptView", shape.kept.element.shape],
   ["RunView", shape.runs.element.shape],
@@ -131,6 +138,16 @@ test.each([
   ["ReportRow", costSchema, reportRow.shape],
   ["UnitsUsed", costSchema, reportRow.shape.units.element.shape],
   ["Saved", savedSchema, saved.shape],
+  ["Waiting", costSchema, reportRow.shape.waiting.def.in.def.innerType.def.innerType.shape],
+  ["FleetView", fleetSchema, fleet.shape],
+  ["Tally", fleetSchema, fleet.shape.tasks.shape],
+  ["MemberView", fleetSchema, member.shape],
+  ["TaskView", fleetSchema, task.shape],
+  ["PoolView", poolsSchema, pool.shape],
+  ["WaitingView", poolsSchema, pool.shape.waiting.element.shape],
+  ["PlanView", poolPlanSchema, poolPlan.shape],
+  ["ModelView", modelSchema, model.shape],
+  ["SampleView", modelSchema, numbers.shape],
 ])("reads every value of %s", (name, schema, read) => {
   expect(values(schema, name)).not.toEqual([]);
   expect(Object.keys(read).toSorted()).toEqual(values(schema, name));
@@ -170,6 +187,17 @@ test("knows every state that work and its steps can have", () => {
   expect(job.shape.state.options.toSorted()).toEqual(all("State"));
   expect(job.shape.kind.options.toSorted()).toEqual(all("Kind"));
   expect(job.shape.steps.element.shape.state.options.toSorted()).toEqual(all("StepState"));
+});
+
+test("knows every state of a fleet, a pool and a model, and of what is in them", () => {
+  expect(fleet.shape.state.options.toSorted()).toEqual(all("FleetState", fleetSchema));
+  expect(fleet.shape.work.options.toSorted()).toEqual(all("WorkKind", fleetSchema));
+  expect(fleet.shape.paid.options.toSorted()).toEqual(all("How", fleetSchema));
+  expect(member.shape.state.options.toSorted()).toEqual(all("MemberState", fleetSchema));
+  expect(task.shape.state.options.toSorted()).toEqual(all("TaskState", fleetSchema));
+  expect(pool.shape.state.options.toSorted()).toEqual(all("PoolState", poolsSchema));
+  expect(model.shape.state.options.toSorted()).toEqual(all("ModelState", modelSchema));
+  expect(serverUse.shape.stands.shape.is.options.toSorted()).toEqual(all("Is", usageSchema));
 });
 
 test("knows every state of an account, every owner of a thing and every processor", () => {

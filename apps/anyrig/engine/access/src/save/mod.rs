@@ -6,6 +6,8 @@
 //! - Only a save whose every piece has the SHA-256 that was written down with it is ever used.
 
 mod open;
+#[cfg(all(test, target_os = "linux"))]
+mod when;
 
 use std::{fmt, fmt::Write as _, io::Cursor};
 

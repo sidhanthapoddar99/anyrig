@@ -56,7 +56,11 @@ get() {
   done
   return $no
 }
-note() { printf '%s %s %s %s %s\n' "$1" "$2" "$(now)" "$3" "$4" >>"$s/log"; }
+# Writes down how the save $1 went. `at` is the time that it stands there with.
+note() {
+  at=$(now)
+  printf '%s %s %s %s %s\n' "$1" "$2" "$at" "$3" "$4" >>"$s/log"
+}
 # Writes the names of all files below the paths of the file $1 into $s/list, without those that may hold secrets.
 list() {
   nl='
@@ -165,12 +169,18 @@ turn_off() {
     $r systemctl poweroff && return 0
   done 2>/dev/null
 }
+# Saves again and again while the job runs. The pause before a save counts from a time that is written down, first when
+# the job began and then when the last save was noted. This loop comes to its next line later than that on a busy server,
+# and what the clock did meanwhile would be missed.
 loop() {
-  next=$(($(now) + every)) warned='' last=0
+  at=$(cat "$j/started" 2>/dev/null)
+  next=$((${at:-$(now)} + every)) warned='' last=0
   keeper=$(cat "$j/pid")
   while [ ! -s "$j/ended" ] && [ -d "/proc/$keeper" ]; do
     . "$s/plan"
     t=$(now)
+    # The clock was put back, as on a new server that had a wrong one. That time is no pause.
+    [ "$next" -gt $((t + every)) ] && next=$((t + every))
     if [ -z "$warned" ] && [ -s /run/anyrig/notice ]; then
       warned=1
       work
@@ -178,8 +188,9 @@ loop() {
       last=$end
       work
     elif [ "$t" -ge "$next" ]; then
+      at=$t
       work
-      next=$(($(now) + every))
+      next=$((at + every))
     fi
     sleep 2
   done

@@ -49,6 +49,13 @@ pub struct Forward {
     pub ends_at: Option<Timestamp>,
 }
 
+impl Forward {
+    /// Whether it still listens.
+    pub fn is_open(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
 impl Host<'_> {
     /// Opens the forward and gives it back once it listens.
     pub async fn forward(&self, ports: Ports, asked: &Asked) -> Result<Forward, Refusal> {
@@ -164,7 +171,7 @@ impl Drop for Forward {
 
 /// The port to listen on, when nobody else has it. `ssh` takes it a moment later, and says so when somebody was
 /// faster.
-fn free_port(here: u16) -> Result<u16, Refusal> {
+pub fn free_port(here: u16) -> Result<u16, Refusal> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, here)).map_err(|_| taken(here))?;
     let address = listener.local_addr();
     address

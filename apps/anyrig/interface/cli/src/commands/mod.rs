@@ -13,6 +13,7 @@ pub(crate) mod down;
 pub(crate) mod everything;
 pub(crate) mod exec;
 pub(crate) mod extend;
+pub(crate) mod fleets;
 pub(crate) mod forward;
 pub(crate) mod history;
 pub(crate) mod image;
@@ -20,6 +21,9 @@ pub(crate) mod jobs;
 pub(crate) mod kept;
 pub(crate) mod last;
 pub(crate) mod login;
+pub(crate) mod models;
+mod pooled;
+pub(crate) mod pools;
 pub(crate) mod prices;
 pub(crate) mod ps;
 pub(crate) mod pull;
@@ -51,6 +55,7 @@ pub(crate) mod web;
 use anyrig_actions::{Engine, Providers};
 use anyrig_base::home::Home;
 use anyrig_config::{CLOCKS, Config, Place};
+use anyrig_fleets::keeper;
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
 use anyrig_jobs::Jobs;
 use anyrig_types::{cause::Refusal, words::Times};
@@ -105,11 +110,21 @@ fn inventory_of(home: Home, place: Option<Place>) -> Inventory {
     }
 }
 
-/// Wakes the background service when a server or a job is open. For the screens, which stay open for long.
+/// Wakes the background service when a server, a job, a fleet, a pool or a model is open. For the screens, which stay
+/// open for long.
 fn watch(home: &Home) {
     if let Ok(engine) = Engine::to_look(PROVIDERS, home.clone()) {
         engine.watch();
         Jobs::of(&engine).watch();
+        carry_on(&engine);
+    }
+}
+
+/// Wakes it when a fleet, a pool or a model is open, because it starts and ends their servers. Every command that shows
+/// them does that, as `anyrig jobs` does for the jobs, so a service that died comes back.
+fn carry_on(engine: &Engine) {
+    if keeper::has_work(engine).unwrap_or(true) {
+        (engine.providers().wake)(&engine.home);
     }
 }
 

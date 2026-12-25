@@ -111,6 +111,7 @@ fn the_report_adds_up_what_ran_and_asks_no_provider() {
 #[test]
 fn the_servers_of_a_report_can_be_sorted_by_their_idle_time() {
     let row = |name: &str, dollars: u64, idle: Option<u64>| ReportRow {
+        waiting: None,
         name: name.to_owned(),
         servers: 1,
         seconds: 36_000,

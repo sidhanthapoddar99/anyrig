@@ -147,6 +147,9 @@ impl<'a> Build<'a> {
             job: None,
             room: None,
             from,
+            shared: None,
+            most_per_hour: None,
+            place: None,
         })
     }
 

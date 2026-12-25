@@ -21,7 +21,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use toml::de::{DeTable, DeValue};
 
-use crate::{Amount, IDLE_OK, MOST_DOLLARS, MOST_HOURS, place, secret};
+use crate::{
+    IDLE_OK, MOST_HOURS,
+    amount::{Amount, MOST_DOLLARS},
+    place, secret,
+};
 
 pub(crate) const FILE: &str = "anyrig.toml";
 /// Far more than anybody writes into it.

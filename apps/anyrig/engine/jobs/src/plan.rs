@@ -3,12 +3,11 @@
 use std::collections::BTreeMap;
 
 use anyrig_actions::{
-    ANY,
-    choose::{Kind, Pays, Wish},
+    choose::Kind,
+    frame::{Frame, Tries},
     start::How,
 };
-use anyrig_catalog::need::Need;
-use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, server::Account};
+use anyrig_types::{id::RecordId, money::Usd, server::Account};
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -84,61 +83,13 @@ pub struct Again {
     /// Every server of the job has ended by then.
     #[schemars(with = "String")]
     pub until: Timestamp,
-    /// When to try again after the provider had none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<String>")]
-    pub next_try: Option<Timestamp>,
     /// The next server, once it is asked for. While one is open for it, exactly the same is asked again, so that
     /// never two start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<NextServer>,
-    /// How many starts in a row gave no server on which the job went on.
-    #[serde(default)]
-    pub failed: u32,
-    /// Where those were tried, so that the next one is tried elsewhere.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub not_there: Vec<Kind>,
-}
-
-/// Where a person said that the servers of a job may run. Each one is chosen inside of it when it is needed, by the
-/// prices, the caps and the quotas of that moment.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Frame {
-    /// Such as `cpus=8,mem=32G`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub need: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_type: Option<String>,
-    /// A region, or `any`. Nothing for each account's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub region: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub near: Option<String>,
-    /// The logins that may pay. Every other one needs a new yes, also when it stands in the config by now.
-    pub pays: Vec<Pays>,
-    /// Whether the person named the account. Only then it may be one of strangers' machines without a word in the
-    /// project file.
-    #[serde(default)]
-    pub is_named: bool,
-}
-
-impl Frame {
-    pub(crate) fn need(&self) -> Result<Option<Need>, Refusal> {
-        let need = self.need.as_ref().map(|text| text.parse());
-        let need = need.transpose();
-        need.map_err(|why| Refusal::internal(format!("The need of the job cannot be read: {why}")))
-    }
-
-    pub fn of(wish: &Wish, pays: Vec<Pays>) -> Self {
-        Self {
-            need: wish.need.as_ref().map(Need::written),
-            server_type: wish.server_type.clone(),
-            region: wish.region.clone(),
-            near: wish.near.clone(),
-            pays,
-            is_named: wish.account.as_ref().is_some_and(|name| name != ANY),
-        }
-    }
+    /// How the last starts of a next one went.
+    #[serde(flatten)]
+    pub tries: Tries,
 }
 
 /// One more server for a job, as it was asked for.

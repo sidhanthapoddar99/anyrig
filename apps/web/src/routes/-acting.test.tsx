@@ -50,7 +50,7 @@ const home = (servers: Server[]) =>
     open_servers: servers.length,
     runs: [],
     copies: [],
-    kept: [],
+    kept: [], waiting: [],
     spending: { days: [], by_account: [], by_project: [], today: 0, month: 0, per_hour: 0, still_reserved: 0, kept_month: 0, kept_per_month: 0, kept_at_least: false },
     limits: [{ account: null, project: null, span: "day", cap: 10_000_000, used: 0, reserved: 0, left: 10_000_000 }],
     providers: [],

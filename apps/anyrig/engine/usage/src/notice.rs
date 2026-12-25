@@ -3,7 +3,7 @@
 use anyrig_config::IDLE_OK;
 use anyrig_inventory::{
     Seen,
-    view::{Notice, ServerView},
+    view::{Notice, ServerView, Snapshot},
 };
 use anyrig_types::{
     cause::Refusal,
@@ -65,5 +65,28 @@ fn all(seen: &Seen<'_>) -> Result<Vec<Notice>, Refusal> {
             since: Some(since),
         });
     }
+    notices.extend(of_pools(snapshot, watching));
     Ok(notices)
+}
+
+/// One notice for each pool of which nobody has taken a server for as long as a server may be idle. It names the pool
+/// and none of its servers, because to end one of those would only make the pool start another one.
+fn of_pools(snapshot: &Snapshot, watching: Watching) -> impl Iterator<Item = Notice> {
+    let waited = |since| snapshot.read_at.duration_since(since);
+    let long = snapshot.waiting.iter();
+    let long = long.filter(move |its| waited(its.since) >= watching.idle_for());
+    long.map(move |its| Notice {
+        id: format!("pool-{}-{}", its.pool, its.since.as_second()),
+        message: format!(
+            "Nobody has taken a server of pool {} for {}. {}",
+            clean(&its.pool),
+            span(waited(its.since)),
+            its.text
+        ),
+        fix: format!("Turn it off: anyrig pools off {}", clean(&its.pool)),
+        account: None,
+        server: None,
+        page: None,
+        since: Some(its.since),
+    })
 }

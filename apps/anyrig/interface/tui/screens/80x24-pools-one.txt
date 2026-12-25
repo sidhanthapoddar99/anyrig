@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Pools › ci
+│ 1     │ ‹ 3  On the accounts   Groups   Use   Fleets   Pools   Served models
+│       │ ╭ The pool ─────────────────────────────────────────────────────────╮
+│▌2  ●6 │ │ State              on                                             │
+│ 3     │ │ Ready              1 of 2, 1 starting                             │
+│ 4     │ │ In use             3                                              │
+│       │ │ Type               c7i.2xlarge                                    │
+│       │ │ Account            work                                           │
+│ 5     │ │ Region             nowhere-1                                      │
+│ 6     │ │ Waiting costs      $0.36/h                                        │
+│       │ │ Most in 24 hours   $10.00                                         │
+│       │ │ Rests after        30m without a request                          │
+│ 7     │ │ Turns itself off   31 Dec 14:05                                   │
+│ 8   ↑ │ │ Spent in 24 hours  $4.10                                          │
+│ 9     │ │ Of it for waiting  $1.25                                          │
+│       │ │ Only               09:00-19:00                                    │
+│       │ │ · ci-7, ends 15:05                                                │
+│ 0     │ ╰───────────────────────────────────────────────────────────────────╯
+│ H  ▲1 │ ╭ In a terminal ────────────────────────────────────────────────────╮
+│ ?     │ │ anyrig pools on ci    shows the price and asks                    │
+╰───────╯  ↓ 3 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

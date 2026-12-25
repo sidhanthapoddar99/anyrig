@@ -7,14 +7,17 @@ import { Choose } from "@/modules/choose";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
-import { Groups } from "@/modules/groups";
 import { CreditsPage } from "@/modules/credits";
+import { Fleets } from "@/modules/fleets";
+import { Groups } from "@/modules/groups";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
 import { Limits } from "@/modules/limits";
+import { Models } from "@/modules/models";
 import { OnTheAccounts } from "@/modules/on-the-accounts";
 import { Overview } from "@/modules/overview";
 import { OwnServers } from "@/modules/own-servers";
+import { Pools } from "@/modules/pools";
 import { PriceHistory } from "@/modules/prices";
 import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
@@ -42,6 +45,9 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/all": OnTheAccounts,
   "servers/groups": Groups,
   "servers/use": Use,
+  "servers/fleets": Fleets,
+  "servers/pools": Pools,
+  "servers/models": Models,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "storage/buckets": Buckets,

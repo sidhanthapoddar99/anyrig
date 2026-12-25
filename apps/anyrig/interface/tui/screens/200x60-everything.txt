@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                                                                                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ On the accounts  What costs money there, whoever started it?
-│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Use   Fleets ◇   Kept ready ◇   Served models ◇
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Use   Fleets   Pools   Served models
 │                      │ ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭ Selected ─────────────────────────────────────────────────────────╮
 │ Work                 │ │ This page only looks. anyrig ends what this computer started, under Running, and nothing else.       │ │ loom-bench                                                        │
 │▌Servers         ●6 2 │ │ Asked just now. r asks again.                                                                        │ ╰───────────────────────────────────────────────────────────────────╯

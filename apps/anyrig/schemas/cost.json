@@ -510,6 +510,17 @@
           "items": {
             "$ref": "#/$defs/UnitsUsed"
           }
+        },
+        "waiting": {
+          "description": "The part in which its servers waited in a pool. That is not idle, and it costs all the same. Nothing when none\ndid.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Waiting"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -557,6 +568,34 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "Waiting": {
+      "description": "The time in which the servers of a row waited in a pool for somebody. It is a part of what they cost anyway.",
+      "type": "object",
+      "properties": {
+        "cost": {
+          "$ref": "#/$defs/Usd"
+        },
+        "price_per_hour": {
+          "description": "What those of them that wait now cost an hour.",
+          "$ref": "#/$defs/Usd"
+        },
+        "seconds": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "text": {
+          "description": "Such as `12h 00m for $1.20, and $0.20/h now`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seconds",
+        "cost",
+        "price_per_hour",
+        "text"
+      ]
     }
   }
 }

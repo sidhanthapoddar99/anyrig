@@ -26,6 +26,7 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - Whether a command has ended with all its processes is asked in one place, `access/src/script/left.rs`. It says that nothing is left only after three empty looks in a row, because a program that starts another one and ends can slip through one look. A program that left the session and wrote over its own variables is found by nobody.
 - `jobs start` holds the lock of `anyrig run` until the job is written down. So recovery ends a server whose program died before that.
 - A job closes last: after the end of a server that is to end with it, and after its saves are deleted, because nobody looks at a closed job again. Saves are deleted only once their server can send no more of them.
+- What saves the work (`access/src/save/save.sh`) begins in the shell that stays beside the job (`access/src/background/launch.sh`), and never in the script that begins the job, because that one gives up on a busy server. Its pauses count from times that are written down: when the job began, and when the last save was noted.
 - No login goes to a server for its saves. It gets signed addresses, each for one object, as files for `curl -K`, because every program there can read the words of a command. An address stands in no record, log or message. Only the bucket's own list says that there is no save, because a refused address can mean either. `.ssh` and `.anyrig` are in no save, because they belong to one server.
 - What a job may still save counts against the caps before its server gets the first address, and until the job is closed. Everything of a job in a bucket lies below `SAVES` and its own ID, and `storage/src/saves.rs` alone lists, addresses and deletes it.
 - The code of a job whose server is gone comes from the object `ended` in its bucket. Without that nobody knows it, and the job is lost or has an unknown code, never the code 0.
@@ -37,6 +38,19 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - The next server of a job is chosen by the same `choose` as the first one, inside the `Frame` that the person agreed to: their need or type, their region, and the logins of that moment. A login that was added later is not in it. Its place is written down before anybody is asked for it. While a server may be open for it, exactly the same is asked for again, whatever would be chosen by now.
 - A place that gave no server is left out of the next choice (`Again.not_there`) until nothing else is left, or the job begins.
 - `watch/src/jobs.rs` looks at the jobs after the servers, so an end that is due always goes before the next start.
+
+## Fleets, pools and served models (`fleets/`)
+
+- They go on by looks. Each one stands under a lock of its own and is safe to repeat after a kill at any step. The service looks (`watch/src/fleets.rs`), and so does a command that waits. A page only writes down what somebody asked for.
+- Every server comes through `start_group` of `actions/`, with the limit that it shares as one more thing that the start has to fit into. `caps/src/shared.rs` adds that limit up by the sum of every other cap, so it holds copies, a least price and what goes on after an end.
+- The first servers of a fleet are asked for once. After a crash the ones that are there count, and no others are asked for. A server is lost only when its provider says that it is gone, before its time, and nobody asked for its end: `ends_asked` notes that before the provider is asked. One that does not answer is not lost, because a new one beside it would be paid twice.
+- A lost server is replaced only with `--replace`, one in a look, chosen anew inside the frame, and not in the last hour. A cap that has no room is no failed start. After three failed starts in a row, for a fleet as for a pool, no other one is tried and it says so.
+- Each piece of the work of a fleet is one job of `jobs/`, so all its rules hold: a piece begins at most once on a server. One that was lost is named, and it runs again only with `--repeat-lost`.
+- A server ends once no work is left for it. One whose results could not come here stays until the end of the fleet, and every screen says so. A person may extend one server past that end, and the fleet stays open for it.
+- A pool has an end of its own, always. Its servers wait on purpose, so they are never called idle: what waiting costs is counted apart (`inventory/src/waiting.rs`), and the advice names the pool. A server that is handed out leaves the pool's group and is held to the caps of the project that took it. It has answered over ssh just before.
+- A model is a job too. It ends with its server when it did not answer in time, when it never began, when it ended four times, when its port was open to others, or when nobody asked it anything for the time that a person named. Without its numbers nobody can tell that it is quiet, so it then stays until its own end and says why.
+- One program holds the way to a model, under a lock, and it keeps its port here also after the connection broke. A service that is killed can leave its `ssh` behind until the server ends.
+- An own server and a session at Colab belong to none of the three. A stranger's machine does only where its account is named.
 
 ## Spot servers
 

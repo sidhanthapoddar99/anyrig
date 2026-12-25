@@ -6,6 +6,7 @@ mod allowed;
 mod background;
 mod catalog;
 pub(crate) mod choose;
+mod fleets;
 pub(crate) mod groups;
 mod help;
 mod holdings;
@@ -124,6 +125,9 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("servers", "all") => holdings::everything(cx),
         ("servers", "groups") => groups::groups(cx),
         ("servers", "use") => usage::servers(cx),
+        ("servers", "fleets") => fleets::fleets(cx),
+        ("servers", "pools") => fleets::pools(cx),
+        ("servers", "models") => fleets::models(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
         ("storage", "buckets") => kept::list(What::Bucket, cx),
@@ -171,6 +175,7 @@ pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         .or_else(|| money::credits::details(id, cx))
         .or_else(|| money::still::details(id, cx))
         .or_else(|| background::details(id, cx))
+        .or_else(|| fleets::details(id, cx))
 }
 
 /// What went wrong, and what to do about it.

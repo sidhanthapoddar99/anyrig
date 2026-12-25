@@ -7,11 +7,12 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     bucket::Bucket, choose::Choose, clean::Clean, cli::Cli, cost::Cost, credits::Credits,
-    down::Down, exec::Exec, extend::Extend, forward::Forward, history::History, image::Image,
-    jobs::JobsArgs, login::Login, prices::Prices, ps::Ps, pull::Pull, push::Push, quotas::Of,
-    regions::Regions, registry::Command as Registry, report::Report, run::Run, samples::Samples,
-    server::Server, service::ServiceCommand, snapshot::Snapshot, ssh::Ssh, status::Status,
-    stop::Stop, types::Types, unblock::Unblock, up::Up, usage::Usage,
+    down::Down, exec::Exec, extend::Extend, fleets::Fleets, forward::Forward, history::History,
+    image::Image, jobs::JobsArgs, login::Login, models::Models, pools::Pools, prices::Prices,
+    ps::Ps, pull::Pull, push::Push, quotas::Of, regions::Regions, registry::Command as Registry,
+    report::Report, run::Run, samples::Samples, server::Server, service::ServiceCommand,
+    snapshot::Snapshot, ssh::Ssh, status::Status, stop::Stop, types::Types, unblock::Unblock,
+    up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -42,6 +43,12 @@ pub(crate) enum Command {
     Extend(Extend),
     /// End a server now, and wait until its provider says that it is gone
     Down(Down),
+    /// Start many servers of one kind as one fleet, spread work over them, and end them together
+    Fleets(Fleets),
+    /// Keep servers ready, so that work begins in seconds. It lists the pools, and turns one on or off
+    Pools(Pools),
+    /// Keep a model answering on a rented GPU, and reach it from this computer only
+    Models(Models),
     /// Copy a folder to a server. No .env file goes, and only a whole copy is used
     Push(Push),
     /// Copy a folder or a file from a server to a new place here

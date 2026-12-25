@@ -32,7 +32,7 @@ impl Stop {
         last.map_or(&[], Vec::as_slice)
     }
 
-    pub(crate) fn is_asked(&self) -> bool {
+    pub fn is_asked(&self) -> bool {
         self.asked.times() > 0
     }
 

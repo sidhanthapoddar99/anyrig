@@ -8,7 +8,7 @@ use crossterm::event::KeyCode::{Down, End, Enter, Esc, PageDown};
 use anyrig_actions::jobs::State;
 
 use super::{
-    samples::{self, alone, looks, work},
+    samples::{self, alone, going, looks, work},
     stage::Stage,
 };
 use crate::app::{
@@ -151,6 +151,24 @@ fn what_the_providers_say_looks_as_it_was_kept() {
         for page in ["settings/project", "servers/start", "spending/limits"] {
             let stage = Stage::new(samples::in_a_project(), size, page);
             check(&format!("project-{}", page.replace('/', "-")), &stage);
+        }
+    }
+}
+
+#[test]
+fn fleets_pools_and_models_look_as_they_were_kept() {
+    for size in [(80, 24), (120, 40), (200, 60)] {
+        for (name, answer) in [
+            ("fleets", Answer::Fleets(Ok(going::fleets()))),
+            ("pools", Answer::Pools(Ok(going::pools()))),
+            ("models", Answer::Models(Ok(going::models()))),
+        ] {
+            let mut stage = Stage::new(samples::full(), size, &format!("servers/{name}"));
+            stage.hears(answer);
+            let name = format!("{}x{}-{name}", size.0, size.1);
+            check(&name, &stage);
+            stage.key(Enter);
+            check(&format!("{name}-one"), &stage);
         }
     }
 }

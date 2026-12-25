@@ -1,6 +1,6 @@
 //! The first page: what runs, what it costs, and what needs a person.
 
-use anyrig_inventory::view::Span;
+use anyrig_inventory::view::{Span, WaitingView};
 use anyrig_types::words;
 use ratatui::text::{Line, Span as Words};
 
@@ -35,6 +35,16 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
         return View::of(blocks);
     }
     blocks.extend(problems::notices(cx, NOTICES));
+    if !snapshot.waiting.is_empty() {
+        let line = |one: &WaitingView| {
+            let words = format!("{}. Nobody has taken them yet.", one.text);
+            Item::Words(words, Role::Text)
+        };
+        blocks.push(Block::Boxed(Boxed::new(
+            "Pools",
+            snapshot.waiting.iter().map(line).collect(),
+        )));
+    }
     if let Some(kept) = snapshot.kept_text() {
         let words = format!(
             "Still billing without a server: {kept}. Press 4 to see it, and look under Spending for all that bills."
