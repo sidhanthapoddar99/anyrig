@@ -38,6 +38,46 @@ const server = z.object({
   mine: z.boolean(),
 });
 
+/** A bucket, a snapshot or an image. It bills until it is gone. */
+export const kept = z.object({
+  id: z.string(),
+  what: z.enum(["bucket", "snapshot", "image"]),
+  name: z.string(),
+  project: maybe(z.string()),
+  labels: z.record(z.string(), z.string()),
+  provider: z.string(),
+  account: maybe(z.string()),
+  profile: z.string(),
+  account_id: z.string(),
+  region: z.string(),
+  state: z.enum(["wanted", "making", "ready", "ending", "gone"]),
+  open: z.boolean(),
+  provider_id: maybe(z.string()),
+  /** The server that it came from. */
+  of: maybe(z.string()),
+  use_for: maybe(z.enum(["files", "saves"])),
+  created_at: time,
+  delete_on: time,
+  is_past: z.boolean(),
+  is_soon: z.boolean(),
+  /** Whether anyrig deletes it at that date. */
+  goes_at_its_date: z.boolean(),
+  /** Null while nobody has read its size. Its cost then comes from `counts_as`. */
+  bytes: maybe(z.number()),
+  counts_as: z.number(),
+  read_at: maybe(time),
+  size_is_most: z.boolean(),
+  per_gib_month: usd,
+  per_month: usd,
+  cost_so_far: usd,
+  arch: maybe(z.string()),
+  disk_gib: maybe(z.number()),
+  built: maybe(
+    z.object({ list_name: z.string(), recipe: z.string(), is_tried: z.boolean(), setup_seconds: maybe(z.number()) }),
+  ),
+  gone_at: maybe(time),
+});
+
 const run = z.object({
   id: z.string(),
   server: z.string(),
@@ -76,6 +116,9 @@ const spending = z.object({
   month: usd,
   per_hour: usd,
   still_reserved: usd,
+  /** The part of `month` that is for buckets, snapshots and images, and what they cost together in a month. */
+  kept_month: usd,
+  kept_per_month: usd,
   days: z.array(z.object({ date: z.string(), cost: usd })),
   by_account: z.array(share),
   by_project: z.array(share),
@@ -159,6 +202,7 @@ export const snapshot = z.object({
   open_servers: z.number(),
   runs: z.array(run),
   copies: z.array(copy),
+  kept: z.array(kept),
   spending,
   limits: z.array(limit),
   providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean(), tried: z.boolean() })),
@@ -174,6 +218,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 export type Problem = Snapshot["problems"][number];
 export type Server = z.infer<typeof server>;
+export type Kept = z.infer<typeof kept>;
 export type Run = z.infer<typeof run>;
 export type Copy = z.infer<typeof copy>;
 export type Spending = z.infer<typeof spending>;

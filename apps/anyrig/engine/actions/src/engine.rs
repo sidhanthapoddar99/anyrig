@@ -6,12 +6,14 @@ use anyrig_access::{Host, LIMITS};
 use anyrig_base::{
     clock::Clock,
     home::Home,
+    kept_proof::{FoundKept, KeptProof},
     node::Node,
     proof::{Found, Proof},
 };
 use anyrig_config::{CLOCKS, Config};
 use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered};
 use anyrig_provider_contract::Provider;
+use anyrig_storage::Keeping;
 use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
@@ -59,6 +61,8 @@ pub struct Engine {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct Settled {
     pub id: String,
+    /// What it is, when it is no server: a bucket, a snapshot, an image, or something kept that nobody can read.
+    pub kept: Option<&'static str>,
     pub outcome: Settling,
     /// Why it could not be settled.
     pub problem: Option<Refusal>,
@@ -67,12 +71,14 @@ pub struct Settled {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Settling {
-    /// Its start or its end had stopped halfway. It was ended and is gone.
+    /// Its start or its end had stopped halfway, or it never became something that can be used. It is gone.
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
     /// It may still cost money. The next start tries again.
     Unsettled,
+    /// The date of something that is kept had passed, and it is deleted.
+    PastItsDate,
     /// It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.
     KeyLeft,
 }
@@ -139,6 +145,19 @@ impl Engine {
         }
     }
 
+    /// The same for what is kept without a server.
+    pub fn keeping<'a>(&'a self, provider: &'a dyn Provider) -> Keeping<'a> {
+        Keeping {
+            home: &self.home,
+            store: &self.store,
+            node: &self.node,
+            config: &self.config,
+            zone: &self.zone,
+            clock: &*self.clock,
+            provider,
+        }
+    }
+
     /// The server with this record, to work on.
     pub fn host<'a>(&'a self, record: &'a Record) -> Host<'a> {
         Host {
@@ -187,12 +206,20 @@ impl Engine {
     fn profiles(&self, provider: &str) -> Result<BTreeSet<String>, Refusal> {
         let mut profiles = BTreeSet::new();
         for record in self.store.list(true)?.sound {
-            if record.server().is_some() && record.account.provider == provider {
+            let costs = record.server().is_some() || record.kept().is_some();
+            if costs && record.account.provider == provider {
                 profiles.insert(record.account.profile);
             }
         }
         for id in self.home.proofs()? {
             if let Found::Whole(proof) = Proof::read(&self.home, &id)?
+                && proof.provider == provider
+            {
+                profiles.insert(proof.profile);
+            }
+        }
+        for id in self.home.kept_proofs()? {
+            if let FoundKept::Whole(proof) = KeptProof::read(&self.home, &id)?
                 && proof.provider == provider
             {
                 profiles.insert(proof.profile);
@@ -215,12 +242,16 @@ impl Engine {
             };
             Some(Settled {
                 id: one.id,
+                kept: None,
                 outcome,
                 problem,
             })
         };
         let all = self.life(provider).recover().await?;
-        Ok(all.into_iter().filter_map(settled).collect())
+        let mut all: Vec<_> = all.into_iter().filter_map(settled).collect();
+        let kept = self.keeping(provider).recover().await?;
+        all.extend(kept.into_iter().filter_map(crate::kept::settled));
+        Ok(all)
     }
 }
 
@@ -260,16 +291,23 @@ impl Settled {
     /// One line for a person.
     pub fn text(&self) -> String {
         let id = &self.id;
+        let word = self.kept.unwrap_or("server");
         match (&self.problem, self.outcome) {
-            (Some(why), Settling::KeyLeft) => {
+            (Some(why), Settling::KeyLeft | Settling::Ended) => {
                 format!("{}. {}", why.message.trim_end_matches('.'), why.fix)
             }
             (Some(why), _) => format!(
-                "server {id} was left halfway, and it may still cost money. {}. To fix it: {}",
+                "{word} {id} was left halfway, and it may still cost money. {}. To fix it: {}",
                 why.message.trim_end_matches('.'),
                 why.fix
             ),
-            (None, Settling::HadEnded) => format!("server {id} had ended by itself"),
+            (None, Settling::HadEnded) => format!("{word} {id} had ended by itself"),
+            (None, Settling::PastItsDate) => {
+                format!("{word} {id} was past its date, and is deleted now")
+            }
+            (None, _) if self.kept.is_some() => {
+                format!("{word} {id} is gone, and costs nothing any more")
+            }
             (None, _) => {
                 format!("server {id} was left halfway by an earlier anyrig, and is ended now")
             }

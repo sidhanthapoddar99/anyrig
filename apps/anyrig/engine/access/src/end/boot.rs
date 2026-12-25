@@ -12,7 +12,9 @@ use super::{SCRIPT, moment};
 ///
 /// `bootcmd` comes before the users and the keys, so a server that somebody can log in to has its end. It runs
 /// at each boot, and the script knows a later one by the server's ID.
-pub fn boot(server: &RecordId, keys: &Keys, end: Option<Timestamp>) -> String {
+///
+/// With `is_copy` the disk comes from another server, and the keys that opened that one are taken away first.
+pub fn boot(server: &RecordId, keys: &Keys, end: Option<Timestamp>, is_copy: bool) -> String {
     let mut all = Map::new();
     if let Some(end) = end {
         let [second, words] = moment(end);
@@ -26,6 +28,10 @@ pub fn boot(server: &RecordId, keys: &Keys, end: Option<Timestamp>) -> String {
             &second,
             &words,
         ];
+        all.insert("bootcmd".to_owned(), json!([command]));
+    } else if is_copy {
+        // With a timer the same command takes the old keys away.
+        let command = ["sh", "-c", SCRIPT, "anyrig", "fresh", server.as_str()];
         all.insert("bootcmd".to_owned(), json!([command]));
     }
     all.insert("ssh_deletekeys".to_owned(), json!(true));
@@ -59,7 +65,7 @@ mod tests {
                 .expect("its first line");
             serde_json::from_str(text).expect("JSON")
         };
-        let whole = boot(&server, &keys, Some(end));
+        let whole = boot(&server, &keys, Some(end), false);
         // A provider takes 16 KiB, and a real key is about 400 letters longer than this one.
         assert!(whole.len() < 15 << 10, "{}", whole.len());
         let with_end = read(&whole);
@@ -77,7 +83,7 @@ mod tests {
         assert_eq!(with_end["ssh_keys"]["ed25519_private"], keys.host);
         assert_eq!(with_end["ssh_authorized_keys"], json!([keys.login]));
         assert_eq!(with_end.to_string().matches("secret").count(), 1);
-        let without = read(&boot(&server, &keys, None));
+        let without = read(&boot(&server, &keys, None, false));
         assert_eq!(without.get("bootcmd"), None);
         assert_eq!(without["ssh_keys"], with_end["ssh_keys"]);
     }

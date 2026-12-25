@@ -24,6 +24,7 @@ test.each([
   ["Snapshot", shape],
   ["Computer", shape.computer.shape],
   ["ServerView", shape.servers.element.shape],
+  ["KeptView", shape.kept.element.shape],
   ["RunView", shape.runs.element.shape],
   ["CopyView", shape.copies.element.shape],
   ["Spending", shape.spending.shape],

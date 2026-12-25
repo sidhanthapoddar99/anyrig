@@ -163,61 +163,25 @@ pub(crate) const STORAGE: Section = Section {
             id: "buckets",
             title: "Buckets",
             question: "What is kept at the providers?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "Data and results in S3, Cloud Storage and Blob, in one list. Copy between a bucket, a server and this computer.",
-                ],
-                parts: &[Part::Table {
-                    title: "Buckets",
-                    columns: &["Bucket", "Account", "Region", "Size", "Costs per month"],
-                }],
-            }),
+            state: State::Ready,
         },
         Page {
             id: "snapshots",
             title: "Snapshots",
             question: "Which disks can I bring back?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "A copy of a server's disk. A new server starts from it with everything in place.",
-                ],
-                parts: &[Part::Table {
-                    title: "Snapshots",
-                    columns: &["Snapshot", "Of server", "Made", "Size", "Costs per month"],
-                }],
-            }),
+            state: State::Ready,
         },
         Page {
             id: "images",
             title: "Machine images",
             question: "What can a server start from?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "Images with your tools and warm caches inside, so that work starts in seconds. Only images from your own list are ever used.",
-                ],
-                parts: &[Part::Table {
-                    title: "Images",
-                    columns: &["Image", "Account", "Region", "Made", "Used by"],
-                }],
-            }),
+            state: State::Ready,
         },
         Page {
             id: "registries",
             title: "Registries",
             question: "Where do my containers live?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "The container registries of your accounts, for jobs that run in a container.",
-                ],
-                parts: &[Part::Table {
-                    title: "Registries",
-                    columns: &["Registry", "Account", "Images", "Size"],
-                }],
-            }),
+            state: State::Ready,
         },
         Page {
             id: "build-cache",

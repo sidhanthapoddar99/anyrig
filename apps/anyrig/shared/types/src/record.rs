@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     id::{NodeId, RecordId},
+    kept::{Kept, KeptState},
     money::Usd,
     server::{Account, LATE, Server, ServerState},
 };
@@ -48,6 +49,7 @@ pub enum Body {
     Run(Run),
     Copy(Copy),
     Reservation(Reservation),
+    Kept(Kept),
 }
 
 /// One command run on a server.
@@ -120,6 +122,7 @@ impl Record {
             Body::Run(_) => "run",
             Body::Copy(_) => "copy",
             Body::Reservation(_) => "reservation",
+            Body::Kept(_) => "kept",
         }
     }
 
@@ -130,6 +133,7 @@ impl Record {
             Body::Run(run) => run.ended_at.is_none(),
             Body::Copy(copy) => copy.ended_at.is_none(),
             Body::Reservation(reservation) => reservation.spent.is_none(),
+            Body::Kept(kept) => kept.state != KeptState::Gone,
         }
     }
 
@@ -141,6 +145,13 @@ impl Record {
     pub const fn server(&self) -> Option<&Server> {
         match &self.body {
             Body::Server(server) => Some(server),
+            _ => None,
+        }
+    }
+
+    pub const fn kept(&self) -> Option<&Kept> {
+        match &self.body {
+            Body::Kept(kept) => Some(kept),
             _ => None,
         }
     }

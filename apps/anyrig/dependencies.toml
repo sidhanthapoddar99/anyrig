@@ -44,13 +44,15 @@ anyrig-access = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider
 # crash tests start, extend and end servers on it, and once more on the stand-in for AWS, whose servers end by
 # a timer inside. One test holds a start against what the faces show.
 anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-aws-stand-in", "dev:anyrig-inventory"]
+# What is kept at a provider without a server: buckets, snapshots, images. It counts what the lifecycle has lost
+# against the caps too. It stands above the actions, because both screens and the command line reach it only there.
+anyrig-storage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract"]
 # What a person asks for, around the lifecycle: what was left out, what it would do in numbers and words, what
 # they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
 # providers in, so the engine still names none.
-anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
-# What is kept, run, rented together, billed, offered and used. Each owns its own tables, names no provider and
+anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-storage", "anyrig-provider-contract", "dev:anyrig-fake"]
+# What is run, rented together, billed, offered and used. Each owns its own tables, names no provider and
 # leaves every start and every end to the lifecycle, so that the rules about money stay in one place.
-anyrig-storage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]

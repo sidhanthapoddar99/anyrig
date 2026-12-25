@@ -18,7 +18,9 @@ use crate::{
     extend::{Extended, later},
     find,
     form::{Field, Form, Wrong, read},
-    given, run,
+    given,
+    kept::find::of_project,
+    run,
     start::Rented,
     types::{Offered, sort},
 };
@@ -85,6 +87,8 @@ impl Jobs {
         let provider = (self.0.providers.open)(&login.provider, &login.profile, self.0.home.root());
         let provider = provider.map_err(Wrong::told)?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), config)?;
+        let mut request = request;
+        request.from = of_project(&engine)?.map(|image| image.id);
         run(async {
             let life = engine.life(&*provider);
             let quote = match life.quote(&request).await {

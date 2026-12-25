@@ -132,6 +132,22 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
         .when(App::can_end),
         key(
             &[Page],
+            "e",
+            "keep longer",
+            "keep the selected bucket, snapshot or image longer",
+            &[(Char('e'), Act::Longer)],
+        )
+        .when(App::can_keep),
+        key(
+            &[Page],
+            "x",
+            "delete",
+            "delete the selected bucket, snapshot or image",
+            &[(Char('x'), Act::End)],
+        )
+        .when(App::can_keep),
+        key(
+            &[Page],
             "Space",
             "pick",
             "pick servers one by one, to end them together",
@@ -303,6 +319,12 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
             .when(|app| matches!(&app.dialog, Some(Dialog::Longer(it)) if it.ready().is_some())),
         key(&[Input], "Enter", "end now", "", &[(Enter, Act::Keep)])
             .when(|app| matches!(&app.dialog, Some(Dialog::Ending(it)) if Ending::is_meant(it))),
+        key(&[Input], "Enter", "delete now", "", &[(Enter, Act::Keep)]).when(
+            |app| matches!(&app.dialog, Some(Dialog::Kept(it)) if it.deletes && it.is_ready()),
+        ),
+        key(&[Input], "Enter", "go on", "", &[(Enter, Act::Keep)]).when(
+            |app| matches!(&app.dialog, Some(Dialog::Kept(it)) if !it.deletes && it.is_ready()),
+        ),
         key(&[Input], "Esc", "leave it", "", &[(Esc, Act::Leave)]),
         key(
             &[Choice, Lookup],
@@ -350,6 +372,8 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
             .when(|app| matches!(app.dialog, Some(Dialog::Sure(_)))),
         key(&[Question], "y", "yes, let it run longer", "", YES)
             .when(|app| matches!(app.dialog, Some(Dialog::Longer(_)))),
+        key(&[Question], "y", "yes, keep it longer", "", YES)
+            .when(|app| matches!(app.dialog, Some(Dialog::Kept(_)))),
         key(&[Question], "y", "yes, stop it", "", YES)
             .when(|app| matches!(app.dialog, Some(Dialog::Stop { .. }))),
         key(&[Question], "y", "yes, leave", "", YES)

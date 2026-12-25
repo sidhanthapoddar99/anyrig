@@ -16,6 +16,8 @@ import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
+import { Buckets, MachineImages, Snapshots } from "@/modules/storage";
+import { Registries } from "@/modules/storage/registries";
 import { ThisComputer } from "@/modules/this-computer";
 import { Types } from "@/modules/types";
 
@@ -27,6 +29,10 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/all": OnTheAccounts,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
+  "storage/buckets": Buckets,
+  "storage/snapshots": Snapshots,
+  "storage/images": MachineImages,
+  "storage/registries": Registries,
   "spending/cost": Cost,
   "spending/limits": Limits,
   "catalog/types": Types,

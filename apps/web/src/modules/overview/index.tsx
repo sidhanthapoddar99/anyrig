@@ -10,7 +10,9 @@ import { Unread } from "@/components/unread";
 import { buttonLook } from "@/components/ui/button";
 import type { Job } from "@/lib/api";
 import { useJobs, useSnapshot } from "@/lib/hooks/use-snapshot";
+import { money } from "@/lib/money";
 import type { PageProps } from "@/lib/page-props";
+import { count } from "@/lib/utils";
 import { FirstSteps } from "./components/first-steps";
 import { Numbers } from "./components/numbers";
 
@@ -34,12 +36,13 @@ const More = ({ to }: { to: string }) => (
 
 /** What runs, what it costs and what needs a person. A new computer sees the first steps instead. */
 export function Overview({ page }: PageProps) {
-  const { servers, open_servers, runs, spending, problems, computer } = useSnapshot();
+  const { servers, open_servers, kept, runs, spending, problems, computer } = useSnapshot();
+  const stays = kept.filter((one) => one.open);
   const failed = useJobs().filter((job) => job.state === "failed");
   const needsNobody = problems.length === 0 && failed.length === 0;
   const open = servers.filter((server) => server.open);
   // A record that cannot be read proves that something has run here.
-  const isNew = servers.length === 0 && open_servers === 0 && !spending.at_least;
+  const isNew = servers.length === 0 && open_servers === 0 && kept.length === 0 && !spending.at_least;
   return (
     <Page title={page.title} question={page.question} width="overview">
       {!needsNobody && (
@@ -62,6 +65,15 @@ export function Overview({ page }: PageProps) {
       ) : (
         <>
           <Numbers />
+          {stays.length > 0 && (
+            <p className="text-fg-2">
+              Kept without a server: {count(stays.length, "bucket, snapshot or image", "buckets, snapshots and images")},{" "}
+              {money(spending.kept_per_month)} a month.{" "}
+              <PageLink to={`/storage/${stays[0]?.what ?? "bucket"}s`} className="text-fg-1 underline underline-offset-2">
+                See them
+              </PageLink>
+            </p>
+          )}
           {needsNobody && (
             <p className="flex items-center gap-2 text-fg-2">
               <CircleCheck className="size-4 text-good" aria-hidden />

@@ -4,7 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::money::Usd;
+use crate::{id::RecordId, money::Usd};
 
 /// How long a server may take for a step, such as shutting down after its end. Every step gives up sooner,
 /// so a server that takes longer has nobody at work on it.
@@ -84,4 +84,7 @@ pub struct Server {
     pub gone_at: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<RequestKey>,
+    /// The record of the image or snapshot that it started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<RecordId>,
 }

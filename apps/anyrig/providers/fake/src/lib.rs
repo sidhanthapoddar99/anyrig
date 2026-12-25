@@ -6,10 +6,15 @@
 //!
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
+mod by_hand;
 mod cloud;
+mod disk;
 mod doors;
 mod inside;
+mod keeping;
+mod links;
 mod provider;
+mod registry;
 mod trouble;
 mod types;
 
@@ -23,6 +28,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
 pub use doors::{Doors, PROMPT};
+pub use links::Links;
 pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
@@ -33,6 +39,10 @@ pub const TYPE: &str = "t3.small";
 pub const PRICE: Usd = Usd::from_micros(360_000);
 /// What a disk alone costs for an hour, once its server has ended and left it.
 pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
+/// What a GiB costs in a month in a bucket, a snapshot or an image.
+pub const KEPT_PRICE: Usd = Usd::from_micros(50_000);
+/// The password of its container registry. A test looks for it wherever it must not be.
+pub const REGISTRY_PASSWORD: &str = "fake-registry-password";
 
 const FILE: &str = "fake-cloud.json";
 
@@ -187,6 +197,7 @@ impl Fake {
     /// Deletions that hung go through now.
     pub fn finish_deletions(&self) {
         self.with(Cloud::finish_deletions);
+        self.with(Cloud::finish_kept_deletions);
     }
 
     /// Somebody switches off the timer inside the server, so nothing ends it any more.
@@ -266,12 +277,15 @@ impl Fake {
 
     /// What everything anyrig started has cost until now.
     pub fn bill(&self) -> Usd {
-        self.with(|cloud| cloud.bill(None))
+        self.with(|cloud| cloud.bill(None).checked_add(cloud.kept_bill(None)))
+            .expect("a small sum")
     }
 
     /// The same for the servers of one project.
     pub fn bill_of(&self, project: &str) -> Usd {
-        self.with(|cloud| cloud.bill(Some(project)))
+        let of = Some(project);
+        self.with(|cloud| cloud.bill(of).checked_add(cloud.kept_bill(of)))
+            .expect("a small sum")
     }
 
     /// How often anyrig asked for a start.

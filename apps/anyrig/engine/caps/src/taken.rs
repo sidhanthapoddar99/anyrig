@@ -12,7 +12,7 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{Book, Money, may_count, sum};
+use crate::{Ahead, Book, Money, may_count, sum};
 
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
@@ -44,6 +44,9 @@ pub struct Taken {
     /// Set aside for the open servers and not spent yet. It counts whole, also the part that falls after
     /// the month, because a start has to find room for all of it.
     pub reserved: Usd,
+    /// The part of `reserved` for what is kept without a server. It counts a day ahead in a cap of a day, and
+    /// until the month's end in the other, because it bills on and nothing ends it by itself.
+    pub kept: Usd,
     /// Why more may be taken than the two sums say.
     pub doubt: Option<Doubt>,
 }
@@ -108,11 +111,15 @@ impl Taken {
     fn passed(&self, file: &str, (cap, left): (Usd, Usd), adds: Usd) -> Refusal {
         let (named, key) = (self.named(cap), self.key());
         let (used, reserved) = (self.used, self.reserved);
+        let kept = match self.kept {
+            Usd::ZERO => String::new(),
+            kept => format!(", {kept} of it for what is kept"),
+        };
         Refusal::new(
             Cause::CapReached,
             format!(
                 "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is set \
-                 aside for servers that still run"
+                 aside for servers that still run{kept}"
             ),
             format!(
                 "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise {key} \
@@ -168,6 +175,16 @@ impl Book<'_> {
             Whose::Account(account) => (account, None),
             Whose::Project(name) => (None, Some(name)),
         };
+        let kept = || {
+            self.kept.iter().filter(|one| match whose {
+                Whose::Account(None) => true,
+                Whose::Account(account) => one.account == account,
+                Whose::Project(name) => one.record.project.as_deref() == Some(name),
+            })
+        };
+        let kept_cost = kept().map(|one| one.since(from));
+        let kept_cost = kept_cost.collect::<Result<Vec<_>, _>>()?;
+        let ahead = sum(kept().map(|one| one.ahead().under(span)))?;
         let mut damaged = self.damaged.iter().filter(|one| may_count(one, from));
         Ok(Taken {
             account: account.map(ToOwned::to_owned),
@@ -176,12 +193,15 @@ impl Book<'_> {
             cap,
             used: sum(its()
                 .filter_map(|one| one.cost)
-                .map(|cost| cost.since(from)))?,
-            reserved: sum(its().filter_map(|one| one.still_reserved))?,
+                .map(|cost| cost.since(from))
+                .chain(kept_cost))?,
+            reserved: sum(its().filter_map(|one| one.still_reserved).chain([ahead]))?,
+            kept: ahead,
             doubt: damaged
                 .next()
                 .map(Doubt::by_record)
                 .or_else(|| self.lost.first().map(Doubt::by_proof))
+                .or_else(|| self.lost_kept.first().map(Doubt::by_kept_proof))
                 .or_else(|| its().find_map(|one| Doubt::by_server(one, from))),
         })
     }
@@ -219,6 +239,20 @@ impl Book<'_> {
     /// them could be passed, or when nobody can tell. What it finds is true only inside the change that then
     /// sets the money aside.
     pub fn check(&self, record: &Record, adds: Usd) -> Result<Vec<Room>, Refusal> {
+        self.check_each(record, |_| adds)
+    }
+
+    /// The same for something that is kept. A cap of a day has to hold what it costs in a day, and one of a month
+    /// what it costs until the month ends.
+    pub fn check_kept(&self, record: &Record, adds: Ahead) -> Result<Vec<Room>, Refusal> {
+        self.check_each(record, |span| adds.under(span))
+    }
+
+    fn check_each(
+        &self,
+        record: &Record,
+        adds: impl Fn(Span) -> Usd,
+    ) -> Result<Vec<Room>, Refusal> {
         let (provider, profile) = (&record.account.provider, &record.account.profile);
         let (name, _) = self
             .config
@@ -246,20 +280,20 @@ impl Book<'_> {
             .iter()
             .filter_map(|(row, cap)| Some((*row, *cap, row.left()?)))
             .collect();
-        let passed = rooms.iter().filter(|(_, _, left)| adds > *left);
+        let passed = rooms.iter().filter(|(row, _, left)| adds(row.span) > *left);
         if let Some((row, cap, left)) = passed.min_by_key(|(_, _, left)| *left) {
             let file = match (&row.project, &self.config.project) {
                 (Some(_), Some(project)) => project.file.as_str(),
                 _ => CONFIG,
             };
-            return Err(row.passed(file, (*cap, *left), adds));
+            return Err(row.passed(file, (*cap, *left), adds(row.span)));
         }
         let room = |(row, cap, left): (&Taken, Usd, Usd)| Room {
             account: row.account.clone(),
             project: row.project.clone(),
             span: row.span,
             cap,
-            left: left.less(adds),
+            left: left.less(adds(row.span)),
         };
         Ok(rooms.into_iter().map(room).collect())
     }
@@ -270,6 +304,10 @@ impl Doubt {
         let id = &one.id;
         let fix = if one.is_newer {
             "Update anyrig, and it can be read again: anyrig update".to_owned()
+        } else if one.open && one.is_kept() {
+            format!(
+                "Delete what it stands for: anyrig snapshot rm {id}, which takes any of these IDs"
+            )
         } else if one.open {
             format!("End its server first: anyrig down {id}")
         } else {
@@ -290,6 +328,17 @@ impl Doubt {
                 "anyrig started server {id} here, and the database knows nothing about it"
             ),
             fix: format!("End that server first: anyrig down {id}"),
+        }
+    }
+
+    fn by_kept_proof(id: &RecordId) -> Self {
+        Self {
+            cause: Cause::RecordDamaged,
+            why: format!(
+                "anyrig made something with the ID {id} here that is kept at a provider, and the database knows \
+                 nothing about it"
+            ),
+            fix: "See what it is, and how to delete it: anyrig status".to_owned(),
         }
     }
 

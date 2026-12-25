@@ -21,6 +21,19 @@ pub enum Operation {
     MarkProved,
     End,
     IsGone,
+    /// The making of a bucket, a snapshot or an image.
+    Keep,
+    /// The list of them, or of the files in a bucket.
+    LookKept,
+    DeleteKept,
+    KeptIsGone,
+    KeptPrice,
+    IsPrivate,
+    DeleteObject,
+    DeleteAfter,
+    /// The addresses that open a file, and copies in pieces.
+    Link,
+    Registry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +60,18 @@ pub enum Trouble {
     Silent,
     /// A start happens, and the server never gets an address.
     NoAddress,
+    /// A bucket is made, and everybody can read it.
+    OpenToAll,
+    /// A snapshot or an image is made, and the provider works on it for this many minutes.
+    ReadyLate {
+        minutes: u32,
+    },
+    /// A snapshot or an image is made, and the provider gives up on it. It never gets ready, and it bills.
+    GivesUp,
+    /// The price list does not name what is asked for.
+    NoPrice,
+    /// The address opens nothing any more when it is used.
+    RunsOut,
     /// An end is accepted and never finishes, until the test says so.
     Hangs,
     /// The provider takes the question and never says a word.
@@ -74,6 +99,11 @@ impl Trouble {
             | Self::AnotherHostKey
             | Self::Silent
             | Self::NoAddress
+            | Self::OpenToAll
+            | Self::ReadyLate { .. }
+            | Self::GivesUp
+            | Self::NoPrice
+            | Self::RunsOut
             | Self::Hangs
             | Self::NeverAnswers => {
                 return None;

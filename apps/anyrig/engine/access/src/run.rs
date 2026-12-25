@@ -21,7 +21,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Access, Host,
+    Access, Container, Host,
     copy::{Stands, from_the_last, place},
     script::{self, ALL_GONE},
     session::{Closed, Event, Failed, Session, Sink},
@@ -32,12 +32,15 @@ use crate::{
 const NAME: usize = 60;
 
 /// What to run.
+#[derive(Clone, Copy)]
 pub struct Wanted<'w> {
     /// The program and its arguments. They arrive byte for byte.
     pub command: &'w [OsString],
     /// The folder on the server. Without one it is the folder of the last push, and the user's home there only
     /// when nothing was ever pushed. One without `/` or `~` in front begins in that same folder.
     pub folder: Option<&'w OsStr>,
+    /// The container that it runs in. `Host::run_in` puts it here.
+    pub container: Option<&'w Container>,
 }
 
 /// The caller's own ends of the three streams. What the command prints is kept here with and without them.
@@ -154,6 +157,10 @@ impl Host<'_> {
         id: &RecordId,
     ) -> Result<(Session, Option<OsString>), Refusal> {
         let mut has_waited_in_vain = false;
+        let inside = wanted
+            .container
+            .map(|container| container.words(wanted.command));
+        let command = inside.as_deref().unwrap_or(wanted.command);
         loop {
             let last = self.last_folder()?;
             let (folder, busy) = match wanted.folder {
@@ -168,7 +175,7 @@ impl Host<'_> {
             let places = places.as_ref().map_or(&[][..], |both| &both[..]);
             let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
             let secret = secret.concat();
-            let script = script::run(&secret, id, wanted.command, folder.as_deref(), places)?;
+            let script = script::run(&secret, id, command, folder.as_deref(), places)?;
             match access.begin(&secret, &script).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
@@ -202,6 +209,10 @@ impl Host<'_> {
                 "Give it behind two dashes, such as: anyrig exec demo -- uname -a",
             ));
         }
+        let command = match wanted.container {
+            Some(container) => container.text(command),
+            None => command,
+        };
         let now = self.clock.now();
         Ok(Record {
             version: RECORD_VERSION,

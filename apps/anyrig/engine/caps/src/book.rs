@@ -13,7 +13,7 @@ use anyrig_types::{
 };
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{cost::Cost, month_start};
+use crate::{cost::Cost, kept::KeptMoney, month_start};
 
 /// What one server costs, and what is set aside for it.
 #[derive(Clone, Copy, Debug)]
@@ -71,8 +71,11 @@ impl<'a> Money<'a> {
 #[derive(Clone, Debug)]
 pub struct Book<'a> {
     pub servers: Vec<Money<'a>>,
+    /// Every bucket, snapshot and image, open and gone.
+    pub kept: Vec<KeptMoney<'a>>,
     pub(crate) damaged: &'a [Damaged],
     pub(crate) lost: &'a [RecordId],
+    pub(crate) lost_kept: &'a [RecordId],
     pub(crate) config: &'a Config,
     pub(crate) now: Timestamp,
     pub(crate) month: Timestamp,
@@ -99,14 +102,30 @@ impl<'a> Book<'a> {
                 Some(Money::of(record, server, reservation, config, now))
             })
             .collect();
+        let kept = records.sound.iter().map(|record| {
+            let sizes = records.sizes.get(&record.id).map_or(&[][..], Vec::as_slice);
+            KeptMoney::of(record, sizes, config, now, zone)
+        });
         Ok(Self {
             servers,
+            kept: kept
+                .filter_map(Result::transpose)
+                .collect::<Result<_, _>>()?,
             damaged: &records.damaged,
             lost,
+            lost_kept: &[],
             config,
             now,
             month: month_start(now, zone)?,
         })
+    }
+
+    /// The same, and it knows of the buckets, snapshots and images that have a proof in the home and no record.
+    /// Each of them hides a cost, as a lost server does.
+    #[must_use]
+    pub fn and_lost_kept(mut self, lost: &'a [RecordId]) -> Self {
+        self.lost_kept = lost;
+        self
     }
 
     pub fn server(&self, id: &RecordId) -> Option<&Money<'a>> {

@@ -42,6 +42,8 @@ pub(crate) struct Listed {
     /// How many may still cost money on this computer, whatever was asked for. When it is more than all the
     /// servers, some cannot be read, and `problems` says which.
     pub(crate) open_servers: usize,
+    /// What is kept without a server and what it costs in a month. Nothing when nothing is kept.
+    pub(crate) kept: Option<String>,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
     /// With `--all`, what each account holds as its provider says, whoever started it.
@@ -53,13 +55,15 @@ pub(crate) struct Listed {
 
 pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
     let filter = ps.filter.checked()?;
+    let snapshot = super::inventory()?.read()?;
+    let kept = snapshot.kept_text();
     let Snapshot {
         read_at,
         mut servers,
         open_servers,
         problems,
         ..
-    } = super::inventory()?.read()?;
+    } = snapshot;
     servers.retain(|server| server.open);
     let all = servers.len();
     servers.retain(|server| filter.takes(server));
@@ -74,6 +78,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         read_at,
         servers,
         open_servers,
+        kept,
         problems,
     })
 }
@@ -121,6 +126,9 @@ impl Answer for Listed {
             unreadable,
             "Open servers whose records cannot be read, named below",
         );
+        if let Some(kept) = &self.kept {
+            text += &format!("\nKept without a server: {kept}.\n");
+        }
         if let Some(all) = &self.everything {
             text += &everything::text(all, self.read_at);
         }

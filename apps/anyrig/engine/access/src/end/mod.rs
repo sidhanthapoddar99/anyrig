@@ -46,6 +46,24 @@ impl Access {
         self.end_step(&["move", &second, &words]).await.map(drop)
     }
 
+    /// Moves the end to a place that no copy of the disk takes along, and writes everything in memory to the disk.
+    /// The server has an end at every moment. [`Access::show_own_end`] puts it back.
+    pub async fn hide_own_end(&self, end: Timestamp) -> Result<(), Refusal> {
+        let [second, words] = moment(end);
+        self.end_step(&["hide", &second, &words]).await.map(drop)
+    }
+
+    /// Puts the end back onto the disk. It changes nothing on a server whose end was never hidden.
+    pub async fn show_own_end(&self, end: Timestamp) -> Result<(), Refusal> {
+        let [second, words] = moment(end);
+        self.end_step(&["show", &second, &words]).await.map(drop)
+    }
+
+    /// Writes everything that the system still holds in memory to the disk.
+    pub async fn write_disk(&self) -> Result<(), Refusal> {
+        self.end_step(&["sync"]).await.map(drop)
+    }
+
     async fn look_at_end(&self) -> Result<Look, Refusal> {
         let said = self.end_step(&["look"]).await?;
         Look::read(&said).ok_or_else(|| not_proved("what it says about its timer cannot be read"))

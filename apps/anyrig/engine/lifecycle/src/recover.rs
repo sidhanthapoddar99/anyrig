@@ -63,7 +63,8 @@ impl Lifecycle<'_> {
                 outcome,
             });
         }
-        for damaged in records.damaged {
+        // What is kept without a server has a recovery of its own, and never ends like one.
+        for damaged in records.damaged.into_iter().filter(|one| !one.is_kept()) {
             let refusal = Refusal::new(
                 Cause::RecordDamaged,
                 format!("Record {} cannot be read: {}", damaged.id, damaged.why),

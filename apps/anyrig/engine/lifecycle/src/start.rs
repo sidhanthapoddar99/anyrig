@@ -52,6 +52,9 @@ impl Lifecycle<'_> {
             let price = self.price(request).await?;
             let account_id = self.provider.account_id().await?;
             let record = self.plan(request, account_id, price)?;
+            // Before any money is set aside, because a wrong account would only show at the provider.
+            self.source(&record)?;
+            self.is_still_ours(&record).await?;
             let path = self.home.lock(record.id.as_str());
             let lock = self.lock(record.id.as_str())?;
             let first = if stop.is_asked() {
@@ -190,6 +193,13 @@ impl Lifecycle<'_> {
         proof: &Proof,
         keys: Keys,
     ) -> Result<Machine, Refusal> {
+        let from = match self.source(record) {
+            Ok(from) => from,
+            Err(why) => {
+                self.close_unasked(record).await?;
+                return Err(why);
+            }
+        };
         let (tag, project) = (record.id.clone(), record.project.clone());
         let server = server_mut(record)?;
         let order = Order {
@@ -205,9 +215,14 @@ impl Lifecycle<'_> {
                 &keys,
                 (self.provider.abilities().own_end == OwnEnd::ByTimerInside)
                     .then_some(server.reserved_end),
+                from.is_some(),
             ),
             keys,
-            wishes: anyrig_provider_contract::Wishes::default(),
+            wishes: anyrig_provider_contract::Wishes {
+                disk_gib: from.as_ref().and_then(|from| from.disk_gib),
+                image: from.map(|from| from.id),
+                ..anyrig_provider_contract::Wishes::default()
+            },
         };
         let failure = match self.provider.start(&order).await {
             Ok(machine) => return Ok(machine),

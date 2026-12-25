@@ -6,8 +6,9 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    bucket::Bucket, down::Down, exec::Exec, extend::Extend, history::History, image::Image, ps::Ps,
+    pull::Pull, push::Push, registry::Command as Registry, snapshot::Snapshot, ssh::Ssh,
+    status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -52,6 +53,18 @@ pub(crate) enum Command {
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
+    /// Keep files in buckets of your own accounts, and copy them to servers and back
+    #[command(subcommand)]
+    Bucket(Bucket),
+    /// Keep the disk of a server, to go on from it later
+    #[command(subcommand)]
+    Snapshot(Snapshot),
+    /// Build disks with your tools on them, so that a start needs no setup
+    #[command(subcommand)]
+    Image(Image),
+    /// See what the container images of your accounts take up
+    #[command(subcommand)]
+    Registry(Registry),
     /// Look at the settings
     Config {
         #[command(subcommand)]

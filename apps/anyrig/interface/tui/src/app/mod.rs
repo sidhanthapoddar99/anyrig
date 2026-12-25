@@ -259,6 +259,7 @@ impl App {
             Some(Dialog::Sure(sure)) => of(sure.stage, Place::Question),
             Some(Dialog::Longer(longer)) => of(longer.stage, Place::Input),
             Some(Dialog::Ending(ending)) => of(ending.stage, Place::Input),
+            Some(Dialog::Kept(its)) => of(its.stage, Place::Input),
             Some(Dialog::Choose(choose)) if choose.typed.is_some() => Place::Lookup,
             Some(Dialog::Choose(_)) => Place::Choice,
             Some(Dialog::Edit(edit)) => match (edit.stage, &edit.what) {

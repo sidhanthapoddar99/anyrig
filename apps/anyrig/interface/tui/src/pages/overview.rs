@@ -23,12 +23,20 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
     // A record that cannot be read proves that something has run here.
     let is_new = snapshot.servers.is_empty()
         && snapshot.open_servers == 0
+        && snapshot.kept.is_empty()
         && !snapshot.spending.at_least
         && snapshot.accounts.is_empty()
         && snapshot.own_servers.is_empty();
     if is_new && super::config_error(cx).is_none() {
         blocks.push(first_steps(cx));
         return View::of(blocks);
+    }
+    if let Some(kept) = snapshot.kept_text() {
+        let words = format!("Kept without a server: {kept}. Press 4 to see it.");
+        blocks.push(Block::Boxed(Boxed::new(
+            "",
+            vec![Item::Words(words, Role::Text)],
+        )));
     }
     blocks.push(Block::Table(servers::open(cx)));
     blocks.push(Block::Pair(Box::new([

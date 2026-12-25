@@ -136,7 +136,7 @@ async fn another_server_at_the_address_is_never_used() {
         region: server.region.clone(),
         capacity: server.capacity,
         end: server.reserved_end,
-        boot: boot(&stranger, &keys, None),
+        boot: boot(&stranger, &keys, None, false),
         keys,
         wishes: anyrig_provider_contract::Wishes::default(),
     };

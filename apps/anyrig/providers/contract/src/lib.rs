@@ -19,8 +19,8 @@ pub use direct::{Direct, Entry, Out, Sink};
 pub use failure::{Failure, FailureKind};
 pub use market::{Beside, Market, Notice, PricePoint, Quota, Region, Reservation};
 pub use storage::{
-    Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
-    RegistryLogin, Way,
+    Bucket, Buckets, ContainerImage, Content, Images, Kept, KeptKind, Label, Link, Object, Page,
+    Registry, RegistryLogin, Way,
 };
 
 /// How a server of this provider ends when nobody does anything more.

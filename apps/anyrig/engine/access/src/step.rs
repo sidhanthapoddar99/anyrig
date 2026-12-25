@@ -33,7 +33,7 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    fn new(most: usize) -> Self {
+    pub(crate) fn new(most: usize) -> Self {
         Self {
             text: Arc::default(),
             most,

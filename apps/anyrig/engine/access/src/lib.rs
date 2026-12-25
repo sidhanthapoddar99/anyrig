@@ -13,7 +13,9 @@
 //! - What the command printed, its code and a broken connection are told apart by marks that the server
 //!   sends, never by a guess from `ssh`'s own code.
 
+mod carry;
 mod connection;
+mod container;
 mod copy;
 mod end;
 mod host;
@@ -33,6 +35,8 @@ use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
 
+pub use carry::{Carrier, Errand, Found, Listing, Moved, may_be_copied};
+pub use container::{Container, Pass};
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };

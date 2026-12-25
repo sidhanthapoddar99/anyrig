@@ -45,6 +45,8 @@ pub struct Wanted {
     pub description: Option<String>,
     pub project: Option<String>,
     pub labels: Vec<(String, String)>,
+    /// The image or snapshot that it starts from.
+    pub from: Option<RecordId>,
 }
 
 /// A server that a start gave, or would give.
@@ -196,6 +198,7 @@ impl Wanted {
                 .unwrap_or(SignedDuration::from_hours(hours.into())),
             max_usd: self.max_usd,
             key: self.key.clone(),
+            from: self.from.clone(),
         };
         Ok((name, request))
     }

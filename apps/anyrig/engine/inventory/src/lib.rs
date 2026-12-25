@@ -2,6 +2,7 @@
 //! of anyrig. It asks no provider and changes no record.
 
 mod damaged;
+mod kept;
 mod limits;
 mod lost;
 mod problems;
@@ -12,7 +13,7 @@ pub mod view;
 use std::{collections::BTreeMap, path::PathBuf};
 
 use anyrig_base::{clock::Clock, home::Home, node::Node, proof::Proof};
-use anyrig_caps::{Book, Cost, Money, sum};
+use anyrig_caps::{Book, Cost, KeptMoney, Money, sum};
 use anyrig_config::{Config, FIELDS, Place};
 use anyrig_store::{Damaged, Store};
 use anyrig_types::{
@@ -91,8 +92,10 @@ impl Inventory {
         let now = self.clock.now();
         let node = Node::load(&self.home)?;
         let proofs = self.home.proofs()?;
+        let kept_proofs = self.home.kept_proofs()?;
         let records = Store::open(&self.home)?.list(false)?;
         let mut lost = Lost::among(proofs, &records, &self.home);
+        let (lost_kept, lost_problems) = kept::lost(kept_proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
         let mut config =
             Config::read(&self.home.config(), &self.provider_names()).unwrap_or_else(|e| {
@@ -123,12 +126,19 @@ impl Inventory {
             );
         }
         problems.append(&mut lost.problems);
+        problems.extend(lost_problems);
         problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
+        problems.extend(
+            records
+                .sound
+                .iter()
+                .filter_map(|record| kept::problem(record, now)),
+        );
         let zone = (self.zone)();
         let calendar = Calendar::at(now, zone.clone())?;
         problems.extend(damaged::problems(&records.damaged, calendar.oldest));
 
-        let book = Book::open(&records, &lost.ids, &config, now, &zone)?;
+        let book = Book::open(&records, &lost.ids, &config, now, &zone)?.and_lost_kept(&lost_kept);
         let mut costs: Vec<_> = book
             .servers
             .iter()
@@ -143,8 +153,14 @@ impl Inventory {
             .map(|(server, _)| (server.id.clone(), server.name.clone()))
             .collect();
         let damaged = &records.damaged;
-        let spending = add_up(&costs, &calendar, damaged)?;
-        let is_lost = !lost.ids.is_empty();
+        let spending = add_up(&costs, &book.kept, &calendar, damaged)?;
+        let is_lost = !lost.ids.is_empty() || !lost_kept.is_empty();
+        let mut kept: Vec<_> = book
+            .kept
+            .iter()
+            .map(|money| kept::view(money, now))
+            .collect();
+        kept::sort(&mut kept);
         Ok(Snapshot {
             read_at: now,
             computer: Computer {
@@ -161,6 +177,7 @@ impl Inventory {
             },
             runs: runs(&records.sound, &names, &self.home),
             copies: copies(&records.sound, &names),
+            kept,
             spending: Spending {
                 at_least: spending.at_least || is_lost,
                 open_at_least: spending.open_at_least || is_lost,
@@ -168,7 +185,14 @@ impl Inventory {
             },
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
             providers: self.program.providers.clone(),
-            accounts: accounts(&config, &costs, &calendar, damaged, &lost.proofs)?,
+            accounts: accounts(
+                &config,
+                &costs,
+                &book.kept,
+                &calendar,
+                damaged,
+                &lost.proofs,
+            )?,
             own_servers: own_servers(&config),
             settings: self.settings(&config),
             project: config.project,
@@ -302,6 +326,7 @@ fn copies(records: &[Record], names: &BTreeMap<RecordId, String>) -> Vec<CopyVie
 fn accounts(
     config: &Config,
     costs: &[(ServerView, Option<Cost>)],
+    kept: &[KeptMoney<'_>],
     calendar: &Calendar,
     damaged: &[Damaged],
     lost: &[Proof],
@@ -316,9 +341,13 @@ fn accounts(
                     .filter(|(server, _)| server.account.as_ref() == Some(name))
             };
             let since = |from| {
+                let kept = kept.iter().filter(|one| one.account == Some(name));
+                let kept = kept.map(|one| one.between(from, calendar.end));
+                let kept = kept.collect::<Result<Vec<_>, _>>()?;
                 sum(its()
                     .filter_map(|(_, cost)| cost.as_ref())
-                    .map(|cost| cost.between(from, calendar.end)))
+                    .map(|cost| cost.between(from, calendar.end))
+                    .chain(kept))
             };
             Ok(AccountView {
                 name: name.clone(),

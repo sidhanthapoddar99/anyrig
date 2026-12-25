@@ -34,6 +34,7 @@ async fn words_arrive_exactly_as_given() {
     let wanted = Wanted {
         command: &words,
         folder: None,
+        container: None,
     };
     let ran = rig
         .host()

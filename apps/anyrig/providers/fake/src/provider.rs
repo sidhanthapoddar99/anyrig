@@ -1,7 +1,8 @@
 //! The fake cloud behind the interface that every provider fills in.
 
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Buckets, Failure, FailureKind, Images, Machine, Offer, Order, OwnEnd,
+    Provider, Registry, Seen,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -16,7 +17,7 @@ use crate::{
 
 impl Fake {
     /// Runs one call, with whatever trouble waits for it.
-    async fn call<T>(
+    pub(crate) async fn call<T>(
         &self,
         on: Operation,
         act: impl FnOnce(&mut Cloud, Option<Trouble>) -> T + Send,
@@ -109,10 +110,11 @@ impl Provider for Fake {
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
+        let beside = self.beside();
         self.call(Operation::Start, |cloud, trouble| {
-            cloud.start(order, trouble)
+            cloud.start(order, &beside, trouble)
         })
-        .await
+        .await?
     }
 
     async fn find(&self, tag: &RecordId, _region: &str) -> Result<Vec<Machine>, Failure> {
@@ -167,5 +169,17 @@ impl Provider for Fake {
     ) -> Result<bool, Failure> {
         self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, parts))
             .await
+    }
+
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        Some(self)
+    }
+
+    fn images(&self) -> Option<&dyn Images> {
+        Some(self)
+    }
+
+    fn registry(&self) -> Option<&dyn Registry> {
+        Some(self)
     }
 }

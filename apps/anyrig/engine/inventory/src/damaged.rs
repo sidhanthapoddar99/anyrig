@@ -42,7 +42,19 @@ fn still_open(one: &Damaged) -> Refusal {
         .provider_id
         .clone()
         .unwrap_or_else(|| format!("anyrig-{id}"));
-    let (message, fix) = if one.may_be_a_server() {
+    let (message, fix) = if one.is_kept() {
+        (
+            format!(
+                "The record {id} of a bucket, snapshot or image at {provider} cannot be read: {why}. It may still \
+                 cost money"
+            ),
+            // Any of the three commands takes the ID, because the proof says what it is.
+            format!(
+                "Delete it: anyrig snapshot rm {id}. If that fails, look for the tag {id} in the provider's own \
+                 console"
+            ),
+        )
+    } else if one.may_be_a_server() {
         (
             format!(
                 "The record of server {there} at {provider} cannot be read: {why}. The server may still \

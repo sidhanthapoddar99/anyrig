@@ -222,6 +222,7 @@ impl Form {
             description: read(Field::Description, &self.description, given::word)?,
             project: read(Field::Project, &self.project, given::word)?,
             labels: labels.collect::<Result<_, _>>()?,
+            from: None,
         })
     }
 }

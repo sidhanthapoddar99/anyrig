@@ -98,6 +98,11 @@ impl App {
 
     /// A key that begins something. Nothing starts, extends or ends here: each opens a box first.
     pub(in crate::app) fn begin(&mut self, act: Act) -> Vec<Effect> {
+        if matches!(act, Act::Longer | Act::End)
+            && let Some(effects) = self.begin_kept(act)
+        {
+            return effects;
+        }
         match act {
             Act::Fill if self.can_start() => self.ask_for_the_start(),
             Act::Fill => return self.fill(),

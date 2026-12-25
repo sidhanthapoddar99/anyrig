@@ -85,6 +85,10 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::History(history)) => told(commands::history::run(&history, output), output),
         Some(Command::Status(status)) => told(commands::status::run(&status, output), output),
         Some(Command::Types(types)) => told(commands::types::run(&types, output), output),
+        Some(Command::Bucket(bucket)) => told(commands::bucket::run(&bucket, output), output),
+        Some(Command::Snapshot(its)) => told(commands::snapshot::run(&its, output), output),
+        Some(Command::Image(image)) => told(commands::image::run(&image, output), output),
+        Some(Command::Registry(its)) => told(commands::registry::run(&its, output), output),
         Some(Command::Config {
             command: ConfigCommand::Show,
         }) => told(commands::config::show(output), output),

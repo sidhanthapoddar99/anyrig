@@ -13,6 +13,7 @@ export {
   stopJob,
 } from "./actions";
 export { asServiceError, type Refusal, ServiceError } from "./client";
+export { doKept, type KeptAct, type KeptQuote, quoteKept, type Registry, registries } from "./kept";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {
   type Asked,
@@ -35,6 +36,7 @@ export {
   changeSetting,
   type Copy,
   type Field,
+  type Kept,
   type Limit,
   type Problem,
   type Project,

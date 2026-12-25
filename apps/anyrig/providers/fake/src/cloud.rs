@@ -1,13 +1,20 @@
 //! What the fake cloud holds, and what others do in it.
 
-use anyrig_provider_contract::{Failure, Machine, Order};
+use std::path::Path;
+
+use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::{DISK_PRICE, Held, Operation, Trouble, doors::Door, trouble::lost_answer, types};
+use crate::{DISK_PRICE, Held, Operation, Trouble, disk, doors::Door, trouble::lost_answer, types};
 
+mod files;
+mod keep;
 mod others;
+
+pub(crate) use files::Given;
+pub(crate) use keep::{DISK_BYTES, Stored};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Server {
@@ -84,6 +91,14 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    /// What it keeps without a server, also what is gone by now.
+    #[serde(default)]
+    pub(crate) stored: Vec<Stored>,
+    /// The addresses that open a file, and the port where somebody answers for them.
+    #[serde(default)]
+    pub(crate) given: Vec<Given>,
+    #[serde(default)]
+    pub(crate) links_at: Option<u16>,
 }
 
 impl Cloud {
@@ -104,6 +119,9 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            stored: Vec::new(),
+            given: Vec::new(),
+            links_at: None,
         }
     }
 
@@ -135,7 +153,21 @@ impl Cloud {
         disk
     }
 
-    pub(crate) fn start(&mut self, order: &Order, trouble: Option<Trouble>) -> Machine {
+    /// `beside` is the folder that the cloud's file lies in.
+    pub(crate) fn start(
+        &mut self,
+        order: &Order,
+        beside: &Path,
+        trouble: Option<Trouble>,
+    ) -> Result<Machine, Failure> {
+        let image = order.wishes.image.as_deref();
+        if image.is_some_and(|image| !self.starts_from(image)) {
+            return Err(Failure::new(
+                FailureKind::NotAllowed,
+                "fake: there is no such image that is ready",
+            ));
+        }
+        let kept = image.map(|image| disk::place(beside, image));
         self.starts += 1;
         let (id, disk) = (self.new_id("server"), self.new_disk());
         let late = match trouble {
@@ -144,7 +176,7 @@ impl Cloud {
         };
         let door = (trouble != Some(Trouble::NoAddress)).then(|| self.free_door());
         if let Some(Some(door)) = &door {
-            door.open(&order.boot, trouble);
+            door.open(&order.boot, trouble, kept.as_deref());
         }
         let server = Server {
             id,
@@ -166,7 +198,7 @@ impl Cloud {
         };
         let machine = server.machine();
         self.servers.push(server);
-        machine
+        Ok(machine)
     }
 
     /// The servers of the open account that run and can be seen now.

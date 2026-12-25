@@ -76,6 +76,14 @@ pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Types => Answer::Types(jobs.types(&Search::default())),
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::Everything => Answer::Everything(jobs.everything()),
+        Ask::Registries => Answer::Registries(jobs.registries()),
+        Ask::QuoteKept(act) => Answer::KeptQuote(jobs.quote_kept(&act)),
+        Ask::Kept {
+            key,
+            act,
+            seen,
+            typed,
+        } => begun(jobs.kept(&key, &act, &seen, &typed)),
     }
 }
 

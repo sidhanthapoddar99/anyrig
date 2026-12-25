@@ -6,6 +6,7 @@
 
 mod edit;
 mod fields;
+mod images;
 mod place;
 mod project;
 mod secret;
@@ -21,11 +22,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
+pub use images::OwnImage;
 pub use project::{Place, Project};
 
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
 const DEFAULT_HOURS: u32 = 4;
 const MOST_HOURS: u32 = 24;
+/// The latest date that something kept may get at once, in days from now: when nobody names a number, and at
+/// most.
+const KEEP_DAYS: u32 = 90;
+const MOST_KEEP_DAYS: u32 = 365;
 
 /// The whole file, with every default filled in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +43,9 @@ pub struct Config {
     pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
     pub servers: BTreeMap<String, OwnServer>,
+    /// The images that the person builds. A project may name one of these and never an ID, so a project from
+    /// somebody else cannot choose what a server starts from.
+    pub images: BTreeMap<String, OwnImage>,
     /// The project file in force. It is no part of this file, and whoever reads both puts it here.
     #[serde(skip)]
     pub project: Option<Project>,
@@ -73,6 +82,9 @@ pub struct Caps {
     pub month: Option<Usd>,
     /// The latest end a server may have, in hours from now.
     pub hours: u32,
+    /// The latest date a bucket, a snapshot or an image may have, in days from now. It is moved again and again
+    /// where something has to last, so that nobody forgets it.
+    pub keep_days: u32,
 }
 
 impl Default for Caps {
@@ -81,6 +93,7 @@ impl Default for Caps {
             day: None,
             month: None,
             hours: MOST_HOURS,
+            keep_days: KEEP_DAYS,
         }
     }
 }
@@ -333,6 +346,14 @@ impl Config {
                 return wrong(key, format!("is {hours}"), fix);
             }
         }
+        if self.caps.keep_days == 0 || self.caps.keep_days > MOST_KEEP_DAYS {
+            let what = format!("is {}", self.caps.keep_days);
+            let fix = format!(
+                "Use 1 to {MOST_KEEP_DAYS}. What has to last longer gets a later date again and again"
+            );
+            return wrong("caps.keep_days", what, fix);
+        }
+        images::check(self, wrong)?;
         if self.defaults.hours > self.caps.hours {
             let what = format!(
                 "is {}, over caps.hours, which is {}",

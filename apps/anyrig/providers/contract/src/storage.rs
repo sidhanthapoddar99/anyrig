@@ -50,6 +50,14 @@ pub enum Way {
     Put,
 }
 
+/// What exactly somebody may put behind an address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Content {
+    pub bytes: u64,
+    /// The SHA-256 of all of it, in small hex letters. `None` for a piece, because nobody has worked out its own.
+    pub sha256: Option<String>,
+}
+
 /// An address that reads or writes exactly one object until a time, so that a server needs no login. Whoever
 /// has it can use it, so it is never written into a log.
 #[derive(Clone, PartialEq, Eq)]
@@ -84,6 +92,22 @@ pub trait Buckets: Send + Sync {
         way: Way,
         until: Timestamp,
     ) -> Result<Link, Failure>;
+    /// An address to put exactly this content behind, and nothing of another size or with another hash: a whole
+    /// file, or the piece of a copy with this number. A server is asked for its files and can lie, and a plain
+    /// address would let it send more than was counted, or something else until the address ends.
+    ///
+    /// The headers of the link hold what the sender would not send by itself. The length is none of them, because
+    /// every sender writes it.
+    async fn held_link(
+        &self,
+        _bucket: &str,
+        _key: &str,
+        _piece: Option<(&str, u32)>,
+        _content: &Content,
+        _until: Timestamp,
+    ) -> Result<Link, Failure> {
+        Err(not_here("hold an address to one content"))
+    }
     async fn delete_object(&self, bucket: &str, key: &str) -> Result<(), Failure>;
     /// Only an empty one.
     async fn delete_bucket(&self, bucket: &str) -> Result<(), Failure>;
@@ -97,6 +121,9 @@ pub trait Buckets: Send + Sync {
         Err(not_here("delete files of a bucket by their age"))
     }
     /// The start of a copy in pieces, for a file that one link cannot take. Its answer names the copy.
+    ///
+    /// anyrig drops the pieces of a copy that broke. When this answer is lost, nobody can name them, so the bucket
+    /// needs a rule of the provider before the first piece, which drops what nobody finished after a day or so.
     async fn begin_pieces(&self, _bucket: &str, _key: &str) -> Result<String, Failure> {
         Err(not_here("take a file in pieces"))
     }
@@ -121,7 +148,8 @@ pub trait Buckets: Send + Sync {
     ) -> Result<(), Failure> {
         Err(not_here("take a file in pieces"))
     }
-    /// Takes back what came so far, because pieces of a broken copy bill too.
+    /// Takes back what came so far, because pieces of a broken copy bill too. Pieces that are gone already, or that
+    /// are one file by now, are no error. `Unsupported` where only time takes them away, within a week.
     async fn drop_pieces(&self, _bucket: &str, _key: &str, _copy: &str) -> Result<(), Failure> {
         Err(not_here("take a file in pieces"))
     }
@@ -152,13 +180,18 @@ pub struct Kept {
     pub bytes: Option<u64>,
     /// False while the provider still works on it. A server cannot start from it before.
     pub is_ready: bool,
+    /// Whether the provider has given up making it. It is never ready then, and it can bill all the same.
+    pub has_failed: bool,
+    /// Whether anybody outside the account can use it. `None` when the provider does not say it.
+    pub is_public: Option<bool>,
     /// What it is made of and what bills on its own, such as the snapshots below an image.
     pub parts: Vec<String>,
 }
 
 #[async_trait]
 pub trait Images: Send + Sync {
-    /// From the disks of this server, which goes on running.
+    /// From the disks of this server, which goes on running. It returns only when nothing that the server writes from
+    /// then on gets into the copy, because anyrig takes the server's own end out of its disk for that long.
     async fn keep(&self, server: &str, kind: KeptKind, label: &Label) -> Result<Kept, Failure>;
     /// Those of this account only.
     async fn kept(&self, region: &str) -> Result<Vec<Kept>, Failure>;

@@ -11,9 +11,14 @@ use std::{
 };
 
 use anyrig_access::{Ends, Wanted};
-use anyrig_actions::{Engine, find, given};
+use anyrig_actions::{Engine, container, find, given};
 use anyrig_base::{home::Home, stop::Asked};
-use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+    record::Body,
+    words::clean,
+};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -33,6 +38,10 @@ pub(crate) struct Exec {
     /// ~ in front begins there too
     #[arg(long, value_name = "DIR")]
     cwd: Option<OsString>,
+    /// Run it in this container image, such as ubuntu:24.04. The server needs docker. For an image in the registry
+    /// of the server's own account anyrig gets a login that ends by itself, and leaves none on the server
+    #[arg(long = "in", value_name = "IMAGE", value_parser = given::word)]
+    image: Option<String>,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -104,8 +113,23 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         let wanted = Wanted {
             command: &exec.command,
             folder: exec.cwd.as_deref(),
+            container: None,
         };
-        host.run(&wanted, ends, &asked).await
+        let Some(image) = &exec.image else {
+            return host.run(&wanted, ends, &asked).await;
+        };
+        if has_a_reader {
+            output.note(&format!("fetching image {}", clean(image)));
+        }
+        let container = tokio::select! {
+            fetched = container::fetch(&engine, &record, &host, image) => fetched?,
+            () = asked.reaches(1) => return Err(Refusal::new(
+                Cause::Stopped,
+                "It was told to stop while the image was fetched, and nothing ran",
+                "Ask again when you need it",
+            )),
+        };
+        host.run_in(&container, &wanted, ends, &asked).await
     })?;
     if output.json {
         let code = ran.exit_code;

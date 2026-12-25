@@ -1,7 +1,9 @@
 //! What a page asks the providers when it opens. It changes nothing there, and each answer stays until the person
 //! asks again.
 
-use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
+use anyrig_actions::{
+    accounts::Checked, everything::Holding, kept::registry::Registry, types::Listing,
+};
 use anyrig_types::cause::Refusal;
 use jiff::Timestamp;
 
@@ -22,6 +24,7 @@ pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
     pub(crate) everything: Look<Vec<Holding>>,
+    pub(crate) registries: Look<Vec<Registry>>,
 }
 
 impl<T> Default for Look<T> {
@@ -80,6 +83,7 @@ impl App {
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
+            ("storage", "registries") => (looks.registries.begins(again, number), Ask::Registries),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -96,6 +100,7 @@ impl App {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
+            Answer::Registries(said) => looks.registries.heard(number, said, now),
             other => return Some(other),
         }
         None

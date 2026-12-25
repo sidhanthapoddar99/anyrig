@@ -123,6 +123,7 @@ impl Rig {
         let wanted = Wanted {
             command: &command,
             folder: folder.map(str::as_ref),
+            container: None,
         };
         self.host().run(&wanted, ends, asked).await
     }
@@ -160,7 +161,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
         region: REGION.to_owned(),
         capacity: Capacity::OnDemand,
         end,
-        boot: boot(&id, &keys, is_timed.then_some(end)),
+        boot: boot(&id, &keys, is_timed.then_some(end), false),
         keys,
         wishes: anyrig_provider_contract::Wishes::default(),
     };
@@ -200,6 +201,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             started_at: Some(machine.started_at),
             gone_at: None,
             request: None,
+            from: None,
         }),
     };
     (record, login)

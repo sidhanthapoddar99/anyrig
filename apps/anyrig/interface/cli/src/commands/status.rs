@@ -39,6 +39,8 @@ pub(crate) struct Ready {
     /// Servers whose end the provider has not confirmed yet, and those whose record cannot be read. Each may
     /// still bill.
     pub(crate) open_servers: usize,
+    /// What is kept without a server and what it costs in a month. Nothing when nothing is kept.
+    pub(crate) kept: Option<String>,
     /// Every account in the config, as its provider sees it now.
     pub(crate) accounts: Vec<Checked>,
     pub(crate) providers: Vec<ProviderView>,
@@ -76,6 +78,7 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
         check(PROVIDERS, &home, &config, LIMIT)
     };
     output.answer(&Ready {
+        kept: now.kept_text(),
         version: now.computer.version,
         home: now.computer.home,
         node: now.computer.id,
@@ -123,6 +126,9 @@ impl Answer for Ready {
             "anyrig {}\nhome          {}\nthis computer {}\nopen servers  {}\n",
             self.version, self.home, self.node, self.open_servers
         );
+        if let Some(kept) = &self.kept {
+            text += &format!("kept          {kept}\n");
+        }
         if let Some(project) = &self.project {
             text += &format!("project       {}: {}\n", project.name, project.text());
             text += &format!("its file      {}\n", project.file);

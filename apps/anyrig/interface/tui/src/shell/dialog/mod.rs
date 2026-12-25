@@ -1,5 +1,6 @@
 //! The box over the page: a value to type or to choose, a question, or a refusal.
 
+mod kept;
 mod setting;
 mod work;
 
@@ -70,6 +71,7 @@ fn place(app: &App) -> Option<(Sheet, Option<List>, Rect)> {
             };
             (title, work::ending(ending, theme), None)
         }
+        Dialog::Kept(its) => (kept::title(its), kept::lines(its, theme), None),
         Dialog::Stop { title, .. } => ("Stop this start?".to_owned(), work::stop(title), None),
         Dialog::Leave => (
             "Leave while this is at work?".to_owned(),

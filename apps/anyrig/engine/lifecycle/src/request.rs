@@ -6,6 +6,7 @@ use anyrig_base::random;
 use anyrig_caps::{Room, cost_of};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
     server::{Account, Capacity, RequestKey, Server, ServerState},
@@ -35,6 +36,8 @@ pub struct Request {
     pub max_usd: Option<Usd>,
     /// Asking again with the same key gives the same server back.
     pub key: Option<String>,
+    /// The image or snapshot of this computer that it starts from. Without one it is the provider's plain system.
+    pub from: Option<RecordId>,
 }
 
 /// What a start would do, before anybody agrees to it.
@@ -120,12 +123,11 @@ impl Lifecycle<'_> {
         }
         anyrig_access::check_tools()?;
         let offers = self.provider.offers(&request.region).await?;
-        offers
+        let offer = offers
             .into_iter()
             .find(|offer| {
                 offer.server_type == request.server_type && offer.capacity == request.capacity
             })
-            .map(|offer| offer.price_per_hour)
             .ok_or_else(|| {
                 Refusal::new(
                     Cause::WrongRegion,
@@ -135,7 +137,11 @@ impl Lifecycle<'_> {
                     ),
                     "Choose another region or type",
                 )
-            })
+            })?;
+        if let Some(from) = &request.from {
+            self.can_start_from(from, &request.region, offer.specs.arch)?;
+        }
+        Ok(offer.price_per_hour)
     }
 
     /// The record of what will be asked for.
@@ -181,6 +187,7 @@ impl Lifecycle<'_> {
                     key,
                     time: request.time,
                 }),
+                from: request.from.clone(),
             }),
         })
     }
