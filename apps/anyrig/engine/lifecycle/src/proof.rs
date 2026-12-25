@@ -16,11 +16,14 @@ use anyrig_types::{
 use crate::{Lifecycle, not_a_server};
 
 /// Whether a server that was found by its tag alone is the one that was asked for. Somebody can copy the
-/// tag with the pending mark, also when ours is gone already. Such a copy starts at another time.
+/// tag with the pending mark, also when ours is gone already. Such a copy starts at another time. A machine
+/// without a time is therefore never taken for ours by its tag.
 pub(crate) fn fits(proof: &Proof, machine: &Machine) -> bool {
     machine.tag.as_ref() == Some(&proof.server)
         && machine.pending
-        && machine.started_at.duration_since(proof.asked_at).abs() <= LATE
+        && machine
+            .started_at
+            .is_some_and(|at| at.duration_since(proof.asked_at).abs() <= LATE)
 }
 
 impl Lifecycle<'_> {
@@ -56,7 +59,8 @@ impl Lifecycle<'_> {
         let made = Made {
             id: machine.id.clone(),
             parts: machine.parts.clone(),
-            started_at: machine.started_at,
+            // The time of the question is the earlier one, so the cost is never too low.
+            started_at: machine.started_at.unwrap_or(proof.asked_at),
         };
         proof.made = Some(made.clone());
         proof.write(self.home)?;

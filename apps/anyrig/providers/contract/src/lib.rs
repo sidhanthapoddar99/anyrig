@@ -2,8 +2,9 @@
 //! ask which provider they talk to: what a provider cannot do, it says in its [`Abilities`].
 
 mod billing;
-mod direct;
 mod failure;
+/// Its names are taken with the module, because a bucket has links too.
+pub mod link;
 mod market;
 mod storage;
 
@@ -15,7 +16,6 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Part, Tags, Worth};
-pub use direct::{Direct, Entry, Out, Sink};
 pub use failure::{Failure, FailureKind};
 pub use market::{Beside, Market, Notice, PricePoint, Quota, Region, Reservation};
 pub use storage::{
@@ -231,7 +231,8 @@ pub struct Machine {
     /// The IDs of what the start made with it and what can stay or bill on its own: its disks, and at some
     /// providers its address. A disk that somebody attached later is none of them.
     pub parts: Vec<String>,
-    pub started_at: Timestamp,
+    /// `None` where the provider does not say it.
+    pub started_at: Option<Timestamp>,
     /// What was agreed at the start, where only the provider knows it.
     pub price_per_hour: Option<Usd>,
 }
@@ -430,8 +431,20 @@ pub trait Provider: Send + Sync {
         None
     }
 
-    /// The way to work on its machines where ssh reaches none of them.
-    fn direct(&self) -> Option<&dyn Direct> {
+    /// The way to work on this machine where ssh reaches none of the provider's. `None` when ssh is the way in.
+    async fn link(&self, _id: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {
+        Ok(None)
+    }
+
+    fn identity(&self) -> link::Identity {
+        link::Identity::HostKey
+    }
+
+    fn limits(&self) -> link::Limits {
+        link::Limits::default()
+    }
+
+    fn sign_in(&self) -> Option<link::SignIn> {
         None
     }
 

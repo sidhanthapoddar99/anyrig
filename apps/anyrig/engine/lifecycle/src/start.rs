@@ -236,11 +236,13 @@ impl Lifecycle<'_> {
 
     /// Writes down which server it is, before anything else is done with it.
     fn adopt(&self, record: &mut Record, machine: &Machine) -> Result<(), Refusal> {
+        // Where the provider says no time, the record's own is the earlier one, so the cost is never too low.
+        let started_at = machine.started_at.unwrap_or(record.created_at);
         self.keep(record, |server| {
             server.state = ServerState::Pending;
             server.provider_id = Some(machine.id.clone());
             server.parts.clone_from(&machine.parts);
-            server.started_at = Some(machine.started_at);
+            server.started_at = Some(started_at);
         })
     }
 
