@@ -78,6 +78,7 @@ impl Provider for Fake {
                 price_per_hour: Usd::from_micros(kind.price.micros() * times),
                 specs: kind.specs,
                 as_of: cloud.now,
+                more: anyrig_provider_contract::More::default(),
             };
             types::all(cloud.rents_more)
                 .into_iter()

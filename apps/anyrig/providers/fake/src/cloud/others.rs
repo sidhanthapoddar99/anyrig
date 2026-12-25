@@ -67,6 +67,8 @@ impl Cloud {
             state: "running".to_owned(),
             started_at: Some(server.started_at),
             planned_end: server.planned_end,
+            bytes: None,
+            price_per_hour: None,
         });
         let is_held = |disk: &String| {
             let mut open = self.servers.iter().filter(|s| s.gone_at.is_none());
@@ -88,6 +90,8 @@ impl Cloud {
                 state: "available".to_owned(),
                 started_at: its.map(|its| its.started_at),
                 planned_end: its.and_then(|its| its.planned_end),
+                bytes: None,
+                price_per_hour: None,
             }
         });
         servers.chain(disks).collect()

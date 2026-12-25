@@ -5,7 +5,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
 use jiff::Timestamp;
 
-use crate::Failure;
+use crate::{Failure, FailureKind};
 
 /// What everything that is made here gets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +90,48 @@ pub trait Buckets: Send + Sync {
     async fn bucket_is_gone(&self, bucket: &str) -> Result<bool, Failure>;
     /// For a GiB and a month.
     async fn bucket_price(&self, region: &str) -> Result<Usd, Failure>;
+    /// True only when the provider shows that nobody without a login can read it.
+    async fn is_private(&self, bucket: &str) -> Result<bool, Failure>;
+    /// Lets the provider delete what lies below this prefix so many days after it came.
+    async fn delete_after(&self, _bucket: &str, _prefix: &str, _days: u32) -> Result<(), Failure> {
+        Err(not_here("delete files of a bucket by their age"))
+    }
+    /// The start of a copy in pieces, for a file that one link cannot take. Its answer names the copy.
+    async fn begin_pieces(&self, _bucket: &str, _key: &str) -> Result<String, Failure> {
+        Err(not_here("take a file in pieces"))
+    }
+    /// The link for one piece. The first one has the number 1.
+    async fn piece(
+        &self,
+        _bucket: &str,
+        _key: &str,
+        _copy: &str,
+        _number: u32,
+        _until: Timestamp,
+    ) -> Result<Link, Failure> {
+        Err(not_here("take a file in pieces"))
+    }
+    /// Makes one object of the pieces, from the mark that the provider gave for each, in their order.
+    async fn finish_pieces(
+        &self,
+        _bucket: &str,
+        _key: &str,
+        _copy: &str,
+        _marks: &[String],
+    ) -> Result<(), Failure> {
+        Err(not_here("take a file in pieces"))
+    }
+    /// Takes back what came so far, because pieces of a broken copy bill too.
+    async fn drop_pieces(&self, _bucket: &str, _key: &str, _copy: &str) -> Result<(), Failure> {
+        Err(not_here("take a file in pieces"))
+    }
+}
+
+fn not_here(what: &str) -> Failure {
+    Failure::new(
+        FailureKind::Unsupported,
+        format!("The provider cannot {what}"),
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

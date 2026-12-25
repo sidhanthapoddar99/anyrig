@@ -45,6 +45,7 @@ impl Server {
             // The disk it was started with. Others were attached later.
             parts: self.disks.first().cloned().into_iter().collect(),
             started_at: self.started_at,
+            price_per_hour: None,
         }
     }
 

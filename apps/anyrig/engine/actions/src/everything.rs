@@ -80,6 +80,12 @@ pub enum Kind {
     Server,
     /// A disk that no server holds. It bills until somebody deletes it.
     Disk,
+    Address,
+    Snapshot,
+    Image,
+    Bucket,
+    /// It holds others together, and may hold a server that nobody sees yet.
+    Group,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -102,6 +108,11 @@ impl Kind {
         match self {
             Self::Server => "server",
             Self::Disk => "disk",
+            Self::Address => "address",
+            Self::Snapshot => "snapshot",
+            Self::Image => "image",
+            Self::Bucket => "bucket",
+            Self::Group => "group",
         }
     }
 }
@@ -295,6 +306,11 @@ pub fn list(
                 kind: match seen.thing {
                     Thing::Server => Kind::Server,
                     Thing::Disk => Kind::Disk,
+                    Thing::Address => Kind::Address,
+                    Thing::Snapshot => Kind::Snapshot,
+                    Thing::Image => Kind::Image,
+                    Thing::Bucket => Kind::Bucket,
+                    Thing::Group => Kind::Group,
                 },
                 id: plain(&seen.id),
                 name: ours.or_else(|| word(seen.name)),

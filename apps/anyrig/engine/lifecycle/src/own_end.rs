@@ -22,6 +22,10 @@ impl Lifecycle<'_> {
     pub(crate) async fn own_end(&self, made: Made<'_>) -> Result<Option<Timestamp>, Refusal> {
         match self.provider.abilities().own_end {
             OwnEnd::Never => Ok(None),
+            // Nothing sets that timer yet, so no such server is ever taken as proved.
+            OwnEnd::ByCallFromInside => {
+                Err(self.provider.cannot("end a server from inside").into())
+            }
             OwnEnd::ByProvider => Ok(self.provider.prove_end(made.provider_id).await?),
             OwnEnd::ByTimerInside => {
                 self.ends_when_off(made).await?;

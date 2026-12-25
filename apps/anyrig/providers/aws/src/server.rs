@@ -131,6 +131,7 @@ impl Server {
                 .into_iter()
                 .collect(),
             started_at: self.started_at,
+            price_per_hour: None,
         }
     }
 }

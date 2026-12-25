@@ -62,7 +62,7 @@ export const checked = z.object({
 export type Checked = z.infer<typeof checked>;
 
 export const held = z.object({
-  kind: z.enum(["server", "disk"]),
+  kind: z.enum(["server", "disk", "address", "snapshot", "image", "bucket", "group"]),
   id: z.string(),
   name: maybe(z.string()),
   whose: z.enum(["ours", "other-anyrig", "copied-tag", "cannot-tell", "somebody-else"]),

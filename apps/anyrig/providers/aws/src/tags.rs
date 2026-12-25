@@ -59,6 +59,8 @@ impl Tags {
             state,
             started_at: None,
             planned_end: self.get(END).and_then(|end| end.parse().ok()),
+            bytes: None,
+            price_per_hour: None,
         }
     }
 }
