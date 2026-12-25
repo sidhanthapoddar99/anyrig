@@ -7,15 +7,16 @@ import everythingSchema from "../../../../anyrig/schemas/everything.json";
 import extendQuoteSchema from "../../../../anyrig/schemas/extend-quote.json";
 import liveSchema from "../../../../anyrig/schemas/live.json";
 import offersSchema from "../../../../anyrig/schemas/offers.json";
+import ownServersSchema from "../../../../anyrig/schemas/own-servers.json";
 import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
 import snapshotSchema from "../../../../anyrig/schemas/snapshot.json";
 import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
 import typesSchema from "../../../../anyrig/schemas/types.json";
 import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
-import { checked, held, holding, listing, offered, specs } from "./looks";
+import { checked, held, holding, listing, offered, trouble } from "./looks";
 import { menu } from "./menu";
-import { project, snapshot } from "./snapshot";
+import { project, snapshot, specs } from "./snapshot";
 
 const $defs = snapshotSchema.$defs as object as Record<string, { properties?: object }>;
 const { shape } = snapshot;
@@ -65,6 +66,7 @@ test.each([
   ["Offered", typesSchema, offered.shape],
   ["Asked", typesSchema, listing.shape.asked.element.shape],
   ["Checked", accountsSchema, checked.shape],
+  ["Trouble", ownServersSchema, trouble.shape],
   ["Holding", everythingSchema, holding.shape],
   ["Held", everythingSchema, held.shape],
   ["EndQuote", endQuoteSchema, endQuote.shape],

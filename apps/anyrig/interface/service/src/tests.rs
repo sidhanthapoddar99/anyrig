@@ -272,7 +272,7 @@ async fn says_its_version_in_the_envelope() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        r#"{"schema":1,"ok":true,"result":{"name":"anyrig","version":"1.2.3","schema_min":1,"schema_max":1}}"#
+        r#"{"schema":2,"ok":true,"result":{"name":"anyrig","version":"1.2.3","schema_min":2,"schema_max":2}}"#
     );
 }
 

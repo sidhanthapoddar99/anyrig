@@ -49,14 +49,14 @@ pub(crate) struct Fetched {
     pub(crate) started_at: Timestamp,
     #[schemars(with = "Option<String>")]
     pub(crate) ended_at: Option<Timestamp>,
-    /// When the server ends by itself.
-    #[schemars(with = "String")]
-    pub(crate) server_ends_at: Timestamp,
+    /// When the server ends by itself. Nothing for one of the person's own servers, which has no end.
+    #[schemars(with = "Option<String>")]
+    pub(crate) server_ends_at: Option<Timestamp>,
 }
 
 pub(crate) fn run(pull: &Pull, output: Output) -> Result<(), Refusal> {
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
-    let record = find::one(&engine, &pull.server)?.on_record(&engine)?;
+    let record = find::to_work_on(&engine, &pull.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
     let fetch = Fetch {

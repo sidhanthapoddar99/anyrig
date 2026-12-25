@@ -3,11 +3,13 @@
 use anyrig_actions::accounts::{Checked, LIMIT, check, unasked};
 use anyrig_base::home::Home;
 use anyrig_config::{Config, Project};
-use anyrig_inventory::view::{Problem, ProviderView};
+use anyrig_inventory::view::{OwnServerView, Problem, ProviderView};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::NodeId,
+    words::span,
 };
+use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
@@ -42,10 +44,14 @@ pub(crate) struct Ready {
     /// Every account in the config, as its provider sees it now.
     pub(crate) accounts: Vec<Checked>,
     pub(crate) providers: Vec<ProviderView>,
+    /// The person's own servers as each last answered. Nobody asks them for this.
+    pub(crate) own_servers: Vec<OwnServerView>,
     /// The project file that is in force in this folder.
     pub(crate) project: Option<Project>,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
+    #[serde(skip)]
+    read_at: Timestamp,
 }
 
 /// The rights that a login needs at a provider, and no more.
@@ -82,6 +88,8 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
         open_servers: now.open_servers,
         accounts,
         providers: now.providers,
+        own_servers: now.own_servers,
+        read_at: now.read_at,
         project: now.project,
         problems: now.problems,
     })
@@ -129,6 +137,7 @@ impl Answer for Ready {
         }
         text += "\n";
         text += &self.accounts();
+        text += &self.own_servers();
         text += &self.trials();
         text + &problems(&self.problems)
     }
@@ -173,6 +182,26 @@ impl Ready {
             }
         }
         text
+    }
+
+    /// How each of the person's own servers was when it was last asked, and how long ago that is.
+    fn own_servers(&self) -> String {
+        if self.own_servers.is_empty() {
+            return String::new();
+        }
+        let row = |one: &OwnServerView| {
+            let asked = one.asked_at.map_or_else(
+                || "never".to_owned(),
+                |at| format!("{} ago", span(self.read_at.duration_since(at))),
+            );
+            [one.name.clone(), one.state.text(), asked]
+        };
+        let columns = [("Own server", false), ("State", false), ("Asked", true)];
+        let rows: Vec<_> = self.own_servers.iter().map(row).collect();
+        format!(
+            "\n{}Ask them now: anyrig server check\n",
+            table(columns, &rows)
+        )
     }
 
     /// Which providers nobody has used on a real account, so that a person knows what they are the first to do.

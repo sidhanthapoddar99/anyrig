@@ -315,7 +315,7 @@ fn dollars(value: &DeValue<'_>) -> Result<Usd, (String, String)> {
 
 /// A key that this file does not have. Some would be worth a lot to whoever wrote the project.
 fn unknown(key: &str, is_label: bool) -> Result<(), (String, String)> {
-    const NEVER: [&str; 19] = [
+    const NEVER: [&str; 21] = [
         "host",
         "address",
         "ssh",
@@ -328,6 +328,8 @@ fn unknown(key: &str, is_label: bool) -> Result<(), (String, String)> {
         "url",
         "proxy",
         "tunnel",
+        "via",
+        "key",
         "command",
         "run",
         "script",

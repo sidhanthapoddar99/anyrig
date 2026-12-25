@@ -14,11 +14,15 @@ use anyrig_actions::{
     form::{Field, paid},
     jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
     need::SHORT,
+    own::check::Trouble,
     start::Rented,
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
-use anyrig_inventory::view::{Snapshot, Span};
+use anyrig_inventory::{
+    standing::OwnState,
+    view::{Snapshot, Span},
+};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
@@ -30,14 +34,18 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::commands::{
+    clean::Emptied,
     config::Settings,
     exec::Executed,
+    forward::Opened,
     history::Past,
     ps::Listed,
     pull::Fetched,
     push::Sent,
     serve::Serving,
+    server::{Forgotten, Owned},
     status::{Ready, Rights},
+    stop::Halted,
     uninstall::Uninstalled,
     update::Updated,
 };
@@ -45,7 +53,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 33] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -54,6 +62,12 @@ fn the_schema_files_match_the_answers() {
         ("push", schema_for!(Envelope<Sent>)),
         ("pull", schema_for!(Envelope<Fetched>)),
         ("exec", schema_for!(Envelope<Executed>)),
+        ("server", schema_for!(Envelope<Owned>)),
+        ("server-forget", schema_for!(Envelope<Forgotten>)),
+        ("own-servers", schema_for!(Envelope<Vec<Trouble>>)),
+        ("stop", schema_for!(Envelope<Halted>)),
+        ("clean", schema_for!(Envelope<Emptied>)),
+        ("forward", schema_for!(Envelope<Opened>)),
         ("history", schema_for!(Envelope<Past>)),
         ("status", schema_for!(Envelope<Ready>)),
         ("status-policy", schema_for!(Envelope<Rights>)),
@@ -114,6 +128,7 @@ fn the_words_file_matches_the_words() {
     };
     let ready = |it: accounts::State| json!({"is": it, "word": it.word()});
     let whose = |it: Whose| json!({"is": it, "word": it.word(), "means": it.means()});
+    let own = |it: OwnState| json!({"is": it, "word": it.word()});
     let project = Project {
         file: "/code/loom/anyrig.toml".to_owned(),
         name: "loom".to_owned(),
@@ -132,6 +147,7 @@ fn the_words_file_matches_the_words() {
         "accounts": accounts::State::ALL.map(ready),
         "whose": Whose::ALL.map(whose),
         "need": SHORT,
+        "own_servers": OwnState::ALL.map(own),
         "project": {"says": project.text(), "file": project},
     });
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/samples/words.json");

@@ -319,13 +319,10 @@ fn a_run_names_its_server() {
     rig.write(
         "tests",
         "2026-12-01T18:10:00Z",
-        Body::Run(Run {
+        Body::Run(Run::new(
             server,
-            command: vec!["cargo".to_owned(), "test".to_owned()],
-            ended_at: None,
-            folder: None,
-            exit_code: None,
-        }),
+            vec!["cargo".to_owned(), "test".to_owned()],
+        )),
     );
     let runs = rig.read().runs;
     assert_eq!(runs[0].server_name.as_deref(), Some("build"));

@@ -29,8 +29,8 @@ const snapshot = {
   settings: { file: "/config.toml", fields: [], in_force: [] },
   problems: [],
 };
-const line = (version: string) => `${JSON.stringify({ schema: 1, ok: true, result: { version, snapshot, jobs: [] } })}\n`;
-const REFUSED = '{"schema":1,"ok":false,"error":{"cause":"home","message":"Others can change it","fix":"chmod 700"}}\n';
+const line = (version: string) => `${JSON.stringify({ schema: 2, ok: true, result: { version, snapshot, jobs: [] } })}\n`;
+const REFUSED = '{"schema":2,"ok":false,"error":{"cause":"home","message":"Others can change it","fix":"chmod 700"}}\n';
 
 /** An answer that goes on until the test ends it, or until the page lets go of it. */
 function service(status = 200) {

@@ -100,6 +100,7 @@ impl Rig {
             clock: &self.fake,
             record: &self.record,
             limits: self.limits,
+            own: None,
         }
     }
 
@@ -123,6 +124,7 @@ impl Rig {
         let wanted = Wanted {
             command: &command,
             folder: folder.map(str::as_ref),
+            limit: None,
         };
         self.host().run(&wanted, ends, asked).await
     }

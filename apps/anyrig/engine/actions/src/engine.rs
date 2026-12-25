@@ -148,7 +148,13 @@ impl Engine {
             clock: &*self.clock,
             record,
             limits: LIMITS,
+            own: record.own_server().map(|_| crate::own::entry(self, record)),
         }
+    }
+
+    /// The names of the providers that the config may use.
+    pub(crate) const fn names(&self) -> &'static [&'static str] {
+        self.providers.names
     }
 
     /// Such as "demo ends by itself Fri 25 Dec 2026, 16:30, in 2h 00m".

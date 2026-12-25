@@ -6,8 +6,9 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    clean::Clean, down::Down, exec::Exec, extend::Extend, forward::Forward, history::History,
+    ps::Ps, pull::Pull, push::Push, server::Server, ssh::Ssh, status::Status, stop::Stop,
+    types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -46,6 +47,15 @@ pub(crate) enum Command {
     Ssh(Ssh),
     /// Run one command on a server. It prints what the command prints, and ends with its exit code
     Exec(Exec),
+    /// End a command that was left running on a server, with everything it started. It asks first
+    Stop(Stop),
+    /// Reach a port inside a server from this computer, until you stop it with Ctrl+C
+    Forward(Forward),
+    /// Add, list and check your own servers. anyrig neither starts nor ends them
+    #[command(subcommand)]
+    Server(Server),
+    /// Delete the folders that pushes made on your own server. It shows them first, and asks
+    Clean(Clean),
     /// List past servers, and what was run on them and copied
     History(History),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong

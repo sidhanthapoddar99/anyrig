@@ -1,13 +1,17 @@
 use std::fmt::Write;
 
 use anyrig_base::home::Home;
+use anyrig_config::Config;
 use anyrig_store::Store;
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    words::clean,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    commands::update,
+    commands::{PROVIDERS, update},
     output::{Answer, Output},
 };
 
@@ -17,11 +21,20 @@ pub(crate) struct Uninstalled {
     pub(crate) program: String,
     /// What is still on the disk: the home, or the files in it that anyrig did not make.
     pub(crate) kept: Vec<String>,
+    /// The person's own servers that this anyrig knew. They run on, and nothing on them was changed.
+    pub(crate) own_servers: Vec<String>,
 }
 
 impl Answer for Uninstalled {
     fn text(&self) -> String {
         let mut text = format!("Removed {}\n", self.program);
+        if !self.own_servers.is_empty() {
+            let _ = writeln!(
+                text,
+                "Your own servers run on as they are: {}",
+                clean(&self.own_servers.join(", "))
+            );
+        }
         for path in &self.kept {
             let _ = writeln!(text, "Kept {path}");
         }
@@ -39,6 +52,12 @@ pub(crate) fn run(purge: bool, output: Output) -> Result<(), Refusal> {
     if let Some(home) = &home {
         nothing_runs(home)?;
     }
+    // They stop no uninstall, because anyrig neither started them nor can end them. A file with an error names
+    // none here, and it is no reason to stay either.
+    let config = home
+        .as_ref()
+        .map(|home| Config::read(&home.config(), PROVIDERS.names));
+    let own_servers = config.and_then(Result::ok).unwrap_or_default().servers;
     let program = anyrig_update::remove(&update::program()?).map_err(update::refusal)?;
     let kept = match home {
         Some(home) if purge => home.purge()?,
@@ -48,6 +67,7 @@ pub(crate) fn run(purge: bool, output: Output) -> Result<(), Refusal> {
     output.answer(&Uninstalled {
         program: program.display().to_string(),
         kept: kept.iter().map(|path| path.display().to_string()).collect(),
+        own_servers: own_servers.into_keys().collect(),
     })
 }
 
@@ -67,7 +87,12 @@ fn nothing_runs(home: &Home) -> Result<(), Refusal> {
         .filter(|record| record.server().is_some())
         .map(|record| record.id.to_string())
         .collect();
-    open.extend(records.damaged.into_iter().map(|damaged| damaged.id));
+    // An own server runs on without anyrig and costs the same.
+    let rented = records
+        .damaged
+        .into_iter()
+        .filter(|one| !one.is_about_an_own_server());
+    open.extend(rented.map(|damaged| damaged.id));
     for id in proofs {
         if store.get(&id)?.is_none() {
             open.push(id.to_string());

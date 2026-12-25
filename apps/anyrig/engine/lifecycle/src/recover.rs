@@ -63,7 +63,12 @@ impl Lifecycle<'_> {
                 outcome,
             });
         }
-        for damaged in records.damaged {
+        // An own server has no start and no end that could stop halfway.
+        let rented = records
+            .damaged
+            .into_iter()
+            .filter(|one| !one.is_about_an_own_server());
+        for damaged in rented {
             let refusal = Refusal::new(
                 Cause::RecordDamaged,
                 format!("Record {} cannot be read: {}", damaged.id, damaged.why),

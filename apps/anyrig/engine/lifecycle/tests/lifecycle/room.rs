@@ -159,13 +159,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
         damaged.push(put(rig, profile, created, changed, body));
     }
     // What damages a run hides no cost.
-    let run = Run {
-        server: id,
-        command: vec!["true".to_owned()],
-        ended_at: None,
-        folder: None,
-        exit_code: None,
-    };
+    let run = Run::new(id, vec!["true".to_owned()]);
     let run = put(rig, profile, created, changed, Body::Run(run));
     if dice.one_in(3) {
         damage(rig, &run);

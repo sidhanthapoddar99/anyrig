@@ -23,6 +23,10 @@ These bind every agent on every change.
 - A program starts a server only where an `anyrig.toml` is in force, because the project then said so. A person at a terminal needs none.
 - `anyrig ps --all`, `types` and `status` only look. They write no record and offer no way to end what this computer did not start.
 - Never edit `~/.ssh/config`. Never send a `.env` file to a server.
+- A person's own server is no provider: it is an entry in the config, a record of a kind of its own and ssh, because nothing there can be started, ended or billed. It has no end, so `Host::end` gives none for it. No proof is ever written for one, and the caps, the recovery and `down` pass over it. What its hours cost is the person's own price, in no total and in no cap.
+- Nothing is sent to an own server before somebody confirmed its host key, a person at a terminal or a program that names the fingerprint. `--yes` confirms none and no screen does, because the key has to be compared on the server itself.
+- anyrig never reads `~/.ssh`. The key of an own server is a path in the config, and only `ssh` opens that file, because anyrig keeps no login.
+- An own server is never ended, so anyrig cleans up there with care. `engine/access/src/clean/` deletes only a folder that a push of this computer made, and `engine/access/src/left.rs` ends a process only by what proves that it belongs to that run, never by its number alone. A run there is closed when the server says that nothing of it is left. A Mac can never say that, so a person closes such a run with `anyrig stop <run> --close`.
 
 ### Code
 
@@ -94,7 +98,7 @@ These bind every agent on every change.
 
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity; `http/` sends one request at a time for the providers that write their own.
 - `apps/anyrig/data/`: `config/` reads the config file and a project's `anyrig.toml`; `store/` owns the database.
-- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `google-cloud/`, `azure/`, `vast-ai/`, `akash/`, `google-colab/` and `own-servers/` are each behind a feature of their own that is off; `fake/` and `aws-stand-in/` are for tests.
+- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `google-cloud/`, `azure/`, `vast-ai/`, `akash/` and `google-colab/` are each behind a feature of their own that is off; `fake/` and `aws-stand-in/` are for tests.
 - `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), what is kept without a server (`storage/`), work that goes on alone (`jobs/`), many servers as one (`fleets/`), bills and credit (`money/`), every type and where to run (`catalog/`), how busy a server is (`usage/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. The parts of a start, an extension and an end that several modules need are in `components/act/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.

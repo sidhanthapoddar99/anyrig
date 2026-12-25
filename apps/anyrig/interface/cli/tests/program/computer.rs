@@ -190,7 +190,7 @@ impl Computer {
         );
         let answer: Value =
             serde_json::from_slice(&output.stdout).expect("one JSON answer and nothing else");
-        assert_eq!(answer["schema"], 1);
+        assert_eq!(answer["schema"], 2);
         assert_eq!(answer["ok"], output.status.success());
         (output.status.code().expect("an exit code"), answer)
     }

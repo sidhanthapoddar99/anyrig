@@ -4,6 +4,7 @@
 mod damaged;
 mod limits;
 mod lost;
+mod own;
 mod problems;
 mod spending;
 pub mod standing;
@@ -20,7 +21,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     record::{Body, Record},
 };
-use jiff::tz::TimeZone;
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 
 use crate::{
@@ -28,8 +29,8 @@ use crate::{
     problems::stuck,
     spending::{Calendar, add_up},
     view::{
-        AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
-        ServerView, SettingView, Settings, Snapshot, Spending,
+        AccountView, Computer, CopyView, Limit, Problem, ProviderView, RunView, ServerView,
+        SettingView, Settings, Snapshot, Spending,
     },
 };
 
@@ -141,6 +142,7 @@ impl Inventory {
         let names: BTreeMap<_, _> = costs
             .iter()
             .map(|(server, _)| (server.id.clone(), server.name.clone()))
+            .chain(own::names(&records.sound))
             .collect();
         let damaged = &records.damaged;
         let spending = add_up(&costs, &calendar, damaged)?;
@@ -159,7 +161,7 @@ impl Inventory {
                 newer: (self.program.newer)(&self.home),
                 home: self.home.root().display().to_string(),
             },
-            runs: runs(&records.sound, &names, &self.home),
+            runs: runs(&records.sound, &names, &self.home, now),
             copies: copies(&records.sound, &names),
             spending: Spending {
                 at_least: spending.at_least || is_lost,
@@ -169,7 +171,7 @@ impl Inventory {
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
             providers: self.program.providers.clone(),
             accounts: accounts(&config, &costs, &calendar, damaged, &lost.proofs)?,
-            own_servers: own_servers(&config),
+            own_servers: own::own_servers(&config, &records.sound, now),
             settings: self.settings(&config),
             project: config.project,
             open_servers: costs.iter().filter(|(server, _)| server.open).count()
@@ -248,7 +250,12 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
     }
 }
 
-fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> Vec<RunView> {
+fn runs(
+    records: &[Record],
+    names: &BTreeMap<RecordId, String>,
+    home: &Home,
+    now: Timestamp,
+) -> Vec<RunView> {
     let kept = |path: PathBuf| path.exists().then(|| path.display().to_string());
     let mut out: Vec<_> = records
         .iter()
@@ -257,6 +264,8 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> 
                 id: record.id.clone(),
                 server: run.server.clone(),
                 server_name: names.get(&run.server).cloned(),
+                provider: record.account.provider.clone(),
+                requester: record.requester.clone(),
                 project: record.project.clone(),
                 name: record.name.clone(),
                 command: run.command.clone(),
@@ -264,6 +273,10 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> 
                 started_at: record.created_at,
                 ended_at: run.ended_at,
                 exit_code: run.exit_code,
+                ends_at: run.ends_at,
+                ended_by: run.ended_by,
+                may_still_run: run.ended_at.is_none() && run.lost_at.is_some(),
+                cost: own::cost_of(record, run, now),
                 stdout: kept(home.stdout(&record.id)),
                 stderr: kept(home.stderr(&record.id)),
             }),
@@ -335,19 +348,6 @@ fn accounts(
                         .filter(|its| *its == (&account.provider, &account.profile))
                         .count(),
             })
-        })
-        .collect()
-}
-
-fn own_servers(config: &Config) -> Vec<OwnServerView> {
-    config
-        .servers
-        .iter()
-        .map(|(name, server)| OwnServerView {
-            name: name.clone(),
-            ssh: server.ssh.clone(),
-            description: server.description.clone(),
-            price_per_hour: server.usd_per_hour,
         })
         .collect()
 }

@@ -37,7 +37,7 @@ export function Runs({ runs }: { runs: Run[] }) {
       head: "Took",
       cell: (run) => {
         if (run.ended_at) return <Whole>{between(run.started_at, run.ended_at)}</Whole>;
-        if (!open.has(run.server)) return "not known";
+        if (runSays(run, open.has(run.server)).is !== "Running") return "not known";
         return (
           <>
             <Whole>{length(now - Date.parse(run.started_at))}</Whole> so far

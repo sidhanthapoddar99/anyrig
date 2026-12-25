@@ -3,6 +3,7 @@
 mod why;
 
 use std::{
+    collections::BTreeMap,
     ffi::OsStr,
     fs::File,
     io::BufWriter,
@@ -30,7 +31,7 @@ use super::{
     place::{self, NoFolder, Own, Placing, State, There},
     records::{Begun, Size},
 };
-use crate::{Access, Host, step::Kept};
+use crate::{Access, Host, script, step::Kept};
 
 /// How much of the stream is sent at once.
 const PIECE: usize = 256 * 1024;
@@ -38,7 +39,8 @@ const PIECE: usize = 256 * 1024;
 /// Where the files go.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Target<'t> {
-    /// The folder on the server. Without one it is `~/work/` and the name of the folder here.
+    /// The folder on the server. Without one it is `~/work/` and the name of the folder here, and on an own
+    /// server the folder of this computer there and that name.
     pub folder: Option<&'t OsStr>,
     /// Write over what no push has put there. Nothing is removed then.
     pub overwrites: bool,
@@ -77,7 +79,7 @@ impl Host<'_> {
         target: Target<'_>,
     ) -> Result<WouldPush, Refusal> {
         self.end()?;
-        let folder = folder(picked, target)?;
+        let folder = folder(picked, target, self.work_folder().as_deref())?;
         let there = self
             .access()
             .look(&folder)
@@ -107,9 +109,14 @@ impl Host<'_> {
     ) -> Result<Pushed, Refusal> {
         self.end()?;
         self.settle_copies()?;
-        let folder = folder(picked, target)?;
+        let folder = folder(picked, target, self.work_folder().as_deref())?;
         let access = self.access();
         let ready = async {
+            if target.folder.is_none()
+                && let Some(work) = self.work_folder()
+            {
+                access.make_work_folder(&work).await?;
+            }
             // What became of the push before can be asked only until the next one takes its place. When the
             // server does not say it, that one stays unknown.
             if let Some((last, copy)) = self.pushes()?.first()
@@ -158,6 +165,18 @@ impl Host<'_> {
     /// Whether the files may go there.
     fn may_push(&self, picked: &Picked, target: Target<'_>, there: &There) -> Result<(), Refusal> {
         let to = clean(&there.folder);
+        if there.is_a_mac
+            && let Some((one, other)) = alike(picked)
+        {
+            return Err(Refusal::new(
+                Cause::Usage,
+                format!(
+                    "{one} and {other} differ only in capital letters, and the usual disk of a Mac holds one \
+                     file for both"
+                ),
+                "Rename one of them, then push again",
+            ));
+        }
         if there.state == State::Full && !target.overwrites {
             return Err(Refusal::new(
                 Cause::InTheWay,
@@ -192,7 +211,10 @@ impl Host<'_> {
         let from_here = picked.from().to_string_lossy().into_owned();
         let record = self.plan_copy(Direction::Push, from_here, there.folder.clone())?;
         let root = from(picked, there);
-        let placing = placing(&record.id, there, &root, picked, target);
+        let placing = Placing {
+            owner: self.owner_text(&there.folder),
+            ..placing(&record.id, there, &root, picked, target)
+        };
         let own = placing.own();
         let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
         let secret = secret.concat();
@@ -305,6 +327,24 @@ impl Host<'_> {
 }
 
 impl Access {
+    /// Makes the folder of this computer on an own server, before something is put under it.
+    async fn make_work_folder(&self, folder: &str) -> Result<(), Refusal> {
+        let body = format!("{}work && echo made", script::make_work_folder(folder));
+        let said = self.step(&body).await?;
+        if said.out.starts_with(b"made") {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::NoFolder,
+            format!(
+                "The work folder {} cannot be used there: a link or a file stands in its place, or the user may \
+                 not write there",
+                clean(folder)
+            ),
+            "Name another one in config.toml: folder = \"<path>\"",
+        ))
+    }
+
     /// What stands in the folder on the server.
     async fn look(&self, folder: &str) -> Result<Result<There, NoFolder>, Refusal> {
         let said = self.step(&place::look(folder, true)).await?;
@@ -312,8 +352,20 @@ impl Access {
     }
 }
 
+/// Two names of a push that a Mac takes for one, because its usual disk does not tell `A` from `a`.
+fn alike(picked: &Picked) -> Option<(String, String)> {
+    let mut seen = BTreeMap::new();
+    for entry in &picked.entries {
+        let name = entry.path.to_string_lossy().into_owned();
+        if let Some(first) = seen.insert(name.to_lowercase(), name.clone()) {
+            return Some((clean(&first), clean(&name)));
+        }
+    }
+    None
+}
+
 /// The folder on the server, as it was named or by the name of the one here.
-fn folder(picked: &Picked, target: Target<'_>) -> Result<String, Refusal> {
+fn folder(picked: &Picked, target: Target<'_>, work: Option<&str>) -> Result<String, Refusal> {
     let usage = |what: String| {
         Refusal::new(
             Cause::Usage,
@@ -323,7 +375,10 @@ fn folder(picked: &Picked, target: Target<'_>) -> Result<String, Refusal> {
     };
     let folder = match (target.folder, &picked.name) {
         (Some(folder), _) => folder.to_str().map(str::to_owned),
-        (None, Some(name)) => name.to_str().map(|name| format!("~/work/{name}")),
+        (None, Some(name)) => {
+            let under = work.unwrap_or("~/work");
+            name.to_str().map(|name| format!("{under}/{name}"))
+        }
         (None, None) => {
             return Err(usage(format!(
                 "{} has no name for the folder on the server",
@@ -358,6 +413,7 @@ fn placing<'p>(
         entries: &picked.entries,
         keeps_the_rest: picked.is_one_file || target.overwrites,
         overwrites: target.overwrites,
+        owner: None,
     }
 }
 

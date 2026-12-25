@@ -18,6 +18,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("../migrations/006_money.sql"),
     include_str!("../migrations/007_catalog.sql"),
     include_str!("../migrations/008_usage.sql"),
+    include_str!("../migrations/009_own_servers.sql"),
 ];
 
 fn version(connection: &Connection) -> Result<usize, Refusal> {

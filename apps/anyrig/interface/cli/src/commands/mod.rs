@@ -1,18 +1,22 @@
 //! One file for each command.
 
+pub(crate) mod clean;
 pub(crate) mod config;
 pub(crate) mod down;
 pub(crate) mod everything;
 pub(crate) mod exec;
 pub(crate) mod extend;
+pub(crate) mod forward;
 pub(crate) mod history;
 pub(crate) mod last;
 pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
 pub(crate) mod serve;
+pub(crate) mod server;
 pub(crate) mod ssh;
 pub(crate) mod status;
+pub(crate) mod stop;
 pub(crate) mod tui;
 pub(crate) mod types;
 pub(crate) mod uninstall;

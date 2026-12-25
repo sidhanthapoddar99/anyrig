@@ -1,7 +1,7 @@
 //! What a page asks the providers when it opens. It changes nothing there, and each answer stays until the person
 //! asks again.
 
-use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
+use anyrig_actions::{accounts::Checked, everything::Holding, own::check::Trouble, types::Listing};
 use anyrig_types::cause::Refusal;
 use jiff::Timestamp;
 
@@ -21,6 +21,8 @@ pub(crate) struct Look<T> {
 pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
+    /// What went wrong. What the servers said about themselves is in the snapshot.
+    pub(crate) own_servers: Look<Vec<Trouble>>,
     pub(crate) everything: Look<Vec<Holding>>,
 }
 
@@ -79,6 +81,9 @@ impl App {
         let (begins, ask) = match page {
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
+            ("accounts", "own-servers") => {
+                (looks.own_servers.begins(again, number), Ask::OwnServers)
+            }
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
             _ => return Vec::new(),
         };
@@ -95,6 +100,7 @@ impl App {
         match answer {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
+            Answer::OwnServers(said) => looks.own_servers.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
             other => return Some(other),
         }

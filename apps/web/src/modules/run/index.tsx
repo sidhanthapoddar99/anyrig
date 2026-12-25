@@ -6,6 +6,7 @@ import { Moment } from "@/components/moment";
 import { NoSuch } from "@/components/no-such";
 import { Page, Part } from "@/components/page";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
+import { money } from "@/lib/money";
 import { commandLine, runSays } from "@/lib/run-state";
 import { between } from "@/lib/time";
 
@@ -44,6 +45,9 @@ export function RunPage({ id }: { id: string }) {
                 (run.server_name ?? "not known")
               ),
             ],
+            ["Its limit", run.ends_at && !run.ended_at ? <Moment key="limit" at={run.ends_at} /> : null],
+            // No provider bills it, so it is in no total.
+            ["Own cost", run.provider === "own" ? (run.cost === null ? "not known" : money(run.cost)) : null],
             ["Folder on the server", run.folder ?? "The user's home"],
             ["Project", run.project ?? "No project"],
             ["Record", <span key="record" className="font-mono text-xs">{run.id}</span>],

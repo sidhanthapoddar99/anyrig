@@ -48,7 +48,7 @@ fn says_its_version_exactly() {
     let version = computer.result(&["--version"]);
     assert_eq!(
         version,
-        json!({"name": "anyrig", "version": VERSION, "schema_min": 1, "schema_max": 1})
+        json!({"name": "anyrig", "version": VERSION, "schema_min": 2, "schema_max": 2})
     );
     assert!(
         !computer.home().exists(),

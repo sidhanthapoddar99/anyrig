@@ -8,13 +8,14 @@ use std::{
     os::fd::AsFd,
     path::PathBuf,
     sync::Arc,
+    time::Duration,
 };
 
 use anyrig_access::{Ends, Wanted};
 use anyrig_actions::{Engine, find, given};
 use anyrig_base::{home::Home, stop::Asked};
-use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
-use jiff::Timestamp;
+use anyrig_types::{cause::Refusal, id::RecordId, own::Checked, record::Body, words::clean};
+use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -33,6 +34,10 @@ pub(crate) struct Exec {
     /// ~ in front begins there too
     #[arg(long, value_name = "DIR")]
     cwd: Option<OsString>,
+    /// End the command on the server after this time, such as 30m, with everything it started. The server does it
+    /// by its own clock, also when this computer is off by then
+    #[arg(long, value_name = "TIME", value_parser = given::time)]
+    limit: Option<SignedDuration>,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -61,20 +66,20 @@ pub(crate) struct Executed {
     pub(crate) stderr: PathBuf,
     /// Whether the two files hold all of it. They do not when this computer's disk was full.
     pub(crate) is_whole: bool,
-    /// When the server ends by itself.
-    #[schemars(with = "String")]
-    pub(crate) server_ends_at: Timestamp,
+    /// When the server ends by itself. Nothing for one of the person's own servers, which has no end.
+    #[schemars(with = "Option<String>")]
+    pub(crate) server_ends_at: Option<Timestamp>,
 }
 
 /// Gives the code that the command ended with.
 pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
-    let record = find::one(&engine, &exec.server)?.on_record(&engine)?;
+    let record = find::to_work_on(&engine, &exec.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
     // Whoever reads the errors of the command in a file gets nothing but those.
     let has_a_reader = !output.json && io::stderr().is_terminal();
-    if has_a_reader {
+    if let Some(end) = end.filter(|_| has_a_reader) {
         output.note(&engine.runs_until(&clean(&record.name), end));
     }
     let ends = if output.json {
@@ -104,6 +109,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         let wanted = Wanted {
             command: &exec.command,
             folder: exec.cwd.as_deref(),
+            // Longer than any limit that is taken, so it is refused and not cut.
+            limit: exec
+                .limit
+                .map(|limit| Duration::try_from(limit).unwrap_or(Duration::MAX)),
         };
         host.run(&wanted, ends, &asked).await
     })?;
@@ -133,6 +142,12 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             "not all that it printed is kept in {}",
             engine.home.run(&ran.record.id).display()
         ));
+    }
+    let checked = record.own_server().and_then(|own| own.checked.as_ref());
+    if ran.exit_code == 127 && has_a_reader && checked.is_some_and(Checked::is_a_mac) {
+        output.note(
+            "a Mac gives a command over ssh a short PATH. For the programs of Homebrew: -- zsh -lc '<command>'",
+        );
     }
     Ok(ran.exit_code)
 }

@@ -46,6 +46,7 @@ fn result(run: &RunView) -> (String, Role, i128) {
         (_, Some(0)) => ("✓ done".to_owned(), Role::Good, 0),
         (_, Some(code)) => (format!("✗ exit {code}"), Role::Bad, 3),
         (Some(_), None) => ("? not known".to_owned(), Role::Warn, 2),
+        (None, None) if run.may_still_run => ("? may run".to_owned(), Role::Warn, 2),
         (None, None) => ("● running".to_owned(), Role::Info, 1),
     }
 }
@@ -80,7 +81,11 @@ fn run_table<'a>(
                 by: By::Number(order),
             },
             Cell::words(&command(run), Role::Text),
-            Cell::number(words::span(took), took.as_secs(), Role::Text),
+            if run.may_still_run {
+                Cell::missing("not known")
+            } else {
+                Cell::number(words::span(took), took.as_secs(), Role::Text)
+            },
             time_cell(run.started_at, cx),
         ];
         if with_server {
@@ -224,6 +229,17 @@ pub(super) fn run_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         (run.started_at, run.ended_at),
         cx,
     ));
+    if let Some(why) = run.why() {
+        items.push(Item::Fact("What happened", why.to_owned(), Role::Text));
+    }
+    if let Some(end) = run.ends_at.filter(|_| run.ended_at.is_none()) {
+        items.push(Item::Fact("Its limit", cx.times.whole(end), Role::Text));
+    }
+    if run.is_own() {
+        let cost = run.cost.map_or_else(|| "not known".to_owned(), words::cost);
+        let cost = format!("{cost}, by your own price. No provider bills it");
+        items.push(Item::Fact("Cost", cost, Role::Text));
+    }
     for (name, fact) in [
         ("Folder there", &run.folder),
         ("Project", &run.project),

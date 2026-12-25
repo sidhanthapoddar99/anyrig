@@ -96,6 +96,36 @@
     }
   ],
   "need": "cpus=8,mem=32G",
+  "own_servers": [
+    {
+      "is": "reachable",
+      "word": "reachable"
+    },
+    {
+      "is": "not-reachable",
+      "word": "off or not reachable"
+    },
+    {
+      "is": "another-host-key",
+      "word": "another host key"
+    },
+    {
+      "is": "login-refused",
+      "word": "login refused"
+    },
+    {
+      "is": "not-asked",
+      "word": "not asked yet"
+    },
+    {
+      "is": "not-confirmed",
+      "word": "not confirmed yet"
+    },
+    {
+      "is": "not-in-the-file",
+      "word": "not in the config"
+    }
+  ],
   "project": {
     "file": {
       "day": 5000000,

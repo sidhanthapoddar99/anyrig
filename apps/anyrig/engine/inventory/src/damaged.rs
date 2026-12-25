@@ -3,7 +3,10 @@
 
 use anyrig_caps::may_count;
 use anyrig_store::Damaged;
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    words::clean,
+};
 use jiff::Timestamp;
 
 use crate::view::Problem;
@@ -42,7 +45,25 @@ fn still_open(one: &Damaged) -> Refusal {
         .provider_id
         .clone()
         .unwrap_or_else(|| format!("anyrig-{id}"));
-    let (message, fix) = if one.may_be_a_server() {
+    let name = clean(&one.account.profile);
+    let (message, fix) = if one.is_an_own_server() {
+        (
+            format!("The record of your own server {name} ({id}) cannot be read: {why}"),
+            format!(
+                "Take that record out: anyrig server forget {id}. Then confirm the server again: anyrig server \
+                 confirm {name}"
+            ),
+        )
+    } else if one.is_about_an_own_server() {
+        (
+            format!(
+                "Record {id} of a command or a copy on your own server {name} cannot be read: {why}"
+            ),
+            format!(
+                "No rented server hangs on it. Look what still runs there: anyrig exec {name} -- ps -ef"
+            ),
+        )
+    } else if one.may_be_a_server() {
         (
             format!(
                 "The record of server {there} at {provider} cannot be read: {why}. The server may still \

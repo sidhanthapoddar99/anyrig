@@ -114,6 +114,8 @@ causes! {
     NotSetUp = 49, "not-set-up";
     /// The update could not be found, checked or installed.
     Update = 50, "update";
+    /// Nobody has confirmed the host key of that own server yet, so nothing is sent to it.
+    NotConfirmed = 51, "not-confirmed";
 }
 
 /// A refusal: its cause, one sentence, and what to do about it.

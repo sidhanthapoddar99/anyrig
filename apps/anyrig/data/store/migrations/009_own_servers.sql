@@ -1,0 +1,3 @@
+-- Records of the kind `own-server` stand in `records` like every other, so no table changes. The number alone
+-- goes up: an anyrig that does not know this kind then refuses the database as a whole, and does not take the
+-- person's own servers for damaged records of rented ones.

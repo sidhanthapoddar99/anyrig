@@ -22,11 +22,7 @@ async fn only_a_server_whose_end_is_proved_and_still_to_come_is_used() {
     let mut rig = Rig::new().await;
     assert_eq!(
         rig.host().end().expect("it may be used"),
-        rig.record
-            .server()
-            .expect("a server")
-            .proved_end
-            .expect("proved")
+        rig.record.server().expect("a server").proved_end
     );
     let sound = rig.record.clone();
     let mut assert_refused = async |record: Record, cause: Cause| {

@@ -4,19 +4,27 @@
 use std::{ffi::OsStr, fs, path::Path, process::Stdio};
 
 use anyrig_base::{files, lock::Lock};
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    words::clean,
+};
 use tokio::process::Command;
 
 use crate::{
-    Access,
-    keys::{CONFIG, NAME, SOCKET},
+    Access, Limits, Login, Own,
+    keys::{CONFIG, KNOWN_HOSTS, NAME, SOCKET},
     tools::{self, Done, SSH},
+    way::GATE,
 };
 
 /// How long an unused connection stays open, in seconds.
 const QUIET: &str = "300";
 /// What `ssh` says about the open connection.
 const LOG: &str = "connection.log";
+/// What it says about the server in between, when somebody has to find out which of the two failed.
+const GATE_LOG: &str = "gate.log";
+/// How the message begins when the server in between failed. It says nothing about the one behind it.
+pub(crate) const GATE_FAILS: &str = "The server in between fails.";
 const LOCK: &str = "connection.lock";
 
 impl Access {
@@ -35,12 +43,42 @@ impl Access {
 
     /// `ssh` with this server's config and nothing else. It works in the folder with the keys.
     pub(crate) fn ssh(&self) -> Command {
-        let mut command = Command::new(SSH);
-        let connect = format!("ConnectTimeout={}", self.limits.connect.as_secs().max(1));
-        command
-            .current_dir(&self.folder)
-            .args(["-F", CONFIG, "-o", &connect]);
-        command
+        ssh_in(&self.folder, CONFIG, &self.limits)
+    }
+
+    /// Writes down the way to an own server, when config.toml or a confirmed host key says another one than
+    /// before. The open connection goes the old way, so it is closed first. A change counts for the next command
+    /// that way, and not only after five quiet minutes.
+    pub(crate) async fn follow_config(&self) -> Result<(), Refusal> {
+        let Some(own) = &self.own else {
+            return Ok(());
+        };
+        let new = [
+            (CONFIG, own.config()?),
+            (KNOWN_HOSTS, own.known_hosts(true)?),
+        ];
+        let is_same = || -> Result<bool, Refusal> {
+            for (name, text) in &new {
+                let old = files::read_private(&self.folder.join(name))?;
+                if old.as_deref() != Some(text.as_bytes()) {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        };
+        files::private_folder(&self.folder)?;
+        if is_same()? {
+            return Ok(());
+        }
+        let _lock = self.lock().await?;
+        if is_same()? {
+            return Ok(());
+        }
+        self.close().await;
+        for (name, text) in &new {
+            files::write_private(&self.folder.join(name), text.as_bytes())?;
+        }
+        Ok(())
     }
 
     /// The folder with the keys, once a start has written down where the server answers.
@@ -66,6 +104,7 @@ impl Access {
 
     /// Makes sure that a connection is open. The programs do it one after another, so they share one.
     pub(crate) async fn connect(&self) -> Result<(), Refusal> {
+        self.follow_config().await?;
         self.is_known()?;
         let _lock = self.lock().await?;
         if self.is_open() && self.tell("check").await {
@@ -111,6 +150,11 @@ impl Access {
     }
 
     async fn open(&self) -> Result<(), Refusal> {
+        if let Some(own) = &self.own {
+            for one in std::iter::once(&**own).chain(own.via.as_deref()) {
+                one.login.is_there(&one.name)?;
+            }
+        }
         // One that a killed ssh left would keep the new one from being shared.
         files::remove(&self.folder.join(SOCKET))?;
         files::write_private(&self.folder.join(LOG), b"")?;
@@ -126,7 +170,13 @@ impl Access {
         }
         let Done { err, .. } = done;
         let said = self.said(LOG);
-        Err(self.why(if said.trim().is_empty() { &err } else { &said }))
+        let said = if said.trim().is_empty() { err } else { said };
+        if let Some(gate) = self.own.as_ref().and_then(|own| own.via.as_deref())
+            && let Some(why) = gate_fails(gate, &self.folder, CONFIG, &self.limits).await?
+        {
+            return Err(why);
+        }
+        Err(self.why(&said))
     }
 
     /// What `ssh` wrote into its log.
@@ -137,13 +187,11 @@ impl Access {
 
     /// The refusal for what `ssh` said.
     pub(crate) fn why(&self, said: &str) -> Refusal {
+        if let Some(own) = &self.own {
+            return why_own(own, said);
+        }
         let server = &self.server;
-        let another_key = [
-            "Host key verification failed",
-            "HOST IDENTIFICATION HAS CHANGED",
-            "no matching host key type",
-        ];
-        if another_key.iter().any(|words| said.contains(words)) {
+        if is_another_key(said) {
             return Refusal::new(
                 Cause::HostKey,
                 format!(
@@ -163,15 +211,11 @@ impl Access {
                 format!("End it and start another: anyrig down {server}"),
             );
         }
-        let last = said.lines().rev().map(str::trim);
-        let last = last
-            .filter(|line| !line.is_empty())
-            .find(|line| !line.starts_with('@'));
         Refusal::new(
             Cause::NoConnection,
             format!(
                 "ssh cannot reach server {server}: {}",
-                last.unwrap_or("it gave no reason").trim_end_matches('.')
+                last_line(said).unwrap_or("it gave no reason")
             ),
             "Look at this computer's network, then try again",
         )
@@ -181,4 +225,129 @@ impl Access {
     pub(crate) fn remote(command: &mut Command, script: &str) {
         command.args([OsStr::new(NAME), OsStr::new(script)]);
     }
+}
+
+/// `ssh` with one config of this folder and nothing else.
+pub(crate) fn ssh_in(folder: &Path, config: &str, limits: &Limits) -> Command {
+    let mut command = Command::new(SSH);
+    let connect = format!("ConnectTimeout={}", limits.connect.as_secs().max(1));
+    command
+        .current_dir(folder)
+        .args(["-F", config, "-o", &connect]);
+    command
+}
+
+/// Why the server in between does not answer. Nothing when it does, and then the one behind it failed.
+pub(crate) async fn gate_fails(
+    gate: &Own,
+    folder: &Path,
+    config: &str,
+    limits: &Limits,
+) -> Result<Option<Refusal>, Refusal> {
+    let log = folder.join(GATE_LOG);
+    files::write_private(&log, b"")?;
+    let mut command = ssh_in(folder, config, limits);
+    command.args(["-E", GATE_LOG, GATE, "true"]);
+    let done = tools::run(command, limits.connect * 2).await?;
+    if done.is_good {
+        return Ok(None);
+    }
+    let said = String::from_utf8_lossy(&fs::read(log).unwrap_or_default()).into_owned();
+    let said = if said.trim().is_empty() {
+        done.err
+    } else {
+        said
+    };
+    let mut why = why_own(gate, &said);
+    why.message = format!("{GATE_FAILS} {}", why.message);
+    Ok(Some(why))
+}
+
+/// The last thing that `ssh` said, without its frame of signs.
+fn last_line(said: &str) -> Option<&str> {
+    let lines = said.lines().rev().map(str::trim);
+    let mut lines = lines.filter(|line| !line.is_empty() && !line.starts_with('@'));
+    lines.next().map(|line| line.trim_end_matches('.'))
+}
+
+fn is_another_key(said: &str) -> bool {
+    let words = [
+        "Host key verification failed",
+        "HOST IDENTIFICATION HAS CHANGED",
+        "no matching host key type",
+    ];
+    words.iter().any(|words| said.contains(words))
+}
+
+/// The refusal for what `ssh` said about one of the person's own servers. Nothing here speaks of ending it.
+pub(crate) fn why_own(own: &Own, said: &str) -> Refusal {
+    let (called, name) = (own.called(), clean(&own.name));
+    if is_another_key(said) {
+        let confirmed = own.known.as_ref().map_or("none", |its| &its.fingerprint);
+        let shown = said
+            .split_whitespace()
+            .find(|word| word.starts_with("SHA256:"))
+            .map(|word| clean(word.trim_end_matches('.')));
+        let shown = shown.unwrap_or_else(|| "a key of another kind".to_owned());
+        return Refusal::new(
+            Cause::HostKey,
+            format!(
+                "What answers at the address of {called} shows another host key than the one that was confirmed. \
+                 Nothing was sent to it. Confirmed: {confirmed}. Shown now: {shown}"
+            ),
+            format!(
+                "Find out why, such as a new system on it. When you know that it is right, confirm the new \
+                 key: anyrig server confirm {name}"
+            ),
+        );
+    }
+    if said.contains("Permission denied") {
+        let place = own.place();
+        let fix = match &own.login {
+            Login::Key(path) => format!(
+                "Let the server take it, from a terminal: ssh-copy-id -i {}.pub -p {} {place}",
+                clean(&path.to_string_lossy()),
+                own.address.port
+            ),
+            Login::Agent => format!(
+                "Add a key to your agent that {place} takes, or name one under [servers.{name}] in \
+                 config.toml: key = \"<path>\""
+            ),
+        };
+        return Refusal::new(
+            Cause::NoConnection,
+            format!(
+                "{called} refused the login: it does not take {}",
+                own.login.called()
+            ),
+            fix,
+        );
+    }
+    let (what, fix) = match (last_line(said), &own.tunnel) {
+        (Some(line), None) => (
+            clean(line),
+            "Look whether the server is on, and at this computer's network. Then try again"
+                .to_owned(),
+        ),
+        (Some(line), Some(tunnel)) => (
+            format!("{} (through {tunnel})", clean(line)),
+            format!(
+                "Look whether the server is on. {tunnel} may need a sign-in first: {tunnel} access login {}",
+                own.address.host
+            ),
+        ),
+        (None, _) => (
+            "the connection ended without a reason. The user there may have no shell".to_owned(),
+            format!(
+                "Try it by hand: ssh -p {} {}",
+                own.address.port,
+                own.place()
+            ),
+        ),
+    };
+    Refusal::new(
+        Cause::NoConnection,
+        format!("ssh cannot work on {called}: {what}"),
+        fix,
+    )
 }

@@ -1,6 +1,8 @@
 //! What runs on the server: a small script in the plain shell that every server has. Nothing is installed
 //! there and no file is left.
 
+mod ending;
+
 use std::{
     ffi::{OsStr, OsString},
     os::unix::ffi::OsStrExt,
@@ -11,6 +13,9 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
 };
+
+use self::ending::start_watcher;
+pub(crate) use self::ending::{ALL_GONE, GROUP_GONE, RESTARTED, UNKNOWN, What, stop};
 
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.
 const LONGEST: usize = 120 * 1024;
@@ -26,34 +31,77 @@ fn head(secret: &str) -> String {
 /// Says which process it is and waits for the word to begin.
 const WAIT: &str = "m \"at $$\"; read -r go && [ \"$go\" = go ] || exit 1\n";
 
+/// Says when a process started: on Linux by the boot and the clock ticks since then, and elsewhere by the second.
+/// Another process with the same number has another answer.
+const BORN: &str = r#"born() {
+  if [ -r /proc/self/stat ]; then
+    { read -r s <"/proc/$1/stat" && read -r b </proc/sys/kernel/random/boot_id; } 2>/dev/null || return 1
+    set -- ${s##*") "}; echo "${b%%-*}-${20}"
+  else
+    set -- $(LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null); [ $# -gt 0 ] && echo "$*"
+  fi
+}
+"#;
+
+/// Where a command runs, and for how long at most.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Around<'a> {
+    /// The folder. Without one it is the user's home there.
+    pub(crate) folder: Option<&'a OsStr>,
+    /// The work folder on an own server, which the first use makes. No link leads to it.
+    pub(crate) makes: Option<&'a str>,
+    /// Where it would show that a push moves files.
+    pub(crate) busy: &'a [String],
+    /// The server ends the command after this time.
+    pub(crate) limit: Option<Duration>,
+    /// How long each way to end it may take.
+    pub(crate) wait: Duration,
+}
+
 /// The script for one command. It says which process it is, waits for the word to begin, runs the command
 /// and says how that ended.
 ///
 /// - It says so and ends while a push moves files. The `busy` folders are where that would show.
 /// - It ends with the command's code too, for when nobody reads its marks any more.
 /// - `exec` finds the program itself and no word of the shell, such as `test`, `exit` or `kill`.
+/// - A Mac that nobody uses goes to sleep, so it is kept awake for as long as the script runs.
 pub(crate) fn run(
     secret: &str,
     run: &RecordId,
     command: &[OsString],
-    folder: Option<&OsStr>,
-    busy: &[String],
+    around: Around<'_>,
 ) -> Result<String, Refusal> {
     let mut script = Vec::new();
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
     add(&head(secret));
-    for one in busy {
-        add(&format!(
-            "[ -d {}/placing ] && {{ m moving; exit 1; }}\n",
-            word(one)
-        ));
+    let busy: String = around
+        .busy
+        .iter()
+        .map(|one| format!("[ -d {}/placing ] && {{ m moving; exit 1; }}\n", word(one)))
+        .collect();
+    add(&busy);
+    if let Some(work) = around.makes {
+        add(&make_work_folder(work));
+        add("work || { m no-folder; exit 1; }\n");
     }
-    if let Some(folder) = folder {
+    if let Some(folder) = around.folder {
         add("cd -- ");
         script.extend(place(folder));
         script.extend_from_slice(b" || { m no-folder; exit 1; }\n");
+        // Again, now that this process stands in the folder: a delete looks for such a process after it has said
+        // that it is at work, so one of the two always sees the other.
+        script.extend_from_slice(busy.as_bytes());
     }
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add(BORN);
+    add("b=$(born $$); m \"born $b\"\n");
+    add(
+        "[ -r /proc/self/stat ] || { [ \"$(uname -s)\" = Darwin ] && \
+         { caffeinate -i -w $$ </dev/null >/dev/null 2>&1 3>&- & } }\n",
+    );
+    if let Some(limit) = around.limit {
+        add(&start_watcher(run, limit, around.wait));
+    }
     add(WAIT);
     add(&format!("printf '\\000{secret} out\\000'\n"));
     add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
@@ -61,8 +109,11 @@ pub(crate) fn run(
         script.push(b' ');
         script.extend(quoted(word.as_bytes()));
     }
-    script
-        .extend_from_slice(b"; exec \"$@\") 2>&3 3>&-\nc=$?; trap '' PIPE; m \"code $c\"; exit $c");
+    script.extend_from_slice(b"; exec \"$@\") 2>&3 3>&-\nc=$?; trap '' PIPE; ");
+    if around.limit.is_some() {
+        script.extend_from_slice(b"[ -z \"$late\" ] || m late; ");
+    }
+    script.extend_from_slice(b"m \"code $c\"; exit $c");
     let words = remote(&script);
     if words.len() <= LONGEST {
         return Ok(words);
@@ -72,6 +123,20 @@ pub(crate) fn run(
         "The command is too long to be sent to the server in one piece",
         "Put it into a file on the server, and run that",
     ))
+}
+
+/// Defines `work`, which makes the folder for this computer's work on an own server. Others there cannot look
+/// into it. It goes through no link, because a link could lead the work and a later clean elsewhere.
+pub(crate) fn make_work_folder(folder: &str) -> String {
+    let (above, _) = folder.rsplit_once('/').unwrap_or(("~", folder));
+    let word = |path: &str| String::from_utf8_lossy(&place(path.as_ref())).into_owned();
+    format!(
+        "work() {{ (umask 077; a={}; w={}\n  \
+         [ ! -L \"$a\" ] && {{ [ -d \"$a\" ] || mkdir -p -- \"$a\"; }} &&\n    \
+         [ ! -L \"$w\" ] && {{ [ -d \"$w\" ] || mkdir -- \"$w\" || [ -d \"$w\" ]; }} && [ -w \"$w\" ]); }}\n",
+        word(above),
+        word(folder)
+    )
 }
 
 /// The script for a step of anyrig's own. It speaks with the same marks as a command, and it begins at most
@@ -105,6 +170,18 @@ pub(crate) fn as_root(script: &str, words: &[&str]) -> String {
     body
 }
 
+/// The word for a person's shell that opens in the work folder of an own server, which the first use makes.
+pub(crate) fn shell_at_work(folder: &str) -> String {
+    let there = String::from_utf8_lossy(&place(folder.as_ref())).into_owned();
+    let closed =
+        "anyrig: the work folder there cannot be used, so the shell opens in the home there";
+    let script = format!(
+        "{}{{ work && cd -- {there}; }} 2>/dev/null || echo '{closed}' >&2; exec \"${{SHELL:-sh}}\" -l",
+        make_work_folder(folder)
+    );
+    remote(script.as_bytes())
+}
+
 /// The word for a person's shell that opens in this folder. It reads the same files as after a login.
 pub(crate) fn shell_in(folder: &str) -> String {
     let there = word(folder);
@@ -117,60 +194,6 @@ pub(crate) fn shell_in(folder: &str) -> String {
 
 /// The word that a script waits for before it begins.
 pub(crate) const GO: &[u8] = b"go\n";
-/// What the script below prints when nothing is left.
-pub(crate) const ALL_GONE: &str = "gone";
-
-/// Ends a command with everything it started, and prints what is left of it.
-///
-/// What belongs to it is what is in its session, and what carries its variable, because a program can leave
-/// the session. The script itself stays, because it still has to say how the command ended. It interrupts
-/// them first, as Ctrl+C does in a terminal. What goes on after `wait` is told to end, and what goes on after
-/// that is killed. What was started with `sudo` belongs to root, so `sudo` is asked for that one, and only when
-/// it needs no password. A server without `/proc`, such as a Mac, only knows the group.
-pub(crate) fn stop(process: u32, run: &RecordId, wait: Duration) -> String {
-    remote(stop_script(process, run, wait).as_bytes())
-}
-
-fn stop_script(process: u32, run: &RecordId, wait: Duration) -> String {
-    let seconds = wait.as_millis().div_ceil(1000).max(1);
-    format!(
-        r#"p={process}
-left() {{
-  if [ -r /proc/self/stat ]; then
-    e=" $(grep -lsF {VARIABLE}={run} /proc/[0-9]*/environ | tr '\n' ' ')"
-    for f in /proc/[0-9]*/stat; do
-      i=${{f#/proc/}}; i=${{i%/stat}}
-      [ "$i" = "$p" ] && continue
-      {{ read -r s <"$f"; }} 2>/dev/null || continue
-      set -- ${{s##*") "}}
-      case $1 in Z|X) continue;; esac
-      if [ "$4" = "$p" ]; then echo "$i"; continue; fi
-      case $e in *"/proc/$i/environ "*) echo "$i";; esac
-    done
-  else
-    a=$(ps -A -o pid= -o pgid= -o stat=) || {{ echo unknown; return; }}
-    echo "$a" | while read -r i g s; do
-      case $s in Z*) continue;; esac
-      if [ "$g" = "$p" ] && [ "$i" != "$p" ]; then echo "$i"; fi
-    done
-  fi
-}}
-tell() {{ kill -s "$1" "$2" || {{ [ -d "/proc/$2" ] && sudo -n kill -s "$1" "$2"; }}; }} 2>/dev/null
-for t in INT:{seconds} TERM:{seconds} KILL:0 KILL:0 KILL:0 KILL:0 KILL:1; do
-  for i in $(left); do tell "${{t%:*}}" "$i"; done
-  # By the clock, because looking at every process takes a while on a busy server.
-  until=$(($(date +%s)+${{t#*:}}))
-  while [ -n "$(left)" ]; do
-    [ "$(date +%s)" -le "$until" ] || continue 2
-    sleep 0.1 2>/dev/null || sleep 1
-  done
-  break
-done
-l=$(left)
-echo ${{l:-{ALL_GONE}}}"#
-    )
-}
-
 /// The folder as a word for the shell. Without a slash in front it is one in the user's home, where a login
 /// begins, and `~` means that home too.
 pub(crate) fn place(folder: &OsStr) -> Vec<u8> {
@@ -265,7 +288,7 @@ mod tests {
         let file = dir.path().join("made");
         let command = [OsString::from("touch"), file.clone().into()];
         let id = RecordId::from_parts(1, [1; 10]);
-        let line = run("abc", &id, &command, None, &[]).expect("a script");
+        let line = run("abc", &id, &command, Around::default()).expect("a script");
         for (input, runs) in [(&b""[..], false), (b"g", false), (b"\n", false), (GO, true)] {
             let said = dir.path().join("input");
             fs::write(&said, input).expect("written");
@@ -274,7 +297,8 @@ mod tests {
             shell.stdin(fs::File::open(said).expect("opened"));
             let output = shell.stdout(Stdio::null()).output().expect("sh starts");
             let said = String::from_utf8_lossy(&output.stderr).into_owned();
-            assert!(said.starts_with("\0abc at "), "{said:?}");
+            assert!(said.starts_with("\0abc born "), "{said:?}");
+            assert!(said.contains("\0abc at "), "{said:?}");
             assert_eq!(
                 said.ends_with("\0abc code 0\0"),
                 runs,
@@ -294,7 +318,7 @@ mod tests {
         let sleep = sleep.arg("100").env(VARIABLE, id.as_str()).spawn();
         let mut sleep = sleep.expect("it starts");
         // No process has this number. The clock runs a hundred times as fast here, to wait for less.
-        let stop = stop_script(999_999_999, &id, Duration::ZERO);
+        let stop = ending::stop_script(999_999_999, None, &id, What::End(Duration::ZERO));
         let clock = "date() { tr -d . </proc/uptime | cut -d ' ' -f 1; }; ";
         let ask = |before: &str| {
             let script = format!("{clock}{before}{stop}");
@@ -324,8 +348,8 @@ mod tests {
     fn a_command_that_no_request_can_carry_is_refused() {
         let id = RecordId::from_parts(1, [1; 10]);
         let long = |count: usize| [OsString::from("a".repeat(count))];
-        run("5ec", &id, &long(100_000), None, &[]).expect("it fits");
-        let refusal = run("5ec", &id, &long(130_000), None, &[]).expect_err("too long");
+        run("5ec", &id, &long(100_000), Around::default()).expect("it fits");
+        let refusal = run("5ec", &id, &long(130_000), Around::default()).expect_err("too long");
         assert_eq!(refusal.cause, Cause::Usage);
     }
 }

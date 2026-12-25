@@ -10,7 +10,7 @@ use crate::args::Args;
 type Example = (&'static str, &'static str);
 
 /// What a person wants to do, and the commands for it.
-const GROUPS: [(&str, &[Example]); 5] = [
+const GROUPS: [(&str, &[Example]); 6] = [
     (
         "See if you are ready, and what you can start",
         &[
@@ -33,6 +33,18 @@ const GROUPS: [(&str, &[Example]); 5] = [
             ("exec", "anyrig exec demo -- uname -a"),
             ("pull", "anyrig pull demo out ./out"),
             ("ssh", "anyrig ssh demo"),
+            ("forward", "anyrig forward demo 8080"),
+            ("stop", "anyrig stop --all-on demo"),
+        ],
+    ),
+    (
+        "Work on your own servers",
+        &[
+            (
+                "server",
+                "anyrig server add homelab sid@192.168.1.20 --key ~/.ssh/id_ed25519",
+            ),
+            ("clean", "anyrig clean homelab --dry-run"),
         ],
     ),
     (
@@ -118,6 +130,8 @@ A server that sends a file with a way out of the folder is refused, and nothing 
 const CODES: &str = "\
 It runs in the folder of the last push, and in the user's home there only when nothing was ever pushed. After
 a push that broke off it refuses, until you push again or name a folder with --cwd.
+On your own server it is anyrig's work folder there instead of the home. Such a server has no end, so a command
+whose connection breaks may go on for ever: --limit ends it, and so does anyrig stop.
 What is piped into anyrig goes to the command. In a loop that reads a list, end the line with </dev/null, or
 the command reads the rest of the list.
 
@@ -128,6 +142,28 @@ Exit codes:
   programs use themselves, it is 125.
   A command can end with one of these too. With --json the answer says which it was: ok is true when the
   command ran to its end, whatever its code.";
+
+/// What a person needs to know before they add a server of their own.
+const OWN: &str = "\
+anyrig neither starts nor ends your own server, and it has no end and no cap. push, pull, exec, ssh and
+forward work on it as on a rented one.
+
+The address is user@host or user@host:port. anyrig never reads or changes ~/.ssh/config, so a name from there
+does not work. --key names your private key by its path. Only ssh opens that file. Without --key ssh asks
+your agent. Nothing ever asks for a password.
+
+The first time, anyrig shows the host key of the server, and you compare it on the server itself:
+  ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub
+When the server shows another one later, nothing is sent to it until you confirm the new one:
+  anyrig server confirm homelab
+
+A server in a private network, such as Tailscale or WireGuard, is reached by its address there. One behind
+another own server takes --via <that one>. A server that opens the way itself keeps this running, and is then
+added as <user>@127.0.0.1:<port> with --via <meeting server>:
+  ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:<port>:127.0.0.1:22 <user>@<meeting server>
+
+A Mac needs Remote Login: System Settings, General, Sharing. \"Allow full disk access for remote users\" is
+only needed for folders such as the desktop, and the folder of anyrig needs it not.";
 
 const TEMPLATE: &str = "\
 {about}
@@ -160,6 +196,7 @@ pub(crate) fn command() -> Command {
                 "push" => format!("\n\n{PUSH}"),
                 "pull" => format!("\n\n{PULL}"),
                 "exec" => format!("\n\n{CODES}"),
+                "server" => format!("\n\n{OWN}"),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {
