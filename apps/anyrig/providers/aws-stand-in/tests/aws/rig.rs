@@ -46,6 +46,7 @@ impl Rig {
         Order {
             tag: random::record_id(now).expect("an ID"),
             name: "trial & error".to_owned(),
+            project: Some("loom <bench>".to_owned()),
             server_type: TYPE.to_owned(),
             region: REGION.to_owned(),
             capacity: Capacity::OnDemand,

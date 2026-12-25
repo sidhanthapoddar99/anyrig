@@ -55,6 +55,13 @@
         "left": {
           "$ref": "#/$defs/Usd"
         },
+        "project": {
+          "description": "The project whose own file sets this cap.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "span": {
           "$ref": "#/$defs/Span"
         }
@@ -168,6 +175,16 @@
           "description": "This anyrig cannot prove that it started that server.",
           "type": "string",
           "const": "not-ours"
+        },
+        {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
         },
         {
           "description": "The provider has none of that type free right now.",
@@ -315,6 +332,68 @@
         }
       ]
     },
+    "Project": {
+      "description": "The project file that is in force, with all that it says.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "The most that the open and the ended servers of this project may cost in 24 hours.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "description": "The full path of the file.",
+          "type": "string"
+        },
+        "hours": {
+          "description": "The latest end that a server may have, in hours from now.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "labels": {
+          "description": "Every server that starts under it gets them.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Every server that starts under it belongs to this project.",
+          "type": "string"
+        },
+        "providers": {
+          "description": "The only providers that a start may use. Empty allows none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "region": {
+          "description": "The only region that a start may use.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "name",
+        "providers",
+        "labels"
+      ]
+    },
     "RecordId": {
       "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
       "type": "string"
@@ -398,6 +477,13 @@
           "$ref": "#/$defs/Usd"
         },
         "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_file": {
+          "description": "The project file that was in force.",
           "type": [
             "string",
             "null"
@@ -549,6 +635,17 @@
         },
         "plan": {
           "$ref": "#/$defs/Rented"
+        },
+        "project": {
+          "description": "The project file that is in force. The start has to carry this too.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Project"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "same_name": {
           "description": "What to know when an open server has the same name.",

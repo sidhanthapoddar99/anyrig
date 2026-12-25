@@ -81,10 +81,10 @@ fn by_a_page(computer: &Computer) -> Life {
     let form = json!({
         "server_type": "t3.small", "time": "2h", "name": "demo", "project": "weave", "labels": "run=7",
     });
-    let most = served.act("/api/start/quote", &form)["result"]["most"].take();
+    let quote = served.act("/api/start/quote", &form)["result"].take();
     served.act(
         "/api/start",
-        &json!({"key": "a", "form": form, "most": most}),
+        &json!({"key": "a", "form": form, "most": quote["most"], "project": quote["project"]}),
     );
     let id = done("a");
     let started = after(computer);
@@ -136,7 +136,8 @@ fn by_the_terminal(computer: &Computer) -> Life {
     then("proved", ESC);
     let started = after(computer);
     then("made", &SHIFT_TAB.repeat(2));
-    then("demo", "e1h");
+    // The page of the form says the name too, so only the state tells that the list is there.
+    then("running", "e1h");
     then("$1.08", ENTER);
     then("yes,", "y");
     then("proved", ESC);

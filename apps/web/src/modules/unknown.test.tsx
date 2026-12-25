@@ -23,6 +23,7 @@ const page = { id: "any", title: "Title", question: "Question?" } as Page;
 const hour = (from: number) => new Date(Date.now() + from * 3_600_000).toISOString();
 const limit = (span: Limit["span"], more: Partial<Limit>): Limit => ({
   account: null,
+  project: null,
   span,
   cap: null,
   used: 0,
@@ -55,6 +56,7 @@ const home = (more: Partial<Snapshot>) =>
     providers: [],
     accounts: [],
     settings: { file: "/config.toml", fields: [], in_force: [] },
+    project: null,
     computer: { newer: null },
     problems: [],
     ...more,

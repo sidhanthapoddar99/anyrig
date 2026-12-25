@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Cloud accounts  Which accounts can anyrig use?
+│ 1     │ Cloud accounts   Own servers   Keys ◇
+│       │ ╭ Cloud accounts ───────────────────────────────── 1 column hidden ─╮
+│ 2  ●6 │ │ NAME    PROVIDER   PROFILE      REGION     STATE       THIS MONTH │
+│ 3     │ │▌main ★  aws        sample-main  us-east-1  not ready       $61.14 │
+│ 4     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Can they start a server? ─────────────────────────────────────────╮
+│       │ │ Asked just now. r asks again.                                     │
+│ 5     │ │                                                                   │
+│ 6     │ │ main: not ready                                                   │
+│       │ │ ▲ The login may not do ec2:DescribeVolumes                        │
+│       │ │ To fix it: Give it the rights that this prints: anyrig status     │
+│▌7     │ │ --policy aws                                                      │
+│ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
+│ 9     │ ╭ Providers ────────────────────────────────────────────────────────╮
+│       │ │ aws           AWS           ● built, never tried for real         │
+│       │ │ google-cloud  Google Cloud  ◇ not built yet                       │
+│ 0     │ ╰───────────────────────────────────────────────────────────────────╯
+│ H  ▲1 │ ╭ Add an account ───────────────────────────────────────────────────╮
+│ ?     │ │ An account is written by hand. Never put a key or a password      │
+╰───────╯  ↓ 10 lines below
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

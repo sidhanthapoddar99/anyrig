@@ -127,6 +127,16 @@
           "const": "not-ours"
         },
         {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
+        },
+        {
           "description": "The provider has none of that type free right now.",
           "type": "string",
           "const": "no-capacity"
@@ -233,6 +243,77 @@
         }
       ]
     },
+    "Checked": {
+      "description": "An account in the config, as its provider sees it now.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "Its name in the config.",
+          "type": "string"
+        },
+        "account_id": {
+          "description": "The account that the login opens, by the provider's own ID. Nothing when it did not say so.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asked_about": {
+          "description": "The type of server that it was asked about. Nothing was started.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "may_start": {
+          "description": "Whether the login may start a server there. Nothing when nobody can tell.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "missing": {
+          "description": "What is missing or could not be found out, each with what to do about it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Refusal"
+          }
+        },
+        "profile": {
+          "description": "The name of the login in the provider's own config.",
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "says": {
+          "description": "The state in words.",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "title": {
+          "description": "What people call the provider.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "provider",
+        "title",
+        "profile",
+        "state",
+        "says",
+        "missing"
+      ]
+    },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
@@ -268,6 +349,94 @@
         "fix"
       ]
     },
+    "Project": {
+      "description": "The project file that is in force, with all that it says.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "The most that the open and the ended servers of this project may cost in 24 hours.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "description": "The full path of the file.",
+          "type": "string"
+        },
+        "hours": {
+          "description": "The latest end that a server may have, in hours from now.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "labels": {
+          "description": "Every server that starts under it gets them.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Every server that starts under it belongs to this project.",
+          "type": "string"
+        },
+        "providers": {
+          "description": "The only providers that a start may use. Empty allows none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "region": {
+          "description": "The only region that a start may use.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "name",
+        "providers",
+        "labels"
+      ]
+    },
+    "ProviderView": {
+      "type": "object",
+      "properties": {
+        "built": {
+          "description": "Whether this version of anyrig can use it.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The word in the config, such as `aws`.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tried": {
+          "description": "Whether a server was started and ended there on a real account. Without it only a stand-in on a test's\nown computer has answered so far.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "built",
+        "tried"
+      ]
+    },
     "RecordId": {
       "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
       "type": "string"
@@ -292,10 +461,46 @@
         "fix"
       ]
     },
+    "State": {
+      "oneOf": [
+        {
+          "description": "It is logged in, and it may start servers.",
+          "type": "string",
+          "const": "ready"
+        },
+        {
+          "description": "Something is missing before a server can start.",
+          "type": "string",
+          "const": "not-ready"
+        },
+        {
+          "description": "The provider gave no clear answer.",
+          "type": "string",
+          "const": "cannot-tell"
+        },
+        {
+          "description": "This version of anyrig cannot use that provider yet.",
+          "type": "string",
+          "const": "not-built"
+        },
+        {
+          "description": "Nobody asked the provider.",
+          "type": "string",
+          "const": "not-asked"
+        }
+      ]
+    },
     "Status": {
       "description": "This computer's anyrig.",
       "type": "object",
       "properties": {
+        "accounts": {
+          "description": "Every account in the config, as its provider sees it now.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Checked"
+          }
+        },
         "home": {
           "type": "string"
         },
@@ -316,6 +521,23 @@
             "$ref": "#/$defs/Problem"
           }
         },
+        "project": {
+          "description": "The project file that is in force in this folder.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Project"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProviderView"
+          }
+        },
         "version": {
           "type": "string"
         }
@@ -325,8 +547,16 @@
         "home",
         "node",
         "open_servers",
+        "accounts",
+        "providers",
         "problems"
       ]
+    },
+    "Usd": {
+      "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
     }
   }
 }

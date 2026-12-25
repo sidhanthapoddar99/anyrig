@@ -3,20 +3,26 @@
 //! they stand there whole. After a wanted change, write them again:
 //! ANYRIG_WRITE_SCHEMAS=1 cargo test -p anyrig schemas
 
-use std::{env, fs, path::Path};
+use std::{collections::BTreeMap, env, fs, path::Path};
 
 use anyrig_actions::{
+    accounts::{self, Checked},
     covers,
     end::Downed,
+    everything::{Holding, Whose},
     extend::Extended,
     form::{Field, paid},
-    jobs::{EndQuote, ExtendQuote, Job, Offered, StartQuote, State, StepState},
+    jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
+    need::SHORT,
     start::Rented,
+    types::{Listing, Offered},
 };
+use anyrig_config::Project;
 use anyrig_inventory::view::{Snapshot, Span};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
+    money::Usd,
     server::Capacity,
 };
 use schemars::{Schema, schema_for};
@@ -24,14 +30,22 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::commands::{
-    config::Settings, exec::Executed, history::Past, ps::Listed, pull::Fetched, push::Sent,
-    serve::Serving, status::Status, uninstall::Uninstalled, update::Updated,
+    config::Settings,
+    exec::Executed,
+    history::Past,
+    ps::Listed,
+    pull::Fetched,
+    push::Sent,
+    serve::Serving,
+    status::{Ready, Rights},
+    uninstall::Uninstalled,
+    update::Updated,
 };
 
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 23] = [
+    let all: [(&str, Schema); 27] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -41,7 +55,11 @@ fn the_schema_files_match_the_answers() {
         ("pull", schema_for!(Envelope<Fetched>)),
         ("exec", schema_for!(Envelope<Executed>)),
         ("history", schema_for!(Envelope<Past>)),
-        ("status", schema_for!(Envelope<Status>)),
+        ("status", schema_for!(Envelope<Ready>)),
+        ("status-policy", schema_for!(Envelope<Rights>)),
+        ("types", schema_for!(Envelope<Listing>)),
+        ("accounts", schema_for!(Envelope<Vec<Checked>>)),
+        ("everything", schema_for!(Envelope<Vec<Holding>>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
         ("update", schema_for!(Envelope<Updated>)),
@@ -87,13 +105,34 @@ fn the_words_file_matches_the_words() {
     ];
     let state = |it: State| json!({"is": it, "word": it.word()});
     let spans = [Span::Day, Span::Month];
-    let covered = |it: Span| json!([covers(None, it), covers(Some("work"), it)]);
+    let covered = |it: Span| {
+        json!([
+            covers(None, None, it),
+            covers(Some("work"), None, it),
+            covers(None, Some("loom"), it)
+        ])
+    };
+    let ready = |it: accounts::State| json!({"is": it, "word": it.word()});
+    let whose = |it: Whose| json!({"is": it, "word": it.word(), "means": it.means()});
+    let project = Project {
+        file: "/code/loom/anyrig.toml".to_owned(),
+        name: "loom".to_owned(),
+        providers: vec!["aws".to_owned(), "vast".to_owned()],
+        region: Some("us-east-1".to_owned()),
+        day: Some(Usd::from_micros(5_000_000)),
+        hours: Some(4),
+        labels: BTreeMap::new(),
+    };
     let words = json!({
         "fields": Field::ALL.map(field),
         "capacities": capacities.map(capacity),
         "states": states.map(state),
         "steps": [StepState::ToDo, StepState::Now, StepState::Done, StepState::NotDone],
         "covers": spans.map(covered),
+        "accounts": accounts::State::ALL.map(ready),
+        "whose": Whose::ALL.map(whose),
+        "need": SHORT,
+        "project": {"says": project.text(), "file": project},
     });
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/samples/words.json");
     compare(&path, &words);

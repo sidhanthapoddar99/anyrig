@@ -22,7 +22,9 @@ impl App {
             Act::Pause => return vec![Effect::Pause],
             Act::Read => {
                 self.said = Some("Reading everything again.".to_owned());
-                return vec![Effect::Read];
+                let mut effects = self.look(true);
+                effects.push(Effect::Read);
+                return effects;
             }
             Act::Section(at) => self.go_to(at),
             Act::Tab(by) => {

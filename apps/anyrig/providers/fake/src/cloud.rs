@@ -5,7 +5,9 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::{DISK_PRICE, Held, Operation, PRICE, Trouble, doors::Door, trouble::lost_answer};
+use crate::{DISK_PRICE, Held, Operation, Trouble, doors::Door, trouble::lost_answer, types};
+
+mod others;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Server {
@@ -25,6 +27,13 @@ pub(crate) struct Server {
     disk_gone_at: Option<Timestamp>,
     /// Where it answers ssh.
     door: Option<Door>,
+    #[serde(default)]
+    server_type: String,
+    #[serde(default)]
+    project: Option<String>,
+    /// The end that its start asked for.
+    #[serde(default)]
+    planned_end: Option<Timestamp>,
 }
 
 impl Server {
@@ -71,6 +80,9 @@ pub(crate) struct Cloud {
     /// How the IDs of servers and disks begin, where they look like those of a real cloud.
     #[serde(default)]
     pub(crate) ids: Option<(String, String)>,
+    /// It rents more than the one type.
+    #[serde(default)]
+    pub(crate) rents_more: bool,
 }
 
 impl Cloud {
@@ -90,6 +102,7 @@ impl Cloud {
             takes_no_keys: false,
             has_timers_inside: false,
             ids: None,
+            rents_more: false,
         }
     }
 
@@ -146,6 +159,9 @@ impl Cloud {
             gone_at: None,
             disk_gone_at: None,
             door: door.flatten(),
+            server_type: order.server_type.clone(),
+            project: order.project.clone(),
+            planned_end: Some(order.end),
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -183,6 +199,9 @@ impl Cloud {
                 disks: server.disks.iter().filter(is_there).cloned().collect(),
                 started_at: server.started_at,
                 gone_at: server.gone_at,
+                server_type: server.server_type.clone(),
+                project: server.project.clone(),
+                planned_end: server.planned_end,
                 is_ending: self.hanging.iter().any(|(id, _)| *id == server.id),
                 address: door.map(Door::address),
             }
@@ -369,27 +388,6 @@ impl Cloud {
         self.disks.retain(|disk| !disks.contains(disk));
     }
 
-    /// Whoever copies all tags of a server copies the pending mark with them.
-    fn by_somebody_else(&mut self, name: String, old: &Server) -> String {
-        let (id, disk) = (self.new_id("server"), self.new_disk());
-        self.servers.push(Server {
-            id: id.clone(),
-            account_id: self.account_id.clone(),
-            tag: old.tag.clone(),
-            ours: false,
-            pending: old.pending,
-            name,
-            disks: vec![disk],
-            started_at: self.now,
-            visible_at: self.now,
-            end: None,
-            gone_at: None,
-            disk_gone_at: None,
-            door: None,
-        });
-        id
-    }
-
     pub(crate) fn replace(&mut self, id: &str) -> String {
         let old = self.running(id).expect("the server runs").clone();
         self.end(id, &old.disks, None);
@@ -426,14 +424,18 @@ impl Cloud {
         self.disks.clone()
     }
 
-    pub(crate) fn bill(&self) -> Usd {
+    /// What the servers cost that anyrig started, all of them or those of one project.
+    pub(crate) fn bill(&self, project: Option<&str>) -> Usd {
+        let is_meant = |s: &&Server| project.is_none() || s.project.as_deref() == project;
         self.servers
             .iter()
             .filter(|s| s.ours)
+            .filter(is_meant)
             .fold(Usd::ZERO, |sum, server| {
                 let ended = server.gone_at.unwrap_or(self.now);
                 let cleared = server.disk_gone_at.unwrap_or(self.now).max(ended);
-                let hours = PRICE.per_hour_for(ended.duration_since(server.started_at));
+                let price = types::price(&server.server_type);
+                let hours = price.per_hour_for(ended.duration_since(server.started_at));
                 let after = DISK_PRICE.per_hour_for(cleared.duration_since(ended));
                 [hours, after].into_iter().fold(sum, |sum, cost| {
                     sum.checked_add(cost.expect("a small sum"))

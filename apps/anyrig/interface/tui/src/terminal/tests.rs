@@ -100,7 +100,7 @@ fn a_panic_of_the_screen_gives_the_terminal_back_before_it_says_why() {
 #[test]
 fn a_panic_of_another_thread_ends_the_screen_and_its_message_can_be_read() {
     let mut pty = start("numbers", true);
-    pty.wait_for("old-crawler", 0);
+    pty.wait_for("Needs attention", 0);
     pty.write("r");
     pty.wait_for("ENDED: The terminal UI stopped", 0);
     assert!(pty.ended().success());

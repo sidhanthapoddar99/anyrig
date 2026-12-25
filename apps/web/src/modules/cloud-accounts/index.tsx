@@ -1,16 +1,19 @@
 import { Cloud } from "lucide-react";
-import { Badge, Tag } from "@/components/badge";
+import { Tag } from "@/components/badge";
 import { ConfigProblem } from "@/components/config-problem";
 import { CopyText } from "@/components/copy-text";
 import { Empty } from "@/components/empty";
 import { type Column, DataTable } from "@/components/list/data-table";
 import { Page, Part } from "@/components/page";
-import type { Account, Limit } from "@/lib/api";
+import { type Account, checkAccounts, type Limit } from "@/lib/api";
 import { useConfigProblems } from "@/lib/hooks/use-config-problems";
+import { useLook } from "@/lib/hooks/use-look";
 import { useProviderTitle, useSnapshot } from "@/lib/hooks/use-snapshot";
 import { limitOf, SPAN, spent } from "@/lib/limits";
 import { price } from "@/lib/money";
 import type { PageProps } from "@/lib/page-props";
+import { Providers } from "./components/providers";
+import { Ready, State } from "./components/ready";
 
 const LINES = `[accounts.work]
 provider = "aws"
@@ -32,7 +35,8 @@ const Spent = ({ limit }: { limit: Limit | undefined }) =>
 
 /** The accounts in config.toml, and how to add one. */
 export function CloudAccounts({ page }: PageProps) {
-  const { accounts, limits, providers, settings } = useSnapshot();
+  const { accounts, limits, settings } = useSnapshot();
+  const look = useLook(["accounts"], checkAccounts, accounts.length > 0);
   const title = useProviderTitle();
   const columns: Column<Account>[] = [
     {
@@ -44,8 +48,16 @@ export function CloudAccounts({ page }: PageProps) {
         </span>
       ),
     },
-    { head: "Provider", cell: (account) => title(account.provider) },
-    { head: "Profile", cell: (account) => account.profile },
+    { head: "State", cell: (account) => <State account={account.name} look={look} /> },
+    {
+      head: "Provider",
+      cell: (account) => (
+        <>
+          {title(account.provider)}
+          <span className="block text-xs text-fg-2">Profile {account.profile}</span>
+        </>
+      ),
+    },
     { head: "Region", cell: (account) => account.region ?? "the provider's own" },
     { head: "Open servers", number: true, cell: (account) => account.open_servers },
     { head: SPAN.day, number: true, cell: (account) => <Spent limit={limitOf(limits, account.name, "day")} /> },
@@ -62,6 +74,7 @@ export function CloudAccounts({ page }: PageProps) {
           Add one with the lines below, and it shows here at once.
         </Empty>
       )}
+      {accounts.length > 0 && <Ready look={look} />}
       <Part title="Add an account">
         <p className="text-fg-2">
           Put these lines into <code className="font-mono text-xs wrap-anywhere">{settings.file}</code> and change them to
@@ -70,19 +83,7 @@ export function CloudAccounts({ page }: PageProps) {
         </p>
         <CopyText text={LINES} what="the lines" />
       </Part>
-      <Part title="Providers">
-        <ul className="divide-y divide-border-1 rounded-card border border-border-1">
-          {providers.map((provider) => (
-            <li key={provider.name} className="flex items-center gap-4 px-4 py-2.5">
-              <span className="flex-1">{provider.title}</span>
-              <code className="font-mono text-xs text-fg-2">{provider.name}</code>
-              <span className="flex w-28 justify-end">
-                {provider.built ? <Badge tone="good">Works</Badge> : <Tag>Soon</Tag>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Part>
+      <Providers />
     </Page>
   );
 }

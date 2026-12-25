@@ -3,7 +3,7 @@ import type { Limit } from "@/lib/api";
 import { removalText } from "./removal";
 
 const limit = (account: string | null, span: Limit["span"], dollars: number | null) =>
-  ({ account, span, cap: dollars === null ? null : dollars * 1_000_000 }) as Limit;
+  ({ account, project: null, span, cap: dollars === null ? null : dollars * 1_000_000 }) as Limit;
 
 test("says what a cap covers and which other caps still apply", () => {
   const limits = [limit(null, "day", 40), limit(null, "month", 400), limit("main", "day", 25), limit("main", "month", null)];

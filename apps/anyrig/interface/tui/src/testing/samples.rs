@@ -1,9 +1,10 @@
 //! Snapshots for the tests. Nothing in them is real, and nothing in them depends on when a test runs.
 
+pub(crate) mod looks;
 mod servers;
 pub(crate) mod work;
 
-use anyrig_config::{FIELDS, Setting};
+use anyrig_config::{FIELDS, Project, Setting};
 use anyrig_inventory::view::{
     AccountView, Computer, Day, Limit, OwnServerView, Problem, ProviderView, SettingView, Settings,
     Share, Snapshot, Span, Spending,
@@ -41,6 +42,7 @@ fn record(number: u8) -> RecordId {
 pub(crate) fn empty() -> Snapshot {
     let cap = |span| Limit {
         account: None,
+        project: None,
         span,
         cap: None,
         used: Usd::ZERO,
@@ -52,6 +54,7 @@ pub(crate) fn empty() -> Snapshot {
         name: name.to_owned(),
         title: title.to_owned(),
         built,
+        tried: false,
     };
     Snapshot {
         read_at: now(),
@@ -86,6 +89,7 @@ pub(crate) fn empty() -> Snapshot {
             provider("google-cloud", "Google Cloud", false),
         ],
         accounts: Vec::new(),
+        project: None,
         own_servers: Vec::new(),
         settings: settings(&[]),
         problems: Vec::new(),
@@ -184,6 +188,7 @@ pub(crate) fn full() -> Snapshot {
         };
         Limit {
             account: account.map(str::to_owned),
+            project: None,
             span,
             cap,
             used,
@@ -246,6 +251,30 @@ pub(crate) fn wrong_file() -> Snapshot {
     snapshot
 }
 
+/// In a folder with a project file that narrows everything there is.
+pub(crate) fn in_a_project() -> Snapshot {
+    let mut snapshot = full();
+    snapshot.project = Some(Project {
+        file: "/home/sample/code/loom/anyrig.toml".to_owned(),
+        name: "loom".to_owned(),
+        providers: vec!["aws".to_owned()],
+        region: Some("us-east-1".to_owned()),
+        day: Some(usd("5")),
+        hours: Some(4),
+        labels: [("team".to_owned(), "red".to_owned())].into(),
+    });
+    let day = snapshot.limits[0].clone();
+    snapshot.limits.push(Limit {
+        project: Some("loom".to_owned()),
+        cap: Some(usd("5")),
+        used: usd("2.63"),
+        reserved: usd("0.40"),
+        left: Some(usd("1.97")),
+        ..day
+    });
+    snapshot
+}
+
 /// Every name is far too long, some of them in wide letters, and some would change the terminal.
 pub(crate) fn long_names() -> Snapshot {
     const LONG: &str = "東京の機械\u{1b}[2J\n\t👩‍👩‍👧‍👦-a-name-that-nobody-would-ever-give-to-a-server-because-it-does-not-fit-anywhere";
@@ -286,6 +315,12 @@ pub(crate) fn long_names() -> Snapshot {
     }
     for share in &mut snapshot.spending.by_project {
         long(&mut share.name);
+    }
+    snapshot.project = in_a_project().project;
+    if let Some(project) = &mut snapshot.project {
+        long(&mut project.name);
+        long(&mut project.file);
+        project.region = Some(LONG.to_owned());
     }
     for day in &mut snapshot.spending.days {
         day.cost = Usd::from_micros(u64::MAX);

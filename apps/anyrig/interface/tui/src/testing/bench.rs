@@ -12,6 +12,7 @@ use anyrig_actions::{
     jobs::{Job, Jobs},
 };
 use anyrig_base::{clock::Clock, files, home::Home};
+use anyrig_config::Place;
 use anyrig_fake::{Doors, Fake, NAME};
 use anyrig_inventory::{Inventory, Program, view::Snapshot};
 use anyrig_types::id::RecordId;
@@ -29,8 +30,11 @@ use crate::{
 
 const PROVIDERS: Providers = Providers {
     names: &[NAME],
+    title: |_| "Fake",
     is_built: |_| true,
+    is_tried: |_| true,
     open: |_, _, home| Ok(Box::new(Fake::at(home))),
+    policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
 };
 
@@ -49,12 +53,23 @@ pub(crate) struct Bench {
     pub(crate) asked: Vec<Ask>,
     /// The screen wanted to leave.
     pub(crate) has_quit: bool,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
 }
 
 impl Bench {
     pub(crate) fn new(size: (u16, u16), page: &str) -> Self {
+        Self::with_a_project(size, page, "")
+    }
+
+    /// In a folder with this project file, or without one when the text is empty.
+    pub(crate) fn with_a_project(size: (u16, u16), page: &str, project: &str) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
+        let work = folder.path().join("work");
+        std::fs::create_dir(&work).expect("made");
+        if !project.is_empty() {
+            std::fs::write(work.join("anyrig.toml"), project).expect("written");
+        }
+        let place = Place::at(work, Some(folder.path().to_owned()));
         let home = Home::at(&folder.path().join("home")).expect("a home");
         files::write_private(&home.config(), CONFIG.as_bytes()).expect("written");
         let fake = Fake::at(home.root());
@@ -64,24 +79,32 @@ impl Bench {
                 name: NAME.to_owned(),
                 title: "Fake".to_owned(),
                 built: true,
+                tried: true,
             }],
             newer: |_| None,
         };
         let clock = Box::new(Fake::at(home.root()));
         let inventory = Inventory::new(home.clone(), program, clock, TimeZone::UTC);
+        let inventory = inventory.in_project(place.clone());
         let snapshot = inventory.read().expect("a snapshot");
         let mut bench = Self {
             stage: Stage::new(snapshot, size, page),
-            jobs: Jobs::new(PROVIDERS, home, || {}),
+            jobs: Jobs::new(PROVIDERS, home, Some(place), || {}),
             _doors: fake.answer_ssh(6),
             fake,
             inventory,
             asked: Vec::new(),
             has_quit: false,
-            _folder: folder,
+            folder,
         };
+        let began = std::mem::take(&mut bench.stage.began);
+        bench.act(began);
         bench.look();
         bench
+    }
+
+    pub(crate) fn write_project(&self, text: &str) {
+        std::fs::write(self.folder.path().join("work/anyrig.toml"), text).expect("written");
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -172,7 +195,9 @@ impl Bench {
         };
         let quote = self.jobs.quote_start(&form).expect("a price");
         let key = format!("bench-{}", self.fake.starts());
-        self.jobs.start(&key, &form, quote.most).expect("it begins");
+        self.jobs
+            .start(&key, &form, quote.most, quote.project)
+            .expect("it begins");
         let job = self.done();
         self.jobs.forget(&key).expect("it is done");
         self.look();

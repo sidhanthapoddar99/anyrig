@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use anyrig_base::{clock::Clock, home::Home, node::Node, proof::Proof};
 use anyrig_caps::{Book, Cost, Money, sum};
-use anyrig_config::{Config, FIELDS};
+use anyrig_config::{Config, FIELDS, Place};
 use anyrig_store::{Damaged, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -48,6 +48,7 @@ pub struct Inventory {
     program: Program,
     clock: Box<dyn Clock>,
     zone: Box<dyn Fn() -> TimeZone + Send + Sync>,
+    place: Option<Place>,
 }
 
 impl Inventory {
@@ -65,7 +66,14 @@ impl Inventory {
             program,
             clock,
             zone: Box::new(move || zone.clone().unwrap_or_else(TimeZone::system)),
+            place: None,
         }
+    }
+
+    /// The same, and it looks for a project file at this place.
+    pub fn in_project(mut self, place: Place) -> Self {
+        self.place = Some(place);
+        self
     }
 
     pub const fn home(&self) -> &Home {
@@ -86,7 +94,7 @@ impl Inventory {
         let records = Store::open(&self.home)?.list(false)?;
         let mut lost = Lost::among(proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
-        let config =
+        let mut config =
             Config::read(&self.home.config(), &self.provider_names()).unwrap_or_else(|e| {
                 // One cause, whatever is wrong with the file, because it says that the defaults here are
                 // not what the person has set.
@@ -94,6 +102,16 @@ impl Inventory {
                 problems.push(Refusal { cause, ..e }.into());
                 Config::default()
             });
+        match self
+            .place
+            .as_ref()
+            .map(|its| its.read(&self.provider_names()))
+        {
+            Some(Ok(project)) => config.project = project,
+            // Nothing starts from here until it is right, and everything else goes on.
+            Some(Err(why)) => problems.push(why.into()),
+            None => {}
+        }
         if let Some(warning) = node.warning {
             problems.push(
                 Refusal::new(
@@ -153,6 +171,7 @@ impl Inventory {
             accounts: accounts(&config, &costs, &calendar, damaged, &lost.proofs)?,
             own_servers: own_servers(&config),
             settings: self.settings(&config),
+            project: config.project,
             open_servers: costs.iter().filter(|(server, _)| server.open).count()
                 + damaged::open_servers(damaged).count()
                 + lost.ids.len(),

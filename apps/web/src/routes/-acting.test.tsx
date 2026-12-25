@@ -50,10 +50,11 @@ const home = (servers: Server[]) =>
     runs: [],
     copies: [],
     spending: { days: [], by_account: [], by_project: [], today: 0, month: 0, per_hour: 0, still_reserved: 0 },
-    limits: [{ account: null, span: "day", cap: 10_000_000, used: 0, reserved: 0, left: 10_000_000 }],
+    limits: [{ account: null, project: null, span: "day", cap: 10_000_000, used: 0, reserved: 0, left: 10_000_000 }],
     providers: [],
     accounts: [{ name: "work", region: "nowhere-1", default: true }],
     settings: { file: "/config.toml", fields: [{ key: "defaults.hours", value: 2 }], in_force: [] },
+    project: null,
     computer: { newer: null },
     problems: [],
   }) as unknown as Snapshot;

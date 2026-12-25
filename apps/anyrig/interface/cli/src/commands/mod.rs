@@ -2,6 +2,7 @@
 
 pub(crate) mod config;
 pub(crate) mod down;
+pub(crate) mod everything;
 pub(crate) mod exec;
 pub(crate) mod extend;
 pub(crate) mod history;
@@ -13,6 +14,7 @@ pub(crate) mod serve;
 pub(crate) mod ssh;
 pub(crate) mod status;
 pub(crate) mod tui;
+pub(crate) mod types;
 pub(crate) mod uninstall;
 pub(crate) mod up;
 pub(crate) mod update;
@@ -20,6 +22,7 @@ pub(crate) mod version;
 
 use anyrig_actions::Providers;
 use anyrig_base::home::Home;
+use anyrig_config::{Config, Place};
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
 use anyrig_types::cause::Refusal;
 use jiff::tz::TimeZone;
@@ -29,8 +32,11 @@ use crate::VERSION;
 /// The providers of this program, for the engine, which names none.
 pub(crate) const PROVIDERS: Providers = Providers {
     names: anyrig_providers::NAMES,
+    title: anyrig_providers::title,
     is_built: anyrig_providers::is_built,
+    is_tried: anyrig_providers::is_tried,
     open: anyrig_providers::open,
+    policy: anyrig_providers::policy,
     clock: anyrig_providers::clock,
 };
 
@@ -43,6 +49,7 @@ fn inventory() -> Result<Inventory, Refusal> {
             name: (*name).to_owned(),
             title: anyrig_providers::title(name).to_owned(),
             built: anyrig_providers::is_built(name),
+            tried: anyrig_providers::is_tried(name),
         })
         .collect();
     let program = Program {
@@ -51,7 +58,18 @@ fn inventory() -> Result<Inventory, Refusal> {
         newer,
     };
     let clock = anyrig_providers::clock(home.root());
-    Ok(Inventory::new(home, program, clock, None::<TimeZone>))
+    let inventory = Inventory::new(home, program, clock, None::<TimeZone>);
+    // In a folder that is gone there is no project, and the servers are to be seen all the same.
+    Ok(match Place::here() {
+        Ok(place) => inventory.in_project(place),
+        Err(_) => inventory,
+    })
+}
+
+/// The person's config, with the project file that is in force in this folder.
+fn config(home: &Home) -> Result<Config, Refusal> {
+    let place = Place::here()?;
+    Config::read(&home.config(), PROVIDERS.names)?.in_project(Some(&place), PROVIDERS.names)
 }
 
 /// A damaged note about updates hides nothing else, and `anyrig update` says what is wrong with it.

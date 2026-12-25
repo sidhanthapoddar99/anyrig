@@ -1,10 +1,13 @@
 //! A throwaway home with the fake provider beside it.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use anyrig_access::{LIMITS, Limits};
 use anyrig_base::{clock::Clock, files, home::Home, node::Node};
-use anyrig_config::Config;
+use anyrig_config::{Config, Place};
 use anyrig_fake::{Doors, Fake, NAME, REGION, TYPE};
 use anyrig_inventory::{
     Inventory, Program,
@@ -73,7 +76,15 @@ impl Rig {
     /// Writes the config, for this rig and for every one that is opened in this home later.
     pub(crate) fn configure(&mut self, text: &str) {
         files::write_private(&self.home.config(), text.as_bytes()).expect("written");
-        self.config = Config::read(&self.home.config(), &[NAME]).expect(text);
+        self.config = config_of(&self.home);
+    }
+
+    /// Writes the project file, for this rig and for every one that is opened in this home later.
+    pub(crate) fn in_project(&mut self, text: &str) {
+        let folder = project_folder(self.home.root());
+        std::fs::create_dir_all(&folder).expect("made");
+        std::fs::write(folder.join("anyrig.toml"), text).expect("written");
+        self.config = config_of(&self.home);
     }
 
     /// What every screen shows now.
@@ -84,11 +95,13 @@ impl Rig {
                 name: NAME.to_owned(),
                 title: "Fake".to_owned(),
                 built: true,
+                tried: true,
             }],
             newer: |_| None,
         };
         let clock = Box::new(self.fake.clone());
         Inventory::new(self.home.clone(), program, clock, self.zone.clone())
+            .in_project(Place::at(project_folder(self.home.root()), None))
             .read()
             .expect("a snapshot")
     }
@@ -99,7 +112,7 @@ impl Rig {
         let node = Node::load(&home).expect("a node").id;
         let store = Store::open(&home).expect("a database");
         let fake = Fake::at(home.root());
-        let config = Config::read(&home.config(), &[NAME]).expect("a config");
+        let config = config_of(&home);
         Self {
             home,
             store,
@@ -240,6 +253,18 @@ impl Rig {
             );
         }
     }
+}
+
+/// Beside the home, as the folder of a project is.
+fn project_folder(home: &Path) -> PathBuf {
+    home.with_file_name("project")
+}
+
+fn config_of(home: &Home) -> Config {
+    let place = Place::at(project_folder(home.root()), None);
+    Config::read(&home.config(), &[NAME])
+        .and_then(|config| config.in_project(Some(&place), &[NAME]))
+        .expect("a config")
 }
 
 impl Drop for Rig {

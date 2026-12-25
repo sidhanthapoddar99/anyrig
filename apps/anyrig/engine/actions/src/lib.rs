@@ -7,16 +7,22 @@
 //! A person at a screen goes on while a server starts, so a screen gives the work to [`jobs::Jobs`], which
 //! does it on a thread of its own.
 
+mod ask;
 mod engine;
 mod room;
 
+pub mod accounts;
 pub mod end;
+pub mod everything;
 pub mod extend;
 pub mod find;
 pub mod form;
 pub mod given;
 pub mod jobs;
+pub mod need;
+pub mod project;
 pub mod start;
+pub mod types;
 
 pub use engine::{Engine, Open, Providers, Settled, Settling, run};
 pub use room::{CapLeft, covers};

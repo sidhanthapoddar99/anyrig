@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { InForce } from "./components/in-force";
 import { PageLink } from "@/components/page-link";
 import { Callout } from "@/components/callout";
 import { Jobs } from "@/components/list/jobs";
@@ -21,7 +22,7 @@ export function Start({ page }: PageProps) {
   const { key, form } = useDraft();
   const price = usePrice(form);
   const [asked, setAsked] = useState<StartQuote | null>(null);
-  const { begin, sending, refused, forget } = useBegin((most: number) => start(key, form, most), nextForm);
+  const { begin, sending, refused, forget } = useBegin((quote: StartQuote) => start(key, form, quote), nextForm);
   const taken = refused?.cause === "key-taken";
   const known = useJobs().some((job) => job.key === key);
 
@@ -40,6 +41,7 @@ export function Start({ page }: PageProps) {
   return (
     <Page title={page.title} question={page.question} width="overview">
       <NoAccount />
+      <InForce />
       <form onSubmit={ask} onKeyDownCapture={calmPress} className="grid items-start gap-8 @3xl:grid-cols-[1fr_20rem]">
         <Fields form={form} wrong={refused ?? price.wrong} />
         <Cost form={form} price={price} refused={refused} sending={sending} />
@@ -50,7 +52,7 @@ export function Start({ page }: PageProps) {
         title="Start this server?"
         yes="Start it"
         onYes={() => {
-          if (asked) begin(asked.most);
+          if (asked) begin(asked);
           setAsked(null);
         }}
         onNo={() => setAsked(null)}

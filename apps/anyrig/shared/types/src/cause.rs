@@ -68,6 +68,10 @@ causes! {
     Stopped = 23, "stopped";
     /// This anyrig cannot prove that it started that server.
     NotOurs = 24, "not-ours";
+    /// The project file has an error, or does not allow this.
+    Project = 25, "project";
+    /// A program asked for a server where no project file lets programs start any.
+    NotOptedIn = 26, "not-opted-in";
     /// The provider has none of that type free right now.
     NoCapacity = 30, "no-capacity";
     /// The account's quota is too small for it.

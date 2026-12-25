@@ -1,0 +1,288 @@
+//! What the providers are asked without changing anything.
+
+use std::path::Path;
+
+use anyrig_base::{clock::Clock, random};
+use anyrig_config::Config;
+use anyrig_provider_contract::Provider;
+
+use super::*;
+use crate::{
+    accounts::{self, Checked, State as Ready},
+    everything::{Held, Kind, Whose},
+    jobs::Search,
+    types,
+};
+
+/// Two accounts. The cloud of the second one is another one, which each test may silence.
+const TWO: &str = "defaults.account = \"work\"\ncaps.day = 10\n\
+    [accounts.work]\nprovider = \"fake\"\nprofile = \"p\"\nregion = \"nowhere-1\"\n\
+    [accounts.other]\nprovider = \"fake\"\nprofile = \"other\"\nregion = \"nowhere-1\"\n";
+
+fn cloud(profile: &str, home: &Path) -> Fake {
+    if profile == "other" {
+        Fake::at(&home.join("other"))
+    } else {
+        Fake::at(home)
+    }
+}
+
+const BOTH: Providers = Providers {
+    open: |_, profile, home| Ok(Box::new(cloud(profile, home))),
+    ..PROVIDERS
+};
+
+/// A home with two accounts, and the cloud of the second one.
+fn two(rig: &Rig) -> (Config, Fake) {
+    files::write_private(&rig.home.config(), TWO.as_bytes()).expect("written");
+    std::fs::create_dir(rig.home.root().join("other")).expect("made");
+    let config = Config::read(&rig.home.config(), &[NAME]).expect("a config");
+    (config, cloud("other", rig.home.root()))
+}
+
+#[test]
+fn an_account_says_whose_it_is_whether_it_may_start_and_what_is_missing() {
+    let rig = Rig::new(DAY);
+    let one = || rig.jobs.accounts().expect("an answer").remove(0);
+    let ready = one();
+    assert_eq!(ready.state, Ready::Ready, "{ready:?}");
+    assert_eq!(ready.may_start, Some(true));
+    assert_eq!(ready.asked_about.as_deref(), Some(TYPE));
+    assert!(ready.account_id.is_some() && ready.missing.is_empty());
+
+    for (on, trouble, state, may_start, cause) in [
+        (
+            Operation::Account,
+            Trouble::NoLogin,
+            Ready::NotReady,
+            None,
+            Cause::NoLogin,
+        ),
+        (
+            Operation::Account,
+            Trouble::LoginExpired,
+            Ready::NotReady,
+            None,
+            Cause::LoginExpired,
+        ),
+        (
+            Operation::Account,
+            Trouble::Offline,
+            Ready::CannotTell,
+            None,
+            Cause::Unreachable,
+        ),
+        (
+            Operation::MayStart,
+            Trouble::NotAllowed,
+            Ready::NotReady,
+            Some(false),
+            Cause::NotAllowed,
+        ),
+        (
+            Operation::MayStart,
+            Trouble::LostAnswer,
+            Ready::CannotTell,
+            None,
+            Cause::CannotTell,
+        ),
+    ] {
+        rig.fake.make_trouble(on, trouble);
+        let checked = one();
+        let its = (checked.state, checked.may_start, checked.missing[0].cause);
+        assert_eq!(its, (state, may_start, cause), "{trouble:?}: {checked:?}");
+        assert_eq!(checked.account_id.is_some(), on == Operation::MayStart);
+        assert!(!checked.missing[0].fix.is_empty());
+        assert!(
+            !checked.missing[0].fix.contains("running"),
+            "nothing runs: {checked:?}"
+        );
+    }
+    assert_eq!((rig.fake.starts(), rig.fake.held().len()), (0, 0));
+}
+
+#[test]
+fn an_account_that_no_cap_covers_or_that_has_no_region_is_not_ready() {
+    let rig = Rig::new("");
+    let checked = rig.jobs.accounts().expect("an answer").remove(0);
+    assert_eq!(
+        (checked.state, checked.may_start),
+        (Ready::NotReady, Some(true))
+    );
+    assert_eq!(checked.missing[0].cause, Cause::NoCap);
+    let text = "caps.day = 1\n[accounts.work]\nprovider = \"fake\"\nprofile = \"p\"\n";
+    files::write_private(&rig.home.config(), text.as_bytes()).expect("written");
+    let checked = rig.jobs.accounts().expect("an answer").remove(0);
+    assert_eq!(
+        (checked.state, checked.may_start),
+        (Ready::CannotTell, None)
+    );
+    assert!(checked.missing[0].fix.contains("region"), "{checked:?}");
+}
+
+#[test]
+fn an_account_of_a_provider_that_is_not_built_is_asked_nothing() {
+    let rig = Rig::new(DAY);
+    let (config, _) = two(&rig);
+    let none = Providers {
+        is_built: |_| false,
+        open: |_, _, _| panic!("nobody may open it"),
+        ..PROVIDERS
+    };
+    let all = accounts::check(none, &rig.home, &config, accounts::LIMIT);
+    let is_so = |one: &Checked| one.state == Ready::NotBuilt && one.missing.len() == 1;
+    assert!(all.len() == 2 && all.iter().all(is_so), "{all:?}");
+}
+
+/// The second account never answers. The first one is there all the same, and soon.
+#[test]
+fn one_provider_that_says_nothing_holds_up_no_other() {
+    let rig = Rig::new(DAY);
+    let (config, silent) = two(&rig);
+    let limit = Duration::from_millis(700);
+    let began = Instant::now();
+    silent.make_trouble(Operation::MayStart, Trouble::NeverAnswers);
+    let all = accounts::check(BOTH, &rig.home, &config, limit);
+    let states: Vec<_> = all
+        .iter()
+        .map(|one| (one.account.as_str(), one.state))
+        .collect();
+    assert_eq!(
+        states,
+        [("other", Ready::CannotTell), ("work", Ready::Ready)]
+    );
+    assert!(
+        all[0].missing[0].message.contains("did not answer"),
+        "{all:?}"
+    );
+
+    silent.make_trouble(Operation::Offers, Trouble::NeverAnswers);
+    let any = types::Filter::default();
+    let listing = types::list(BOTH, &rig.home, &config, &any, limit).expect("a list");
+    assert!(listing.asked[0].problem.is_some() && listing.asked[1].problem.is_none());
+    assert!(listing.types.iter().all(|one| one.account == "work"));
+    assert_eq!(listing.types.len(), 1);
+
+    silent.make_trouble(Operation::Everything, Trouble::NeverAnswers);
+    rig.fake.start_by_hand("theirs");
+    let all = crate::everything::list(BOTH, &rig.home, &config, None, limit).expect("a list");
+    assert!(all[0].problem.is_some() && all[0].things.is_empty());
+    assert_eq!(all[1].things.len(), 1);
+    assert!(began.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn types_are_found_by_need_and_the_cheapest_comes_first() {
+    let rig = Rig::new(DAY);
+    rig.fake.rent_more_types();
+    rig.fake.pass_time(SignedDuration::from_hours(1));
+    let find = |need: &str| {
+        let search = Search {
+            need: need.to_owned(),
+            ..Search::default()
+        };
+        let listing = rig.jobs.types(&search).expect("a list");
+        assert_eq!(listing.asked[0].types, 7);
+        let names = listing.types.into_iter().map(|one| one.server_type);
+        names.collect::<Vec<_>>()
+    };
+    assert_eq!(find("")[..2], ["z9.secret", "t3.small"], "all of them");
+    assert_eq!(
+        find("cpus=32,mem=64G"),
+        ["c7g.8xlarge", "c7a.8xlarge", "g5.12xlarge"]
+    );
+    assert_eq!(
+        find("cpus=32,mem=64G,arch=x86_64"),
+        ["c7a.8xlarge", "g5.12xlarge"]
+    );
+    assert_eq!(find("gpu=1"), ["g5.xlarge", "g5.12xlarge"]);
+    assert_eq!(find("gpu=2,usd=6"), Vec::<String>::new());
+    // It is the cheapest, and nobody knows what it has.
+    assert!(!find("cpus=1").contains(&"z9.secret".to_owned()));
+    let all = rig.jobs.types(&Search::default()).expect("a list").types;
+    assert_eq!(
+        (all[0].has.cpus.as_str(), all[0].specs.cpus),
+        ("not known", None)
+    );
+
+    let wrong = Search {
+        need: "cpus".to_owned(),
+        ..Search::default()
+    };
+    assert_eq!(
+        rig.jobs.types(&wrong).expect_err("no need").cause,
+        Cause::Usage
+    );
+}
+
+#[test]
+fn everything_on_the_account_is_named_by_whose_it_is_and_nothing_changes() {
+    let rig = Rig::new(DAY);
+    let ours = rig.started("demo");
+    let provider_id = rig.fake.held()[0].id.clone();
+    let theirs = rig.fake.start_by_hand("their\u{202e} database");
+    let copy = rig.fake.copy_tag(&provider_id);
+    let tag = random::record_id(rig.fake.now()).expect("an ID");
+    let foreign = rig.fake.start_elsewhere("far", &tag);
+    let records = || {
+        let store = Store::open(&rig.home).expect("a store");
+        store.list(false).expect("read").sound
+    };
+    let before = (rig.fake.held().len(), rig.fake.disks(), records());
+    let all = rig.jobs.everything().expect("a list");
+    let of = |id: &str| -> &Held {
+        let mut things = all[0].things.iter();
+        things.find(|one| one.id == id).expect(id)
+    };
+    assert_eq!(
+        (of(&provider_id).whose, &of(&provider_id).server),
+        (Whose::Ours, &Some(ours.clone()))
+    );
+    assert_eq!(
+        (of(&copy).whose, &of(&copy).server),
+        (Whose::CopiedTag, &Some(ours))
+    );
+    assert_eq!(
+        (of(&theirs).whose, &of(&theirs).server),
+        (Whose::SomebodyElse, &None)
+    );
+    assert_eq!(of(&theirs).name.as_deref(), Some("their? database"));
+    assert_eq!(of(&provider_id).name.as_deref(), Some("demo"));
+    assert_eq!(of(&foreign).whose, Whose::OtherAnyrig);
+    assert!(all[0].things.iter().all(|one| one.kind == Kind::Server));
+    assert_eq!(all[0].regions, ["nowhere-1"]);
+    assert_eq!((rig.fake.held().len(), rig.fake.disks(), records()), before);
+}
+
+#[test]
+fn a_region_that_fails_hides_nothing_in_another_one() {
+    let rig = Rig::new(DAY);
+    let ours = rig.started("demo");
+    // The account goes to another region, and the server stays where it was started.
+    let config = std::fs::read_to_string(rig.home.config()).expect("read");
+    let moved = config.replace("nowhere-1", "nowhere-2");
+    assert_ne!(config, moved);
+    files::write_private(&rig.home.config(), moved.as_bytes()).expect("written");
+    let all = rig.jobs.everything().expect("a list");
+    assert_eq!(all[0].things.len(), 1);
+    assert_eq!(all[0].things[0].server.as_ref(), Some(&ours));
+    assert_eq!(all[0].regions, ["nowhere-1"]);
+    assert_eq!(all[0].unseen, ["nowhere-2"]);
+    let why = all[0].problem.as_ref().expect("there may be more");
+    assert_eq!(why.cause, Cause::WrongRegion);
+    assert_eq!(all[0].not_seen(), "nowhere-2 of work");
+}
+
+#[test]
+fn a_disk_that_nobody_holds_is_listed_with_the_server_it_belonged_to() {
+    let rig = Rig::new(DAY);
+    let id = rig.started("demo");
+    rig.fake.let_disks_stay();
+    let held = rig.fake.held()[0].clone();
+    rig.fake.end_in_console(&held.id);
+    let all = rig.jobs.everything().expect("a list");
+    let disk = &all[0].things[0];
+    assert_eq!((disk.kind, &disk.id), (Kind::Disk, &held.disks[0]));
+    assert_eq!((disk.whose, &disk.server), (Whose::Ours, &Some(id)));
+    assert_eq!(rig.fake.name(), NAME);
+}

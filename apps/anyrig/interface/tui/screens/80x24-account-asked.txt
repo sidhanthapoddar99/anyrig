@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Cloud accounts › main
+│ 1     │ Cloud accounts   Own servers   Keys ◇
+│       │ ╭ Account ──────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ Provider        aws                                               │
+│ 3     │ │ Profile         sample-main                                       │
+│ 4     │ │ Region          us-east-1                                         │
+│       │ │ Pays            yes ★, when nobody names one                      │
+│       │ │ Open servers    6                                                 │
+│ 5     │ │ Today           $8.21                                             │
+│ 6     │ │ This month      $61.14                                            │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Login ────────────────────────────────────────────────────────────╮
+│▌7     │ │ State           not ready                                         │
+│ 8   ↑ │ │ Account ID      000000000000                                      │
+│ 9     │ │ May start       no                                                │
+│       │ │ Asked about     t3.small                                          │
+│       │ │ ▲ The login may not do ec2:DescribeVolumes                        │
+│ 0     │ │ To fix it: Give it the rights that this prints: anyrig status     │
+│ H  ▲1 │ │ --policy aws                                                      │
+│ ?     │ ╰───────────────────────────────────────────────────────────────────╯
+╰───────╯  ↓ 11 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

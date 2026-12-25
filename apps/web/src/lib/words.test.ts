@@ -4,6 +4,8 @@ import words from "../../../anyrig/schemas/samples/words.json";
 import { calmPress, isRash, TOO_SOON } from "./hooks/use-calm-yes";
 import { JOB_SAYS, STEP_SAYS } from "./job-state";
 import type { Limit } from "./api";
+import { ACCOUNT_SAYS, isNeed, NEED, WHOSE_SAYS } from "./looks";
+import { projectText } from "./project";
 import { capPlaces, covers } from "./quote";
 import { CAPACITIES, FIELDS } from "./start-fields";
 
@@ -18,17 +20,36 @@ test("work and its steps have the program's words", () => {
   expect(states).toEqual(words.states.map(({ is, word }) => ({ is, word })));
   expect(Object.keys(STEP_SAYS)).toEqual(words.steps);
   const spans = ["day", "month"] as const;
-  expect(spans.map((span) => [covers(null, span), covers("work", span)])).toEqual(words.covers);
+  const whom = [
+    { account: null, project: null },
+    { account: "work", project: null },
+    { account: null, project: "loom" },
+  ];
+  expect(spans.map((span) => whom.map((one) => covers({ ...one, span })))).toEqual(words.covers);
 });
 
-const limit = (account: string | null, span: Limit["span"], cap: number | null) => ({ account, span, cap }) as Limit;
+test("accounts, owners and the project file have the program's words", () => {
+  expect(Object.entries(ACCOUNT_SAYS).map(([is, { word }]) => ({ is, word }))).toEqual(words.accounts);
+  expect(Object.entries(WHOSE_SAYS).map(([is, { word, means }]) => ({ is, means, word }))).toEqual(words.whose);
+  expect(projectText({ ...words.project.file, labels: {} })).toBe(words.project.says);
+  expect(NEED).toBe(words.need);
+  expect([isNeed(NEED), isNeed("t3.small")]).toEqual([true, false]);
+});
+
+const limit = (account: string | null, span: Limit["span"], cap: number | null, project: string | null = null) =>
+  ({ account, project, span, cap }) as Limit;
 
 test("each cap that covers the account has its place before its number is known", () => {
   const limits = [limit(null, "day", 10_000_000), limit(null, "month", null), limit("work", "day", 5_000_000), limit("team", "day", 1)];
-  expect(capPlaces(limits, "work")).toEqual([
+  const usual = [
     { name: "Left after it", like: "$10.00 of $10.00, last 24 hours, all accounts" },
     { name: "", like: "$5.00 of $5.00, last 24 hours, account work" },
-  ]);
+  ];
+  expect(capPlaces(limits, "work", null)).toEqual(usual);
+  // The cap of a project counts for its own servers alone, whichever account pays.
+  const both = [...limits, limit(null, "day", 2_000_000, "loom")];
+  expect(capPlaces(both, "work", "other")).toEqual(usual);
+  expect(capPlaces(both, "work", "loom")).toEqual([...usual, { name: "", like: "$2.00 of $2.00, last 24 hours, project loom" }]);
 });
 
 /** Whether a press is swallowed. */

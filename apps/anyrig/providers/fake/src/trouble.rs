@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 pub enum Operation {
     Account,
     Offers,
+    /// The try of a start that starts nothing.
+    MayStart,
+    /// The list of everything on the account.
+    Everything,
     Start,
     Find,
     Look,
@@ -45,6 +49,8 @@ pub enum Trouble {
     NoAddress,
     /// An end is accepted and never finishes, until the test says so.
     Hangs,
+    /// The provider takes the question and never says a word.
+    NeverAnswers,
     /// The provider says no, and nothing happens.
     TooManyRequests,
     QuotaFull,
@@ -68,7 +74,8 @@ impl Trouble {
             | Self::AnotherHostKey
             | Self::Silent
             | Self::NoAddress
-            | Self::Hangs => {
+            | Self::Hangs
+            | Self::NeverAnswers => {
                 return None;
             }
             Self::TooManyRequests => (FailureKind::RateLimited, "fake: too many requests"),

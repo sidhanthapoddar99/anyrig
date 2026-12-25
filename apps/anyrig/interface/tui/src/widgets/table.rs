@@ -164,7 +164,7 @@ impl Table {
             }
         }
         if self.entries.is_empty() {
-            let words = if self.all > 0 {
+            let words = if self.all > 0 && !self.words.is_empty() {
                 format!("Nothing here holds “{}”.", self.only)
             } else {
                 self.empty.clone()

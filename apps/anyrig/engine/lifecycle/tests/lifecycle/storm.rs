@@ -19,6 +19,9 @@ const THREADS: usize = 4;
 const ROUNDS: usize = 120;
 const DAY_CAP: u64 = 9_000_000;
 const MONTH_CAP: u64 = 60_000_000;
+/// What the project file allows in a day. Half of the starts are of that project.
+const PROJECT: &str = "loom";
+const PROJECT_CAP: u64 = 3_500_000;
 /// So few that the same one is often asked for twice at the same moment.
 const KEYS: u64 = 2;
 
@@ -61,12 +64,14 @@ async fn one_act(rig: &Rig, dice: &mut Dice) -> Result<bool, Refusal> {
         _ => {
             let mut wanted = request();
             wanted.time = time;
+            wanted.project = (dice.below(2) == 0).then(|| PROJECT.to_owned());
             if dice.below(2) == 0 {
                 let key = dice.below(KEYS);
                 wanted.key = Some(format!("key-{key}"));
                 // Mostly the same request each time, and sometimes another one.
                 if dice.below(6) > 0 {
                     wanted.time = SignedDuration::from_hours(1 + key.cast_signed());
+                    wanted.project = None;
                 }
             }
             let started = rig.life().start(&wanted).await?;
@@ -116,14 +121,47 @@ fn assert_one_after_another(rig: &Rig) -> usize {
     times.values().map(Vec::len).sum()
 }
 
+/// The moment, and what the provider's own bill says by then: for all servers, and for those of the project.
+type Bill = (Timestamp, u64, u64);
+
+/// The most that the bill grew within any 24 hours.
+fn most_in_a_day(bills: &[Bill], of: impl Fn(&Bill) -> u64) -> u64 {
+    let day = SignedDuration::from_hours(24);
+    let grown = |at: usize| {
+        let one = &bills[at];
+        let later = bills[at..].iter();
+        let same = later.take_while(|to| to.0.duration_since(one.0) <= day);
+        same.map(|to| of(to) - of(one)).max()
+    };
+    (0..bills.len()).filter_map(grown).max().expect("some")
+}
+
+/// Counts a refusal: one for each cap, and one for a key that another request has. Any other is a mistake.
+fn count(refusal: &Refusal, [day, month, project]: &mut [usize; 3], taken: &mut usize) {
+    match refusal.cause {
+        Cause::CapReached if refusal.message.contains("this month") => *month += 1,
+        Cause::CapReached if refusal.message.contains("for project loom") => *project += 1,
+        Cause::CapReached => *day += 1,
+        // Two of them wanted the same server, or it ended meanwhile, or it runs that long already.
+        Cause::KeyTaken => *taken += 1,
+        Cause::Busy | Cause::NotFound | Cause::Usage | Cause::EndNotProved => {}
+        _ => panic!("{refusal:?}"),
+    }
+}
+
 #[test]
 fn the_providers_own_bill_never_passes_a_cap() {
     let caps = "[caps]\nday = 9\nmonth = 60\n";
     let mut rig = Rig::with_caps(caps, "");
     rig.doors = Some(rig.fake.answer_ssh(40));
+    rig.in_project("name = \"loom\"\nproviders = [\"fake\"]\ncaps.day = 3.5\n");
     let root = rig.home.root();
-    let mut bills: Vec<(Timestamp, u64)> = vec![(rig.end_time(0), 0)];
-    let mut refused = [0_usize; 2];
+    let bill = |rig: &Rig| {
+        let of_all = rig.fake.bill().micros();
+        (rig.end_time(0), of_all, rig.fake.bill_of(PROJECT).micros())
+    };
+    let mut bills: Vec<Bill> = vec![bill(&rig)];
+    let mut refused = [0_usize; 3];
     let (mut reused, mut taken) = (0_usize, 0_usize);
     let mut dice = Dice(0x2545_f491_4f6c_dd1d);
     for round in 0..ROUNDS {
@@ -155,32 +193,15 @@ fn the_providers_own_bill_never_passes_a_cap() {
         reused += results.iter().filter(|one| **one == Ok(true)).count();
         assert_one_for_each_key(&rig, round);
         for refusal in results.into_iter().filter_map(Result::err) {
-            match refusal.cause {
-                Cause::CapReached if refusal.message.contains("this month") => refused[1] += 1,
-                Cause::CapReached => refused[0] += 1,
-                // Two of them wanted the same server, or it ended meanwhile, or it runs that long already.
-                Cause::KeyTaken => taken += 1,
-                Cause::Busy | Cause::NotFound | Cause::Usage | Cause::EndNotProved => {}
-                _ => panic!("round {round}: {refusal:?}"),
-            }
+            count(&refusal, &mut refused, &mut taken);
         }
-        bills.push((rig.end_time(0), rig.fake.bill().micros()));
+        bills.push(bill(&rig));
         rig.fake.pass_time(dice.time(5 * 60));
-        bills.push((rig.end_time(0), rig.fake.bill().micros()));
+        bills.push(bill(&rig));
     }
 
-    let day = SignedDuration::from_hours(24);
-    let most_in_a_day = bills
-        .iter()
-        .enumerate()
-        .flat_map(|(at, (from, before))| {
-            let later = bills[at..].iter();
-            later
-                .take_while(move |(to, _)| to.duration_since(*from) <= day)
-                .map(move |(_, bill)| bill - before)
-        })
-        .max()
-        .expect("some");
+    let most_of_the_project = most_in_a_day(&bills, |bill| bill.2);
+    let most_in_a_day = most_in_a_day(&bills, |bill| bill.1);
     let month = |at: Timestamp| {
         at.to_zoned_datetime(rig.zone.clone())
             .first_of_month()
@@ -188,27 +209,35 @@ fn the_providers_own_bill_never_passes_a_cap() {
     };
     let most_in_a_month = bills
         .iter()
-        .map(|(from, before)| {
+        .map(|(from, before, _)| {
             let same = bills
                 .iter()
-                .filter(|(to, _)| month(*to).ok() == month(*from).ok());
-            same.map(|(_, bill)| bill.saturating_sub(*before))
+                .filter(|(to, ..)| month(*to).ok() == month(*from).ok());
+            same.map(|(_, bill, _)| bill.saturating_sub(*before))
                 .max()
                 .expect("itself")
         })
         .max()
         .expect("some");
     println!(
-        "{} starts, {reused} reused, {taken} keys taken, refused {refused:?}, most in a day {most_in_a_day}, in a month {most_in_a_month}",
+        "{} starts, {reused} reused, {taken} keys taken, refused {refused:?}, most in a day {most_in_a_day} and {most_of_the_project} of the project, in a month {most_in_a_month}",
         rig.fake.starts()
     );
     assert!(most_in_a_day <= DAY_CAP, "{most_in_a_day} in 24 hours");
+    assert!(
+        most_of_the_project <= PROJECT_CAP,
+        "{most_of_the_project} of the project in 24 hours"
+    );
     assert!(most_in_a_month <= MONTH_CAP, "{most_in_a_month} in a month");
     // Or the caps were never near, and the test says nothing.
     assert!(refused.iter().all(|times| *times > 5), "{refused:?}");
     assert!(
         most_in_a_day > DAY_CAP / 2,
         "only {most_in_a_day} in 24 hours"
+    );
+    assert!(
+        most_of_the_project > PROJECT_CAP / 2,
+        "only {most_of_the_project} of the project in 24 hours"
     );
     assert!(
         most_in_a_month > MONTH_CAP / 2,

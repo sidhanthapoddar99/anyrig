@@ -28,6 +28,15 @@ impl Table {
         self
     }
 
+    /// The same for rows that the page itself has picked out of `all`, because the words are a need and no
+    /// letters to look for.
+    pub(crate) fn picked(self, find: &str, all: usize, sort: Option<(usize, bool)>) -> Self {
+        let mut table = self.arranged("", sort);
+        table.all = all;
+        table.only = find.trim().to_owned();
+        table
+    }
+
     /// Why a search found this row, when a value that cannot be seen holds one of its words.
     pub(super) fn out_of_sight(&self, entry: &Entry, shown: &[(usize, usize)]) -> Option<String> {
         let holds = |value: &str, word: &String| value.to_lowercase().contains(word);

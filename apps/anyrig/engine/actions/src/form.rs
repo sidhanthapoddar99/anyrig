@@ -195,7 +195,9 @@ impl Form {
         let region = read(Field::Region, &self.region, given::word)?;
         let has_region = |name| {
             let its = config.accounts.get(name);
+            let project = config.project.as_ref();
             its.is_none_or(|account| account.region.is_some())
+                || project.is_some_and(|project| project.region.is_some())
         };
         if region.is_none() && !has_region(&account) {
             return Err(Wrong::at(

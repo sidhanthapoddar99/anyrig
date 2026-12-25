@@ -19,6 +19,9 @@ These bind every agent on every change.
 - Where a provider cannot end a server by itself, `engine/access/src/end/` does it with one timer inside the server, for one absolute time. Only the engine writes, reads and moves it, and the provider hands its boot script over unread, because every such provider needs the same proof. At no moment is the server without an end: the new timer is checked before the old one goes.
 - The boot script holds no secret but the server's first host key, because the account and every program on the server can read it. The engine replaces that key over the first connection.
 - A provider's "I do not know this server" is no proof that it is gone while its start is recent, because AWS says so of servers that run. `is_gone` gets the moment of the start for that.
+- An `anyrig.toml` in a project's folder is hostile until it is checked, because it comes with a cloned repo. It can only make less of what the person's own config allows: providers, a region, dollars a day, hours, a name and labels. An account, an address, a command or an unknown key refuses the whole file, and nothing starts or gets a later end from that folder until it is corrected. Looking and ending always work.
+- A program starts a server only where an `anyrig.toml` is in force, because the project then said so. A person at a terminal needs none.
+- `anyrig ps --all`, `types` and `status` only look. They write no record and offer no way to end what this computer did not start.
 - Never edit `~/.ssh/config`. Never send a `.env` file to a server.
 
 ### Code
@@ -28,7 +31,9 @@ These bind every agent on every change.
 - `apps/anyrig/dependencies.toml` lists which crate may use which, and `ctl check` fails on any other edge. To add an edge, change that file in the same change and say why.
 - Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.
 - Both screens show only what `engine/inventory/` works out, and never add up a cost themselves, because two sums would show two numbers for one thing.
-- What counts against a cap is added up only in `engine/caps/`, for the screens and for a start alike, because a screen must never show room that a start does not find. Whoever sets money aside asks the caps inside the same change of the database that writes it down, because two starts would otherwise find the same room.
+- What counts against a cap is added up only in `engine/caps/`, for the screens and for a start alike, because a screen must never show room that a start does not find. Whoever sets money aside asks the caps inside the same change of the database that writes it down, because two starts would otherwise find the same room. The dollars a day of a project are one more cap there, and never stand in for a cap of the person's own.
+- What a provider does not say of a type is shown as unknown and never fits a need, because a guess would rent the wrong machine. `engine/actions/src/need.rs` decides it for every way in.
+- Several accounts are asked at once through `engine/actions/src/ask.rs`, each with a limit, because one silent provider would hold up all. Only questions go that way, never a change, because nobody hears how a late one went.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
 - `providers/aws/` writes and signs its own requests, because the official SDK makes the program five times as large and its first build twenty times as slow.
@@ -45,8 +50,9 @@ These bind every agent on every change.
 - The tests answer ssh for the fake's servers with the system's `/usr/sbin/sshd`, as the same user and with a config of their own. They fail with one sentence where it is missing.
 - What a person or a program asks for goes one way: `engine/actions/` opens the engine, settles what is left over, quotes, starts, extends and ends, and has the words for each. The command line, the terminal UI and the service only hand it over, because three ways would drift where money is spent.
 - A screen's work is a job in `engine/actions/src/jobs/`, on a thread of its own, under a key that the screen made once for its form. The same key gives the same job back, so a second click or a second page starts nothing twice. The job goes on without the screen. A program that ends first stops its starts and says what is left, and an update waits until nothing is at work.
-- A change through a screen carries what the person saw: the most it can cost, and for an extension the new end. The engine refuses it when that no longer holds, because prices and caps move behind an open form.
+- A change through a screen carries what the person saw: the most it can cost, for a start the project file in force, and for an extension the new end. The engine refuses it when that no longer holds, because prices and caps move behind an open form.
 - No single key and no single click starts, extends or ends anything. A start and an extension have a question of their own, and an end needs the whole name typed, or the count for several. A yes counts only half a second after its question came up in the web app, and never from a held key.
+- Under `/api` a question that goes to a provider is a POST too, although it changes nothing, so that no other page can make anyrig ask. A page asks when it opens and when somebody says "Ask again", and never by itself.
 - Under `/api` only a POST changes anything, and only with the token, from the service's own page, under the name of this computer, and from a page of the same version. Tests in `interface/service/src/tests/actions.rs` hold each of these.
 - `/api/live` is one answer that never ends, a line for each change, by this service or by any other anyrig on this computer. It is no EventSource, because that cannot send the token. A page that nobody looks at lets go of it, because a browser opens only a few connections to one address.
 - A server is rented for an hour at least. `engine/lifecycle/` refuses less, so every way in keeps to it.
@@ -87,7 +93,7 @@ These bind every agent on every change.
 ## Skeletons
 
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
-- `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
+- `apps/anyrig/data/`: `config/` reads the config file and a project's `anyrig.toml`; `store/` owns the database.
 - `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `fake/` and `aws-stand-in/` are for tests.
 - `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.

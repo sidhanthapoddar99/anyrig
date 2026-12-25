@@ -1,4 +1,26 @@
 {
+  "accounts": [
+    {
+      "is": "ready",
+      "word": "ready"
+    },
+    {
+      "is": "not-ready",
+      "word": "not ready"
+    },
+    {
+      "is": "cannot-tell",
+      "word": "cannot tell"
+    },
+    {
+      "is": "not-built",
+      "word": "not built yet"
+    },
+    {
+      "is": "not-asked",
+      "word": "not asked"
+    }
+  ],
   "capacities": [
     {
       "is": "on-demand",
@@ -12,11 +34,13 @@
   "covers": [
     [
       "last 24 hours, all accounts",
-      "last 24 hours, account work"
+      "last 24 hours, account work",
+      "last 24 hours, project loom"
     ],
     [
       "this month, all accounts",
-      "this month, account work"
+      "this month, account work",
+      "this month, project loom"
     ]
   ],
   "fields": [
@@ -71,6 +95,22 @@
       "title": "Most to pay"
     }
   ],
+  "need": "cpus=8,mem=32G",
+  "project": {
+    "file": {
+      "day": 5000000,
+      "file": "/code/loom/anyrig.toml",
+      "hours": 4,
+      "labels": {},
+      "name": "loom",
+      "providers": [
+        "aws",
+        "vast"
+      ],
+      "region": "us-east-1"
+    },
+    "says": "only aws and vast, only us-east-1, at most $5.00 in 24 hours, an end within 4 hours"
+  },
   "states": [
     {
       "is": "running",
@@ -98,5 +138,32 @@
     "now",
     "done",
     "not-done"
+  ],
+  "whose": [
+    {
+      "is": "ours",
+      "means": "This computer started it. End it under Servers, Running.",
+      "word": "this computer"
+    },
+    {
+      "is": "other-anyrig",
+      "means": "Another computer with anyrig started it. End it there.",
+      "word": "another anyrig"
+    },
+    {
+      "is": "copied-tag",
+      "means": "It carries the tag of a server of this computer, and it is another one. anyrig never ends it.",
+      "word": "a copied tag"
+    },
+    {
+      "is": "cannot-tell",
+      "means": "A record of this computer cannot be read, so nobody can tell. See Health, Problems.",
+      "word": "cannot tell"
+    },
+    {
+      "is": "somebody-else",
+      "means": "Something else started it. End it where it was started.",
+      "word": "not anyrig"
+    }
   ]
 }

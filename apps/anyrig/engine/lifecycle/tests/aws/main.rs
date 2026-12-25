@@ -14,6 +14,8 @@ mod keys;
 mod own_server;
 #[path = "../lifecycle/plans.rs"]
 mod plans;
+#[path = "../lifecycle/project.rs"]
+mod project;
 #[path = "../lifecycle/proofs.rs"]
 mod proofs;
 #[path = "../lifecycle/races.rs"]

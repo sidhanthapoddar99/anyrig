@@ -6,6 +6,7 @@
 
 mod handle;
 mod job;
+mod look;
 mod quote;
 mod work;
 
@@ -16,7 +17,7 @@ use std::{
 };
 
 use anyrig_base::{home::Home, random};
-use anyrig_config::Config;
+use anyrig_config::{Config, Place, Project};
 use anyrig_lifecycle::Stop;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -26,12 +27,14 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 pub use job::{Fact, Failure, Job, Kind, Left, State, Step, StepState};
-pub use quote::{EndQuote, EndRow, ExtendQuote, Offered, StartQuote};
+pub use look::Search;
+pub use quote::{EndQuote, EndRow, ExtendQuote, StartQuote};
 
 use self::handle::{Failed, Finished, Handle};
 use crate::{
     Providers, end, extend,
     form::{Form, Wrong},
+    project::is_as_seen,
     start,
 };
 
@@ -51,6 +54,8 @@ pub fn fresh_key() -> Result<String, Refusal> {
 struct Shared {
     providers: Providers,
     home: Home,
+    /// Where to look for a project file.
+    place: Option<Place>,
     /// Called after every change, from whichever thread made it.
     changed: Box<dyn Fn() + Send + Sync>,
     all: Mutex<All>,
@@ -74,8 +79,9 @@ struct Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asked {
     Start {
-        form: Form,
+        form: Box<Form>,
         most: Usd,
+        project: Option<Project>,
     },
     Extend {
         id: RecordId,
@@ -110,11 +116,13 @@ impl Jobs {
     pub fn new(
         providers: Providers,
         home: Home,
+        place: Option<Place>,
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         Self(Arc::new(Shared {
             providers,
             home,
+            place,
             changed: Box::new(changed),
             all: Mutex::default(),
         }))
@@ -132,16 +140,25 @@ impl Jobs {
     }
 
     /// Starts a server for this form. `most` is what the person saw that it can cost at most, and a start that
-    /// could cost more by now is refused.
-    pub fn start(&self, key: &str, form: &Form, most: Usd) -> Result<Job, Wrong> {
+    /// could cost more by now is refused. `project` is the project file that they saw with it, and a start under
+    /// another one is refused too.
+    pub fn start(
+        &self,
+        key: &str,
+        form: &Form,
+        most: Usd,
+        project: Option<Project>,
+    ) -> Result<Job, Wrong> {
         let asked = Asked::Start {
-            form: form.clone(),
+            form: Box::new(form.clone()),
             most,
+            project: project.clone(),
         };
         if let Some(job) = self.again(key, &asked)? {
             return Ok(job);
         }
         let config = self.0.config()?;
+        is_as_seen(config.project.as_ref(), project.as_ref())?;
         let (account, mut request) = form.wanted(&config)?.request(&config)?;
         request.key = Some(key.to_owned());
         let title = format!("Starting {}", request.name);
@@ -398,7 +415,8 @@ impl Shared {
     }
 
     fn config(&self) -> Result<Config, Refusal> {
-        Config::read(&self.home.config(), self.providers.names)
+        let names = self.providers.names;
+        Config::read(&self.home.config(), names)?.in_project(self.place.as_ref(), names)
     }
 }
 

@@ -89,6 +89,9 @@ impl Pty {
             .stdin(same())
             .stdout(same())
             .stderr(same());
+        if let Some(folder) = command.get_current_dir() {
+            python.current_dir(folder);
+        }
         for (name, value) in command.get_envs() {
             match value {
                 Some(value) => python.env(name, value),

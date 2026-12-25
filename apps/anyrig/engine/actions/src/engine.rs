@@ -32,10 +32,16 @@ pub type Open = fn(&str, &str, &Path) -> Result<Box<dyn Provider>, Refusal>;
 pub struct Providers {
     /// The names that an account in config.toml may use.
     pub names: &'static [&'static str],
+    /// What people call the one with this name.
+    pub title: fn(&str) -> &str,
     /// Whether this version can use the one with this name.
     pub is_built: fn(&str) -> bool,
+    /// Whether a person has started and ended a server there with anyrig, on a real account.
+    pub is_tried: fn(&str) -> bool,
     /// Opens the one with this name and this login, for the home in this folder.
     pub open: Open,
+    /// The rights that a login needs there and no more, as that provider takes them.
+    pub policy: fn(&str) -> Option<&'static str>,
     pub clock: fn(&Path) -> Box<dyn Clock>,
 }
 

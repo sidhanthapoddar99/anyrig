@@ -17,6 +17,7 @@ use crate::{
     app::{
         App, Terminal,
         msg::{Effect, Msg},
+        work::Answer,
     },
     events::place,
     shell,
@@ -25,6 +26,8 @@ use crate::{
 
 pub(crate) struct Stage {
     pub(crate) app: App,
+    /// What the page asked for when it opened.
+    pub(crate) began: Vec<Effect>,
     size: (u16, u16),
 }
 
@@ -53,10 +56,24 @@ impl Stage {
             place,
             "k".to_owned(),
         );
-        if let Some(snapshot) = snapshot {
-            app.take(Msg::Read(Ok(Box::new(snapshot))));
+        let read = snapshot.map(|snapshot| app.take(Msg::Read(Ok(Box::new(snapshot)))));
+        Self {
+            app,
+            began: read.unwrap_or_default(),
+            size,
         }
-        Self { app, size }
+    }
+
+    /// Gives the answer to what the page asked when it was opened.
+    pub(crate) fn hears(&mut self, answer: Answer) {
+        let number = self.began.iter().find_map(|effect| match effect {
+            Effect::Ask { number, .. } => Some(*number),
+            _ => None,
+        });
+        self.app.take(Msg::Heard {
+            number: number.expect("a question"),
+            answer: Box::new(answer),
+        });
     }
 
     pub(crate) fn key(&mut self, code: KeyCode) -> Vec<Effect> {

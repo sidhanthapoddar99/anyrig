@@ -6,17 +6,22 @@ pub(crate) mod boxes;
 mod doing;
 mod filling;
 pub(crate) mod form;
+pub(crate) mod look;
 
 use std::collections::BTreeSet;
 
 use anyrig_actions::{
+    accounts::Checked,
+    everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{EndQuote, ExtendQuote, Fact, Job, Offered, StartQuote},
+    jobs::{EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    types::{Listing, Offered},
 };
+use anyrig_config::Project;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use jiff::Timestamp;
 
-use self::form::Filling;
+use self::{form::Filling, look::Looks};
 
 /// What the ID of a job's row begins with.
 pub(crate) const JOB: &str = "job:";
@@ -25,7 +30,7 @@ pub(crate) const JOB: &str = "job:";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
     QuoteStart(Form),
-    Offers(Form),
+    Offers(Search),
     QuoteLonger {
         id: RecordId,
         time: String,
@@ -35,6 +40,7 @@ pub(crate) enum Ask {
         key: String,
         form: Form,
         most: Usd,
+        project: Option<Project>,
     },
     Longer {
         key: String,
@@ -49,6 +55,10 @@ pub(crate) enum Ask {
     },
     Stop(String),
     Forget(String),
+    /// These three change nothing.
+    Types,
+    Accounts,
+    Everything,
 }
 
 /// What it says to that.
@@ -60,6 +70,9 @@ pub(crate) enum Answer {
     /// The work has begun, or why it did not.
     Begun(Result<Box<Job>, Wrong>),
     Told(Result<(), Refusal>),
+    Types(Result<Listing, Refusal>),
+    Accounts(Result<Vec<Checked>, Refusal>),
+    Everything(Result<Vec<Holding>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.
@@ -70,6 +83,8 @@ pub(crate) struct Quote {
     /// Everything that a person has to agree to.
     pub(crate) all: Vec<Fact>,
     pub(crate) most: Usd,
+    /// The project file that is in force for a start. The start sends it back, so that it is the same one.
+    pub(crate) project: Option<Project>,
     /// The new end of an extension.
     pub(crate) end: Option<Timestamp>,
     /// What to know besides.
@@ -82,6 +97,7 @@ impl From<StartQuote> for Quote {
             facts: quote.facts,
             all: quote.all,
             most: quote.most,
+            project: quote.project,
             end: None,
             note: quote.same_name.map(|what| format!("Same name: {what}")),
         }
@@ -94,6 +110,7 @@ impl From<ExtendQuote> for Quote {
             all: quote.facts.clone(),
             facts: quote.facts,
             most: quote.most,
+            project: None,
             end: Some(quote.end),
             note: None,
         }
@@ -106,6 +123,8 @@ pub(crate) struct Desk {
     /// Newest first.
     pub(crate) jobs: Vec<Job>,
     pub(crate) form: Filling,
+    /// What the providers said on the pages that only look.
+    pub(crate) looks: Looks,
     /// The servers that were picked one by one, to end them together.
     pub(crate) picked: BTreeSet<String>,
     /// The finished jobs whose result was opened.
@@ -120,6 +139,7 @@ impl Desk {
         Self {
             jobs: Vec::new(),
             form: Filling::new(now),
+            looks: Looks::default(),
             picked: BTreeSet::new(),
             seen: BTreeSet::new(),
             seed,

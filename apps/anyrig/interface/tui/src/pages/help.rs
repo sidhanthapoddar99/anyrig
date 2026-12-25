@@ -36,12 +36,20 @@ pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
     let commands = [
         ("anyrig", "open this screen"),
         ("anyrig tui spending", "open it on a page"),
+        (
+            "anyrig status",
+            "can each account start a server, and what is missing",
+        ),
+        ("anyrig types", "the machines you can rent, cheapest first"),
         ("anyrig up", "start a server that ends by itself"),
         ("anyrig ps", "the open servers"),
+        (
+            "anyrig ps --all",
+            "what costs money on the accounts, whoever started it",
+        ),
         ("anyrig extend", "let a server run longer"),
         ("anyrig down", "end a server now"),
         ("anyrig history", "what ran before"),
-        ("anyrig status", "what is wrong, and where the home is"),
         (
             "anyrig config show",
             "every setting, and where it comes from",

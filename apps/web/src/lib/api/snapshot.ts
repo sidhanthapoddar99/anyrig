@@ -87,6 +87,8 @@ const spending = z.object({
 /** One cap that can be set. The day is the last 24 hours and not since midnight, unlike `spending.today`. */
 const limit = z.object({
   account: maybe(z.string()),
+  /** The project whose own file sets this cap. It counts the project's servers in all accounts. */
+  project: maybe(z.string()),
   span: z.enum(["day", "month"]),
   cap: maybe(usd),
   used: usd,
@@ -127,6 +129,18 @@ const field = z.intersection(
   ]),
 );
 
+/** The project file in force: `anyrig.toml` in the folder where anyrig was started, or above it. */
+export const project = z.object({
+  file: z.string(),
+  name: z.string(),
+  /** The only ones that a start may use. Empty allows none. */
+  providers: z.array(z.string()),
+  region: maybe(z.string()),
+  day: maybe(usd),
+  hours: maybe(z.number()),
+  labels: z.record(z.string(), z.string()),
+});
+
 const setting = z.object({ key: z.string(), value: z.unknown(), line: maybe(z.number()), money: z.boolean() });
 
 export const snapshot = z.object({
@@ -147,12 +161,13 @@ export const snapshot = z.object({
   copies: z.array(copy),
   spending,
   limits: z.array(limit),
-  providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean() })),
+  providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean(), tried: z.boolean() })),
   accounts: z.array(account),
   own_servers: z.array(
     z.object({ name: z.string(), ssh: z.string(), description: z.string(), price_per_hour: maybe(usd) }),
   ),
   settings: z.object({ file: z.string(), fields: z.array(field), in_force: z.array(setting) }),
+  project: maybe(project),
   problems: z.array(refusal.extend({ server: maybe(z.string()) })),
 });
 
@@ -166,6 +181,7 @@ export type Share = z.infer<typeof share>;
 export type Limit = z.infer<typeof limit>;
 export type Account = z.infer<typeof account>;
 export type Field = z.infer<typeof field>;
+export type Project = z.infer<typeof project>;
 export type Setting = z.infer<typeof setting>;
 
 /** Nobody asks for it: the service tells it whenever something changed. */

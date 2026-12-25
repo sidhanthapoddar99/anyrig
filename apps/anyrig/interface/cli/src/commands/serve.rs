@@ -13,6 +13,7 @@ use std::{
 
 use anyrig_actions::jobs::Jobs;
 use anyrig_base::home::Home;
+use anyrig_config::Place;
 use anyrig_service::{App, HandedOver, SignIn};
 use anyrig_types::{
     answer::Version,
@@ -68,7 +69,15 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
     let port = listener.local_addr().map_err(failed)?.port();
     let (sign_in, key) = SignIn::open(before)?;
     let sign_in = Arc::new(sign_in);
-    let app = App::new(Version::of(VERSION), inventory, sign_in.clone(), PROVIDERS);
+    // The folder that it was started in, for as long as it runs.
+    let place = Place::here().ok();
+    let app = App::new(
+        Version::of(VERSION),
+        inventory,
+        sign_in.clone(),
+        PROVIDERS,
+        place,
+    );
     let url = format!("http://127.0.0.1:{port}");
     let ready = Serving {
         // Behind a # because a browser never sends that part to any server.

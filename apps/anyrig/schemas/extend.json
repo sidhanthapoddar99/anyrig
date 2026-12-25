@@ -55,6 +55,13 @@
         "left": {
           "$ref": "#/$defs/Usd"
         },
+        "project": {
+          "description": "The project whose own file sets this cap.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "span": {
           "$ref": "#/$defs/Span"
         }
@@ -152,6 +159,16 @@
           "description": "This anyrig cannot prove that it started that server.",
           "type": "string",
           "const": "not-ours"
+        },
+        {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
         },
         {
           "description": "The provider has none of that type free right now.",

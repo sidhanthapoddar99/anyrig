@@ -25,12 +25,14 @@ const STATES: [string, Tone, string][] = [
 const COMMANDS: [string, string][] = [
   ["anyrig", "Opens the same pages in the terminal"],
   ["anyrig serve", "Opens this page, and prints a link to sign in"],
+  ["anyrig status", "Says whether each account can start a server, and what is missing"],
+  ["anyrig types", "Lists the machines you can rent, cheapest first"],
   ["anyrig up", "Shows the price, asks, and starts a server that ends by itself"],
   ["anyrig ps", "Lists the open servers"],
+  ["anyrig ps --all", "Shows what costs money on the accounts, whoever started it"],
   ["anyrig extend", "Lets a server run longer"],
   ["anyrig down", "Ends a server now"],
   ["anyrig history", "Lists what ran before"],
-  ["anyrig status", "Says what is wrong, and where the home is"],
   ["anyrig config show", "Lists every setting and where it comes from"],
   ["anyrig update", "Brings anyrig to the newest release"],
 ];

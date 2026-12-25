@@ -10,6 +10,7 @@ impl From<Taken> for Limit {
             left: taken.left(),
             at_least: taken.doubt.is_some(),
             account: taken.account,
+            project: taken.project,
             span: taken.span.into(),
             cap: taken.cap,
             used: taken.used,

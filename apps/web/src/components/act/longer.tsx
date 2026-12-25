@@ -71,7 +71,7 @@ function Ask({ server, onNo }: { server: Server; onNo: () => void }) {
           {why ? <Refusal why={why} /> : <p className="text-fg-2">Such as 1h, 90m or 1h30m.</p>}
         </div>
       </div>
-      <Quoted facts={quote?.facts ?? null} places={[...EXTENSION, ...capPlaces(limits, server.account)]} fresh={ready} />
+      <Quoted facts={quote?.facts ?? null} places={[...EXTENSION, ...capPlaces(limits, server.account, server.project)]} fresh={ready} />
     </Question>
   );
 }

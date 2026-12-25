@@ -15,9 +15,12 @@ impl App {
         let number = self.desk.number();
         match (act, dialog) {
             (Act::Keep, Dialog::Choose(choose)) => {
-                if let Some(value) = choose.value() {
-                    return self.set(choose.field, value);
-                }
+                let Some(value) = choose.value() else {
+                    // A need that nothing has. The box stays, so that the person can correct it.
+                    self.dialog = Some(Dialog::Choose(choose));
+                    return Vec::new();
+                };
+                return self.set(choose.field, value);
             }
             (Act::Keep, Dialog::Sure(mut sure)) => {
                 sure.stage = Stage::Sent;
@@ -25,6 +28,7 @@ impl App {
                     key: sure.key.clone(),
                     form: self.desk.form.form.clone(),
                     most: sure.quote.most,
+                    project: sure.quote.project.clone(),
                 };
                 self.dialog = Some(Dialog::Sure(sure));
                 return vec![Effect::Ask {
@@ -111,7 +115,7 @@ impl App {
             (Dialog::Choose(choose), Act::Pick(by)) => choose.step(by),
             (Dialog::Choose(choose), _) => {
                 choose.typed.as_mut().map(erase);
-                choose.at = None;
+                choose.is_typed();
             }
             (Dialog::Longer(longer), Act::Erase | Act::EraseAll) => {
                 erase(&mut longer.time);
@@ -129,6 +133,9 @@ impl App {
 
     /// What the engine said. An answer to an older question changes nothing.
     pub(in crate::app) fn heard(&mut self, number: u64, answer: Answer) -> Vec<Effect> {
+        let Some(answer) = self.seen(number, answer) else {
+            return Vec::new();
+        };
         match (answer, &mut self.dialog) {
             (Answer::Quote(quote), Some(Dialog::Longer(longer)))
                 if longer.waits_for == Some(number) =>

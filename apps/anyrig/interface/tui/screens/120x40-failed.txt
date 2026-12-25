@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Running › Starting render-7 failed
-│ Overview           1 │ Running   Past   Start a server   Groups ◇   Fleets ◇   Kept ready ◇   Served models ◇
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups ◇   Fleets ◇   Kept ready ◇     1 ›
 │                      │ ╭ Starting render-7 failed ──────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ ▲ failed                                                                                   │
 │▌Servers         ●6 2 │ │                                                                                            │

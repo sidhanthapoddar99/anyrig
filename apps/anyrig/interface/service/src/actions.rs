@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use anyrig_actions::{
     form::{Field, Form, Wrong},
-    jobs::Jobs,
+    jobs::{Jobs, Search},
 };
+use anyrig_config::Project;
 use anyrig_types::{
     answer::Envelope,
     cause::{Cause, Refusal},
@@ -46,7 +47,14 @@ struct Start {
     form: Form,
     /// The most that the person saw, in millionths of a dollar.
     most: Usd,
+    /// The project file that the quote named, as it stood there. Null when there was none.
+    project: Option<Project>,
 }
+
+/// A question that needs no more words.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
 
 #[derive(Deserialize)]
 struct ExtendQuote {
@@ -90,13 +98,13 @@ pub(crate) fn routes() -> Router<Arc<App>> {
         )
         .route(
             "/api/start/offers",
-            post(|app, body| act(app, body, |jobs, form: Form| jobs.offers(&form))),
+            post(|app, body| act(app, body, |jobs, search: Search| jobs.offers(&search))),
         )
         .route(
             "/api/start",
             post(|app, body| {
                 act(app, body, |jobs, start: Start| {
-                    jobs.start(&start.key, &start.form, start.most)
+                    jobs.start(&start.key, &start.form, start.most, start.project)
                 })
             }),
         )
@@ -139,6 +147,24 @@ pub(crate) fn routes() -> Router<Arc<App>> {
         .route(
             "/api/jobs/forget",
             post(|app, body| act(app, body, |jobs, job: OfJob| Ok(jobs.forget(&job.key)?))),
+        )
+        .merge(looks())
+}
+
+/// What asks the providers and changes nothing. It is a POST too, because it makes this computer log in there.
+fn looks() -> Router<Arc<App>> {
+    Router::new()
+        .route(
+            "/api/accounts/check",
+            post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.accounts()?))),
+        )
+        .route(
+            "/api/types",
+            post(|app, body| act(app, body, |jobs, search: Search| Ok(jobs.types(&search)?))),
+        )
+        .route(
+            "/api/everything",
+            post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.everything()?))),
         )
 }
 

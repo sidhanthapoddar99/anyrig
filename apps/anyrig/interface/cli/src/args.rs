@@ -5,12 +5,9 @@ use std::fmt::Write;
 use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
-use crate::{
-    commands::{
-        down::Down, exec::Exec, extend::Extend, history::History, pull::Pull, push::Push, ssh::Ssh,
-        up::Up,
-    },
-    filter::Filter,
+use crate::commands::{
+    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
+    ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -36,7 +33,7 @@ pub(crate) enum Command {
     /// Start a server that ends by itself. It shows the price first, and asks
     Up(Box<Up>),
     /// List the open servers. It reads this computer's own records and changes nothing
-    Ps(Filter),
+    Ps(Ps),
     /// Let a server run longer. It shows what that adds, and asks
     Extend(Extend),
     /// End a server now, and wait until its provider says that it is gone
@@ -51,8 +48,10 @@ pub(crate) enum Command {
     Exec(Exec),
     /// List past servers, and what was run on them and copied
     History(History),
-    /// Show this computer's anyrig: its home, its identity, the servers still open, and what is wrong
-    Status,
+    /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
+    Status(Status),
+    /// List the types of server your accounts can have, the cheapest first
+    Types(Types),
     /// Look at the settings
     Config {
         #[command(subcommand)]

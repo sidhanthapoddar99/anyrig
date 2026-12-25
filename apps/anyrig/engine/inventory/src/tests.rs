@@ -45,6 +45,7 @@ impl Rig {
                 name: "aws".to_owned(),
                 title: "AWS".to_owned(),
                 built: false,
+                tried: true,
             }],
             newer: |_| None,
         };

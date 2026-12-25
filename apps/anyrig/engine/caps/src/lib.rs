@@ -15,7 +15,7 @@ use jiff::{Timestamp, tz::TimeZone};
 
 pub use book::{Book, Money};
 pub use cost::{Cost, cost_of};
-pub use taken::{Room, Span, Taken};
+pub use taken::{Room, Span, Taken, covered};
 
 /// The start of this month in `zone`. Bills and credits run by the month, so a cap does too.
 pub fn month_start(now: Timestamp, zone: &TimeZone) -> Result<Timestamp, Refusal> {

@@ -53,7 +53,7 @@ function Rows({ label, limits }: { label: string; limits: Limit[] }) {
 
 /** Each cap, and what is taken of it. */
 export function Limits({ page }: PageProps) {
-  const { limits } = useSnapshot();
+  const { limits, project } = useSnapshot();
   const accounts = [...new Set(limits.flatMap((limit) => limit.account ?? []))];
   return (
     <Page title={page.title} question={page.question} width="overview">
@@ -66,13 +66,21 @@ export function Limits({ page }: PageProps) {
           </PageLink>
         }
       >
-        <Rows label="Caps for all accounts" limits={limits.filter((limit) => limit.account === null)} />
+        <Rows label="Caps for all accounts" limits={limits.filter((limit) => limit.account === null && limit.project === null)} />
       </Part>
       {accounts.map((account) => (
         <Part key={account} title={account}>
           <Rows label={`Caps for ${account}`} limits={limits.filter((limit) => limit.account === account)} />
         </Part>
       ))}
+      {project && project.day !== null && (
+        <Part title={`Project ${project.name}`}>
+          <Rows label={`Cap for project ${project.name}`} limits={limits.filter((limit) => limit.project !== null)} />
+          <p className="text-fg-2 wrap-anywhere">
+            From {project.file}. It counts the servers of this project in all accounts.
+          </p>
+        </Part>
+      )}
       <div className="text-fg-2">
         <p>A day is the last 24 hours, not the time since midnight. A month begins on its first day.</p>
         <p>

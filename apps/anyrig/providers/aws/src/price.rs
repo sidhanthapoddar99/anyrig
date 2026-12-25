@@ -10,7 +10,7 @@ use std::{
 
 use anyrig_base::files;
 use anyrig_provider_contract::Offer;
-use anyrig_types::{money::Usd, server::Capacity};
+use anyrig_types::{money::Usd, server::Capacity, specs::Specs};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -27,7 +27,10 @@ pub(crate) const DISK: u64 = 30;
 const HOURS: u128 = 28 * 24;
 const KEPT: SignedDuration = SignedDuration::from_hours(24);
 /// Raised with each change of the file, so that an older one is asked for again.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
+/// The one list of prices for all regions, and where it is asked.
+const PLACE: (&str, &str) = ("us-east-1", "pricing");
+const PRODUCTS: &str = "AWSPriceListService.GetProducts";
 const PAGES: usize = 200;
 /// The system in the list of spot prices.
 const LINUX: &str = "Linux/UNIX";
@@ -43,12 +46,13 @@ pub(crate) struct Prices {
     types: BTreeMap<String, Price>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Price {
     /// The server alone.
     hour: u64,
     /// AWS sells it as Spot in this region.
     spot: bool,
+    specs: Specs,
 }
 
 impl Prices {
@@ -68,6 +72,8 @@ impl Prices {
                 region: self.region.clone(),
                 capacity,
                 price_per_hour: Usd::from_micros(micros),
+                specs: price.specs.clone(),
+                as_of: self.at,
             };
             offers.push(offer(Capacity::OnDemand));
             if price.spot {
@@ -174,11 +180,16 @@ impl Caller {
         if by_type.is_empty() {
             return Ok(prices);
         }
-        let spot = self.sold_as_spot(region, now).await?;
+        let (spot, mut types) =
+            tokio::try_join!(self.sold_as_spot(region, now), self.types(region))?;
         for (name, products) in by_type {
             if let Some(hour) = single(products.into_iter(), "Hrs") {
-                let spot = spot.contains(name);
-                prices.types.insert(name.to_owned(), Price { hour, spot });
+                let price = Price {
+                    hour,
+                    spot: spot.contains(name),
+                    specs: types.remove(name).unwrap_or_default(),
+                };
+                prices.types.insert(name.to_owned(), price);
             }
         }
         Ok(prices)
@@ -212,27 +223,26 @@ impl Caller {
         Ok(all.into_iter().collect())
     }
 
+    /// Whether this login may ask for prices, with the smallest question that shows it. A start asks for them
+    /// first, so a login without that right starts nothing.
+    pub(crate) async fn may_ask_for_prices(&self, region: &str) -> Result<(), Refused> {
+        let filters = [("regionCode", region), ("volumeApiName", "gp3")];
+        let mut asked = question("AmazonEC2", &filters);
+        asked["MaxResults"] = json!(1);
+        self.json(PLACE, PRODUCTS, &asked).await.map(drop)
+    }
+
     /// Every product in the price list that these filters leave.
     async fn products(
         &self,
         service: &str,
         filters: &[(&str, &str)],
     ) -> Result<Vec<Product>, Refused> {
-        let filters: Vec<_> = filters
-            .iter()
-            .map(|(field, value)| json!({ "Type": "TERM_MATCH", "Field": field, "Value": value }))
-            .collect();
-        let mut asked = json!({
-            "ServiceCode": service,
-            "FormatVersion": "aws_v1",
-            "MaxResults": 100,
-            "Filters": filters,
-        });
+        let mut asked = question(service, filters);
         let action = "pricing:GetProducts";
         let mut products = Vec::new();
         for _ in 0..PAGES {
-            let target = "AWSPriceListService.GetProducts";
-            let answer = self.json(("us-east-1", "pricing"), target, &asked).await?;
+            let answer = self.json(PLACE, PRODUCTS, &asked).await?;
             let list = answer.get("PriceList").and_then(Value::as_array);
             for text in list.ok_or_else(|| unreadable(action, "it has no PriceList"))? {
                 let product = text
@@ -256,6 +266,17 @@ impl Caller {
         }
         Err(unreadable(action, "it never ends"))
     }
+}
+
+/// What the price list is asked: the products of a service that all of these filters fit.
+fn question(service: &str, filters: &[(&str, &str)]) -> Value {
+    let filter = |(field, value): &(&str, &str)| json!({ "Type": "TERM_MATCH", "Field": field, "Value": value });
+    json!({
+        "ServiceCode": service,
+        "FormatVersion": "aws_v1",
+        "MaxResults": 100,
+        "Filters": filters.iter().map(filter).collect::<Vec<_>>(),
+    })
 }
 
 /// One entry of the price list.
@@ -356,6 +377,7 @@ mod tests {
         let price = Price {
             hour: 10_400_000_000,
             spot: true,
+            specs: Specs::default(),
         };
         let prices = Prices {
             version: VERSION,

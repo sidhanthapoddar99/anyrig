@@ -49,6 +49,12 @@ pub fn is_built(name: &str) -> bool {
     cfg!(feature = "aws") && name == "aws"
 }
 
+/// Whether a person has started and ended a server there with anyrig, on a real account. Until then only a
+/// stand-in has answered it.
+pub const fn is_tried(_name: &str) -> bool {
+    false
+}
+
 /// The rights that a login needs at a provider, as that provider takes them, and no more than those.
 pub fn policy(name: &str) -> Option<&'static str> {
     #[cfg(feature = "aws")]
@@ -85,6 +91,7 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
             logins: None,
             place: anyrig_aws::Place::Aws,
             prices: home.join("prices"),
+            renewing: home.join("locks").join("aws-sign-in.lock"),
             clock: clock(home),
             patience: PATIENCE,
         })));

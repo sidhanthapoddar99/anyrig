@@ -161,8 +161,10 @@ impl Edit {
             Span::Day => "the last 24 hours, for all accounts together",
             Span::Month => "this month, for all accounts together",
         };
-        let is_other =
-            |limit: &&Limit| limit.cap.is_some() && (limit.account.is_some() || limit.span != span);
+        let is_other = |limit: &&Limit| {
+            let is_shared = limit.account.is_none() && limit.project.is_none();
+            limit.cap.is_some() && (!is_shared || limit.span != span)
+        };
         let rest = if limits.iter().any(|limit| is_other(&limit)) {
             "Other caps still apply."
         } else {

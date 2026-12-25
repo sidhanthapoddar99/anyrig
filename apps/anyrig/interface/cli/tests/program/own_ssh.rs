@@ -166,6 +166,7 @@ fn the_persons_own_ssh_folder_is_neither_read_nor_written() {
                 .arg("/etc/ssh/ssh_config");
         }
         command.arg(program).args(words).envs(envs);
+        command.current_dir(computer.work());
         command.stdin(Stdio::null()).output().expect("it starts")
     };
     // The trap works for whoever goes by that folder.

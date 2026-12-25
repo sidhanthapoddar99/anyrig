@@ -15,7 +15,7 @@ fn all_actions(id: &str) -> Vec<(&'static str, Value)> {
     let end = "2026-01-02T00:00:00Z";
     vec![
         ("/api/start/quote", form.clone()),
-        ("/api/start/offers", form.clone()),
+        ("/api/start/offers", json!({})),
         (
             "/api/start",
             json!({"key": "k", "form": form, "most": 720_000}),
@@ -33,6 +33,10 @@ fn all_actions(id: &str) -> Vec<(&'static str, Value)> {
         ("/api/jobs/stop", json!({"key": "k"})),
         ("/api/jobs/forget", json!({"key": "k"})),
         ("/api/settings", json!({"key": "caps.day", "value": 900})),
+        // These change nothing, but they ask the provider with the person's login.
+        ("/api/accounts/check", json!({})),
+        ("/api/types", json!({})),
+        ("/api/everything", json!({})),
     ]
 }
 
@@ -273,6 +277,77 @@ async fn the_page_itself_quotes_starts_extends_and_ends() {
     rig.act("/api/jobs/forget", &token, &json!({"key": "x"}))
         .await
         .expect("off the screen");
+}
+
+#[tokio::test]
+async fn a_start_needs_the_project_file_that_the_page_saw_with_the_price() {
+    let rig = Rig::with_a_cloud();
+    let token = rig.token().await;
+    let form = json!({"server_type": TYPE, "time": "2h", "name": "demo"});
+    let file =
+        |day: &str| format!("name = \"loom\"\nproviders = [\"fake\"]\n[caps]\nday = {day}\n");
+    rig.project(&file("5"));
+    let quote = rig.act("/api/start/quote", &token, &form).await;
+    let quote = quote.expect("a quote");
+    assert_eq!(quote["project"]["name"], "loom");
+    let start = |key: &str, project: &Value| json!({"key": key, "form": form, "most": quote["most"], "project": project});
+    // A page that says nothing about it has not seen it. And the file can change after the price.
+    let refused = rig
+        .act("/api/start", &token, &start("a", &Value::Null))
+        .await;
+    assert_eq!(refused.expect_err("not seen")["cause"], "project");
+    rig.project(&file("50"));
+    let refused = rig
+        .act("/api/start", &token, &start("b", &quote["project"]))
+        .await;
+    assert_eq!(refused.expect_err("changed")["cause"], "project");
+    assert_eq!((rig.fake.starts(), rig.app.jobs.list().len()), (0, 0));
+
+    rig.project(&file("5"));
+    let begun = rig
+        .act("/api/start", &token, &start("c", &quote["project"]))
+        .await;
+    begun.expect("begun");
+    let job = rig.result("c").await;
+    assert_eq!(job["state"], "done", "{job}");
+    let id = job["servers"][0].as_str().expect("an ID");
+    assert_eq!(rig.record(id).project.as_deref(), Some("loom"));
+}
+
+#[tokio::test]
+async fn a_look_answers_what_the_accounts_say_and_changes_nothing() {
+    let rig = Rig::with_a_cloud();
+    let token = rig.token().await;
+    let id = rig.started(&token, "first").await;
+    rig.fake.start_by_hand("theirs");
+    let before = rig.stands();
+    let look = |path: &'static str, body: Value| {
+        let (rig, token) = (&rig, &token);
+        async move { rig.act(path, token, &body).await.expect("an answer") }
+    };
+
+    let accounts = look("/api/accounts/check", json!({})).await;
+    assert_eq!(accounts[0]["account"], "work");
+    assert_eq!(accounts[0]["state"], "ready");
+    let types = look("/api/types", json!({"need": "cpus=2"})).await;
+    assert_eq!(types["types"][0]["server_type"], TYPE);
+    let types = look("/api/types", json!({"need": "cpus=64"})).await;
+    assert_eq!(types["types"], json!([]));
+    let refused = rig
+        .act("/api/types", &token, &json!({"need": "cpus=many"}))
+        .await;
+    assert_eq!(refused.expect_err("no need")["cause"], "usage");
+
+    let all = look("/api/everything", json!({})).await;
+    let things = all[0]["things"].as_array().expect("a list");
+    let whose = |its: &Value| (its["whose"].clone(), its["server"].clone());
+    let whose: Vec<_> = things.iter().map(whose).collect();
+    assert!(whose.contains(&(json!("ours"), json!(id))), "{all}");
+    assert!(
+        whose.contains(&(json!("somebody-else"), Value::Null)),
+        "{all}"
+    );
+    assert_eq!(rig.stands(), before);
 }
 
 #[tokio::test]

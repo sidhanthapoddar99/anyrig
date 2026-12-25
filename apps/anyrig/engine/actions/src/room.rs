@@ -10,6 +10,8 @@ use serde::Serialize;
 pub struct CapLeft {
     /// The account's name in the config, or nothing for all accounts together.
     pub account: Option<String>,
+    /// The project whose own file sets this cap.
+    pub project: Option<String>,
     pub span: Span,
     pub cap: Usd,
     pub left: Usd,
@@ -19,6 +21,7 @@ impl From<anyrig_caps::Room> for CapLeft {
     fn from(room: anyrig_caps::Room) -> Self {
         Self {
             account: room.account,
+            project: room.project,
             span: room.span.into(),
             cap: room.cap,
             left: room.left,
@@ -47,28 +50,30 @@ impl CapLeft {
             Span::Day => "the last 24 hours",
             Span::Month => "this month",
         };
-        let whose = self.account.as_ref().map_or_else(
-            || "over all accounts together".to_owned(),
-            |name| format!("on account {name}"),
-        );
+        let whose = match (&self.project, &self.account) {
+            (Some(name), _) => format!("for project {name}"),
+            (None, Some(name)) => format!("on account {name}"),
+            (None, None) => "over all accounts together".to_owned(),
+        };
         format!("{} of {} for {span}, {whose}", left(self.left), self.cap)
     }
     /// Such as "$19.28 of $20.00, last 24 hours, all accounts".
     pub(crate) fn short(&self) -> String {
-        let covers = covers(self.account.as_deref(), self.span);
+        let covers = covers(self.account.as_deref(), self.project.as_deref(), self.span);
         format!("{} of {}, {covers}", left(self.left), self.cap)
     }
 }
 
 /// What a cap covers, such as "last 24 hours, all accounts".
-pub fn covers(account: Option<&str>, span: Span) -> String {
+pub fn covers(account: Option<&str>, project: Option<&str>, span: Span) -> String {
     let span = match span {
         Span::Day => "last 24 hours",
         Span::Month => "this month",
     };
-    let whose = account.map_or_else(
-        || "all accounts".to_owned(),
-        |name| format!("account {name}"),
-    );
+    let whose = match (project, account) {
+        (Some(name), _) => format!("project {name}"),
+        (None, Some(name)) => format!("account {name}"),
+        (None, None) => "all accounts".to_owned(),
+    };
     format!("{span}, {whose}")
 }

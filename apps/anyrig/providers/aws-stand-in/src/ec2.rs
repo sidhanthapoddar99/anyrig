@@ -12,6 +12,8 @@ use crate::{
     wire::{Answer, Asked},
 };
 
+mod types;
+
 /// How long AWS shows a server that has ended.
 const SHOWN: SignedDuration = SignedDuration::from_hours(1);
 const ROOT: &str = "/dev/sda1";
@@ -20,10 +22,13 @@ pub(crate) const IMAGE: &str = "ami-0a1b2c3d4e5f60718";
 
 impl State {
     pub(crate) fn ec2(&mut self, asked: &Asked) -> Result<Answer, No> {
+        if asked.field("DryRun") == Some("true") && asked.action != "RunInstances" {
+            return Err(only_tried());
+        }
         if asked.region != REGION {
             return Ok(said(
                 asked,
-                "<reservationSet/><volumeSet/><spotPriceHistorySet/>",
+                "<reservationSet/><volumeSet/><spotPriceHistorySet/><instanceTypeSet/>",
             ));
         }
         match asked.action.as_str() {
@@ -34,7 +39,7 @@ impl State {
             "TerminateInstances" => self.end(asked),
             "DeleteVolume" => self.delete(asked),
             "CreateTags" => self.tag(asked),
-            "DescribeInstanceTypes" => kind(asked),
+            "DescribeInstanceTypes" => self.types(asked),
             "DescribeImages" => {
                 let root =
                     format!("<imageId>{IMAGE}</imageId><rootDeviceName>{ROOT}</rootDeviceName>");
@@ -95,10 +100,6 @@ impl State {
                 held.ok_or_else(|| no(400, "IdempotentInstanceTerminated", "it has ended"))?;
             return Ok(self.started(asked, &held, true));
         }
-        if asked.field("DryRun") == Some("true") {
-            let why = "Request would have succeeded, but DryRun flag is set.";
-            return Err(no(412, "DryRunOperation", why));
-        }
         let field = |name: &str| asked.field(name).unwrap_or_default();
         let tag = |name: &str| {
             let all = asked.fields.iter();
@@ -116,6 +117,7 @@ impl State {
         let order = Order {
             tag: server.map_err(|_| no(400, "InvalidParameterValue", "no tag with an ID"))?,
             name: tag("Name").to_owned(),
+            project: Some(tag("anyrig-project").to_owned()).filter(|tag| !tag.is_empty()),
             server_type: field("InstanceType").to_owned(),
             region: asked.region.clone(),
             capacity: match field("InstanceMarketOptions.MarketType") {
@@ -129,6 +131,10 @@ impl State {
             },
             boot,
         };
+        if asked.field("DryRun") == Some("true") {
+            ready(self.fake.may_start(&order)).map_err(|mut all| all.remove(0))?;
+            return Err(only_tried());
+        }
         let made = ready(self.fake.start(&order));
         // Also a start whose answer is lost has happened, and its token says so.
         let held = self
@@ -180,6 +186,9 @@ impl State {
                 found.retain(|held| held.tag.as_ref().is_some_and(|own| own.as_str() == tag));
             }
         }
+        if ids.is_empty() && asked.filter("tag:anyrig-server").is_none() {
+            ready(self.fake.everything(&asked.region))?;
+        }
         if let Some(states) = asked.filter("instance-state-name") {
             found.retain(|held| states.contains(&state(held).1));
         }
@@ -196,16 +205,6 @@ impl State {
 
     fn describe(&self, held: &Held) -> String {
         let (code, state) = state(held);
-        let tag = |key: &str, value: &str| {
-            let value = value.replace('&', "&amp;").replace('<', "&lt;");
-            format!("<key>{key}</key><value>{value}</value>")
-        };
-        let mut tags = vec![tag("Name", &held.name)];
-        if let Some(server) = &held.tag {
-            let how_far = if held.pending { "pending" } else { "proved" };
-            tags.push(tag("anyrig-server", server.as_str()));
-            tags.push(tag("anyrig-state", how_far));
-        }
         let disks = held.disks.iter().enumerate().map(|(i, disk)| {
             let device = if i == 0 { ROOT.to_owned() } else { format!("/dev/sd{}", (b'e' + i as u8) as char) };
             let goes_too = i == 0 && !self.keeps_disk(&held.id);
@@ -225,13 +224,14 @@ impl State {
             .map(|address| format!("<ipAddress>{}</ipAddress>", address.host));
         format!(
             "<instanceId>{}</instanceId><imageId>{IMAGE}</imageId><instanceState><code>{code}</code><name>{state}\
-             </name></instanceState><instanceType>{TYPE}</instanceType><launchTime>{}</launchTime>{}\
+             </name></instanceState><instanceType>{}</instanceType><launchTime>{}</launchTime>{}\
              <rootDeviceType>ebs</rootDeviceType><rootDeviceName>{ROOT}</rootDeviceName>{}{}",
             short(&held.id),
-            held.started_at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            held.server_type,
+            time(held.started_at),
             address.unwrap_or_default(),
             list("blockDeviceMapping", disks),
-            list("tagSet", tags),
+            tags(held),
         )
     }
 
@@ -264,8 +264,12 @@ impl State {
     }
 
     fn volumes(&self, asked: &Asked) -> Result<Answer, No> {
-        let wanted = asked.filter("volume-id").unwrap_or_default();
+        let wanted = asked.filter("volume-id");
         let held = self.fake.held();
+        let is_free = |disk: &String| {
+            let runs = |held: &Held| held.gone_at.is_none() && held.disks.contains(disk);
+            !held.iter().any(runs)
+        };
         let describe = |disk: &String| {
             let runs = |held: &&Held| held.gone_at.is_none() && held.disks.contains(disk);
             let (status, server) = match held.iter().find(runs) {
@@ -279,15 +283,22 @@ impl State {
                 }
                 None => ("available", None),
             };
+            let its = held.iter().find(|held| held.disks.first() == Some(disk));
+            let made = its.map(|its| format!("<createTime>{}</createTime>", time(its.started_at)));
             format!(
-                "<volumeId>{disk}</volumeId><size>30</size><status>{status}</status>{}",
-                list("attachmentSet", server)
+                "<volumeId>{disk}</volumeId><size>30</size><status>{status}</status>{}{}{}",
+                made.unwrap_or_default(),
+                list("attachmentSet", server),
+                its.map(tags).unwrap_or_default()
             )
         };
         let disks = self.fake.disks();
         let all = disks
             .iter()
-            .filter(|disk| wanted.contains(&disk.as_str()))
+            .filter(|disk| match &wanted {
+                Some(wanted) => wanted.contains(&disk.as_str()),
+                None => asked.filter("status") == Some(vec!["available"]) && is_free(disk),
+            })
             .map(describe);
         Ok(self.page(asked, "volumeSet", all.collect()))
     }
@@ -377,25 +388,37 @@ impl State {
     }
 }
 
-fn kind(asked: &Asked) -> Result<Answer, No> {
-    let name = asked.field("InstanceType.1").unwrap_or_default();
-    let arch = match name {
-        TYPE => "x86_64",
-        "t4g.small" => "arm64",
-        "mac2.metal" => "arm64_mac",
-        _ => {
-            return Err(no(
-                400,
-                "InvalidInstanceType",
-                format!("there is no {name}"),
-            ));
-        }
+fn only_tried() -> No {
+    let why = "Request would have succeeded, but DryRun flag is set.";
+    no(412, "DryRunOperation", why)
+}
+
+fn time(at: Timestamp) -> String {
+    at.strftime("%Y-%m-%dT%H:%M:%S.000Z").to_string()
+}
+
+/// The tags of a server, which its first disk has too.
+fn tags(held: &Held) -> String {
+    let tag = |key: &str, value: &str| {
+        let value = value.replace('&', "&amp;").replace('<', "&lt;");
+        format!("<key>{key}</key><value>{value}</value>")
     };
-    let body = format!(
-        "<instanceType>{name}</instanceType><burstablePerformanceSupported>true</burstablePerformanceSupported>\
-         <processorInfo><supportedArchitectures><item>{arch}</item></supportedArchitectures></processorInfo>"
+    let mut tags = vec![tag("Name", &held.name)];
+    if let Some(server) = &held.tag {
+        let how_far = if held.pending { "pending" } else { "proved" };
+        tags.push(tag("anyrig-server", server.as_str()));
+        tags.push(tag("anyrig-state", how_far));
+    }
+    tags.extend(
+        held.project
+            .iter()
+            .map(|project| tag("anyrig-project", project)),
     );
-    Ok(said(asked, &list("instanceTypeSet", [body])))
+    tags.extend(
+        held.planned_end
+            .map(|end| tag("anyrig-planned-end", &end.to_string())),
+    );
+    list("tagSet", tags)
 }
 
 /// The end that the boot document sets, which is the seventh word of its one command.

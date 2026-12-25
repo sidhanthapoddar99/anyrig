@@ -23,7 +23,7 @@ fn for_hours(hours: i64) -> Request {
 }
 
 /// A refusal before anything was written or the provider was asked.
-async fn refused(rig: &Rig, request: &Request) -> Refusal {
+pub(crate) async fn refused(rig: &Rig, request: &Request) -> Refusal {
     let (records, starts) = (rig.records(), rig.fake.starts());
     let refusal = rig
         .life()
@@ -35,7 +35,7 @@ async fn refused(rig: &Rig, request: &Request) -> Refusal {
     refusal
 }
 
-fn hours(hours: u64) -> Usd {
+pub(crate) fn hours(hours: u64) -> Usd {
     Usd::from_micros(PRICE.micros() * hours)
 }
 
@@ -156,7 +156,7 @@ async fn no_start_and_no_extension_ends_later_than_the_longest_hours() {
     assert_eq!(refusal.cause, Cause::CapReached);
     assert_eq!(
         refusal.message,
-        "It would end in 6h 01m, and caps.hours allows at most 6 hours from now"
+        "It would end in 6h 01m, and caps.hours in config.toml allows at most 6 hours from now"
     );
     assert!(refusal.fix.contains("raise caps.hours"), "{refusal:?}");
     let days = Request {

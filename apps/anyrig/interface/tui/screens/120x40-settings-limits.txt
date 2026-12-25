@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Defaults and caps  What does a new server get, and what may it cost at most?
-│ Overview           1 │ General   Defaults and caps   In force   Project file ◇   Notifications ◇
+│ Overview           1 │ General   Defaults and caps   In force   Project file   Notifications ◇
 │                      │ ╭ New servers ───────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │▌Account                                                                               main │
 │ Servers         ●6 2 │ │ Hours                                                                              4 hours │

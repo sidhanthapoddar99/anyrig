@@ -7,3 +7,7 @@ import { useSnapshot } from "./use-snapshot";
  */
 export const useConfigProblems = (): Problem[] =>
   useSnapshot().problems.filter((problem) => problem.cause === "config");
+
+/** What is wrong with the project file. Nothing starts from its folder until that is corrected. */
+export const useProjectProblems = (): Problem[] =>
+  useSnapshot().problems.filter((problem) => problem.cause === "project");

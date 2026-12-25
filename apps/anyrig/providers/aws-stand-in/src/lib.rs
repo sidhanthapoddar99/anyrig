@@ -68,6 +68,8 @@ struct State {
     asked: Vec<Asked>,
     /// The keys that are out, with the session's token and when they stop working.
     keys: HashMap<String, (String, Timestamp)>,
+    /// How often the sign-in was renewed. Only the newest renewal is taken, and only once.
+    renewals: u32,
     /// The token of each start, with everything it was asked for, and what it made.
     starts: HashMap<String, (Vec<(String, String)>, String)>,
     /// Servers that would only stop when they turn themselves off, and those whose disk would stay.
@@ -102,6 +104,7 @@ impl StandIn {
             faults: Vec::new(),
             asked: Vec::new(),
             keys: HashMap::new(),
+            renewals: 0,
             starts: HashMap::new(),
             stops: HashSet::new(),
             leaves_disk: HashSet::new(),
@@ -199,6 +202,7 @@ pub fn settings(fake: &Fake, home: &Path) -> Settings {
         logins: Some(logins::files(home)),
         place: Place::At(place.parse().expect("an address")),
         prices: home.with_file_name("prices"),
+        renewing: home.with_file_name("aws-sign-in.lock"),
         clock: Box::new(fake.clone()),
         patience: Duration::from_millis(400),
     }

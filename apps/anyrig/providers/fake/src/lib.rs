@@ -11,6 +11,7 @@ mod doors;
 mod inside;
 mod provider;
 mod trouble;
+mod types;
 
 use std::path::{Path, PathBuf};
 
@@ -60,6 +61,10 @@ pub struct Held {
     pub disks: Vec<String>,
     pub started_at: Timestamp,
     pub gone_at: Option<Timestamp>,
+    pub server_type: String,
+    pub project: Option<String>,
+    /// The end that its start asked for.
+    pub planned_end: Option<Timestamp>,
     /// Its end was accepted and is not over.
     pub is_ending: bool,
     pub address: Option<Address>,
@@ -224,6 +229,21 @@ impl Fake {
         self.with(|cloud| cloud.disks_stay = true);
     }
 
+    /// From now on it rents more than the one type, and the cheapest of them says nothing about itself.
+    pub fn rent_more_types(&self) {
+        self.with(|cloud| cloud.rents_more = true);
+    }
+
+    /// Somebody starts a server of their own, without any tag of anyrig.
+    pub fn start_by_hand(&self, name: &str) -> String {
+        self.with(|cloud| cloud.start_by_other(name, None))
+    }
+
+    /// Another computer's anyrig starts a server with this tag.
+    pub fn start_elsewhere(&self, name: &str, tag: &RecordId) -> String {
+        self.with(|cloud| cloud.start_by_other(name, Some(tag.clone())))
+    }
+
     /// From now on an hour costs twice as much.
     pub fn raise_price(&self) {
         self.with(|cloud| cloud.is_dearer = true);
@@ -246,7 +266,12 @@ impl Fake {
 
     /// What everything anyrig started has cost until now.
     pub fn bill(&self) -> Usd {
-        self.with(|cloud| cloud.bill())
+        self.with(|cloud| cloud.bill(None))
+    }
+
+    /// The same for the servers of one project.
+    pub fn bill_of(&self, project: &str) -> Usd {
+        self.with(|cloud| cloud.bill(Some(project)))
     }
 
     /// How often anyrig asked for a start.

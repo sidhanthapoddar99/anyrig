@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_actions::jobs::{Job, Jobs};
+use anyrig_actions::jobs::{Job, Jobs, Search};
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_types::cause::Refusal;
 use serde_json::Value;
@@ -58,18 +58,24 @@ impl Source for Own {
 pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
     match ask {
         Ask::QuoteStart(form) => Answer::Quote(jobs.quote_start(&form).map(Quote::from)),
-        Ask::Offers(form) => Answer::Offers(jobs.offers(&form)),
+        Ask::Offers(search) => Answer::Offers(jobs.offers(&search)),
         Ask::QuoteLonger { id, time } => {
             Answer::Quote(jobs.quote_extension(&id, &time).map(Quote::from))
         }
         Ask::QuoteEnd(ids) => Answer::EndQuote(jobs.quote_end(&ids)),
-        Ask::Start { key, form, most } => {
-            Answer::Begun(jobs.start(&key, &form, most).map(Box::new))
-        }
+        Ask::Start {
+            key,
+            form,
+            most,
+            project,
+        } => Answer::Begun(jobs.start(&key, &form, most, project).map(Box::new)),
         Ask::Longer { key, id, end, most } => begun(jobs.extend(&key, &id, end, most)),
         Ask::End { key, ids, typed } => begun(jobs.end(&key, &ids, &typed)),
         Ask::Stop(key) => Answer::Told(jobs.stop(&key).map(drop)),
         Ask::Forget(key) => Answer::Told(jobs.forget(&key)),
+        Ask::Types => Answer::Types(jobs.types(&Search::default())),
+        Ask::Accounts => Answer::Accounts(jobs.accounts()),
+        Ask::Everything => Answer::Everything(jobs.everything()),
     }
 }
 

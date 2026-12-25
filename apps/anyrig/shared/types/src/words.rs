@@ -78,6 +78,36 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 
+/// Whether nobody would see this character, or it changes how the ones beside it are read. In a text that
+/// somebody else wrote it can only hide something.
+pub fn is_unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{115f}'..='\u{1160}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0d}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
+}
+
+/// A text that somebody else wrote, as it may stand on one line. Each character that nobody would see becomes
+/// `?`, so that it is seen.
+pub fn plain(text: &str) -> String {
+    text.chars()
+        .map(|c| if is_unseen(c) { '?' } else { c })
+        .collect()
+}
+
 /// How this person reads a time of day, and where.
 #[derive(Clone, Debug)]
 pub struct Times {

@@ -189,6 +189,16 @@
           "const": "not-ours"
         },
         {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
+        },
+        {
           "description": "The provider has none of that type free right now.",
           "type": "string",
           "const": "no-capacity"
@@ -662,6 +672,13 @@
             }
           ]
         },
+        "project": {
+          "description": "The project whose own file sets this cap. It counts the project's servers in all accounts.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "reserved": {
           "description": "Set aside for the open servers and not spent yet.",
           "$ref": "#/$defs/Usd"
@@ -770,6 +787,68 @@
         "fix"
       ]
     },
+    "Project": {
+      "description": "The project file that is in force, with all that it says.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "The most that the open and the ended servers of this project may cost in 24 hours.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "description": "The full path of the file.",
+          "type": "string"
+        },
+        "hours": {
+          "description": "The latest end that a server may have, in hours from now.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "labels": {
+          "description": "Every server that starts under it gets them.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Every server that starts under it belongs to this project.",
+          "type": "string"
+        },
+        "providers": {
+          "description": "The only providers that a start may use. Empty allows none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "region": {
+          "description": "The only region that a start may use.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "name",
+        "providers",
+        "labels"
+      ]
+    },
     "ProviderView": {
       "type": "object",
       "properties": {
@@ -783,12 +862,17 @@
         },
         "title": {
           "type": "string"
+        },
+        "tried": {
+          "description": "Whether a server was started and ended there on a real account. Without it only a stand-in on a test's\nown computer has answered so far.",
+          "type": "boolean"
         }
       },
       "required": [
         "name",
         "title",
-        "built"
+        "built",
+        "tried"
       ]
     },
     "RecordId": {
@@ -1299,7 +1383,7 @@
           }
         },
         "limits": {
-          "description": "All accounts together first, then each account in the order of the config: its day, then its month.",
+          "description": "All accounts together first, then each account in the order of the config: its day, then its month. Last\nthe day of the project file, when it sets a cap.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Limit"
@@ -1323,6 +1407,17 @@
           "items": {
             "$ref": "#/$defs/Problem"
           }
+        },
+        "project": {
+          "description": "The project file that is in force in the folder where this anyrig was started.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Project"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "providers": {
           "type": "array",

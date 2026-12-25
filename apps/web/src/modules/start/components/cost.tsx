@@ -35,7 +35,7 @@ export function Cost({ form, price: { quote, wrong, fresh }, refused, sending }:
   return (
     <Card className="@3xl:sticky @3xl:top-16">
       <h2 className="mb-3 text-heading">What it costs</h2>
-      <Quoted facts={quote?.facts ?? null} places={[...START, ...capPlaces(snapshot.limits, account)]} fresh={ready} />
+      <Quoted facts={quote?.facts ?? null} places={[...START, ...capPlaces(snapshot.limits, account, snapshot.project?.name ?? null)]} fresh={ready} />
       <Button look="main" type="submit" disabled={!ready || sending} className="mt-4 w-full">
         Start it
       </Button>

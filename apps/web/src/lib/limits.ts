@@ -4,9 +4,9 @@ import { money, moneyLeft, price } from "./money";
 
 export const SPAN = { day: "Last 24 hours", month: "This month" } as const;
 
-/** The row of one cap. `account` is null for all accounts together. */
+/** The row of one cap. `account` is null for all accounts together. The cap of a project file is none of these. */
 export const limitOf = (limits: Limit[], account: string | null, span: Limit["span"]) =>
-  limits.find((limit) => limit.account === account && limit.span === span);
+  limits.find((limit) => limit.project === null && limit.account === account && limit.span === span);
 
 const orMore = (amount: string, atLeast: boolean) => (atLeast ? `at least ${amount}` : amount);
 
@@ -29,12 +29,14 @@ export const takenText = (limit: Limit, cap: number) =>
 
 const FOR = { day: "in 24 hours", month: "a month" } as const;
 
+const whose = ({ account, project }: Limit) => (project === null ? (account ?? "all accounts together") : `project ${project}`);
+
 /** Every cap that is set, but for the one over all accounts for this time: `$25.00 in 24 hours for main`. */
 export const otherCaps = (limits: Limit[], span: Limit["span"]): string[] =>
   limits.flatMap((limit) =>
-    limit.cap === null || (limit.account === null && limit.span === span)
+    limit.cap === null || limit === limitOf(limits, null, span)
       ? []
-      : `${price(limit.cap)} ${FOR[limit.span]} for ${limit.account ?? "all accounts together"}`,
+      : `${price(limit.cap)} ${FOR[limit.span]} for ${whose(limit)}`,
   );
 
 export interface Taken {

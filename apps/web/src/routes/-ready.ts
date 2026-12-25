@@ -7,30 +7,36 @@ import { Cost } from "@/modules/cost";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
 import { Limits } from "@/modules/limits";
+import { OnTheAccounts } from "@/modules/on-the-accounts";
 import { Overview } from "@/modules/overview";
 import { OwnServers } from "@/modules/own-servers";
 import { Problems } from "@/modules/problems";
+import { ProjectFile } from "@/modules/project-file";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
 import { ThisComputer } from "@/modules/this-computer";
+import { Types } from "@/modules/types";
 
 export const READY: Record<string, ComponentType<PageProps>> = {
   "overview/now": Overview,
   "servers/running": RunningServers,
   "servers/past": PastServersPage,
   "servers/start": Start,
+  "servers/all": OnTheAccounts,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "spending/cost": Cost,
   "spending/limits": Limits,
+  "catalog/types": Types,
   "accounts/cloud": CloudAccounts,
   "accounts/own-servers": OwnServers,
   "nodes/this-computer": ThisComputer,
   "settings/general": GeneralSettings,
   "settings/limits": CapSettings,
   "settings/in-force": InForce,
+  "settings/project": ProjectFile,
   "health/problems": Problems,
   "help/help": Help,
 };

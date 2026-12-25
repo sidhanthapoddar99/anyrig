@@ -2,7 +2,9 @@
 
 use anyrig_actions::{
     form::{Field, Wrong},
-    jobs::{EndQuote, Offered},
+    jobs::EndQuote,
+    need::Need,
+    types::Offered,
 };
 use anyrig_types::{cause::Refusal, id::RecordId};
 
@@ -19,14 +21,22 @@ pub(crate) enum Stage {
     Sent,
 }
 
+/// One value of a list, with what stands beside it, such as its price.
+#[derive(Clone, Debug)]
+pub(crate) struct Choice {
+    pub(crate) value: String,
+    pub(crate) beside: String,
+    /// What a type has, to look for it by need.
+    offered: Option<Offered>,
+}
+
 /// A value of the form that comes from a list.
 #[derive(Clone, Debug)]
 pub(crate) struct Choose {
     pub(crate) field: Field,
     /// What was typed, where any word may be given.
     pub(crate) typed: Option<String>,
-    /// Each value with what stands beside it, such as its price.
-    pub(crate) all: Vec<(String, String)>,
+    pub(crate) all: Vec<Choice>,
     /// The place in what is shown. Nothing means the typed word itself.
     pub(crate) at: Option<usize>,
     /// The number of the list that is on its way.
@@ -51,6 +61,7 @@ pub(crate) struct Longer {
     pub(crate) name: String,
     /// The account that pays, by its name in the config.
     pub(crate) account: Option<String>,
+    pub(crate) project: Option<String>,
     pub(crate) time: String,
     pub(crate) quote: Option<Quote>,
     pub(crate) wrong: Option<Wrong>,
@@ -71,16 +82,34 @@ pub(crate) struct Ending {
 }
 
 impl Choose {
-    /// Those that hold what was typed.
-    pub(crate) fn shown(&self) -> Vec<&(String, String)> {
-        let typed = self
-            .typed
-            .as_deref()
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase();
-        let holds = |value: &str| value.to_lowercase().contains(&typed);
-        self.all.iter().filter(|(value, _)| holds(value)).collect()
+    /// The need that was typed, such as `cpus=8,mem=32G`, or why it cannot be understood.
+    pub(crate) fn need(&self) -> Option<Result<Need, String>> {
+        Need::typed(self.typed.as_deref()?)
+    }
+
+    /// Those that hold what was typed, or that certainly have what is needed.
+    pub(crate) fn shown(&self) -> Vec<&Choice> {
+        let all = self.all.iter();
+        match self.need() {
+            Some(Ok(need)) => {
+                let fits = |one: &Offered| need.fits(&one.specs, one.price_per_hour);
+                all.filter(|one| one.offered.as_ref().is_some_and(fits))
+                    .collect()
+            }
+            Some(Err(_)) => Vec::new(),
+            None => {
+                let typed = self.typed.as_deref().unwrap_or_default();
+                let typed = typed.trim().to_lowercase();
+                all.filter(|one| one.value.to_lowercase().contains(&typed))
+                    .collect()
+            }
+        }
+    }
+
+    /// Something else is typed now. For a need, Enter takes the cheapest one, because a need is no type.
+    pub(super) fn is_typed(&mut self) {
+        let is_need = matches!(self.need(), Some(Ok(_))) && !self.shown().is_empty();
+        self.at = is_need.then_some(0);
     }
 
     pub(crate) fn step(&mut self, by: isize) {
@@ -99,27 +128,48 @@ impl Choose {
     /// What Enter takes.
     pub(crate) fn value(&self) -> Option<String> {
         let picked = self.at.and_then(|at| self.shown().get(at).copied());
-        picked
-            .map(|(value, _)| value.clone())
-            .or_else(|| self.typed.clone().map(|typed| typed.trim().to_owned()))
+        let typed = || {
+            let typed = self.typed.as_ref().filter(|_| self.need().is_none());
+            typed.map(|typed| typed.trim().to_owned())
+        };
+        picked.map(|one| one.value.clone()).or_else(typed)
     }
 
     pub(super) fn offered(&mut self, offers: Vec<Offered>) {
-        let wide = offers.iter().map(|one| width(&one.server_type)).max();
-        let wide = wide.unwrap_or(0);
+        let widest = |of: fn(&Offered) -> &String| {
+            let all = offers.iter().map(|one| width(of(one)));
+            all.max().unwrap_or(0)
+        };
+        let names = widest(|one| &one.server_type);
+        let prices = widest(|one| &one.price);
         self.all.clear();
         for one in offers {
             // The form says how it is paid, so each type stands there once.
             if self
                 .all
                 .last()
-                .is_some_and(|(last, _)| *last == one.server_type)
+                .is_some_and(|last| last.value == one.server_type)
             {
                 continue;
             }
-            let gap = " ".repeat(wide - width(&one.server_type) + 2);
-            self.all
-                .push((one.server_type, format!("{gap}{}", one.price)));
+            let gap = " ".repeat(names - width(&one.server_type) + 2);
+            let beside = format!("{gap}{:>prices$}  {}", one.price, one.specs.text());
+            self.all.push(Choice {
+                value: one.server_type.clone(),
+                beside,
+                offered: Some(one),
+            });
+        }
+        self.is_typed();
+    }
+}
+
+impl Choice {
+    pub(super) fn of(value: &str, beside: String) -> Self {
+        Self {
+            value: value.to_owned(),
+            beside,
+            offered: None,
         }
     }
 }

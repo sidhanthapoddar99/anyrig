@@ -1,9 +1,10 @@
 use std::fs;
 
 use anyrig_aws_stand_in::Fault;
+use anyrig_base::clock::Clock;
 use anyrig_fake::{PRICE, REGION, TYPE};
 use anyrig_provider_contract::{FailureKind, Provider};
-use anyrig_types::{money::Usd, server::Capacity};
+use anyrig_types::{money::Usd, server::Capacity, specs::Specs};
 use jiff::SignedDuration;
 
 use crate::rig::Rig;
@@ -26,16 +27,42 @@ async fn an_offer_costs_the_server_its_disk_and_its_address() {
         .collect();
     seen.sort();
     // The type with two prices and the one for nothing are not there, and one of these is not sold as Spot.
-    let arm = Usd::from_micros(16_800 + 3_000 + 5_000);
+    let with_disk_and_address = |server: u64| Usd::from_micros(server + 3_000 + 5_000);
     assert_eq!(
         seen,
         [
+            ("g5.xlarge", false, with_disk_and_address(1_006_000)),
             (TYPE, false, PRICE),
             (TYPE, true, PRICE),
-            ("t4g.small", false, arm)
+            ("t4g.small", false, with_disk_and_address(16_800)),
+            ("x9.new", false, with_disk_and_address(1_000)),
         ]
     );
     assert!(rig.times(LIST) > 5, "the list has pages");
+}
+
+#[tokio::test]
+async fn an_offer_says_what_the_type_has_and_when_aws_said_so() {
+    let rig = Rig::new();
+    let now = rig.fake.now();
+    let offers = rig.aws.offers(REGION).await.expect("offers");
+    let specs = |name: &str| {
+        let offer = offers.iter().find(|offer| offer.server_type == name);
+        offer.expect("it is sold").specs.text()
+    };
+    assert_eq!(specs(TYPE), "2 CPUs, 2 GiB, no GPU, x86_64");
+    assert_eq!(specs("t4g.small"), "2 CPUs, 2 GiB, no GPU, arm64");
+    assert_eq!(
+        specs("g5.xlarge"),
+        "4 CPUs, 16 GiB, 1 × A10G, 24 GiB, x86_64"
+    );
+    // It has a price, and AWS does not describe it.
+    let unknown = offers.iter().find(|offer| offer.server_type == "x9.new");
+    assert_eq!(unknown.expect("it is sold").specs, Specs::default());
+    assert!(offers.iter().all(|offer| offer.as_of == now));
+    rig.fake.pass_time(SignedDuration::from_hours(5));
+    let kept = rig.again().offers(REGION).await.expect("offers");
+    assert!(kept.iter().all(|offer| offer.as_of == now), "its age");
 }
 
 #[tokio::test]
@@ -60,7 +87,7 @@ async fn the_list_is_kept_for_a_day_and_no_longer() {
         "",
         "{}",
         &whole[..whole.len() / 2],
-        &whole.replace("\"version\":1", "\"version\":0"),
+        &whole.replace("\"version\":2", "\"version\":1"),
     ] {
         let before = rig.times(LIST);
         fs::write(&file, broken).expect("written");

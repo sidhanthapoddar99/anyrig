@@ -131,6 +131,7 @@ async fn another_server_at_the_address_is_never_used() {
     let other = Order {
         tag: stranger.clone(),
         name: "other".to_owned(),
+        project: None,
         server_type: server.server_type.clone(),
         region: server.region.clone(),
         capacity: server.capacity,

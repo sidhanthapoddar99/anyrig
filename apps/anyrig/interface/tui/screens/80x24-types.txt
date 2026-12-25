@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Machine types  Which machines can I rent, and at what price?
+│ 1     │ Machine types   Regions ◇   Price history ◇   Where to run ◇      1 ›
+│       │ ╭───────────────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ Find by a name, or by what you need: press / and write            │
+│ 3     │ │ cpus=8,mem=32G                                                    │
+│ 4     │ │ Asked just now. r asks again.                                     │
+│       │ │ main: 812 types in us-east-1, the list is 3h 10m old              │
+│       │ │ ▲ lab has no list. The login of profile sample-lab has expired.   │
+│ 5     │ │ Log in again: aws sso login --profile sample-lab                  │
+│▌6     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Machine types ───────────────────────────────── 3 columns hidden ─╮
+│       │ │ TYPE              CPUS     MEMORY  GPU                      PRICE │
+│ 7     │ │▌t3.small             2      2 GiB  none                 $0.0208/h │
+│ 8   ↑ │ │ x9.new       not known  not known  not known              $0.50/h │
+│ 9     │ │ g5.xlarge            4     16 GiB  1 × A10G, 24 GiB      $1.006/h │
+│       │ │ c7g.8xlarge         32     64 GiB  none                   $1.16/h │
+│       │ │ c7a.8xlarge         32     64 GiB  none                $1.64224/h │
+│ 0     │ │ p5.48xlarge        192   2048 GiB  8 × H100, 80 GiB…     $55.04/h │
+│ H  ▲1 │ ╰───────────────────────────────────────────────────────────────────╯
+│ ?     │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

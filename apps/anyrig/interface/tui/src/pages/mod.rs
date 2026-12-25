@@ -2,12 +2,15 @@
 //! of pages, and every number comes from the snapshot as it stands there.
 
 mod accounts;
+mod catalog;
 mod help;
+mod holdings;
 pub(crate) mod jobs;
 mod node;
 mod overview;
 mod planned;
 mod problems;
+mod project;
 mod runs;
 mod server;
 mod servers;
@@ -25,7 +28,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    app::work::Desk,
+    app::work::{Desk, look::Look},
     theme::{Role, Theme},
     widgets::{Block, Boxed, Cell, Item, Table},
 };
@@ -103,14 +106,17 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("servers", "running") => servers::running(cx),
         ("servers", "past") => servers::past(cx),
         ("servers", "start") => start::start(cx),
+        ("servers", "all") => holdings::everything(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
         ("spending", "limits") => spending::limits(cx),
+        ("catalog", _) => catalog::types(cx),
         ("accounts", "cloud") => accounts::cloud(cx),
         ("accounts", "own-servers") => accounts::own_servers(cx),
         ("nodes", _) => node::this_computer(cx),
         ("settings", "in-force") => settings::in_force(cx),
+        ("settings", "project") => project::project(cx),
         ("settings", page) => settings::fields(page, cx),
         ("health", _) => problems::problems(cx),
         _ => overview::overview(cx),
@@ -124,6 +130,8 @@ pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         .or_else(|| runs::run_details(id, cx))
         .or_else(|| runs::copy_details(id, cx))
         .or_else(|| accounts::details(id, cx))
+        .or_else(|| catalog::details(id, cx))
+        .or_else(|| holdings::details(id, cx))
 }
 
 /// What went wrong, and what to do about it.
@@ -132,6 +140,33 @@ pub(crate) fn refused(refusal: &Refusal) -> Vec<Item> {
         Item::Words(format!("▲ {}", refusal.message), Role::Bad),
         Item::Words(format!("To fix it: {}", refusal.fix), Role::Text),
     ]
+}
+
+/// How old the answer of the providers is, or that they are asked now, or why there is none.
+fn asked<T>(look: &Look<T>, now: &str, cx: &Cx<'_>) -> Vec<Item> {
+    let mut items = match (&look.refusal, look.waits()) {
+        (_, true) => vec![Item::Words(now.to_owned(), Role::Accent)],
+        (Some(why), false) => refused(why),
+        (None, false) => Vec::new(),
+    };
+    if let Some((_, at)) = &look.said {
+        let age = cx.now.duration_since(*at);
+        let when = if age.as_mins() < 1 {
+            "just now".to_owned()
+        } else {
+            format!("{} ago", anyrig_types::words::span(age))
+        };
+        let old = if look.refusal.is_some() {
+            " What stands below is the answer before."
+        } else {
+            ""
+        };
+        items.push(Item::Words(
+            format!("Asked {when}. r asks again.{old}"),
+            Role::Dim,
+        ));
+    }
+    items
 }
 
 /// The error in the config file, when there is one. Caps and accounts are then not known, which is not the

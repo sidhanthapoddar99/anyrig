@@ -74,6 +74,7 @@ pub(crate) struct Login {
     pub(crate) profile: String,
     /// Those of the person who runs this, when none are named.
     logins: Option<Logins>,
+    renewing: PathBuf,
     /// Read once, so that one program never changes from one account to another halfway.
     source: OnceCell<Source>,
     held: Mutex<Option<Held>>,
@@ -86,10 +87,11 @@ struct Held {
 }
 
 impl Login {
-    pub(crate) fn new(profile: String, logins: Option<Logins>) -> Self {
+    pub(crate) fn new(profile: String, logins: Option<Logins>, renewing: PathBuf) -> Self {
         Self {
             profile,
             logins,
+            renewing,
             source: OnceCell::new(),
             held: Mutex::new(None),
         }
@@ -112,7 +114,7 @@ impl Login {
         let (keys, until) = match source {
             Source::Keys(keys) => (keys.clone(), None),
             Source::SignIn(sign_in) => {
-                let (keys, until) = sign_in.keys(client, clock, &self.profile).await?;
+                let (keys, until) = sign_in.keys(client, clock, self).await?;
                 (keys, Some(until))
             }
         };

@@ -1,18 +1,18 @@
 //! What a start, an extension or an end would do, for a screen that asks a person whether they mean it.
 //! Nothing here changes anything.
 
+use anyrig_config::Project;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    server::Capacity,
-    words::{clean, price},
+    words::clean,
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{Fact, Jobs, Shared};
+use super::{Fact, Jobs, Search, Shared};
 use crate::{
     CapLeft, Engine, end,
     extend::{Extended, later},
@@ -20,17 +20,8 @@ use crate::{
     form::{Field, Form, Wrong, read},
     given, run,
     start::Rented,
+    types::{Offered, sort},
 };
-
-/// A type of server that an account can have in a region.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct Offered {
-    pub server_type: String,
-    pub capacity: Capacity,
-    pub price_per_hour: Usd,
-    /// The price in words.
-    pub price: String,
-}
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct StartQuote {
@@ -41,6 +32,8 @@ pub struct StartQuote {
     pub all: Vec<Fact>,
     /// What the start has to carry, so that it is refused when it could cost more by then.
     pub most: Usd,
+    /// The project file that is in force. The start has to carry this too.
+    pub project: Option<Project>,
     /// What to know when an open server has the same name.
     pub same_name: Option<String>,
 }
@@ -117,20 +110,23 @@ impl Jobs {
                 facts: Fact::all(plan.numbers(CapLeft::short)),
                 all: Fact::all(plan.all(CapLeft::short)),
                 same_name: plan.same_name(),
+                project: engine.config.project.clone(),
                 most,
                 plan,
             })
         })
     }
 
-    /// The types that this form's account can have in its region, cheapest first.
-    pub fn offers(&self, form: &Form) -> Result<Vec<Offered>, Wrong> {
+    /// The types that a start from here could have with this account and region, cheapest first. What nobody knows
+    /// of a type never fits a need.
+    pub fn offers(&self, search: &Search) -> Result<Vec<Offered>, Wrong> {
+        let need = search.filter()?.need;
         let config = self.0.config()?;
         let named = Form {
             // The type is what this helps to find, so an empty one is no mistake here.
             server_type: "any".to_owned(),
-            account: form.account.clone(),
-            region: form.region.clone(),
+            account: search.account.clone(),
+            region: search.region.clone(),
             ..Form::default()
         };
         let (account, request) = named.wanted(&config)?.request(&config)?;
@@ -141,19 +137,14 @@ impl Jobs {
             let offers = provider.offers(&request.region).await;
             offers.map_err(|failure| Wrong::told(failure.into()))
         })?;
-        let mut offers: Vec<_> = offers
-            .into_iter()
-            .map(|offer| Offered {
-                price: price(offer.price_per_hour),
-                server_type: offer.server_type,
-                capacity: offer.capacity,
-                price_per_hour: offer.price_per_hour,
-            })
-            .collect();
-        offers.sort_by(|a, b| {
-            let by_price = a.price_per_hour.cmp(&b.price_per_hour);
-            by_price.then_with(|| a.server_type.cmp(&b.server_type))
-        });
+        let its = offers.into_iter();
+        let its = its.map(|offer| Offered::of(&account, &login.provider, offer));
+        let fits = |one: &Offered| {
+            let need = need.as_ref();
+            need.is_none_or(|need| need.fits(&one.specs, one.price_per_hour))
+        };
+        let mut offers: Vec<_> = its.filter(fits).collect();
+        sort(&mut offers);
         Ok(offers)
     }
 

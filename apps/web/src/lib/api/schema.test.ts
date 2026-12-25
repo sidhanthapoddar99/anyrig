@@ -1,17 +1,21 @@
 // The names in the program's own schemas against the names this page reads. A renamed or a new value then
 // fails here, and not on a person's screen.
 import { expect, test } from "vitest";
+import accountsSchema from "../../../../anyrig/schemas/accounts.json";
 import endQuoteSchema from "../../../../anyrig/schemas/end-quote.json";
+import everythingSchema from "../../../../anyrig/schemas/everything.json";
 import extendQuoteSchema from "../../../../anyrig/schemas/extend-quote.json";
 import liveSchema from "../../../../anyrig/schemas/live.json";
 import offersSchema from "../../../../anyrig/schemas/offers.json";
 import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
 import snapshotSchema from "../../../../anyrig/schemas/snapshot.json";
 import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
-import { endQuote, endRow, extendQuote, offered, startQuote } from "./actions";
+import typesSchema from "../../../../anyrig/schemas/types.json";
+import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
+import { checked, held, holding, listing, offered, specs } from "./looks";
 import { menu } from "./menu";
-import { snapshot } from "./snapshot";
+import { project, snapshot } from "./snapshot";
 
 const $defs = snapshotSchema.$defs as object as Record<string, { properties?: object }>;
 const { shape } = snapshot;
@@ -33,6 +37,7 @@ test.each([
   ["SettingView", shape.settings.shape.fields.element.def.left.shape],
   ["Setting", shape.settings.shape.in_force.element.shape],
   ["Problem", shape.problems.element.shape],
+  ["Project", project.shape],
 ])("reads every value of %s", (name, read) => {
   expect(Object.keys(read).toSorted()).toEqual(Object.keys($defs[name]?.properties ?? {}).toSorted());
 });
@@ -53,6 +58,15 @@ test.each([
   ["Failure", liveSchema, failure.shape],
   ["Left", liveSchema, failure.shape.left.shape],
   ["Offered", offersSchema, offered.shape],
+  ["Has", offersSchema, offered.shape.has.shape],
+  ["Specs", offersSchema, specs.shape],
+  ["Gpus", offersSchema, specs.shape.gpus.def.in.def.innerType.def.innerType.shape],
+  ["Listing", typesSchema, listing.shape],
+  ["Offered", typesSchema, offered.shape],
+  ["Asked", typesSchema, listing.shape.asked.element.shape],
+  ["Checked", accountsSchema, checked.shape],
+  ["Holding", everythingSchema, holding.shape],
+  ["Held", everythingSchema, held.shape],
   ["EndQuote", endQuoteSchema, endQuote.shape],
   ["EndRow", endQuoteSchema, endRow.shape],
 ])("reads every value of %s", (name, schema, read) => {
@@ -72,8 +86,8 @@ interface Words {
   enum?: string[];
 }
 
-function all(name: string): string[] {
-  const { oneOf = [], enum: plain = [] } = (liveSchema.$defs as Record<string, Words>)[name] ?? {};
+function all(name: string, schema: { $defs: object } = liveSchema): string[] {
+  const { oneOf = [], enum: plain = [] } = (schema.$defs as Record<string, Words>)[name] ?? {};
   return [...plain, ...oneOf.flatMap((one) => one.enum ?? one.const ?? [])].toSorted();
 }
 
@@ -81,4 +95,11 @@ test("knows every state that work and its steps can have", () => {
   expect(job.shape.state.options.toSorted()).toEqual(all("State"));
   expect(job.shape.kind.options.toSorted()).toEqual(all("Kind"));
   expect(job.shape.steps.element.shape.state.options.toSorted()).toEqual(all("StepState"));
+});
+
+test("knows every state of an account, every owner of a thing and every processor", () => {
+  expect(checked.shape.state.options.toSorted()).toEqual(all("State", accountsSchema));
+  expect(held.shape.whose.options.toSorted()).toEqual(all("Whose", everythingSchema));
+  expect(held.shape.kind.options.toSorted()).toEqual(all("Kind", everythingSchema));
+  expect(specs.shape.arch.def.in.def.innerType.def.innerType.options.toSorted()).toEqual(all("Arch", offersSchema));
 });

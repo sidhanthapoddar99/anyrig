@@ -72,6 +72,14 @@ impl State {
                     "Hrs",
                     "0.0168000000",
                 ),
+                product(
+                    "XX-BoxUsage:g5.xlarge",
+                    Some("g5.xlarge"),
+                    "Hrs",
+                    "1.0060000000",
+                ),
+                // One that AWS does not describe.
+                product("XX-BoxUsage:x9.new", Some("x9.new"), "Hrs", "0.0010000000"),
                 // One with two prices, and one for nothing.
                 product("XX-BoxUsage:x1.two", Some("x1.two"), "Hrs", "1.0000000000"),
                 product("XX-BoxUsage:x1.two", Some("x1.two"), "Hrs", "2.0000000000"),

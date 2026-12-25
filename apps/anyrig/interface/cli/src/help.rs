@@ -10,7 +10,14 @@ use crate::args::Args;
 type Example = (&'static str, &'static str);
 
 /// What a person wants to do, and the commands for it.
-const GROUPS: [(&str, &[Example]); 4] = [
+const GROUPS: [(&str, &[Example]); 5] = [
+    (
+        "See if you are ready, and what you can start",
+        &[
+            ("status", "anyrig status"),
+            ("types", "anyrig types --need cpus=8,mem=32G"),
+        ],
+    ),
     (
         "Start a server, and end it",
         &[
@@ -33,7 +40,6 @@ const GROUPS: [(&str, &[Example]); 4] = [
         &[
             ("ps", "anyrig ps"),
             ("history", "anyrig history --since 7d"),
-            ("status", "anyrig status"),
             ("tui", "anyrig tui spending"),
             ("serve", "anyrig serve"),
         ],
@@ -63,7 +69,24 @@ the login itself.
   region = \"us-east-1\"
 
   [caps]
-  day = 10";
+  day = 10
+
+anyrig status then says whether the login works, and what is missing.
+
+A project can say what a start from its folder may do. Its anyrig.toml stands in the project's folder and counts
+in every folder below. It only ever allows less than config.toml. A program needs one, so that nothing starts a
+server in a project that never asked for any: that is every start with --json, or without a terminal.
+
+  name = \"loom\"
+  providers = [\"aws\"]
+  region = \"us-east-1\"
+
+  [caps]
+  day = 5
+  hours = 4
+
+  [labels]
+  team = \"red\"";
 
 /// What a person needs to know before files go to a server.
 const PUSH: &str = "\

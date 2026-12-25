@@ -14,8 +14,11 @@ use super::*;
 
 const PROVIDERS: Providers = Providers {
     names: &[NAME],
+    title: |_| "Fake",
     is_built: |_| true,
+    is_tried: |_| true,
     open: |_, _, home| Ok(Box::new(Fake::at(home))),
+    policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
 };
 
@@ -29,7 +32,7 @@ struct Rig {
     fake: Fake,
     app: Arc<App>,
     key: String,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl Rig {
@@ -43,24 +46,35 @@ impl Rig {
                 name: NAME.to_owned(),
                 title: "Fake".to_owned(),
                 built: true,
+                tried: true,
             }],
             newer: |_| None,
         };
         let fake = Fake::at(home.root());
+        let folder = dir.path().join("work");
+        std::fs::create_dir(&folder).expect("made");
+        let place = Place::at(folder, Some(dir.path().to_owned()));
         let inventory = Inventory::new(home, program, Box::new(fake.clone()), TimeZone::UTC);
+        let inventory = inventory.in_project(place.clone());
         let app = Arc::new(App::new(
             Version::of("1.2.3"),
             inventory,
             Arc::new(sign_in),
             PROVIDERS,
+            Some(place),
         ));
         Self {
             doors: None,
             fake,
             app,
             key: key.expect("a link"),
-            _dir: dir,
+            dir,
         }
+    }
+
+    /// The project file in the folder that the service was started in.
+    fn project(&self, text: &str) {
+        std::fs::write(self.dir.path().join("work/anyrig.toml"), text).expect("written");
     }
 
     /// With an account, and with a cloud whose servers answer ssh.

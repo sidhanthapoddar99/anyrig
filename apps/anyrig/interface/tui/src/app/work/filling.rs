@@ -1,9 +1,16 @@
 //! The form of a new server while a person fills it in.
 
-use anyrig_actions::form::{Field, paid};
+use anyrig_actions::{
+    form::{Field, paid},
+    jobs::Search,
+};
 use anyrig_types::server::Capacity;
 
-use super::{Ask, answering::price_of, boxes::Choose};
+use super::{
+    Ask,
+    answering::price_of,
+    boxes::{Choice, Choose},
+};
 use crate::app::{App, edit::Dialog, keys::Act, msg::Effect};
 
 impl App {
@@ -24,7 +31,7 @@ impl App {
         match field {
             Field::Account | Field::Capacity => {
                 choose.all = self.choices(field);
-                let is_now = |(value, _): &(String, String)| *value == self.value(field);
+                let is_now = |one: &Choice| one.value == self.value(field);
                 choose.at = Some(choose.all.iter().position(is_now).unwrap_or(0));
                 if choose.all.is_empty() {
                     self.said = Some(
@@ -38,7 +45,12 @@ impl App {
                 choose.typed = Some(now.server_type.clone());
                 choose.waits_for = Some(number);
                 self.dialog = Some(Dialog::Choose(Box::new(choose)));
-                let ask = Ask::Offers(now);
+                let ask = Ask::Offers(Search {
+                    account: now.account,
+                    region: now.region,
+                    // Each key narrows the list that is here already.
+                    need: String::new(),
+                });
                 return vec![Effect::Ask {
                     number,
                     ask: Box::new(ask),
@@ -56,15 +68,15 @@ impl App {
     }
 
     /// The values that a field can have, each with what stands beside it.
-    pub(super) fn choices(&self, field: Field) -> Vec<(String, String)> {
+    pub(super) fn choices(&self, field: Field) -> Vec<Choice> {
         match field {
             Field::Capacity => [Capacity::OnDemand, Capacity::Spot]
-                .map(|it| (paid(it).to_owned(), String::new()))
+                .map(|it| Choice::of(paid(it), String::new()))
                 .into(),
             _ => {
                 let accounts = self.snapshot.iter().flat_map(|it| &it.accounts);
                 accounts
-                    .map(|account| (account.name.clone(), format!("  {}", account.provider)))
+                    .map(|account| Choice::of(&account.name, format!("  {}", account.provider)))
                     .collect()
             }
         }
@@ -88,14 +100,14 @@ impl App {
     pub(in crate::app) fn step_field(&mut self, field: Field, by: isize) -> Vec<Effect> {
         let all = self.choices(field);
         let now = self.value(field);
-        let at = all.iter().position(|(value, _)| *value == now);
+        let at = all.iter().position(|one| one.value == now);
         let Some(next) = all.get(match at {
             Some(at) => crate::app::edit::around(at, by, all.len()),
             None => 0,
         }) else {
             return Vec::new();
         };
-        let value = next.0.clone();
+        let value = next.value.clone();
         self.set(field, value)
     }
 
@@ -164,7 +176,7 @@ impl App {
         match self.dialog.as_mut()? {
             Dialog::Choose(choose) => {
                 choose.typed.as_mut()?.push_str(text);
-                choose.at = None;
+                choose.is_typed();
             }
             Dialog::Longer(longer) => {
                 longer.time.push_str(text);

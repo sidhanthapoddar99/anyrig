@@ -1,21 +1,24 @@
 //! A sign-in through IAM Identity Center. The person signs in with AWS's own tool, which leaves a token in a file.
 //! With that token AWS hands out keys for one account and one role, for an hour or a few.
 
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, time::Duration};
 
-use anyrig_base::{clock::Clock, files};
+use anyrig_base::{clock::Clock, files, lock::Lock};
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{SPARE, sign_in_again};
+use super::{Login, SPARE, sign_in_again};
 use crate::{
     call::encoded,
     http::{Client, Request},
     refused::{Refused, refused, unreadable},
     sign::{Keys, Secret},
 };
+
+/// How long another program may take to renew the sign-in before this one tries by itself.
+const RENEWAL: Duration = Duration::from_secs(20);
 
 #[derive(Debug)]
 pub(super) struct SignIn {
@@ -55,9 +58,22 @@ impl SignIn {
         &self,
         client: &Client,
         clock: &dyn Clock,
-        profile: &str,
+        login: &Login,
     ) -> Result<(Keys, Timestamp), Refused> {
-        let token = self.token(client, clock, profile).await?;
+        let profile = login.profile.as_str();
+        let token = match self.kept(clock) {
+            Some(token) => token,
+            None => {
+                // Several profiles often share one sign-in, and AWS takes each renewal only once. So one
+                // program renews it, and the others find the new one. Without the lock it works as well, but
+                // one of two at the same moment could be told to sign in again.
+                let _renewing = Lock::wait_for(&login.renewing, RENEWAL).await;
+                match self.kept(clock) {
+                    Some(token) => token,
+                    None => self.renewed(client, clock, profile).await?,
+                }
+            }
+        };
         let path = format!(
             "/federation/credentials?role_name={}&account_id={}",
             encoded(&self.role),
@@ -90,9 +106,20 @@ impl SignIn {
         Ok((keys, until))
     }
 
-    /// The token from the file. One that has run out is renewed when the sign-in itself still holds, and the
-    /// new one goes back into the file, because AWS may take each of them only once.
-    async fn token(
+    /// The token from the file, when it is good for a while.
+    fn kept(&self, clock: &dyn Clock) -> Option<Secret> {
+        let file: Value = serde_json::from_slice(&fs::read(&self.file).ok()?).ok()?;
+        let word = |name: &str| file.get(name).and_then(Value::as_str);
+        let until = word("expiresAt")?.parse::<Timestamp>().ok()?;
+        let is_good = until > clock.now() + SPARE;
+        word("accessToken")
+            .filter(|_| is_good)
+            .map(|token| Secret(token.to_owned()))
+    }
+
+    /// A new token, when the sign-in itself still holds. It goes back into the file, because AWS may take each
+    /// renewal only once.
+    async fn renewed(
         &self,
         client: &Client,
         clock: &dyn Clock,
@@ -102,19 +129,13 @@ impl SignIn {
         let old = fs::read(&self.file).map_err(|_| gone())?;
         let mut file: Map<String, Value> = serde_json::from_slice(&old).map_err(|_| gone())?;
         let word = |name: &str| file.get(name).and_then(Value::as_str);
-        let is_good = |name: &str, spare: SignedDuration| {
-            let until = word(name).and_then(|time| time.parse::<Timestamp>().ok());
-            until.is_some_and(|until| until > clock.now() + spare)
-        };
-        let token = word("accessToken").ok_or_else(gone)?;
-        if is_good("expiresAt", SPARE) {
-            return Ok(Secret(token.to_owned()));
-        }
+        let until = word("registrationExpiresAt").and_then(|time| time.parse::<Timestamp>().ok());
+        let may_renew = until.is_some_and(|until| until > clock.now());
         let (Some(id), Some(secret), Some(refresh), true) = (
             word("clientId"),
             word("clientSecret"),
             word("refreshToken"),
-            is_good("registrationExpiresAt", SignedDuration::ZERO),
+            may_renew,
         ) else {
             return Err(gone());
         };
@@ -135,7 +156,8 @@ impl SignIn {
         let answer = client.send(request).await?;
         match answer.status {
             200 => {}
-            400 | 401 => return Err(gone()),
+            // AWS's own tool does not know the lock, and may have renewed it a moment ago.
+            400 | 401 => return self.kept(clock).ok_or_else(gone),
             _ => return Err(refused(action, &answer)),
         }
         let new: Renewed =

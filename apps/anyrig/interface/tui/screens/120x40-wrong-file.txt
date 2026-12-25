@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Defaults and caps  What does a new server get, and what may it cost at most?
-│ Overview           1 │ General   Defaults and caps   In force   Project file ◇   Notifications ◇
+│ Overview           1 │ General   Defaults and caps   In force   Project file   Notifications ◇
 │                      │ ╭ The settings cannot be read ───────────────────────────────────────────────────────────────╮
 │ Work                 │ │ The file has an error. Until it is corrected, no setting can be shown or changed.          │
 │ Servers         ●6 2 │ │ ▲ /home/sample/.anyrig/config.toml:3: unknown field `dya`, expected one of `day`, `month`, │

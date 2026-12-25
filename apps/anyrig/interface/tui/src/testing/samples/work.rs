@@ -41,6 +41,7 @@ pub(crate) fn start() -> Quote {
         facts: facts(&numbers),
         all: facts(&[&about[..], &numbers].concat()),
         most: usd("0.72"),
+        project: None,
         end: None,
         note: None,
     }
@@ -59,6 +60,7 @@ pub(crate) fn longer() -> Quote {
         facts: all.clone(),
         all,
         most: usd("8.22"),
+        project: None,
         end: Some(now()),
         note: None,
     }

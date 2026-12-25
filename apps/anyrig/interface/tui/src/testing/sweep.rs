@@ -5,10 +5,13 @@ use crossterm::event::KeyCode::{Down, End, Enter, PageDown};
 use serde_json::json;
 
 use super::{
-    samples,
+    samples::{self, looks},
     stage::{Stage, addresses},
 };
-use crate::theme::{Depth, Ground};
+use crate::{
+    app::work::Answer,
+    theme::{Depth, Ground},
+};
 
 const SIZES: [(u16, u16); 6] = [
     (80, 22),
@@ -26,6 +29,7 @@ fn homes() -> Vec<(&'static str, Option<Snapshot>)> {
         ("full", Some(samples::full())),
         ("wrong file", Some(samples::wrong_file())),
         ("long names", Some(samples::long_names())),
+        ("a project", Some(samples::in_a_project())),
     ]
 }
 
@@ -73,6 +77,52 @@ fn nothing_overflows_on_any_page_in_any_window() {
                     if stage.app.dialog.is_none() {
                         fits(&stage, &format!("{what} after {key:?}"));
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Also when every name that a provider gives is far too long.
+#[test]
+fn what_the_providers_say_never_overflows() {
+    const LONG: &str = "東京の機械\u{1b}[2J\n👩‍👩‍👧‍👦-a-name-that-nobody-would-ever-give-to-a-server-because-it-does-not-fit";
+    let answers = |is_long: bool| {
+        let long = |text: &mut String| {
+            if is_long {
+                *text = LONG.to_owned();
+            }
+        };
+        let (mut types, mut accounts) = (looks::types(), looks::accounts());
+        for one in &mut types.types {
+            long(&mut one.server_type);
+            long(&mut one.region);
+            long(&mut one.has.gpus);
+        }
+        accounts[0].account_id.as_mut().map(long);
+        long(&mut accounts[0].missing[0].message);
+        let mut all = looks::everything();
+        for one in &mut all[0].things {
+            one.name.as_mut().map(long);
+            long(&mut one.state);
+            long(&mut one.id);
+        }
+        [
+            ("catalog/types", Answer::Types(Ok(types))),
+            ("accounts/cloud", Answer::Accounts(Ok(accounts))),
+            ("servers/all", Answer::Everything(Ok(all))),
+        ]
+    };
+    for size in SIZES {
+        for is_long in [false, true] {
+            for (page, answer) in answers(is_long) {
+                let what = format!("{page} at {size:?}, long: {is_long}");
+                let mut stage = Stage::new(samples::full(), size, page);
+                stage.hears(answer);
+                fits(&stage, &what);
+                for key in [Down, PageDown, Enter, End] {
+                    stage.key(key);
+                    fits(&stage, &format!("{what} after {key:?}"));
                 }
             }
         }

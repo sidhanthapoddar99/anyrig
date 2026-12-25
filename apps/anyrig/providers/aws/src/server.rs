@@ -1,12 +1,13 @@
 //! A server and its disk, as AWS describes them.
 
-use anyrig_provider_contract::{Failure, FailureKind, Machine};
+use anyrig_provider_contract::{Failure, FailureKind, Machine, Seen, Thing};
 use jiff::Timestamp;
 use roxmltree::Node;
 
 use crate::{
     call::{Again, Caller, Params, filters, param},
     refused::Refused,
+    tags::Tags,
     xml::{self, Unreadable},
 };
 
@@ -53,7 +54,8 @@ pub(crate) struct Server {
     pub(crate) instance: String,
     pub(crate) state: String,
     pub(crate) address: Option<String>,
-    tags: Vec<(String, String)>,
+    server_type: Option<String>,
+    tags: Tags,
     started_at: Timestamp,
     root: Option<String>,
     pub(crate) disks: Vec<Disk>,
@@ -91,18 +93,13 @@ impl Server {
                 goes_too: xml::flag(disk, "ebs/deleteOnTermination")?,
             });
         }
-        // A server without a tag has no list of them.
-        let mut tags = Vec::new();
-        for tag in xml::items(item, "tagSet").unwrap_or_default() {
-            let value = xml::text(tag, "value").unwrap_or_default();
-            tags.push((xml::needed(tag, "key")?.to_owned(), value.to_owned()));
-        }
         let time = xml::needed(item, "launchTime")?;
         Ok(Self {
             instance,
             state: xml::needed(item, "instanceState/name")?.to_owned(),
             address: xml::text(item, "ipAddress").map(str::to_owned),
-            tags,
+            server_type: xml::text(item, "instanceType").map(str::to_owned),
+            tags: Tags::read(item)?,
             started_at: time
                 .parse()
                 .map_err(|_| format!("its launchTime is {time}"))?,
@@ -123,15 +120,11 @@ impl Server {
     }
 
     pub(crate) fn machine(&self, region: &str) -> Machine {
-        let tag = |name: &str| {
-            let tag = self.tags.iter().find(|(key, _)| key == name);
-            tag.map(|(_, value)| value.as_str())
-        };
         Machine {
             id: format!("{region}/{}", self.instance),
-            tag: tag(SERVER).and_then(|tag| tag.parse().ok()),
+            tag: self.tags.record(),
             // Only a mark that is certainly there takes the right away to end a server whose start died.
-            pending: tag(STATE) != Some(PROVED),
+            pending: self.tags.get(STATE) != Some(PROVED),
             parts: self
                 .own_disk()
                 .map(|disk| disk.id.clone())
@@ -149,6 +142,22 @@ fn servers(root: Node<'_, '_>) -> Result<Vec<Server>, Unreadable> {
         for item in xml::items(group, "instancesSet")? {
             all.push(Server::read(item)?);
         }
+    }
+    Ok(all)
+}
+
+fn free_disks(root: Node<'_, '_>) -> Result<Vec<Seen>, Unreadable> {
+    let mut all = Vec::new();
+    for item in xml::items(root, "volumeSet")? {
+        let state = xml::needed(item, "status")?.to_owned();
+        if state != "available" {
+            continue;
+        }
+        let id = xml::needed(item, "volumeId")?.to_owned();
+        all.push(Seen {
+            started_at: xml::text(item, "createTime").and_then(|time| time.parse().ok()),
+            ..Tags::read(item)?.seen(Thing::Disk, id, state)
+        });
     }
     Ok(all)
 }
@@ -205,11 +214,30 @@ impl Caller {
             .all(region, "DescribeInstances", params, servers)
             .await?;
         // What was asked for is looked at again, because a list with others in it would be taken for ours.
-        let is_ours = |server: &Server| {
-            let has_it = |(key, value): &(String, String)| key == SERVER && value == tag;
-            server.is_there() && server.tags.iter().any(has_it)
-        };
+        let is_ours = |server: &Server| server.is_there() && server.tags.get(SERVER) == Some(tag);
         Ok(found.into_iter().filter(is_ours).collect())
+    }
+
+    /// The servers that run or could run again, and the disks that no server holds, whoever made them.
+    pub(crate) async fn everything(&self, region: &str) -> Result<Vec<Seen>, Refused> {
+        let servers = filters(&[("instance-state-name", &THERE)]);
+        let disks = filters(&[("status", &["available"])]);
+        let (servers, disks) = tokio::try_join!(
+            self.all(region, "DescribeInstances", servers, self::servers),
+            self.all(region, "DescribeVolumes", disks, free_disks),
+        )?;
+        let servers = servers.into_iter().filter(Server::is_there);
+        let servers = servers.map(|server| Seen {
+            started_at: Some(server.started_at),
+            server_type: server.server_type,
+            pending: server.tags.get(STATE) == Some(PENDING),
+            ..server.tags.seen(
+                Thing::Server,
+                format!("{region}/{}", server.instance),
+                server.state,
+            )
+        });
+        Ok(servers.chain(disks).collect())
     }
 
     /// Which of these volumes are still there.

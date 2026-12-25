@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ On the accounts  What costs money there, whoever started it?
+│ 1     │ ‹ 1  Past   Start a server   On the accounts   Groups ◇           3 ›
+│       │ ╭───────────────────────────────────────────────────────────────────╮
+│▌2  ●6 │ │ This page only looks. anyrig ends what this computer started,     │
+│ 3     │ │ under Running, and nothing else.                                  │
+│ 4     │ │ Asked just now. r asks again.                                     │
+│       │ │ main: looked in us-east-1                                         │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 5     │ ╭ On the accounts ─────────────────────────────── 3 columns hidden ─╮
+│ 6     │ │ NAME           WHOSE            TYPE          STATE          AGE  │
+│       │ │▌loom-bench     this computer    c7a.8xlarge   running     1h 36m  │
+│       │ │ web-frontend   not anyrig       c7a.8xlarge   running     1h 36m  │
+│ 7     │ │ render-2       another anyrig   c7a.8xlarge   running     1h 36m  │
+│ 8   ↑ │ │ loom-bench     a copied tag     c7a.8xlarge   running     1h 36m  │
+│ 9     │ │ vol-0sample5   not anyrig       disk          available   1h 36m  │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use anyrig_config::{Field, Setting};
+use anyrig_config::{Field, Project, Setting};
 use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
@@ -32,12 +32,15 @@ pub struct Snapshot {
     /// Newest first.
     pub copies: Vec<CopyView>,
     pub spending: Spending,
-    /// All accounts together first, then each account in the order of the config: its day, then its month.
+    /// All accounts together first, then each account in the order of the config: its day, then its month. Last
+    /// the day of the project file, when it sets a cap.
     pub limits: Vec<Limit>,
     pub providers: Vec<ProviderView>,
     pub accounts: Vec<AccountView>,
     pub own_servers: Vec<OwnServerView>,
     pub settings: Settings,
+    /// The project file that is in force in the folder where this anyrig was started.
+    pub project: Option<Project>,
     /// What needs a person. Empty when all is well.
     pub problems: Vec<Problem>,
 }
@@ -178,6 +181,8 @@ pub struct Spending {
 pub struct Limit {
     /// The account's name in the config, or nothing for all accounts together.
     pub account: Option<String>,
+    /// The project whose own file sets this cap. It counts the project's servers in all accounts.
+    pub project: Option<String>,
     pub span: Span,
     /// Nothing when none is set.
     pub cap: Option<Usd>,
@@ -224,6 +229,9 @@ pub struct ProviderView {
     pub title: String,
     /// Whether this version of anyrig can use it.
     pub built: bool,
+    /// Whether a server was started and ended there on a real account. Without it only a stand-in on a test's
+    /// own computer has answered so far.
+    pub tried: bool,
 }
 
 /// An account in the config.

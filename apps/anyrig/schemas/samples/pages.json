@@ -50,6 +50,14 @@
             }
           },
           {
+            "id": "all",
+            "title": "On the accounts",
+            "question": "What costs money there, whoever started it?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
             "id": "groups",
             "title": "Groups",
             "question": "Which servers belong together?",
@@ -530,26 +538,7 @@
             "title": "Machine types",
             "question": "Which machines can I rent, and at what price?",
             "state": {
-              "is": "planned",
-              "phase": 1,
-              "says": [
-                "Every machine of every account in one list, with its price. Search by cores, memory, GPU, price and region."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Machine types",
-                  "columns": [
-                    "Type",
-                    "Provider",
-                    "Cores",
-                    "Memory",
-                    "GPU",
-                    "On demand",
-                    "Spot"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -1324,62 +1313,7 @@
             "title": "Project file",
             "question": "What does this project allow?",
             "state": {
-              "is": "planned",
-              "phase": 1,
-              "says": [
-                "A project keeps an anyrig.toml in its root. It says which providers the project allows and what it may spend.",
-                "It can only narrow your own settings, never widen them, because any clone can hold one."
-              ],
-              "parts": [
-                {
-                  "kind": "settings",
-                  "title": "What the file can hold",
-                  "rows": [
-                    {
-                      "name": "Providers",
-                      "what": "The ones this project may use",
-                      "starts": [
-                        "none"
-                      ]
-                    },
-                    {
-                      "name": "Region",
-                      "what": "Where its servers start",
-                      "starts": [
-                        "the account's"
-                      ]
-                    },
-                    {
-                      "name": "Dollars a day",
-                      "what": "The lower of this and your own cap counts",
-                      "starts": [
-                        "your cap"
-                      ]
-                    },
-                    {
-                      "name": "Longest hours",
-                      "what": "The lower of this and your own cap counts",
-                      "starts": [
-                        "your cap"
-                      ]
-                    },
-                    {
-                      "name": "Pools",
-                      "what": "Needs by name: cores, memory, GPU. Never a machine",
-                      "starts": [
-                        "none"
-                      ]
-                    },
-                    {
-                      "name": "Labels",
-                      "what": "They go on every server the project starts",
-                      "starts": [
-                        "none"
-                      ]
-                    }
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {

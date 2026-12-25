@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ On the accounts › web-frontend
+│ 1     │ ‹ 1  Past   Start a server   On the accounts   Groups ◇           3 ›
+│       │ ╭ On the account ───────────────────────────────────────────────────╮
+│▌2  ●6 │ │ What            server                                            │
+│ 3     │ │ Whose           not anyrig                                        │
+│ 4     │ │ State           running                                           │
+│       │ │ Type            c7a.8xlarge                                       │
+│       │ │ Project         none                                              │
+│ 5     │ │ Account         main at aws                                       │
+│ 6     │ │ Region          us-east-1                                         │
+│       │ │ Provider's ID   i-0sample02                                       │
+│       │ │ Started         12:29                                             │
+│ 7     │ ╰───────────────────────────────────────────────────────────────────╯
+│ 8   ↑ │ ╭ Who can end it ───────────────────────────────────────────────────╮
+│ 9     │ │ Something else started it. End it where it was started.           │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Tab next page   Esc back   ← menu   0-9 H section   ? help   q quit

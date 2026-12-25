@@ -2,9 +2,10 @@ use std::collections::HashMap;
 
 use anyrig_aws_stand_in::Fault;
 use anyrig_fake::REGION;
-use anyrig_provider_contract::{FailureKind, Order, Provider};
+use anyrig_provider_contract::{FailureKind, Order, Provider, Thing};
 use anyrig_types::server::Capacity;
 use base64::{Engine, prelude::BASE64_STANDARD};
+use jiff::Unit;
 
 use crate::rig::Rig;
 
@@ -13,7 +14,7 @@ const RUN: &str = "ec2:RunInstances";
 /// The tags of one part of the request.
 fn tags(asked: &HashMap<String, String>, number: u32) -> (String, HashMap<String, String>) {
     let part = format!("TagSpecification.{number}");
-    let tags = (1..=3).map(|tag| {
+    let tags = (1..=5).map(|tag| {
         let field = |name: &str| asked[&format!("{part}.Tag.{tag}.{name}")].clone();
         (field("Key"), field("Value"))
     });
@@ -59,6 +60,9 @@ async fn one_request_asks_for_the_whole_server() {
         assert_eq!(tags["anyrig-server"], order.tag.as_str());
         assert_eq!(tags["anyrig-state"], "pending");
         assert_eq!(tags["Name"], "trial & error");
+        assert_eq!(tags["anyrig-project"], "loom _bench_");
+        let end = order.end.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
+        assert_eq!(tags["anyrig-planned-end"], end);
     }
     assert!(machine.pending);
     assert_eq!(machine.tag, Some(order.tag));
@@ -234,15 +238,44 @@ async fn a_question_before_the_start_that_goes_wrong_starts_nothing() {
     }
 }
 
+/// It lists what runs and the disks that nobody holds, whoever made them.
 #[tokio::test]
-async fn a_start_can_be_tried_without_a_server() {
+async fn everything_that_can_cost_money_is_listed_and_nothing_changes() {
     let rig = Rig::new();
-    rig.aws.may_start(&rig.order()).await.expect("allowed");
-    assert_eq!(rig.stand_in.last(RUN)["DryRun"], "true");
-    rig.stand_in
-        .fail(RUN, Fault::Refuse(403, "UnauthorizedOperation"));
-    let failure = rig.aws.may_start(&rig.order()).await.expect_err("refused");
-    assert_eq!(failure.kind, FailureKind::NotAllowed);
-    assert!(failure.fix.expect("a fix").contains(RUN));
-    assert_eq!(rig.fake.starts(), 0);
+    let order = rig.order();
+    let ours = rig.aws.start(&order).await.expect("started");
+    let theirs = rig.fake.start_by_hand("their database");
+    let ended = rig.start().await;
+    rig.stand_in.leaves_disk(&ended.id);
+    rig.aws.end(&ended.id, &[]).await.expect("ended");
+    let before = (rig.fake.held().len(), rig.fake.disks());
+
+    let seen = rig.aws.everything(REGION).await.expect("a list");
+    let of = |id: &str| seen.iter().find(|one| one.id == id).expect(id);
+    let one = of(&ours.id);
+    assert_eq!(one.thing, Thing::Server);
+    assert_eq!((one.tag.as_ref(), one.pending), (Some(&order.tag), true));
+    assert_eq!(one.project.as_deref(), Some("loom _bench_"));
+    assert_eq!(
+        one.planned_end,
+        Some(order.end.round(Unit::Second).expect("a time"))
+    );
+    assert_eq!(one.server_type.as_deref(), Some("t3.small"));
+    let other = of(&theirs);
+    assert_eq!((&other.tag, &other.planned_end), (&None, &None));
+    assert_eq!(other.name.as_deref(), Some("their database"));
+    assert_eq!(other.server_type.as_deref(), Some("db.large"));
+    let disk = of(&ended.parts[0]);
+    assert_eq!(
+        (disk.thing, disk.state.as_str()),
+        (Thing::Disk, "available")
+    );
+    assert!(disk.tag.is_some());
+    assert_eq!(
+        seen.len(),
+        3,
+        "a disk that a server holds is not listed: {seen:?}"
+    );
+    assert_eq!((rig.fake.held().len(), rig.fake.disks()), before);
+    assert_eq!(rig.aws.everything("elsewhere-1").await, Ok(Vec::new()));
 }

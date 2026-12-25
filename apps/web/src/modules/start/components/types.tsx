@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import { useState } from "react";
+import { useNeed } from "@/lib/hooks/use-need";
+import { NEED } from "@/lib/looks";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { TopDialog } from "@/components/ui/dialog";
@@ -26,23 +28,24 @@ export function Types({ form }: { form: StartForm }) {
 }
 
 function List({ form: { account, region }, onDone }: { form: StartForm; onDone: () => void }) {
-  const [find, setFind] = useState("");
+  const [typed, setTyped] = useState("");
+  const { need, find } = useNeed(typed);
   const { data, error } = useQuery({
-    queryKey: ["offers", account, region],
-    queryFn: ({ signal }) => offers({ account, region }, signal),
+    queryKey: ["offers", account, region, need],
+    queryFn: ({ signal }) => offers({ account, region, need }, signal),
     staleTime: 60_000,
   });
-  const found = (data ?? []).filter((one) => matches(find, [one.server_type, CAPACITIES[one.capacity]]));
+  const found = (data ?? []).filter((one) => matches(find, [one.server_type, one.has.gpus, one.has.arch, CAPACITIES[one.capacity]]));
   return (
     <Command label="Types of server" shouldFilter={false}>
       <Command.Input
-        value={find}
-        onValueChange={setFind}
-        placeholder="Find a type"
+        value={typed}
+        onValueChange={setTyped}
+        placeholder={`A name, or a need such as ${NEED}`}
         className="h-12 w-full border-b border-border-1 bg-transparent px-4 outline-none placeholder:text-fg-2"
       />
       <Command.List className="h-[min(24rem,60dvh)] overflow-y-auto p-2">
-        {found.slice(0, MOST).map(({ server_type, capacity, price }) => (
+        {found.slice(0, MOST).map(({ server_type, capacity, price, has }) => (
           <Command.Item
             key={`${server_type} ${capacity}`}
             value={`${server_type} ${capacity}`}
@@ -52,7 +55,10 @@ function List({ form: { account, region }, onDone }: { form: StartForm; onDone: 
             }}
             className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2 data-[selected=true]:bg-bg-3"
           >
-            <span className="min-w-0 flex-1 truncate">{server_type}</span>
+            <span className="min-w-0 flex-1 py-1.5">
+              <span className="block truncate">{server_type}</span>
+              <span className="block text-xs text-fg-2">{has.all}</span>
+            </span>
             <span className="text-fg-2">{CAPACITIES[capacity]}</span>
             <span className="min-w-20 text-right tabular-nums">{price}</span>
           </Command.Item>
@@ -66,7 +72,7 @@ function List({ form: { account, region }, onDone }: { form: StartForm; onDone: 
         ) : (
           found.length === 0 && (
             <p className="px-2 py-6 text-center text-fg-2" role="status">
-              {data ? "The account has none with these letters there." : "Asking what there is"}
+              {!data ? "Asking what there is" : need ? "None is certain to have that." : "The account has none with these letters there."}
             </p>
           )
         )}

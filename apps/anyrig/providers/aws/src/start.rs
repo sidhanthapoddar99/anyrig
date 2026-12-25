@@ -14,7 +14,7 @@ use crate::{
     price::DISK,
     refused::{Refused, unreadable},
     server::{Id, Known, PENDING, SERVER, STATE, Server, started},
-    xml,
+    tags, xml,
 };
 
 /// The Ubuntu that every server gets. Its long support ends in 2031.
@@ -39,11 +39,31 @@ struct Image {
     root: String,
 }
 
+/// What a start needs from the account and the region.
+struct Needed {
+    kind: Type,
+    image: Image,
+    group: String,
+}
+
+/// Looking after a server takes these, and AWS can be asked whether this login may.
+const LOOKING: [&str; 3] = [
+    "DescribeInstances",
+    "DescribeVolumes",
+    "DescribeSpotPriceHistory",
+];
+
 impl Aws {
     pub(crate) async fn start_server(&self, order: &Order) -> Result<Machine, Failure> {
         // Nothing was started so far, whatever goes wrong here.
-        let params = self.what_to_start(order).await.map_err(nothing_started)?;
         let region = order.region.as_str();
+        let needed = async {
+            let kind = self.kind(region, &order.server_type).await?;
+            let (image, group) =
+                tokio::try_join!(self.image(region, kind.arch), self.group(region))?;
+            self.request(order, Needed { kind, image, group }).await
+        };
+        let params = needed.await.map_err(nothing_started)?;
         let again = Again::WhenTooMany;
         let said = self
             .caller
@@ -54,18 +74,58 @@ impl Aws {
         Ok(self.with_its_disk(region, server).await.machine(region))
     }
 
-    /// Asks AWS whether this login may start such a server, and starts none.
-    pub(crate) async fn try_start(&self, order: &Order) -> Result<(), Failure> {
-        let mut params = self.what_to_start(order).await.map_err(nothing_started)?;
-        params.push(param("DryRun", "true"));
+    /// Asks AWS whether this login may start such a server, and starts none. It names everything that it found
+    /// missing, but the start itself is only tried when nothing else is.
+    pub(crate) async fn try_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
         let region = order.region.as_str();
-        let asked = self
-            .caller
-            .ec2(region, "RunInstances", &params, Again::WhenTooMany);
+        let image = async {
+            let kind = self.kind(region, &order.server_type).await?;
+            let image = self.image(region, kind.arch).await?;
+            Ok((kind, image))
+        };
+        let [servers, disks, spot] = LOOKING.map(|action| self.may(region, action));
+        let prices = self.caller.may_ask_for_prices(region);
+        let (image, group, prices, servers, disks, spot) =
+            tokio::join!(image, self.group(region), prices, servers, disks, spot);
+        let mut missing: Vec<Refused> = Vec::new();
+        for asked in [prices, servers, disks, spot] {
+            missing.extend(asked.err());
+        }
+        let needed = match (image, group) {
+            (Ok((kind, image)), Ok(group)) if missing.is_empty() => Needed { kind, image, group },
+            (image, group) => {
+                missing.extend(image.err());
+                missing.extend(group.err());
+                return Err(each_once(missing));
+            }
+        };
+        let asked = self.request(order, needed).await;
+        let mut params = asked.map_err(|refused| each_once(vec![refused]))?;
+        params.push(param("DryRun", "true"));
+        match self.tried(region, "RunInstances", &params).await {
+            Ok(()) => Ok(()),
+            Err(refused) => Err(vec![self.set_up_first(refused, region)]),
+        }
+    }
+
+    /// Whether this login may ask for this.
+    async fn may(&self, region: &str, action: &'static str) -> Result<(), Refused> {
+        self.tried(region, action, &vec![param("DryRun", "true")])
+            .await
+    }
+
+    /// Asks only whether it would work. AWS says yes with an error of its own.
+    async fn tried(
+        &self,
+        region: &str,
+        action: &'static str,
+        params: &Params,
+    ) -> Result<(), Refused> {
+        let asked = self.caller.ec2(region, action, params, Again::WhenTooMany);
         match asked.await {
             Err(refused) if refused.code == "DryRunOperation" => Ok(()),
-            Err(refused) => Err(self.set_up_first(refused, region)),
-            Ok(_) => Err(unreadable("RunInstances", "it does not say that it only tried").into()),
+            Err(refused) => Err(refused),
+            Ok(_) => Err(unreadable(action, "it does not say that it only tried")),
         }
     }
 
@@ -94,15 +154,23 @@ impl Aws {
         server
     }
 
-    async fn what_to_start(&self, order: &Order) -> Result<Params, Refused> {
+    /// The one request of a start.
+    async fn request(&self, order: &Order, needed: Needed) -> Result<Params, Refused> {
+        let Needed { kind, image, group } = needed;
         let region = order.region.as_str();
-        let kind = self.kind(region, &order.server_type).await?;
-        let (image, group) = tokio::try_join!(self.image(region, kind.arch), self.group(region))?;
-        let tags = [
-            (SERVER, order.tag.as_str()),
-            (STATE, PENDING),
-            ("Name", order.name.as_str()),
+        let project = order.project.as_deref().map(tags::value);
+        let mut tags = vec![
+            (SERVER, order.tag.as_str().to_owned()),
+            (STATE, PENDING.to_owned()),
+            ("Name", order.name.clone()),
+            (tags::END, tags::time(order.end)),
         ];
+        // AWS shows an empty value, and it would say nothing.
+        tags.extend(
+            project
+                .filter(|project| !project.is_empty())
+                .map(|project| (tags::PROJECT, project)),
+        );
         let mut params: Params = [
             ("ImageId", image.id.as_str()),
             ("InstanceType", &order.server_type),
@@ -126,8 +194,8 @@ impl Aws {
         .into();
         for (i, thing) in (1..).zip(["instance", "volume"]) {
             params.push(param(format!("TagSpecification.{i}.ResourceType"), thing));
-            for (j, (key, value)) in (1..).zip(tags) {
-                params.push(param(format!("TagSpecification.{i}.Tag.{j}.Key"), key));
+            for (j, (key, value)) in (1..).zip(&tags) {
+                params.push(param(format!("TagSpecification.{i}.Tag.{j}.Key"), *key));
                 params.push(param(format!("TagSpecification.{i}.Tag.{j}.Value"), value));
             }
         }
@@ -332,6 +400,17 @@ fn lets_ssh_in(rule: Node<'_, '_>) -> bool {
         }
         _ => false,
     }
+}
+
+/// Each refusal once, because one login that has run out refuses every question.
+fn each_once(all: Vec<Refused>) -> Vec<Failure> {
+    let mut each: Vec<Failure> = Vec::new();
+    for failure in all.into_iter().map(nothing_started) {
+        if !each.contains(&failure) {
+            each.push(failure);
+        }
+    }
+    each
 }
 
 /// A question before the start that got no answer leaves no server behind.

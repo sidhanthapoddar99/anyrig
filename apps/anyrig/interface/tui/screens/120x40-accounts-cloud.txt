@@ -2,27 +2,27 @@
 ╭──────────────────────╮ Cloud accounts  Which accounts can anyrig use?
 │ Overview           1 │ Cloud accounts   Own servers   Keys ◇
 │                      │ ╭ Cloud accounts ────────────────────────────────────────────────────────────────────────────╮
-│ Work                 │ │ NAME        PROVIDER       PROFILE          REGION          OPEN       THIS MONTH          │
-│ Servers         ●6 2 │ │▌main ★      aws            sample-main      us-east-1          6           $61.14          │
+│ Work                 │ │ NAME       PROVIDER      PROFILE         REGION        STATE          OPEN      THIS MONTH │
+│ Servers         ●6 2 │ │▌main ★     aws           sample-main     us-east-1     not asked         6          $61.14 │
 │ Runs               3 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Storage            4 │ ╭ Providers ─────────────────────────────────────────────────────────────────────────────────╮
-│                      │ │ aws           AWS           ● works in this version                                        │
-│ Money                │ │ google-cloud  Google Cloud  ◇ not built yet                                                │
-│ Spending           5 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Catalog            6 │ ╭ Add an account ────────────────────────────────────────────────────────────────────────────╮
-│                      │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the     │
-│ Connect              │ │ file then.                                                                                 │
-│▌Accounts           7 │ │                                                                                            │
-│ Nodes            ↑ 8 │ │   [accounts.work]          # a name of your own                                            │
-│ Integrations       9 │ │   provider = "aws"         # one of the providers above                                    │
-│                      │ │   profile = "work"         # the login in the provider's own config                        │
-│ anyrig               │ │   region = "us-east-1"                                                                     │
-│ Settings           0 │ │   day = 20                 # dollars, may be left out                                      │
-│ Health          ▲1 H │ │                                                                                            │
-│ Help               ? │ │ The file        /home/sample/.anyrig/config.toml                                           │
+│ Storage            4 │ ╭ Can they start a server? ──────────────────────────────────────────────────────────────────╮
 │                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│                      │
-│                      │
+│ Money                │ ╭ Providers ─────────────────────────────────────────────────────────────────────────────────╮
+│ Spending           5 │ │ aws           AWS           ● built, never tried for real                                  │
+│ Catalog            6 │ │ google-cloud  Google Cloud  ◇ not built yet                                                │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Connect              │ ╭ Add an account ────────────────────────────────────────────────────────────────────────────╮
+│▌Accounts           7 │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the     │
+│ Nodes            ↑ 8 │ │ file then.                                                                                 │
+│ Integrations       9 │ │                                                                                            │
+│                      │ │   [accounts.work]          # a name of your own                                            │
+│ anyrig               │ │   provider = "aws"         # one of the providers above                                    │
+│ Settings           0 │ │   profile = "work"         # the login in the provider's own config                        │
+│ Health          ▲1 H │ │   region = "us-east-1"                                                                     │
+│ Help               ? │ │   day = 20                 # dollars, may be left out                                      │
+│                      │ │                                                                                            │
+│                      │ │ The file        /home/sample/.anyrig/config.toml                                           │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │                      │
 │                      │
 │                      │

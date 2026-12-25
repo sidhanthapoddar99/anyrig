@@ -190,11 +190,12 @@ impl Lifecycle<'_> {
         proof: &Proof,
         keys: Keys,
     ) -> Result<Machine, Refusal> {
-        let tag = record.id.clone();
+        let (tag, project) = (record.id.clone(), record.project.clone());
         let server = server_mut(record)?;
         let order = Order {
             tag: tag.clone(),
             name: format!("anyrig-{tag}"),
+            project,
             server_type: server.server_type.clone(),
             region: server.region.clone(),
             capacity: server.capacity,

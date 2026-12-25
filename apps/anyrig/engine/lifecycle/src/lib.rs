@@ -109,9 +109,9 @@ impl Lifecycle<'_> {
         let mut lost = proofs;
         lost.retain(|id| !records.know(id));
         let book = Book::open(records, &lost, self.config, self.clock.now(), self.zone)?;
-        book.check_end(server.reserved_end)?;
+        book.check_end(record, server.reserved_end)?;
         let adds = adds(&book)?;
-        book.check(&record.account, adds)
+        book.check(record, adds)
     }
 
     /// Refuses when the login now opens another account than the one the server lives in. Every answer

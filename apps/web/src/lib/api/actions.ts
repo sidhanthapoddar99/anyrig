@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { StartForm } from "../start-fields";
 import { ask } from "./client";
 import { fact, job } from "./live";
-import { maybe, usd } from "./snapshot";
+import { maybe, project as projectFile, usd } from "./snapshot";
 
 export const startQuote = z.object({
   /** The price, the end and what is left of each cap. */
@@ -14,16 +14,10 @@ export const startQuote = z.object({
   /** The most it can cost. The start is refused when it could be more by then. */
   most: usd,
   same_name: maybe(z.string()),
+  /** The project file that was in force. The start is refused when it is another one by then. */
+  project: maybe(projectFile),
 });
 export type StartQuote = z.infer<typeof startQuote>;
-
-export const offered = z.object({
-  server_type: z.string(),
-  capacity: z.enum(["on-demand", "spot"]),
-  price_per_hour: usd,
-  price: z.string(),
-});
-export type Offered = z.infer<typeof offered>;
 
 export const extendQuote = z.object({ facts: z.array(fact), end: z.string(), most: usd });
 
@@ -55,11 +49,8 @@ export const newKey = () => crypto.randomUUID();
 export const quoteStart = (form: StartForm, signal?: AbortSignal) =>
   ask({ path: "/api/start/quote", body: form, result: startQuote, signedIn: true, signal });
 
-export const offers = ({ account, region }: Pick<StartForm, "account" | "region">, signal?: AbortSignal) =>
-  ask({ path: "/api/start/offers", body: { account, region }, result: z.array(offered), signedIn: true, signal });
-
-export const start = (key: string, form: StartForm, most: number) =>
-  ask({ path: "/api/start", body: { key, form, most }, result: job, signedIn: true });
+export const start = (key: string, form: StartForm, { most, project }: Pick<StartQuote, "most" | "project">) =>
+  ask({ path: "/api/start", body: { key, form, most, project }, result: job, signedIn: true });
 
 export const quoteExtension = async (id: string, time: string, signal?: AbortSignal): Promise<Extension> => {
   const quote = await ask({ path: "/api/extend/quote", body: { id, time }, result: extendQuote, signedIn: true, signal });

@@ -13,9 +13,13 @@ pub(crate) mod work;
 
 use std::collections::BTreeMap;
 
+use anyrig_config::Project;
 use anyrig_inventory::view::{SettingView, Snapshot};
 use anyrig_pages::{Page, SECTIONS, Section};
-use anyrig_types::{cause::Refusal, words::Times};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    words::Times,
+};
 use crossterm::event::{KeyCode, KeyModifiers};
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
@@ -121,7 +125,7 @@ impl App {
 
     /// Takes one message and gives back what has to be done outside.
     pub(crate) fn take(&mut self, msg: Msg) -> Vec<Effect> {
-        let effects = match msg {
+        let mut effects = match msg {
             Msg::Tick(now) => {
                 // The screen shows whole seconds.
                 if now.as_second() == self.now.as_second() {
@@ -167,6 +171,8 @@ impl App {
         };
         self.changed = true;
         self.settle();
+        // A page that shows what the providers say asks them once, when it is opened first.
+        effects.extend(self.look(false));
         if let Some(open) = self.level().and_then(|level| level.item.clone()) {
             self.desk.is_seen(&open);
         }
@@ -179,6 +185,7 @@ impl App {
     }
 
     fn read(&mut self, read: Result<Box<Snapshot>, Refusal>) -> Vec<Effect> {
+        let mut is_narrowed = false;
         match read {
             Err(refusal) => self.failure = Some(refusal),
             Ok(new) => {
@@ -186,6 +193,8 @@ impl App {
                 // A read that began before a change can end after it.
                 let is_older = |old: &Snapshot| new.read_at < old.read_at;
                 if !self.snapshot.as_deref().is_some_and(is_older) {
+                    let before = self.snapshot.as_deref().map(narrowed);
+                    is_narrowed = before.is_some_and(|before| before != narrowed(&new));
                     let servers = new.servers.iter().filter(|server| server.open);
                     let open: Vec<_> = servers.map(|server| server.id.as_str()).collect();
                     self.desk.picked.retain(|id| open.contains(&id.as_str()));
@@ -193,13 +202,19 @@ impl App {
                 }
             }
         }
+        let mut effects = if is_narrowed && self.is_on_the_form() {
+            // The price stood there under another project file, or under none.
+            self.ask_for_the_price()
+        } else {
+            Vec::new()
+        };
         let wanted = self.setting("tui.mouse").is_some_and(|it| it.value == true);
-        if wanted == self.mouse_on {
-            return Vec::new();
+        if wanted != self.mouse_on {
+            self.mouse_on = wanted;
+            self.mouse_at = None;
+            effects.push(Effect::Mouse(wanted));
         }
-        self.mouse_on = wanted;
-        self.mouse_at = None;
-        vec![Effect::Mouse(wanted)]
+        effects
     }
 
     /// Text that was typed or pasted. It counts only where text is asked for.
@@ -365,4 +380,11 @@ impl App {
             }
         }
     }
+}
+
+/// What of the project file changes a start: the file in force, or what is wrong with it.
+fn narrowed(snapshot: &Snapshot) -> (Option<Project>, Vec<Refusal>) {
+    let wrong = snapshot.problems.iter().map(|problem| &problem.refusal);
+    let wrong = wrong.filter(|why| why.cause == Cause::Project).cloned();
+    (snapshot.project.clone(), wrong.collect())
 }

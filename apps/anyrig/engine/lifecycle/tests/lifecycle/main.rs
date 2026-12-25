@@ -6,6 +6,7 @@ mod failures;
 mod keys;
 mod own_server;
 mod plans;
+mod project;
 mod proofs;
 mod races;
 mod reach;

@@ -1,6 +1,6 @@
 //! The boxes for a server: a value of its form, the whole start, more time, and its end.
 
-use anyrig_actions::jobs::Job;
+use anyrig_actions::{jobs::Job, need::SHORT};
 use anyrig_inventory::view::Limit;
 use anyrig_types::words::clean;
 use ratatui::text::{Line, Span};
@@ -57,10 +57,10 @@ pub(super) fn choose(choose: &Choose, theme: Theme) -> (Vec<Item>, List) {
         at: choose.at,
     };
     let in_sight = shown.iter().skip(first).take(rows);
-    items.extend(in_sight.map(|(value, beside)| {
+    items.extend(in_sight.map(|one| {
         Item::Line(Line::from(vec![
-            Span::styled(clean(value), theme.style(Role::Text)),
-            Span::styled(clean(beside), theme.style(Role::Dim)),
+            Span::styled(clean(&one.value), theme.style(Role::Text)),
+            Span::styled(clean(&one.beside), theme.style(Role::Dim)),
         ]))
     }));
     items.extend((list.count..rows).map(|_| Item::Gap));
@@ -72,13 +72,21 @@ pub(super) fn choose(choose: &Choose, theme: Theme) -> (Vec<Item>, List) {
                 format!("▲ {}. {}. Any type can be typed", why.message, why.fix),
                 Role::Bad,
             ),
+            None if let Some(Err(why)) = choose.need() => (format!("▲ {why}"), Role::Bad),
+            None if shown.is_empty() && choose.need().is_some() => (
+                "No type there is certain to have all of it.".to_owned(),
+                Role::Dim,
+            ),
             None if shown.is_empty() => (
                 "The account has none with these letters there. Enter takes what is typed."
                     .to_owned(),
                 Role::Dim,
             ),
             None if below > 0 => (format!("{below} more below"), Role::Dim),
-            None => (String::new(), Role::Dim),
+            None => (
+                format!("Letters of its name, or a need: {SHORT}"),
+                Role::Dim,
+            ),
         };
         items.push(Item::Kept(says, role, 2));
     } else if below > 0 {
@@ -117,7 +125,8 @@ pub(super) fn longer(longer: &Longer, limits: &[Limit], theme: Theme) -> Vec<Ite
         }
         None => {
             items.extend(FACTS.map(|name| Item::Unknown(name, String::new())));
-            items.extend(start::caps(limits, longer.account.as_deref()));
+            let (account, project) = (longer.account.as_deref(), longer.project.as_deref());
+            items.extend(start::caps(limits, account, project));
         }
     }
     items.push(Item::Gap);

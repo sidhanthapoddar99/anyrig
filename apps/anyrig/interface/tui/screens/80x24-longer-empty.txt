@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Running  What runs, what does it cost, and when does it end?
-│ 1     │╭ Let loom-bench run longer ─────────────────────────────────╮     2 ›
+│ 1     │╭ Let loom-bench run longer ─────────────────────────────────╮     3 ›
 │       ││ How much longer?  ▏                                        │      ─╮
 │▌2  ●6 ││                                                            │HOUR   │
 │ 3     ││ Ends by itself    —                                        │       │

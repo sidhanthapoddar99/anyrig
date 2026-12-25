@@ -27,6 +27,7 @@ struct Project {
 impl Project {
     fn new() -> Self {
         let computer = Computer::ready();
+        computer.project("name = \"loom\"\nproviders = [\"fake\"]\n");
         let server = computer.up("demo", &["--yes", "--project", "loom"]);
         let project = Self { computer, server };
         project.write(&[

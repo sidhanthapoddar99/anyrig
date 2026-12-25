@@ -6,6 +6,7 @@ use std::{
 };
 
 use anyrig_base::{files, home::Home};
+use anyrig_config::Place;
 use anyrig_fake::{Doors, Fake, NAME, Operation, TYPE, Trouble};
 use anyrig_store::{Row, Store};
 use anyrig_types::{
@@ -16,16 +17,22 @@ use anyrig_types::{
 };
 use jiff::SignedDuration;
 
-use super::{Job, Jobs, State, StepState};
+use super::{Job, Jobs, Search, State, StepState};
 use crate::{
     Providers,
     form::{Field, Form},
 };
 
+mod looks;
+mod projects;
+
 const PROVIDERS: Providers = Providers {
     names: &[NAME],
+    title: |name| name,
     is_built: |_| true,
+    is_tried: |_| false,
     open: |_, _, home| Ok(Box::new(Fake::at(home))),
+    policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
 };
 
@@ -52,7 +59,7 @@ impl Rig {
         let fake = Fake::at(home.root());
         Self {
             _doors: fake.answer_ssh(4),
-            jobs: Jobs::new(PROVIDERS, home.clone(), || {}),
+            jobs: Jobs::new(PROVIDERS, home.clone(), Some(place(&home)), || {}),
             fake,
             home,
             _folder: folder,
@@ -84,7 +91,7 @@ impl Rig {
     /// A server that runs, by its name.
     fn started(&self, name: &str) -> RecordId {
         let key = format!("start-{}", self.jobs.list().len());
-        let job = self.jobs.start(&key, &named(name), TWO_HOURS);
+        let job = self.jobs.start(&key, &named(name), TWO_HOURS, None);
         job.expect("it begins");
         let done = self.result(&key);
         assert_eq!(done.state, State::Done, "{done:?}");
@@ -97,6 +104,13 @@ impl Rig {
             other => panic!("no record: {other:?}"),
         }
     }
+}
+
+/// Beside the home, as the folder of a project is.
+fn place(home: &Home) -> Place {
+    let folder = home.root().with_file_name("project");
+    std::fs::create_dir_all(&folder).expect("made");
+    Place::at(folder, None)
 }
 
 fn named(name: &str) -> Form {
@@ -128,8 +142,14 @@ fn a_start_is_quoted_first_and_a_repeat_gives_the_same_one_back() {
     );
     assert_eq!(rig.fake.starts(), 0);
 
-    let first = rig.jobs.start("k", &form, quote.most).expect("it begins");
-    let again = rig.jobs.start("k", &form, quote.most).expect("the same");
+    let first = rig
+        .jobs
+        .start("k", &form, quote.most, None)
+        .expect("it begins");
+    let again = rig
+        .jobs
+        .start("k", &form, quote.most, None)
+        .expect("the same");
     assert_eq!((first.key, first.began_at), (again.key, again.began_at));
     let done = rig.result("k");
     assert_eq!(done.state, State::Done, "{done:?}");
@@ -139,15 +159,20 @@ fn a_start_is_quoted_first_and_a_repeat_gives_the_same_one_back() {
             .is_some_and(|says| says.contains("ends by itself"))
     );
     assert!(done.steps.iter().all(|step| step.state == StepState::Done));
-    let after = rig.jobs.start("k", &form, quote.most).expect("the same");
+    let after = rig
+        .jobs
+        .start("k", &form, quote.most, None)
+        .expect("the same");
     assert_eq!(after.servers, done.servers);
-    let other = rig.jobs.start("k", &named("other"), quote.most);
+    let other = rig.jobs.start("k", &named("other"), quote.most, None);
     assert_eq!(other.expect_err("taken").refusal.cause, Cause::KeyTaken);
     assert_eq!(rig.fake.starts(), 1);
 
     // Another anyrig on this computer finds the server by the key too.
-    let service = Jobs::new(PROVIDERS, rig.home.clone(), || {});
-    service.start("k", &form, quote.most).expect("it begins");
+    let service = Jobs::new(PROVIDERS, rig.home.clone(), None, || {});
+    service
+        .start("k", &form, quote.most, None)
+        .expect("it begins");
     let began = Instant::now();
     while service.is_at_work() && began.elapsed() < Duration::from_secs(30) {
         thread::sleep(Duration::from_millis(5));
@@ -165,7 +190,7 @@ fn a_price_that_rose_since_it_was_seen_starts_and_extends_nothing() {
     let quote = rig.jobs.quote_start(&named("demo")).expect("a quote");
     rig.fake.raise_price();
     rig.jobs
-        .start("k", &named("demo"), quote.most)
+        .start("k", &named("demo"), quote.most, None)
         .expect("it begins");
     let failed = rig.result("k");
     let failure = failed.failure.expect("a failure");
@@ -189,7 +214,7 @@ fn a_start_that_is_told_to_stop_ends_its_server() {
     let rig = Rig::new(DAY);
     rig.fake.make_trouble(Operation::Start, Trouble::Silent);
     rig.jobs
-        .start("k", &named("demo"), TWO_HOURS)
+        .start("k", &named("demo"), TWO_HOURS, None)
         .expect("it begins");
     let waits = rig.when("k", |job| job.steps[1].state == StepState::Now);
     assert_eq!(waits.servers.len(), 1);
@@ -220,7 +245,7 @@ fn a_failure_says_whether_something_may_still_cost_money() {
     rig.fake.make_trouble(Operation::Start, Trouble::NoTimer);
     rig.fake.make_trouble(Operation::End, Trouble::Offline);
     rig.jobs
-        .start("k", &named("demo"), TWO_HOURS)
+        .start("k", &named("demo"), TWO_HOURS, None)
         .expect("it begins");
     let failed = rig.result("k");
     let left = failed.failure.expect("a failure").left;
@@ -230,7 +255,7 @@ fn a_failure_says_whether_something_may_still_cost_money() {
 
     rig.fake.make_trouble(Operation::Start, Trouble::NoCapacity);
     rig.jobs
-        .start("n", &named("demo"), TWO_HOURS)
+        .start("n", &named("demo"), TWO_HOURS, None)
         .expect("it begins");
     let failed = rig.result("n");
     // The next start has settled what the one before had left.
@@ -398,7 +423,7 @@ fn a_program_that_ends_stops_its_starts_and_begins_nothing_new() {
     let id = rig.started("runs");
     rig.fake.make_trouble(Operation::Start, Trouble::Silent);
     rig.jobs
-        .start("k", &named("demo"), TWO_HOURS)
+        .start("k", &named("demo"), TWO_HOURS, None)
         .expect("it begins");
     rig.when("k", |job| job.steps[1].state == StepState::Now);
     let cut_off = rig.jobs.cut_off().expect("it is at work").message;
@@ -408,7 +433,7 @@ fn a_program_that_ends_stops_its_starts_and_begins_nothing_new() {
     );
     let left = rig.jobs.close();
     assert_eq!(left.len(), 1);
-    let late = rig.jobs.start("late", &named("late"), TWO_HOURS);
+    let late = rig.jobs.start("late", &named("late"), TWO_HOURS, None);
     assert_eq!(late.expect_err("too late").refusal.cause, Cause::Busy);
     let ids = std::slice::from_ref(&id);
     assert_eq!(
@@ -427,13 +452,25 @@ fn a_program_that_ends_stops_its_starts_and_begins_nothing_new() {
 #[test]
 fn the_types_of_an_account_come_with_their_prices() {
     let rig = Rig::new(DAY);
-    let offers = rig.jobs.offers(&Form::default()).expect("a list");
+    let offers = rig.jobs.offers(&Search::default()).expect("a list");
     assert_eq!(offers.len(), 1);
     assert_eq!(offers[0].server_type, TYPE);
     assert_eq!(offers[0].price, "$0.36/h");
-    let elsewhere = Form {
+    let elsewhere = Search {
         region: "elsewhere".to_owned(),
-        ..Form::default()
+        ..Search::default()
     };
     assert_eq!(rig.jobs.offers(&elsewhere).expect("a list"), []);
+
+    rig.fake.rent_more_types();
+    let all = rig.jobs.offers(&Search::default()).expect("a list").len();
+    let need = |need: &str| Search {
+        need: need.to_owned(),
+        ..Search::default()
+    };
+    let fit = rig.jobs.offers(&need("cpus=1")).expect("a list");
+    assert!((1..all).contains(&fit.len()), "{} of {all}", fit.len());
+    assert!(fit.iter().all(|one| one.specs.cpus.is_some()));
+    let wrong = rig.jobs.offers(&need("cores=1")).expect_err("no need");
+    assert_eq!(wrong.refusal.cause, Cause::Usage);
 }

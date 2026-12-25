@@ -1,24 +1,24 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Cloud accounts  Which accounts can anyrig use?
 │ 1     │ Cloud accounts   Own servers   Keys ◇
-│       │ ╭ Cloud accounts ───────────────────────────────────────────────────╮
-│ 2  ●6 │ │ NAME    PROVIDER   PROFILE      REGION      OPEN   THIS MONTH     │
-│ 3     │ │▌main ★  aws        sample-main  us-east-1      6       $61.14     │
+│       │ ╭ Cloud accounts ───────────────────────────────── 1 column hidden ─╮
+│ 2  ●6 │ │ NAME    PROVIDER   PROFILE      REGION     STATE       THIS MONTH │
+│ 3     │ │▌main ★  aws        sample-main  us-east-1  not asked       $61.14 │
 │ 4     │ ╰───────────────────────────────────────────────────────────────────╯
-│       │ ╭ Providers ────────────────────────────────────────────────────────╮
-│       │ │ aws           AWS           ● works in this version               │
-│ 5     │ │ google-cloud  Google Cloud  ◇ not built yet                       │
-│ 6     │ ╰───────────────────────────────────────────────────────────────────╯
-│       │ ╭ Add an account ───────────────────────────────────────────────────╮
-│       │ │ An account is written by hand. Never put a key or a password      │
-│▌7     │ │ there: anyrig refuses the file then.                              │
-│ 8   ↑ │ │                                                                   │
-│ 9     │ │   [accounts.work]          # a name of your own                   │
-│       │ │   provider = "aws"         # one of the providers above           │
-│       │ │   profile = "work"         # the login in the provider's own con… │
-│ 0     │ │   region = "us-east-1"                                            │
-│ H  ▲1 │ │   day = 20                 # dollars, may be left out             │
-│ ?     │ │                                                                   │
-╰───────╯  ↓ 2 lines below
+│       │ ╭ Can they start a server? ─────────────────────────────────────────╮
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 5     │ ╭ Providers ────────────────────────────────────────────────────────╮
+│ 6     │ │ aws           AWS           ● built, never tried for real         │
+│       │ │ google-cloud  Google Cloud  ◇ not built yet                       │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│▌7     │ ╭ Add an account ───────────────────────────────────────────────────╮
+│ 8   ↑ │ │ An account is written by hand. Never put a key or a password      │
+│ 9     │ │ there: anyrig refuses the file then.                              │
+│       │ │                                                                   │
+│       │ │   [accounts.work]          # a name of your own                   │
+│ 0     │ │   provider = "aws"         # one of the providers above           │
+│ H  ▲1 │ │   profile = "work"         # the login in the provider's own con… │
+│ ?     │ │   region = "us-east-1"                                            │
+╰───────╯  ↓ 4 lines below
 
  Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

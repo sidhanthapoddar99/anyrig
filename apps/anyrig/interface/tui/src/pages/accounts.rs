@@ -1,9 +1,10 @@
 //! The accounts and the own servers that the config file names.
 
+use anyrig_actions::accounts::{Checked, State};
 use anyrig_inventory::view::{AccountView, OwnServerView, ProviderView};
 use anyrig_types::words::{self, clean};
 
-use super::{Cx, Details, View, config_warning, lines_for_the_file, spending};
+use super::{Cx, Details, View, asked, config_warning, lines_for_the_file, refused, spending};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, Cell, Column, Entry, Item, Table},
@@ -22,6 +23,7 @@ pub(super) fn cloud(cx: &Cx<'_>) -> View {
         Column::new("Provider", 8, 16, 0),
         Column::new("Profile", 8, 24, 3),
         Column::new("Region", 8, 18, 2),
+        Column::new("State", 12, 14, 0),
         Column::new("Open", 5, 5, 4).right(),
         Column::new("This month", 12, 24, 0).right(),
     ];
@@ -34,6 +36,7 @@ pub(super) fn cloud(cx: &Cx<'_>) -> View {
                 Cell::words(&account.provider, Role::Text),
                 Cell::words(&account.profile, Role::Dim),
                 region(account),
+                state(account, cx),
                 Cell::number(
                     account.open_servers.to_string(),
                     account.open_servers as i128,
@@ -60,7 +63,53 @@ pub(super) fn cloud(cx: &Cx<'_>) -> View {
     let says = "An account is written by hand. Never put a key or a password there: anyrig refuses \
                 the file then.";
     let write = lines_for_the_file("Add an account", says, &lines, cx);
-    View::table(table, cx, vec![providers(cx), write])
+    let mut after: Vec<_> = checked(cx).into_iter().collect();
+    after.extend([providers(cx), write]);
+    View::table(table, cx, after)
+}
+
+/// What the provider said about an account when it was asked last.
+fn said<'a>(name: &str, cx: &Cx<'a>) -> Option<&'a Checked> {
+    let (all, _) = cx.desk.looks.accounts.said.as_ref()?;
+    all.iter().find(|one| one.account == name)
+}
+
+const fn role(state: State) -> Role {
+    match state {
+        State::Ready => Role::Good,
+        State::NotReady => Role::Bad,
+        State::CannotTell => Role::Warn,
+        State::NotBuilt | State::NotAsked => Role::Dim,
+    }
+}
+
+fn state(account: &AccountView, cx: &Cx<'_>) -> Cell {
+    match said(&account.name, cx) {
+        Some(one) => Cell::words(&one.says, role(one.state)),
+        None if cx.desk.looks.accounts.waits() => Cell::missing("asking…"),
+        None => Cell::missing(State::NotAsked.word()),
+    }
+}
+
+/// What is missing before each account can start a server, with the way to fix it.
+fn checked(cx: &Cx<'_>) -> Option<Block> {
+    if cx.snapshot.accounts.is_empty() {
+        return None;
+    }
+    let look = &cx.desk.looks.accounts;
+    let mut items = asked(look, "Asking each provider about your login.", cx);
+    let all = look.said.iter().flat_map(|(all, _)| all);
+    let (whole, lacking): (Vec<_>, Vec<_>) = all.partition(|one| one.missing.is_empty());
+    let title = |one: &Checked| {
+        let title = format!("{}: {}", clean(&one.account), one.says);
+        Item::Words(title, role(one.state))
+    };
+    items.extend(whole.into_iter().map(title));
+    for one in lacking {
+        items.extend([Item::Gap, title(one)]);
+        items.extend(one.missing.iter().flat_map(refused));
+    }
+    Some(Block::Boxed(Boxed::new("Can they start a server?", items)))
 }
 
 fn region(account: &AccountView) -> Cell {
@@ -78,10 +127,10 @@ fn providers(cx: &Cx<'_>) -> Block {
     };
     let (names, titles) = (widest(|it| &it.name), widest(|it| &it.title));
     let providers = all.iter().map(|provider| {
-        let (word, role) = if provider.built {
-            ("● works in this version", Role::Good)
-        } else {
-            ("◇ not built yet", Role::Dim)
+        let (word, role) = match (provider.built, provider.tried) {
+            (true, true) => ("● works in this version", Role::Good),
+            (true, false) => ("● built, never tried for real", Role::Warn),
+            (false, _) => ("◇ not built yet", Role::Dim),
         };
         let cell = |words: &str, room: usize| format!("{:<room$}", clean(words));
         Item::Line(ratatui::text::Line::from(vec![
@@ -166,13 +215,34 @@ fn account(account: &AccountView, cx: &Cx<'_>) -> Details {
         Item::Fact("Today", super::sum(account.today, least), Role::Text),
         Item::Fact("This month", super::sum(account.month, least), Role::Text),
     ];
+    let mut blocks = vec![Block::Boxed(Boxed::new("Account", items))];
+    blocks.extend(said(&account.name, cx).map(login));
+    blocks.push(spending::whose(&its, cx.theme));
     Details {
         title: clean(&account.name),
-        blocks: vec![
-            Block::Boxed(Boxed::new("Account", items)),
-            spending::whose(&its, cx.theme),
-        ],
+        blocks,
     }
+}
+
+/// What its provider said about the login.
+fn login(one: &Checked) -> Block {
+    let or_not = |text: &Option<String>| {
+        let text = text.as_deref();
+        text.map_or_else(|| "not known".to_owned(), clean)
+    };
+    let may_start = match one.may_start {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "not known",
+    };
+    let mut items = vec![
+        Item::Fact("State", one.says.clone(), role(one.state)),
+        Item::Fact("Account ID", or_not(&one.account_id), Role::Text),
+        Item::Fact("May start", may_start.to_owned(), Role::Text),
+        Item::Fact("Asked about", or_not(&one.asked_about), Role::Text),
+    ];
+    items.extend(one.missing.iter().flat_map(refused));
+    Block::Boxed(Boxed::new("Login", items))
 }
 
 fn own_server(server: &OwnServerView, cx: &Cx<'_>) -> Details {

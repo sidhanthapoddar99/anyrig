@@ -155,6 +155,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
     let order = Order {
         tag: id.clone(),
         name: "demo".to_owned(),
+        project: None,
         server_type: TYPE.to_owned(),
         region: REGION.to_owned(),
         capacity: Capacity::OnDemand,

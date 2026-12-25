@@ -1,11 +1,14 @@
 //! How much of each cap is taken, and whether something more fits under all of them.
 
+use anyrig_config::Config;
 use anyrig_store::Damaged;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    server::{Account, ServerState},
+    record::Record,
+    server::ServerState,
+    words::count,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -14,6 +17,9 @@ use crate::{Book, Money, may_count, sum};
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
 const DAY: SignedDuration = SignedDuration::from_hours(24);
+
+/// The person's own file, as every refusal calls it.
+const CONFIG: &str = "config.toml";
 
 /// The time a cap counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +35,8 @@ pub enum Span {
 pub struct Taken {
     /// The account's name in the config, or nothing for all accounts together.
     pub account: Option<String>,
+    /// The project whose own file sets this cap. It counts the project's servers in all accounts.
+    pub project: Option<String>,
     pub span: Span,
     /// Nothing when none is set.
     pub cap: Option<Usd>,
@@ -45,6 +53,8 @@ pub struct Taken {
 pub struct Room {
     /// The account's name in the config, or nothing for all accounts together.
     pub account: Option<String>,
+    /// The project whose own file sets this cap.
+    pub project: Option<String>,
     pub span: Span,
     pub cap: Usd,
     pub left: Usd,
@@ -72,14 +82,15 @@ impl Taken {
             Span::Day => "the last 24 hours",
             Span::Month => "this month",
         };
-        let whose = self.account.as_ref().map_or_else(
-            || "over all accounts together".to_owned(),
-            |name| format!("on account {name}"),
-        );
+        let whose = match (&self.project, &self.account) {
+            (Some(name), _) => format!("for project {name}"),
+            (None, Some(name)) => format!("on account {name}"),
+            (None, None) => "over all accounts together".to_owned(),
+        };
         format!("the cap of {cap} for {span}, {whose}")
     }
 
-    /// Its name in the config.
+    /// Its name in the file that sets it.
     fn key(&self) -> String {
         let word = match self.span {
             Span::Day => "day",
@@ -94,7 +105,7 @@ impl Taken {
 
 impl Taken {
     /// The refusal for something that costs more than is left.
-    fn passed(&self, cap: Usd, left: Usd, adds: Usd) -> Refusal {
+    fn passed(&self, file: &str, (cap, left): (Usd, Usd), adds: Usd) -> Refusal {
         let (named, key) = (self.named(cap), self.key());
         let (used, reserved) = (self.used, self.reserved);
         Refusal::new(
@@ -105,44 +116,62 @@ impl Taken {
             ),
             format!(
                 "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise {key} \
-                 in config.toml"
+                 in {file}"
             ),
         )
     }
 }
 
+/// Whose servers a cap counts.
+#[derive(Clone, Copy)]
+enum Whose<'a> {
+    /// Those of this account, or of all of them.
+    Account(Option<&'a str>),
+    Project(&'a str),
+}
+
 impl Book<'_> {
-    /// Two rows for all accounts together, then two for each account, also where no cap is set.
+    /// Two rows for all accounts together, then two for each account, also where no cap is set. Last comes the
+    /// one of the project file in force, when it sets a cap.
     pub fn taken(&self) -> Result<Vec<Taken>, Refusal> {
         let caps = &self.config.caps;
         let accounts = self.config.accounts.iter();
         let accounts = accounts.map(|(name, its)| (Some(name.as_str()), its.day, its.month));
         let mut out = Vec::new();
         for (account, day, month) in std::iter::once((None, caps.day, caps.month)).chain(accounts) {
-            out.push(self.taken_of(account, Span::Day, day)?);
-            out.push(self.taken_of(account, Span::Month, month)?);
+            let whose = Whose::Account(account);
+            out.push(self.taken_of(whose, Span::Day, day)?);
+            out.push(self.taken_of(whose, Span::Month, month)?);
+        }
+        if let Some(project) = &self.config.project
+            && project.day.is_some()
+        {
+            let whose = Whose::Project(&project.name);
+            out.push(self.taken_of(whose, Span::Day, project.day)?);
         }
         Ok(out)
     }
 
-    fn taken_of(
-        &self,
-        account: Option<&str>,
-        span: Span,
-        cap: Option<Usd>,
-    ) -> Result<Taken, Refusal> {
+    fn taken_of(&self, whose: Whose<'_>, span: Span, cap: Option<Usd>) -> Result<Taken, Refusal> {
         let from = match span {
             Span::Day => self.now - DAY,
             Span::Month => self.month,
         };
         let its = || {
-            self.servers
-                .iter()
-                .filter(|one| account.is_none() || one.account == account)
+            self.servers.iter().filter(|one| match whose {
+                Whose::Account(None) => true,
+                Whose::Account(account) => one.account == account,
+                Whose::Project(name) => one.record.project.as_deref() == Some(name),
+            })
+        };
+        let (account, project) = match whose {
+            Whose::Account(account) => (account, None),
+            Whose::Project(name) => (None, Some(name)),
         };
         let mut damaged = self.damaged.iter().filter(|one| may_count(one, from));
         Ok(Taken {
             account: account.map(ToOwned::to_owned),
+            project: project.map(ToOwned::to_owned),
             span,
             cap,
             used: sum(its()
@@ -158,9 +187,14 @@ impl Book<'_> {
     }
 
     /// Refuses an end that is later than a server may have. A server that needs longer is extended while it
-    /// runs, so that somebody asks for it again and again.
-    pub fn check_end(&self, end: Timestamp) -> Result<(), Refusal> {
-        let most = self.config.caps.hours;
+    /// runs, so that somebody asks for it again and again. The lower of the person's and the project's hours
+    /// holds.
+    pub fn check_end(&self, record: &Record, end: Timestamp) -> Result<(), Refusal> {
+        let project = self.config.project_of(record.project.as_deref());
+        let lower = project.and_then(|its| Some((its.hours?, its.file.as_str())));
+        let (most, file) = lower
+            .filter(|(hours, _)| *hours < self.config.caps.hours)
+            .unwrap_or((self.config.caps.hours, CONFIG));
         let time = end.duration_since(self.now);
         if time <= SignedDuration::from_hours(most.into()) {
             return Ok(());
@@ -170,19 +204,22 @@ impl Book<'_> {
         Err(Refusal::new(
             Cause::CapReached,
             format!(
-                "It would end in {}h {:02}m, and caps.hours allows at most {most} hours from now",
+                "It would end in {}h {:02}m, and caps.hours in {file} allows at most {} from now",
                 minutes / 60,
-                minutes % 60
+                minutes % 60,
+                count(most as usize, "hour")
             ),
-            "Ask for less time, and extend the server while it runs, or raise caps.hours in config.toml",
+            format!(
+                "Ask for less time, and extend the server while it runs, or raise caps.hours in {file}"
+            ),
         ))
     }
 
-    /// What is left of each cap that covers this account once `adds` more is set aside. Refuses when one of
+    /// What is left of each cap that covers this server once `adds` more is set aside. Refuses when one of
     /// them could be passed, or when nobody can tell. What it finds is true only inside the change that then
     /// sets the money aside.
-    pub fn check(&self, account: &Account, adds: Usd) -> Result<Vec<Room>, Refusal> {
-        let (provider, profile) = (&account.provider, &account.profile);
+    pub fn check(&self, record: &Record, adds: Usd) -> Result<Vec<Room>, Refusal> {
+        let (provider, profile) = (&record.account.provider, &record.account.profile);
         let (name, _) = self
             .config
             .account_of(provider, profile)
@@ -191,9 +228,11 @@ impl Book<'_> {
         let caps: Vec<_> = rows
             .iter()
             .filter(|row| row.account.as_deref().is_none_or(|its| its == name))
+            .filter(|row| row.project.is_none() || row.project == record.project)
             .filter_map(|row| Some((row, row.cap?)))
             .collect();
-        if caps.is_empty() {
+        // The one of a project does not count here, because somebody else may have written its file.
+        if caps.iter().all(|(row, _)| row.project.is_some()) {
             return Err(no_cap(name));
         }
         for (row, cap) in &caps {
@@ -209,10 +248,15 @@ impl Book<'_> {
             .collect();
         let passed = rooms.iter().filter(|(_, _, left)| adds > *left);
         if let Some((row, cap, left)) = passed.min_by_key(|(_, _, left)| *left) {
-            return Err(row.passed(*cap, *left, adds));
+            let file = match (&row.project, &self.config.project) {
+                (Some(_), Some(project)) => project.file.as_str(),
+                _ => CONFIG,
+            };
+            return Err(row.passed(file, (*cap, *left), adds));
         }
         let room = |(row, cap, left): (&Taken, Usd, Usd)| Room {
             account: row.account.clone(),
+            project: row.project.clone(),
             span: row.span,
             cap,
             left: left.less(adds),
@@ -291,6 +335,17 @@ fn no_account(provider: &str, profile: &str) -> Refusal {
              name another account"
         ),
     )
+}
+
+/// Why nothing may start on this account, when no cap that the person has set covers it.
+pub fn covered(config: &Config, name: &str) -> Result<(), Refusal> {
+    let its = config.accounts.get(name);
+    let its = its.is_some_and(|its| its.day.is_some() || its.month.is_some());
+    if its || config.caps.day.is_some() || config.caps.month.is_some() {
+        Ok(())
+    } else {
+        Err(no_cap(name))
+    }
 }
 
 fn no_cap(name: &str) -> Refusal {

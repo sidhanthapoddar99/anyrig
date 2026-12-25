@@ -117,13 +117,28 @@ fn the_help_alone_is_enough() {
     let config: String = first
         .lines()
         .skip_while(|line| *line != "  [defaults]")
+        .take_while(|line| !line.starts_with("anyrig status"))
         .map(|line| format!("{}\n", line.trim()))
         .collect();
     let config = config
         .replace("\"aws\"", "\"fake\"")
         .replace("us-east-1", "nowhere-1");
+    let config = format!("{}\n", config.trim_end());
     assert_eq!(config, CONFIG, "the help shows a config that works");
     write_config(&computer, &config);
+    let project: String = first
+        .lines()
+        .skip_while(|line| !line.starts_with("  name = "))
+        .map(|line| format!("{}\n", line.trim()))
+        .collect();
+    computer.project(
+        &project
+            .replace("\"aws\"", "\"fake\"")
+            .replace("us-east-1", "nowhere-1"),
+    );
+    let status = computer.result(&["status"]);
+    assert_eq!(status["problems"], serde_json::json!([]));
+    assert_eq!(status["project"]["labels"]["team"], "red");
 
     // Every example of the group, as it stands there and in that order.
     let all = help(&["--help"]);
@@ -146,7 +161,13 @@ fn the_help_alone_is_enough() {
     }
     assert_eq!(done, ["up", "extend", "down"]);
     // The rest of them only look.
-    for example in ["ps", "history --since 7d", "status", "config show"] {
+    for example in [
+        "ps",
+        "history --since 7d",
+        "status",
+        "types --need cpus=8,mem=32G",
+        "config show",
+    ] {
         assert!(all.contains(&format!("anyrig {example}\n")), "{example}");
         assert!(
             computer

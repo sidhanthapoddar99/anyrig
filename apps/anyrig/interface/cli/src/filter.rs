@@ -46,6 +46,10 @@ impl Checked<'_> {
                 .is_none_or(|asked| server.account_or_profile() == asked)
     }
 
+    pub(crate) const fn account(&self) -> Option<&str> {
+        self.account
+    }
+
     /// Whether it takes every server there is.
     pub(crate) fn is_empty(&self) -> bool {
         self.labels.is_empty() && self.project.is_none() && self.account.is_none()

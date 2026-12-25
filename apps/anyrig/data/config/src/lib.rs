@@ -7,6 +7,7 @@
 mod edit;
 mod fields;
 mod place;
+mod project;
 mod secret;
 
 use std::{collections::BTreeMap, fmt, path::Path};
@@ -20,6 +21,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
+pub use project::{Place, Project};
 
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
 const DEFAULT_HOURS: u32 = 4;
@@ -35,6 +37,9 @@ pub struct Config {
     pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
     pub servers: BTreeMap<String, OwnServer>,
+    /// The project file in force. It is no part of this file, and whoever reads both puts it here.
+    #[serde(skip)]
+    pub project: Option<Project>,
     /// The line of each value in the file, by its full key.
     #[serde(skip)]
     lines: BTreeMap<String, usize>,
@@ -225,6 +230,19 @@ impl Config {
         }
     }
 
+    /// The same config with the project file that is in force at this place, when there is one.
+    pub fn in_project(
+        mut self,
+        place: Option<&Place>,
+        providers: &[&str],
+    ) -> Result<Self, Refusal> {
+        self.project = match place {
+            Some(place) => place.read(providers)?,
+            None => None,
+        };
+        Ok(self)
+    }
+
     fn parse(text: &str, path: &Path, providers: &[&str]) -> Result<Self, Refusal> {
         // The parser's own report quotes the line it stopped at, which may hold a secret, so only its
         // message and the line's number are used.
@@ -336,6 +354,12 @@ impl Config {
             .iter()
             .find(|(_, its)| its.provider == provider && its.profile == profile)
             .map(|(name, its)| (name.as_str(), its))
+    }
+
+    /// The project file in force, when the server with this project belongs to it.
+    pub fn project_of(&self, project: Option<&str>) -> Option<&Project> {
+        let is_it = |its: &&Project| Some(its.name.as_str()) == project;
+        self.project.as_ref().filter(is_it)
     }
 
     /// Every value in force, and where it came from.

@@ -3,7 +3,9 @@
 
 use anyrig_aws::Aws;
 use anyrig_fake::{Fake, Operation, Trouble};
-use anyrig_provider_contract::{Abilities, Address, Failure, Machine, Offer, Order, Provider};
+use anyrig_provider_contract::{
+    Abilities, Address, Failure, Machine, Offer, Order, Provider, Seen,
+};
 use anyrig_types::id::RecordId;
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -65,8 +67,16 @@ impl Provider for Through {
         self.aws.start(order).await
     }
 
-    async fn may_start(&self, order: &Order) -> Result<(), Failure> {
+    async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
         self.aws.may_start(order).await
+    }
+
+    fn usual_type(&self) -> Option<&'static str> {
+        self.aws.usual_type()
+    }
+
+    async fn everything(&self, region: &str) -> Result<Vec<Seen>, Failure> {
+        self.aws.everything(region).await
     }
 
     async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure> {

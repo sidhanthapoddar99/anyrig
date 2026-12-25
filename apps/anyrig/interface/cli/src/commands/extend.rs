@@ -6,7 +6,6 @@ use anyrig_actions::{
     find, given,
 };
 use anyrig_base::home::Home;
-use anyrig_config::Config;
 use anyrig_types::cause::Refusal;
 use jiff::SignedDuration;
 
@@ -40,7 +39,7 @@ pub(crate) fn run(extend: &Extend, output: Output) -> Result<(), Refusal> {
         false => Some(Consent::of(extend.yes, output)?),
     };
     let home = Home::open()?;
-    let config = Config::read(&home.config(), PROVIDERS.names)?;
+    let config = super::config(&home)?;
     let engine = Engine::open(PROVIDERS, home, config)?;
     let server = find::one(&engine, &extend.server)?;
     let end = later(&engine, &server, extend.time)?;

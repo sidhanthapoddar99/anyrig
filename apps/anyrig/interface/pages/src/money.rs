@@ -118,29 +118,11 @@ pub(crate) const CATALOG: Section = Section {
     group: "Money",
     key: '6',
     pages: &[
-        Page {
-            id: "types",
-            title: "Machine types",
-            question: "Which machines can I rent, and at what price?",
-            state: State::Planned(Plan {
-                phase: 1,
-                says: &[
-                    "Every machine of every account in one list, with its price. Search by cores, memory, GPU, price and region.",
-                ],
-                parts: &[Part::Table {
-                    title: "Machine types",
-                    columns: &[
-                        "Type",
-                        "Provider",
-                        "Cores",
-                        "Memory",
-                        "GPU",
-                        "On demand",
-                        "Spot",
-                    ],
-                }],
-            }),
-        },
+        ready(
+            "types",
+            "Machine types",
+            "Which machines can I rent, and at what price?",
+        ),
         Page {
             id: "regions",
             title: "Regions",

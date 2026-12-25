@@ -98,6 +98,7 @@ impl State {
         let word = |name: &str| asked.json.get(name).and_then(|value| value.as_str());
         let refresh = word("refreshToken").and_then(|token| token.strip_prefix("refresh-"));
         let number = refresh.and_then(|number| number.parse::<u32>().ok());
+        let number = number.filter(|number| *number == self.renewals);
         let (Some(number), Some("refresh_token"), Some("client"), Some("client-secret")) = (
             number,
             word("grantType"),
@@ -110,9 +111,10 @@ impl State {
                 "Invalid refresh token provided",
             ));
         };
+        self.renewals = number + 1;
         let token = json!({
-            "accessToken": format!("token-{}", number + 1),
-            "refreshToken": format!("refresh-{}", number + 1),
+            "accessToken": format!("token-{}", self.renewals),
+            "refreshToken": format!("refresh-{}", self.renewals),
             "tokenType": "Bearer",
             "expiresIn": TOKEN.as_secs(),
         });

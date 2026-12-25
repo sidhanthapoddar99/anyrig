@@ -1,4 +1,4 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 
 use anyrig_aws_stand_in::{Fault, aws_with, files};
 use anyrig_provider_contract::{FailureKind, Provider};
@@ -62,6 +62,46 @@ async fn a_sign_in_is_renewed_where_awss_own_tools_look() {
     assert_eq!(mode & 0o777, 0o600);
     rig.again().account_id().await.expect("the next command");
     assert_eq!(rig.times(RENEW), 1);
+}
+
+/// Several accounts are asked at the same moment, and their profiles may share one sign-in.
+#[tokio::test]
+async fn a_sign_in_that_several_use_at_once_is_renewed_once() {
+    let rig = Rig::new();
+    rig.fake.pass_time(SignedDuration::from_hours(3));
+    let all = [rig.again(), rig.again(), rig.again()];
+    let (a, b, c) = tokio::join!(
+        all[0].account_id(),
+        all[1].account_id(),
+        all[2].account_id()
+    );
+    for one in [a, b, c] {
+        assert_eq!(one.as_deref(), Ok("account-1"));
+    }
+    assert_eq!(rig.times(RENEW), 1);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_awss_own_tool_renews_meanwhile_is_taken_from_the_file() {
+    let rig = Rig::new();
+    rig.fake.pass_time(SignedDuration::from_hours(3));
+    let file = rig.sign_in();
+    let old = fs::read(&file).expect("read");
+    rig.aws.account_id().await.expect("renewed");
+    let new = fs::read(&file).expect("read");
+    // This renewal was used already, and the new file comes before AWS has said no.
+    fs::write(&file, old).expect("written");
+    rig.stand_in
+        .fail(RENEW, Fault::Late(Duration::from_millis(500)));
+    let next = rig.again();
+    let tool = async {
+        while rig.times(RENEW) < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        fs::write(&file, new).expect("written");
+    };
+    let (id, ()) = tokio::join!(next.account_id(), tool);
+    assert_eq!(id.as_deref(), Ok("account-1"));
 }
 
 #[tokio::test]

@@ -30,6 +30,9 @@ region = \"nowhere-1\"
 day = 10
 ";
 
+/// The project in the folder where every command runs. Without it no program could start a server.
+pub(crate) const PROJECT: &str = "name = \"weave\"\nproviders = [\"fake\"]\n";
+
 /// The most servers that run at once in a test.
 const DOORS: usize = 6;
 
@@ -46,7 +49,7 @@ pub(crate) struct Computer {
 impl Computer {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
-        for folder in ["user", "releases", "bin"] {
+        for folder in ["user", "releases", "bin", "work"] {
             fs::create_dir(dir.path().join(folder)).expect("made");
         }
         let program = dir.path().join("bin/anyrig");
@@ -62,8 +65,19 @@ impl Computer {
     pub(crate) fn ready() -> Self {
         let mut computer = Self::new();
         write_config(&computer, CONFIG);
+        computer.project(PROJECT);
         computer.answers_ssh();
         computer
+    }
+
+    /// The folder where every command runs.
+    pub(crate) fn work(&self) -> PathBuf {
+        self.dir.path().join("work")
+    }
+
+    /// Writes the project file into that folder.
+    pub(crate) fn project(&self, text: &str) {
+        fs::write(self.work().join("anyrig.toml"), text).expect("written");
     }
 
     /// From now on ssh works on its servers.
@@ -154,6 +168,7 @@ impl Computer {
     fn command_of(&self, mut command: Command, words: &[&str]) -> Command {
         command
             .args(words)
+            .current_dir(self.work())
             .env("HOME", self.dir.path().join("user"))
             .env("ANYRIG_HOME", self.home())
             .env("ANYRIG_RELEASES", self.dir.path().join("releases"))

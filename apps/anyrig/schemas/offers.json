@@ -37,6 +37,13 @@
     "ok"
   ],
   "$defs": {
+    "Arch": {
+      "type": "string",
+      "enum": [
+        "x86_64",
+        "arm64"
+      ]
+    },
     "Capacity": {
       "description": "How the capacity is bought.",
       "oneOf": [
@@ -140,6 +147,16 @@
           "description": "This anyrig cannot prove that it started that server.",
           "type": "string",
           "const": "not-ours"
+        },
+        {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
         },
         {
           "description": "The provider has none of that type free right now.",
@@ -248,12 +265,79 @@
         }
       ]
     },
+    "Gpus": {
+      "description": "The graphics processors of a type.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "0 when the provider says that it has none.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "memory_mib": {
+          "description": "The memory of each one.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "model": {
+          "description": "Such as `A10G`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "count"
+      ]
+    },
+    "Has": {
+      "description": "What a type has, in words. What nobody knows says so.",
+      "type": "object",
+      "properties": {
+        "all": {
+          "description": "All of it in one line.",
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "cpus": {
+          "type": "string"
+        },
+        "gpus": {
+          "type": "string"
+        },
+        "memory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cpus",
+        "memory",
+        "gpus",
+        "arch",
+        "all"
+      ]
+    },
     "Offered": {
       "description": "A type of server that an account can have in a region.",
       "type": "object",
       "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
         "capacity": {
           "$ref": "#/$defs/Capacity"
+        },
+        "has": {
+          "$ref": "#/$defs/Has"
         },
         "price": {
           "description": "The price in words.",
@@ -262,15 +346,29 @@
         "price_per_hour": {
           "$ref": "#/$defs/Usd"
         },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
         "server_type": {
           "type": "string"
+        },
+        "specs": {
+          "$ref": "#/$defs/Specs"
         }
       },
       "required": [
+        "account",
+        "provider",
+        "region",
         "server_type",
         "capacity",
         "price_per_hour",
-        "price"
+        "price",
+        "specs",
+        "has"
       ]
     },
     "Refusal": {
@@ -292,6 +390,48 @@
         "message",
         "fix"
       ]
+    },
+    "Specs": {
+      "description": "Every field is nothing while nobody knows it.",
+      "type": "object",
+      "properties": {
+        "arch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Arch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "gpus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Gpus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory_mib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
     },
     "Usd": {
       "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",

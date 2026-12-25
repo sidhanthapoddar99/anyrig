@@ -5,7 +5,7 @@ mod failure;
 
 use std::fmt;
 
-use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
+use anyrig_types::{id::RecordId, money::Usd, server::Capacity, specs::Specs};
 use async_trait::async_trait;
 use jiff::Timestamp;
 
@@ -74,6 +74,9 @@ pub struct Offer {
     pub region: String,
     pub capacity: Capacity,
     pub price_per_hour: Usd,
+    pub specs: Specs,
+    /// When the provider said all this. A price list is kept for a while.
+    pub as_of: Timestamp,
 }
 
 /// What to start.
@@ -83,6 +86,9 @@ pub struct Order {
     /// answer to its start was lost.
     pub tag: RecordId,
     pub name: String,
+    /// The project it belongs to. Together with the end it goes onto the server as a tag, so that whoever
+    /// looks at the account knows what it is. Nothing is ever decided by either tag.
+    pub project: Option<String>,
     pub server_type: String,
     pub region: String,
     pub capacity: Capacity,
@@ -102,6 +108,7 @@ impl fmt::Debug for Order {
         f.debug_struct("Order")
             .field("tag", &self.tag)
             .field("name", &self.name)
+            .field("project", &self.project)
             .field("server_type", &self.server_type)
             .field("region", &self.region)
             .field("capacity", &self.capacity)
@@ -124,6 +131,34 @@ pub struct Machine {
     /// providers its address. A disk that somebody attached later is none of them.
     pub parts: Vec<String>,
     pub started_at: Timestamp,
+}
+
+/// What somebody pays for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Thing {
+    Server,
+    /// A disk that no server holds. It bills until somebody deletes it.
+    Disk,
+}
+
+/// Something on the account that can cost money, whoever made it. It is only ever looked at: nothing here is
+/// a proof, because everybody on the account can write a tag.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub thing: Thing,
+    pub id: String,
+    pub tag: Option<RecordId>,
+    /// Whether it says of itself that its start was not finished.
+    pub pending: bool,
+    /// What people called it, and the project that its start gave it.
+    pub name: Option<String>,
+    pub project: Option<String>,
+    pub server_type: Option<String>,
+    /// The provider's own word, such as `running` or `stopped`.
+    pub state: String,
+    pub started_at: Option<Timestamp>,
+    /// The end that its start planned. An extension does not change it.
+    pub planned_end: Option<Timestamp>,
 }
 
 /// One provider, with one account's login.
@@ -154,9 +189,19 @@ pub trait Provider: Send + Sync {
     async fn start(&self, order: &Order) -> Result<Machine, Failure>;
 
     /// Whether this login may start such a server and has everything for it, as far as the provider can tell
-    /// without starting one.
-    async fn may_start(&self, _order: &Order) -> Result<(), Failure> {
-        Err(self.cannot("try a start without starting a server"))
+    /// without starting one. The refusal names every reason that could be found at once.
+    async fn may_start(&self, _order: &Order) -> Result<(), Vec<Failure>> {
+        Err(vec![self.cannot("try a start without starting a server")])
+    }
+
+    /// The type to try a start with when a person has named none: a small one that is sold nearly everywhere.
+    fn usual_type(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Everything in this region that can cost money, whoever made it. It changes nothing.
+    async fn everything(&self, _region: &str) -> Result<Vec<Seen>, Failure> {
+        Err(self.cannot("list everything on the account"))
     }
 
     /// Every running server with this tag in this region. A tag is a text that others can copy, so a match

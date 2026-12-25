@@ -128,7 +128,9 @@ pub(super) fn limits(cx: &Cx<'_>) -> View {
     let mut limits = cx.snapshot.limits.iter().peekable();
     while let Some(first) = limits.next() {
         let mut both = vec![first];
-        while let Some(next) = limits.next_if(|next| next.account == first.account) {
+        while let Some(next) = limits
+            .next_if(|next| (&next.account, &next.project) == (&first.account, &first.project))
+        {
             both.push(next);
         }
         blocks.push(whose(&both, cx.theme));
@@ -173,11 +175,13 @@ pub(super) fn whose(limits: &[&Limit], theme: Theme) -> Block {
             items.push(Item::Fact("Left", left, role));
         }
     }
-    let title = limits.first().and_then(|limit| limit.account.as_deref());
-    let title = title.map_or_else(
-        || "All accounts together".to_owned(),
-        |name| format!("Account {}", anyrig_types::words::clean(name)),
-    );
+    let clean = anyrig_types::words::clean;
+    let first = limits.first();
+    let title = match first.map(|limit| (limit.project.as_deref(), limit.account.as_deref())) {
+        Some((Some(name), _)) => format!("Project {}", clean(name)),
+        Some((None, Some(name))) => format!("Account {}", clean(name)),
+        _ => "All accounts together".to_owned(),
+    };
     Block::Boxed(Boxed::new(title, items))
 }
 
@@ -233,7 +237,7 @@ pub(crate) fn parts_of(limit: &Limit) -> Option<Parts> {
 /// The cap that all accounts share for this time.
 pub(crate) fn shared<'a>(cx: &Cx<'a>, span: Span) -> Option<&'a Limit> {
     let mut limits = cx.snapshot.limits.iter();
-    limits.find(|limit| limit.account.is_none() && limit.span == span)
+    limits.find(|limit| limit.account.is_none() && limit.project.is_none() && limit.span == span)
 }
 
 /// What is used, and of which cap: `$12.31 of $40.00`. A cap that cannot be read is not "no cap".
@@ -272,6 +276,7 @@ mod tests {
         let says = |used, reserved| {
             let limit = Limit {
                 account: None,
+                project: None,
                 span: Span::Day,
                 cap: Some(Usd::from_micros(10_000_000)),
                 used: Usd::from_micros(used),

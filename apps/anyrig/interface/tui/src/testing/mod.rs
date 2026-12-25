@@ -2,6 +2,7 @@
 
 mod acting;
 mod bench;
+mod looking;
 pub(crate) mod pty;
 pub(crate) mod samples;
 mod screens;

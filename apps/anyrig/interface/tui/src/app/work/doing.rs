@@ -18,7 +18,7 @@ use crate::app::{App, edit::Dialog, keys::Act, msg::Effect};
 const FORM: (&str, &str) = ("servers", "start");
 
 impl App {
-    pub(super) fn is_on_the_form(&self) -> bool {
+    pub(in crate::app) fn is_on_the_form(&self) -> bool {
         (self.section().id, self.page().id) == FORM
             && self.level().is_some_and(|level| level.item.is_none())
     }
@@ -110,15 +110,16 @@ impl App {
             }
             Act::Longer => {
                 let its = |server: &ServerView| {
-                    let account = server.account.clone();
-                    (server.id.clone(), clean(&server.name), account)
+                    let pays = (server.account.clone(), server.project.clone());
+                    (server.id.clone(), clean(&server.name), pays)
                 };
-                if let Some((id, name, account)) = self.server().map(its) {
+                if let Some((id, name, (account, project))) = self.server().map(its) {
                     self.dialog = Some(Dialog::Longer(Box::new(Longer {
                         key: self.desk.key(),
                         id,
                         name,
                         account,
+                        project,
                         time: String::new(),
                         quote: None,
                         wrong: None,

@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, DirBuilder, File, OpenOptions},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::Path,
 };
@@ -90,6 +90,40 @@ pub fn read_private(path: &Path) -> Result<Option<Vec<u8>>, Refusal> {
     fs::read(path)
         .map(Some)
         .map_err(|e| refusal(path, "read", &e))
+}
+
+/// Reads a file that somebody else may have written, and `None` when there is none. Only a real file of this
+/// user with at most `most` bytes is read, and it is opened before it is looked at, so nobody can put another
+/// one in its place between the two. The error says what it is instead.
+pub fn read_unknown(path: &Path, most: u64) -> Result<Option<Vec<u8>>, String> {
+    // Without waiting, because the other end of a pipe may never come.
+    let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
+    let flags = i32::try_from(flags.bits()).unwrap_or_default();
+    let file = OpenOptions::new().read(true).custom_flags(flags).open(path);
+    let file = match file {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) if fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink()) => {
+            return Err("it is a link, and it could lead anywhere".to_owned());
+        }
+        Err(e) => return Err(format!("it cannot be read: {e}")),
+    };
+    let failed = |e: io::Error| format!("it cannot be read: {e}");
+    let meta = file.metadata().map_err(failed)?;
+    if !meta.is_file() {
+        return Err("it is not a file".to_owned());
+    }
+    if meta.uid() != rustix::process::geteuid().as_raw() {
+        return Err("it belongs to another user".to_owned());
+    }
+    let mut content = Vec::new();
+    file.take(most + 1)
+        .read_to_end(&mut content)
+        .map_err(failed)?;
+    if content.len() as u64 > most {
+        return Err(format!("it is larger than {most} bytes"));
+    }
+    Ok(Some(content))
 }
 
 /// Writes the whole file or nothing: the content goes to a new file beside it, reaches the disk, and

@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Start a server  Which machine, at what price, until when?
-│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│ 1     │ Running   Past   Start a server   On the accounts   Groups ◇      3 ›
 │       │ ╭ The server ───────────────────────────────────────────────────────╮
 │▌2  ●6 │ │▌Account           main, your default                              │
 │ 3     │ │ Type              you choose                                      │

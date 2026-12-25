@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ General  How should anyrig look and behave?
-│ 1     │ General   Defaults and caps   In force   Project file ◇           1 ›
+│ 1     │ General   Defaults and caps   In force   Project file             1 ›
 │       │ ╭ Terminal ─────────────────────────────────────────────────────────╮
 │ 2  ●6 │ │▌Colours                                                  ‹ auto › │
 │ 3     │ │ Clock                                                 ‹ 24-hour › │

@@ -18,13 +18,15 @@ mod refused;
 mod server;
 mod sign;
 mod start;
+mod tags;
+mod types;
 mod xml;
 
 use std::{path::PathBuf, time::Duration};
 
 use anyrig_base::clock::Clock;
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider,
+    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
 };
 use anyrig_types::id::RecordId;
 use async_trait::async_trait;
@@ -44,6 +46,8 @@ pub const POLICY: &str = include_str!("../policy.json");
 /// The user that Ubuntu's image has, and where its ssh answers.
 const USER: &str = "ubuntu";
 const PORT: u16 = 22;
+/// A small type that nearly every region has.
+const USUAL: &str = "t3.small";
 
 /// How to reach one account.
 pub struct Settings {
@@ -54,6 +58,8 @@ pub struct Settings {
     pub place: Place,
     /// The folder where the public price list is kept for a day.
     pub prices: PathBuf,
+    /// Held while a sign-in is renewed, so that two programs never use the same renewal.
+    pub renewing: PathBuf,
     pub clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub patience: Duration,
@@ -69,7 +75,7 @@ impl Aws {
         Self {
             caller: Caller {
                 client: Client::new(settings.place),
-                login: Login::new(settings.profile, settings.logins),
+                login: Login::new(settings.profile, settings.logins, settings.renewing),
                 clock: settings.clock,
                 patience: settings.patience,
             },
@@ -111,8 +117,16 @@ impl Provider for Aws {
         self.start_server(order).await
     }
 
-    async fn may_start(&self, order: &Order) -> Result<(), Failure> {
+    async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
         self.try_start(order).await
+    }
+
+    fn usual_type(&self) -> Option<&'static str> {
+        Some(USUAL)
+    }
+
+    async fn everything(&self, region: &str) -> Result<Vec<Seen>, Failure> {
+        Ok(self.caller.everything(region).await?)
     }
 
     async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure> {

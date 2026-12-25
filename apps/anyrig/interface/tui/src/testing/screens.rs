@@ -8,7 +8,7 @@ use crossterm::event::KeyCode::{Down, End, Enter, Esc};
 use anyrig_actions::jobs::State;
 
 use super::{
-    samples::{self, work},
+    samples::{self, looks, work},
     stage::Stage,
 };
 use crate::app::{
@@ -33,7 +33,7 @@ fn check(name: &str, stage: &Stage) {
     );
 }
 
-const PAGES: [&str; 13] = [
+const PAGES: [&str; 14] = [
     "overview",
     "servers/running",
     "servers/past",
@@ -44,6 +44,7 @@ const PAGES: [&str; 13] = [
     "accounts/cloud",
     "settings/general",
     "settings/limits",
+    "settings/project",
     "health",
     "help",
     "nodes/sharing",
@@ -82,6 +83,37 @@ fn a_new_computer_a_wrong_file_and_what_is_opened_look_as_they_were_kept() {
     let mut stage = Stage::new(samples::full(), (120, 40), "settings");
     stage.key(Enter);
     check("120x40-choosing-colours", &stage);
+}
+
+#[test]
+fn what_the_providers_say_looks_as_it_was_kept() {
+    for size in [(80, 24), (120, 40), (200, 60)] {
+        let check =
+            |name: &str, stage: &Stage| check(&format!("{}x{}-{name}", size.0, size.1), stage);
+        let stage = |page: &str, answer: Answer| {
+            let mut stage = Stage::new(samples::full(), size, page);
+            stage.hears(answer);
+            stage
+        };
+        let types = || Answer::Types(Ok(looks::types()));
+        let mut found = stage("catalog/types", types());
+        check("types", &found);
+        found.keys("/cpus=32,mem=64G");
+        check("types-by-need", &found);
+        let mut accounts = stage("accounts/cloud", Answer::Accounts(Ok(looks::accounts())));
+        check("accounts-asked", &accounts);
+        accounts.key(Enter);
+        check("account-asked", &accounts);
+        let mut all = stage("servers/all", Answer::Everything(Ok(looks::everything())));
+        check("everything", &all);
+        all.key(Down);
+        all.key(Enter);
+        check("everything-one", &all);
+        for page in ["settings/project", "servers/start", "spending/limits"] {
+            let stage = Stage::new(samples::in_a_project(), size, page);
+            check(&format!("project-{}", page.replace('/', "-")), &stage);
+        }
+    }
 }
 
 /// Gives the answer to the question that these keys asked.

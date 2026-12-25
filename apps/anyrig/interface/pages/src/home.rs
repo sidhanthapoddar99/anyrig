@@ -31,45 +31,7 @@ pub(crate) const SETTINGS: Section = Section {
             "In force",
             "Which value counts now, and where does it come from?",
         ),
-        Page {
-            id: "project",
-            title: "Project file",
-            question: "What does this project allow?",
-            state: State::Planned(Plan {
-                phase: 1,
-                says: &[
-                    "A project keeps an anyrig.toml in its root. It says which providers the project allows and what it may spend.",
-                    "It can only narrow your own settings, never widen them, because any clone can hold one.",
-                ],
-                parts: &[Part::Settings {
-                    title: "What the file can hold",
-                    rows: &[
-                        row("Providers", "The ones this project may use", &["none"]),
-                        row("Region", "Where its servers start", &["the account's"]),
-                        row(
-                            "Dollars a day",
-                            "The lower of this and your own cap counts",
-                            &["your cap"],
-                        ),
-                        row(
-                            "Longest hours",
-                            "The lower of this and your own cap counts",
-                            &["your cap"],
-                        ),
-                        row(
-                            "Pools",
-                            "Needs by name: cores, memory, GPU. Never a machine",
-                            &["none"],
-                        ),
-                        row(
-                            "Labels",
-                            "They go on every server the project starts",
-                            &["none"],
-                        ),
-                    ],
-                }],
-            }),
-        },
+        ready("project", "Project file", "What does this project allow?"),
         Page {
             id: "notifications",
             title: "Notifications",

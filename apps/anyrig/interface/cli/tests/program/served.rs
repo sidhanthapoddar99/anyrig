@@ -105,8 +105,16 @@ impl Served {
         serde_json::from_str(body).expect("JSON")
     }
 
+    /// What a page sends once the person has said yes to the price, with the project file that came with it.
+    fn wanted(&self, key: &str) -> Value {
+        let form = json!({"server_type": "t3.small", "time": "2h", "name": "demo"});
+        let quote = self.act("/api/start/quote", &form);
+        let project = &quote["result"]["project"];
+        json!({"key": key, "form": form, "most": 720_000, "project": project})
+    }
+
     pub(crate) fn start(&self, key: &str) {
-        let answer = self.act("/api/start", &start(key));
+        let answer = self.act("/api/start", &self.wanted(key));
         assert_eq!(answer["ok"], true, "{answer}");
     }
 
@@ -144,11 +152,6 @@ impl Served {
     }
 }
 
-fn start(key: &str) -> Value {
-    let form = json!({"server_type": "t3.small", "time": "2h", "name": "demo"});
-    json!({"key": key, "form": form, "most": 720_000})
-}
-
 #[test]
 fn ctrl_c_on_the_service_ends_what_a_page_started_at_every_step() {
     for (step, asked) in START {
@@ -159,7 +162,7 @@ fn ctrl_c_on_the_service_ends_what_a_page_started_at_every_step() {
         signal(&served.paused, Signal::INT);
         served.heard("this is still at work: Starting demo");
         served.heard("What was started is ended first");
-        let late = served.act("/api/start", &start("late"));
+        let late = served.act("/api/start", &served.wanted("late"));
         assert_eq!(late["error"]["cause"], "busy", "{step}: {late}");
         served.paused.go();
         let (status, said) = served.ends();

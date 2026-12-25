@@ -40,7 +40,7 @@ fn has(answer: &Value, expected: &Value) {
 
 /// What is left of the one cap.
 fn left(usd: u64) -> Value {
-    json!([{"account": null, "span": "day", "cap": 10_000_000, "left": usd}])
+    json!([{"account": null, "project": null, "span": "day", "cap": 10_000_000, "left": usd}])
 }
 
 #[test]
@@ -286,6 +286,9 @@ fn a_start_settles_first_what_a_stopped_program_left() {
 #[test]
 fn a_list_is_narrowed_and_says_what_it_leaves_out() {
     let computer = Computer::ready();
+    let project = |name: &str| {
+        computer.project(&format!("name = \"{name}\"\nproviders = [\"fake\"]\n"));
+    };
     let ids = [
         computer.up(
             "one",
@@ -298,7 +301,10 @@ fn a_list_is_narrowed_and_says_what_it_leaves_out() {
                 "weave",
             ],
         ),
-        computer.up("two", &["--label", "run=7"]),
+        {
+            project("loom");
+            computer.up("two", &["--label", "run=7"])
+        },
         computer.up("three", &[]),
     ];
     let names = |words: &[&str]| {

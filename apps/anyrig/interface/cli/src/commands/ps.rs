@@ -1,6 +1,9 @@
-//! `anyrig ps`: the open servers, as this computer's own records say. It asks no provider and changes
-//! nothing.
+//! `anyrig ps`: the open servers, as this computer's own records say. With `--all` it also asks the providers
+//! what stands on the accounts. It changes nothing.
 
+use anyrig_actions::everything::{Holding, LIMIT, list};
+use anyrig_base::home::Home;
+use anyrig_config::Config;
 use anyrig_inventory::{
     standing::Standing,
     view::{Problem, ServerView, Snapshot},
@@ -14,10 +17,20 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
+    commands::{PROVIDERS, everything},
     filter::Filter,
     output::{Answer, Output, problems},
     table::table,
 };
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Ps {
+    #[command(flatten)]
+    filter: Filter,
+    /// Also ask the providers for everything on your accounts that can cost money, whoever started it
+    #[arg(long, conflicts_with_all = ["labels", "project"])]
+    all: bool,
+}
 
 /// The open servers.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -31,13 +44,15 @@ pub(crate) struct Listed {
     pub(crate) open_servers: usize,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
+    /// With `--all`, what each account holds as its provider says, whoever started it.
+    pub(crate) everything: Option<Vec<Holding>>,
     /// How many can be read and do not fit what was asked for.
     #[serde(skip)]
     others: usize,
 }
 
-pub(crate) fn run(filter: &Filter, output: Output) -> Result<(), Refusal> {
-    let filter = filter.checked()?;
+pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
+    let filter = ps.filter.checked()?;
     let Snapshot {
         read_at,
         mut servers,
@@ -48,7 +63,13 @@ pub(crate) fn run(filter: &Filter, output: Output) -> Result<(), Refusal> {
     servers.retain(|server| server.open);
     let all = servers.len();
     servers.retain(|server| filter.takes(server));
+    let everything = ps.all.then(|| {
+        let home = Home::open()?;
+        let config = Config::read(&home.config(), PROVIDERS.names)?;
+        list(PROVIDERS, &home, &config, filter.account(), LIMIT)
+    });
     output.answer(&Listed {
+        everything: everything.transpose()?,
         others: all - servers.len(),
         read_at,
         servers,
@@ -100,6 +121,9 @@ impl Answer for Listed {
             unreadable,
             "Open servers whose records cannot be read, named below",
         );
+        if let Some(all) = &self.everything {
+            text += &everything::text(all, self.read_at);
+        }
         text + &problems(&self.problems)
     }
 }

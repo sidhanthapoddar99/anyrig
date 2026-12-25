@@ -14,6 +14,7 @@ use std::{
 };
 
 use anyrig_actions::{Providers, jobs::Jobs};
+use anyrig_config::Place;
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_pages::{PHASES, SECTIONS, Section};
 use anyrig_types::{
@@ -58,12 +59,15 @@ impl App {
         inventory: Inventory,
         sign_in: Arc<SignIn>,
         providers: Providers,
+        place: Option<Place>,
     ) -> Self {
         let pulse = Pulse::new();
         let beat = pulse.clone();
         Self {
             version,
-            jobs: Jobs::new(providers, inventory.home().clone(), move || beat.beat()),
+            jobs: Jobs::new(providers, inventory.home().clone(), place, move || {
+                beat.beat()
+            }),
             inventory,
             sign_in,
             pulse,
@@ -303,7 +307,7 @@ fn respond(cause: Option<Cause>, body: &impl Serialize) -> Response {
         None => StatusCode::OK,
         Some(Cause::NotFound) => StatusCode::NOT_FOUND,
         Some(Cause::NotAllowed) => StatusCode::FORBIDDEN,
-        Some(Cause::Usage | Cause::Config) => StatusCode::BAD_REQUEST,
+        Some(Cause::Usage | Cause::Config | Cause::Project) => StatusCode::BAD_REQUEST,
         Some(Cause::Busy | Cause::KeyTaken | Cause::CapReached | Cause::NoCap | Cause::NotOurs) => {
             StatusCode::CONFLICT
         }

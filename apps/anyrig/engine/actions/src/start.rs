@@ -22,7 +22,7 @@ use crate::{
     engine::View,
     find,
     form::{Field, Wrong},
-    given,
+    given, project,
     room::{Line, Say, caps},
 };
 
@@ -56,6 +56,8 @@ pub struct Rented {
     pub name: String,
     pub description: String,
     pub project: Option<String>,
+    /// The project file that was in force.
+    pub project_file: Option<String>,
     pub labels: BTreeMap<String, String>,
     pub provider: String,
     /// The account's name in the config.
@@ -159,23 +161,20 @@ impl Wanted {
     /// The account's name, and what is asked for. What was left out comes from the config, and what stands
     /// nowhere is refused with the way to give it.
     pub fn request(&self, config: &Config) -> Result<(String, Request), Wrong> {
-        let (name, account) = self.account(config)?;
+        let (name, region) = self.place(config)?;
+        let account = &config.accounts[&name];
         let server_type = self.server_type.clone().ok_or_else(|| {
             Wrong::at(
                 Field::ServerType,
                 "No type of server was given",
-                "Give the provider's own word for it, such as --type t3.small",
+                "Give the provider's own word for it, such as --type t3.small, or what it needs, such as \
+                 --need cpus=8,mem=32G",
             )
         })?;
-        let region = self.region.clone().or_else(|| account.region.clone());
-        let region = region.ok_or_else(|| {
-            Wrong::at(
-                Field::Region,
-                format!("No region was given, and account {name} has none"),
-                format!("Give one with --region, or set accounts.{name}.region in config.toml"),
-            )
-        })?;
-        let hours = SignedDuration::from_hours(config.defaults.hours.into());
+        let hours = config.project.as_ref().and_then(|project| project.hours);
+        let hours = hours.map_or(config.defaults.hours, |most| {
+            most.min(config.defaults.hours)
+        });
         let labels = given::labels(&self.labels).map_err(|refusal| Wrong {
             field: Some(Field::Labels),
             refusal,
@@ -186,17 +185,34 @@ impl Wanted {
                 None => made_up(&server_type)?,
             },
             description: self.description.clone().unwrap_or_default(),
-            project: self.project.clone(),
-            labels,
+            project: project::name(config, self.project.as_ref())?,
+            labels: project::labels(config, labels)?,
             profile: account.profile.clone(),
             server_type,
             region,
             capacity: self.capacity,
-            time: self.time.unwrap_or(hours),
+            time: self
+                .time
+                .unwrap_or(SignedDuration::from_hours(hours.into())),
             max_usd: self.max_usd,
             key: self.key.clone(),
         };
         Ok((name, request))
+    }
+
+    /// The name of the account that pays, and the region where it runs.
+    pub fn place(&self, config: &Config) -> Result<(String, String), Wrong> {
+        let (name, account) = self.account(config)?;
+        project::may_pay(config, &name, account)?;
+        let region = project::region(config, self.region.as_ref(), account)?;
+        let region = region.ok_or_else(|| {
+            Wrong::at(
+                Field::Region,
+                format!("No region was given, and account {name} has none"),
+                format!("Give one with --region, or set accounts.{name}.region in config.toml"),
+            )
+        })?;
+        Ok((name, region))
     }
 
     fn account<'c>(&self, config: &'c Config) -> Result<(String, &'c Account), Wrong> {
@@ -280,6 +296,7 @@ impl Rented {
             name: record.name,
             description: record.description,
             project: record.project,
+            project_file: engine.config.project.as_ref().map(|its| its.file.clone()),
             labels: record.labels,
             provider: record.account.provider,
             account,
@@ -321,6 +338,19 @@ impl Rented {
             ("Where", format!("{} at {}", self.region, self.provider)),
             ("Account", self.account.clone()),
         ]);
+        lines.extend(self.project.iter().map(|name| ("Project", name.clone())));
+        if !self.labels.is_empty() {
+            let labels = self.labels.iter();
+            let labels: Vec<_> = labels
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect();
+            lines.push(("Labels", labels.join(", ")));
+        }
+        lines.extend(
+            self.project_file
+                .iter()
+                .map(|file| ("Project file", file.clone())),
+        );
         lines.extend(self.numbers(say));
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));

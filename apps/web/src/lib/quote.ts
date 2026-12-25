@@ -26,15 +26,16 @@ export const EXTENSION: Place[] = [
 const SPAN = { day: "last 24 hours", month: "this month" } as const;
 
 /** What a cap covers, such as "last 24 hours, all accounts". */
-export const covers = (account: string | null, span: Limit["span"]) =>
-  `${SPAN[span]}, ${account === null ? "all accounts" : `account ${account}`}`;
+export function covers({ account, project, span }: Pick<Limit, "account" | "project" | "span">): string {
+  const whom = project !== null ? `project ${project}` : account !== null ? `account ${account}` : "all accounts";
+  return `${SPAN[span]}, ${whom}`;
+}
 
-/** One place for each cap that covers this account. The first of them has the name. */
-export const capPlaces = (limits: Limit[], account: string | null): Place[] =>
+/** One place for each cap that covers a server of this account and project. The first of them has the name. */
+export const capPlaces = (limits: Limit[], account: string | null, project: string | null): Place[] =>
   limits
-    .flatMap((limit) =>
-      limit.cap !== null && (limit.account === null || limit.account === account)
-        ? [`${price(limit.cap)} of ${price(limit.cap)}, ${covers(limit.account, limit.span)}`]
-        : [],
+    .filter((limit) =>
+      limit.project !== null ? limit.project === project : limit.account === null || limit.account === account,
     )
+    .flatMap((limit) => (limit.cap === null ? [] : [`${price(limit.cap)} of ${price(limit.cap)}, ${covers(limit)}`]))
     .map((like, at) => ({ name: at === 0 ? "Left after it" : "", like }));

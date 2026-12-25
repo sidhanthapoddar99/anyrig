@@ -7,4 +7,5 @@ pub mod id;
 pub mod money;
 pub mod record;
 pub mod server;
+pub mod specs;
 pub mod words;

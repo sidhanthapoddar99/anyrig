@@ -4,7 +4,7 @@ use anyrig_fake::{Operation, Trouble};
 use anyrig_types::cause::Cause;
 use serde_json::json;
 
-use crate::computer::{CONFIG, Computer, text, write_config};
+use crate::computer::{CONFIG, Computer, PROJECT, text, write_config};
 
 const UP: [&str; 4] = ["up", "--type", "t3.small", "--yes"];
 
@@ -105,6 +105,7 @@ fn a_config_that_does_not_reach_is_named() {
         ),
     ] {
         let computer = Computer::new();
+        computer.project(PROJECT);
         write_config(&computer, config);
         for words in [&UP[..], &["up", "--type", "t3.small", "--dry-run"]] {
             refused(&computer, words, cause, &fix);
@@ -122,6 +123,7 @@ fn a_provider_that_is_not_built_yet_is_refused_first() {
         ("aws", "Amazon Web Services")
     };
     write_config(&computer, &CONFIG.replace("fake", name));
+    computer.project(&PROJECT.replace("fake", name));
     for name in ["anyrig.db", "anyrig.db-wal", "anyrig.db-shm"] {
         let _ = std::fs::remove_file(computer.home().join(name));
     }

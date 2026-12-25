@@ -46,7 +46,7 @@ export function RunningServers({ page }: PageProps) {
             </PageLink>
           }
         >
-          anyrig has no open server. One that was started elsewhere does not show here.
+          anyrig has no open server. One that was started elsewhere shows under On the accounts.
         </Empty>
       )}
       {servers.length > 0 && <Running servers={servers} />}

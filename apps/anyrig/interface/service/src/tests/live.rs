@@ -88,14 +88,14 @@ async fn a_change_by_another_anyrig_reaches_an_open_page_within_a_second() {
 
     // Another program on this computer starts a server and says nothing to the service.
     let home = rig.app.inventory.home().clone();
-    let other = Jobs::new(PROVIDERS, home.clone(), || {});
+    let other = Jobs::new(PROVIDERS, home.clone(), None, || {});
     let form = anyrig_actions::form::Form {
         server_type: anyrig_fake::TYPE.to_owned(),
         time: "2h".to_owned(),
         ..anyrig_actions::form::Form::default()
     };
     let most = Usd::from_micros(720_000);
-    other.start("k", &form, most).expect("begun");
+    other.start("k", &form, most, None).expect("begun");
     let mut line = page.soon().await;
     while line["result"]["snapshot"]["servers"][0]["state"] != "proved" {
         line = page.soon().await;

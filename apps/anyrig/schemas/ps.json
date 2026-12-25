@@ -143,6 +143,16 @@
           "const": "not-ours"
         },
         {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
+        },
+        {
           "description": "The provider has none of that type free right now.",
           "type": "string",
           "const": "no-capacity"
@@ -249,10 +259,162 @@
         }
       ]
     },
+    "Held": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The provider's own ID.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planned_end": {
+          "description": "The end that its start planned, as its tag says. An extension does not change it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "server": {
+          "description": "The server of this computer that it is, or belongs to.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "server_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "The provider's own word, such as `running` or `stopped`.",
+          "type": "string"
+        },
+        "whose": {
+          "$ref": "#/$defs/Whose"
+        },
+        "whose_text": {
+          "description": "The same in words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "whose",
+        "whose_text",
+        "region",
+        "state"
+      ]
+    },
+    "Holding": {
+      "description": "What one account holds in the regions that answered. What stands in another region is not seen.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "problem": {
+          "description": "Why there may be more: what the first region without an answer said.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "regions": {
+          "description": "The regions that answered.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "things": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Held"
+          }
+        },
+        "unseen": {
+          "description": "The regions that were asked and gave no answer. There may be more in them.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "account",
+        "provider",
+        "regions",
+        "unseen",
+        "things"
+      ]
+    },
+    "Kind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "server"
+          ]
+        },
+        {
+          "description": "A disk that no server holds. It bills until somebody deletes it.",
+          "type": "string",
+          "const": "disk"
+        }
+      ]
+    },
     "Listed": {
       "description": "The open servers.",
       "type": "object",
       "properties": {
+        "everything": {
+          "description": "With `--all`, what each account holds as its provider says, whoever started it.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Holding"
+          }
+        },
         "open_servers": {
           "description": "How many may still cost money on this computer, whatever was asked for. When it is more than all the\nservers, some cannot be read, and `problems` says which.",
           "type": "integer",
@@ -530,6 +692,35 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "Whose": {
+      "oneOf": [
+        {
+          "description": "This computer started it.",
+          "type": "string",
+          "const": "ours"
+        },
+        {
+          "description": "It carries the tag of an anyrig, and this computer knows nothing of it.",
+          "type": "string",
+          "const": "other-anyrig"
+        },
+        {
+          "description": "It carries the tag of a server of this computer, and it is not that server.",
+          "type": "string",
+          "const": "copied-tag"
+        },
+        {
+          "description": "It carries the tag of a server whose record nobody can read.",
+          "type": "string",
+          "const": "cannot-tell"
+        },
+        {
+          "description": "It carries no tag of anyrig.",
+          "type": "string",
+          "const": "somebody-else"
+        }
+      ]
     }
   }
 }

@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Project file  What does this project allow?
+│ 1     │ ‹ 1  Defaults and caps   In force   Project file   Notifications ◇
+│       │ ╭ No project file ──────────────────────────────────────────────────╮
+│ 2  ●6 │ │ There is no anyrig.toml in the folder where you opened anyrig, or │
+│ 3     │ │ above it. Your own settings alone count, and no program can start │
+│ 4     │ │ a server there.                                                   │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ What it does ─────────────────────────────────────────────────────╮
+│ 5     │ │ · It counts in its folder and in every folder below. It only ever │
+│ 6     │ │   allows less than your own settings.                             │
+│       │ │ · A program needs one before it can start a server, so that no    │
+│       │ │   project starts any without saying so.                           │
+│ 7     │ │ · It never holds a login, an address or a command. anyrig refuses │
+│ 8   ↑ │ │   the file then.                                                  │
+│ 9     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ What can stand in anyrig.toml ────────────────────────────────────╮
+│       │ │   name = "loom"            # every server from here belongs to it │
+│▌0     │ │   providers = ["aws"]      # the only ones it may use             │
+│ H  ▲1 │ │   region = "us-east-1"     # the only one, may be left out        │
+│ ?     │ │   [caps]                                                          │
+╰───────╯  ↓ 5 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit
