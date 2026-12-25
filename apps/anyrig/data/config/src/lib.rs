@@ -29,7 +29,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
-pub use money::{OWN_RATE, Rates};
+pub use money::{Credits, OWN_RATE, Rates};
 pub use own::OwnServer;
 pub use project::{Place, Project};
 
@@ -44,6 +44,7 @@ pub struct Config {
     pub defaults: Defaults,
     pub caps: Caps,
     pub rates: Rates,
+    pub credits: Credits,
     pub update: Update,
     pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
@@ -367,6 +368,10 @@ impl Config {
                 );
                 return wrong(key, format!("is {hours}"), fix);
             }
+        }
+        if let Some(what) = self.credits.wrong() {
+            let fix = "Use 1 to 365. A credit is spoken of so many days before it expires";
+            return wrong("credits.warn_days", what, fix.to_owned());
         }
         if let Some(what) = self.rates.wrong() {
             let fix = "Give what one unit is worth to you, such as 0.05, or leave it out for the list price. To go by \

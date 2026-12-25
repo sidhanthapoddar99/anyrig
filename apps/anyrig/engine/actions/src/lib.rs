@@ -29,6 +29,7 @@ pub mod form;
 pub mod given;
 pub mod jobs;
 pub mod login;
+pub mod money;
 pub mod need;
 pub mod oneshot;
 pub mod own;

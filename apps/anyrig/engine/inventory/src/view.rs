@@ -42,6 +42,8 @@ pub struct Snapshot {
     /// All accounts together first, then each account in the order of the config: its day, then its month. Last
     /// the day of the project file, when it sets a cap.
     pub limits: Vec<Limit>,
+    /// How much of each cap in units is taken, such as compute units. Only accounts that have or use some.
+    pub units: Vec<UnitsLimit>,
     pub providers: Vec<ProviderView>,
     pub accounts: Vec<AccountView>,
     pub own_servers: Vec<OwnServerView>,
@@ -51,6 +53,18 @@ pub struct Snapshot {
     pub service: ServiceView,
     /// What needs a person. Empty when all is well.
     pub problems: Vec<Problem>,
+    /// What a person should know in time, such as a credit that expires. Nothing here is a failure.
+    pub notices: Vec<Notice>,
+}
+
+/// Something to know in time. It has no cause and no exit code, because nothing is wrong.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Notice {
+    /// The account's name in the config, when it is about one.
+    pub account: Option<String>,
+    pub says: String,
+    /// The page with more about it, such as `spending/credits`.
+    pub page: String,
 }
 
 /// Something that needs a person, and what to do about it.
@@ -295,6 +309,25 @@ pub struct Limit {
     pub left: Option<Usd>,
     /// True when more may be taken of it than anyrig can tell. `used` and `reserved` are then the least they
     /// can be.
+    pub at_least: bool,
+}
+
+/// How much of an account's own unit is taken this month. The amounts are written as every screen shows them, such
+/// as `1,520` or `12.5`, and are never added to dollars.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct UnitsLimit {
+    /// The account's name in the config.
+    pub account: String,
+    /// Such as `compute units`. Nothing while no server of the account has shown its unit.
+    pub unit: Option<String>,
+    /// Nothing when none is set.
+    pub cap: Option<String>,
+    pub used: String,
+    /// Set aside for the open servers and not used yet.
+    pub reserved: String,
+    /// What a new server may still use. Nothing without a cap, and nothing when `at_least` is true.
+    pub left: Option<String>,
+    /// True when a server hides what it used. `used` and `reserved` are then the least they can be.
     pub at_least: bool,
 }
 

@@ -12,7 +12,7 @@ use anyrig_actions::{
     everything::{Holding, Whose},
     extend::Extended,
     form::{Field, paid},
-    jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
+    jobs::{EndQuote, ExtendQuote, Job, Saved, StartQuote, State, StepState},
     need::SHORT,
     own::check::Trouble,
     quota::Limits,
@@ -27,6 +27,7 @@ use anyrig_inventory::{
     standing::OwnState,
     view::{ServiceView, Snapshot, Span},
 };
+use anyrig_money::{Bills, CreditChanged, Credits, Report, StillBilling};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
@@ -43,13 +44,14 @@ use crate::commands::{
     calls::Calls,
     clean::Emptied,
     config::Settings,
-    cost::Costs,
+    cost::said::Costs,
     exec::Executed,
     forward::Opened,
     history::Past,
     ps::Listed,
     pull::Fetched,
     push::Sent,
+    report::Exported,
     run,
     samples::Sampled,
     serve::Serving,
@@ -64,7 +66,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 42] = [
+    let all: [(&str, Schema); 49] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("up-count", schema_for!(Envelope<RentedGroup>)),
@@ -85,13 +87,20 @@ fn the_schema_files_match_the_answers() {
         ("samples", schema_for!(Envelope<Sampled>)),
         ("status", schema_for!(Envelope<Ready>)),
         ("status-policy", schema_for!(Envelope<Rights>)),
-        ("cost", schema_for!(Envelope<Costs>)),
+        ("cost-not-known", schema_for!(Envelope<Costs>)),
         ("types", schema_for!(Envelope<Listing>)),
         ("status-calls", schema_for!(Envelope<Calls>)),
         ("quotas", schema_for!(Envelope<Limits>)),
         ("reserved", schema_for!(Envelope<reserved::Listing>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
+        ("cost", schema_for!(Envelope<Report>)),
+        ("bill", schema_for!(Envelope<Bills>)),
+        ("still-billing", schema_for!(Envelope<StillBilling>)),
+        ("credits", schema_for!(Envelope<Credits>)),
+        ("credit-changed", schema_for!(Envelope<CreditChanged>)),
+        ("report-file", schema_for!(Envelope<Exported>)),
+        ("report-saved", schema_for!(Envelope<Saved>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
         ("web", schema_for!(Envelope<WebOpened>)),

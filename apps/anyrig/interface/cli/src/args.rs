@@ -6,10 +6,10 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    clean::Clean, cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, forward::Forward,
-    history::History, login::Login, ps::Ps, pull::Pull, push::Push, quotas::Of, run::Run,
-    samples::Samples, server::Server, service::ServiceCommand, ssh::Ssh, status::Status,
-    stop::Stop, types::Types, unblock::Unblock, up::Up,
+    clean::Clean, cli::Cli, cost::Cost, credits::Credits, down::Down, exec::Exec, extend::Extend,
+    forward::Forward, history::History, login::Login, ps::Ps, pull::Pull, push::Push, quotas::Of,
+    report::Report, run::Run, samples::Samples, server::Server, service::ServiceCommand, ssh::Ssh,
+    status::Status, stop::Stop, types::Types, unblock::Unblock, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -63,7 +63,7 @@ pub(crate) enum Command {
     History(History),
     /// Show what a server did while a command ran on it: CPU, memory, disks, network and GPUs
     Samples(Samples),
-    /// Write down what a past server did cost when its record is damaged, so that the caps can be told again
+    /// Show what was spent, what the providers bill, and what costs money although no server runs
     Cost(Cost),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
@@ -79,6 +79,10 @@ pub(crate) enum Command {
     Quotas(Of),
     /// List what your accounts have paid for already, such as savings plans. anyrig never buys any
     Reserved(Of),
+    /// Show what credit each account has left and when it expires, or type one in
+    Credits(Credits),
+    /// Show where the time and the money went, or write it to a file
+    Report(Report),
     /// Look at the settings
     Config {
         #[command(subcommand)]

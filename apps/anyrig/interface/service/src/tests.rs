@@ -56,6 +56,7 @@ impl Rig {
             }],
             newer: |_| None,
             service: |_| ServiceView::default(),
+            notices: |_, _, _, _, _| Ok(Vec::new()),
         };
         let fake = Fake::at(home.root());
         let folder = dir.path().join("work");

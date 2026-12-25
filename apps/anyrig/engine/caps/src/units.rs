@@ -36,8 +36,9 @@ impl UnitsTaken {
     }
 }
 
-/// What a server costs from its start to its reserved end, in thousandths of its unit.
-fn whole(record: &Record) -> Option<u64> {
+/// The most a server can use from its start to its reserved end, in thousandths of its unit. Nothing when it is
+/// not paid in units, or when nobody can tell.
+pub fn most_units(record: &Record) -> Option<u64> {
     let server = record.server()?;
     let from = server.started_at.unwrap_or(record.created_at);
     let time = server.reserved_end.duration_since(from).max(LEAST);
@@ -57,7 +58,7 @@ impl Money<'_> {
         let least = u64::try_from(LEAST.as_secs()).unwrap_or(0);
         let mut seconds = cost.seconds_between(from, Timestamp::MAX);
         // An hour at least, as in dollars. It counts in the month in which the server ended.
-        if all < least && (seconds > 0 || all == 0) {
+        if all < least && (seconds > 0 || cost.is_a_moment_since(from)) {
             seconds += least - all;
         }
         own.for_time(SignedDuration::from_secs(i64::try_from(seconds).ok()?))
@@ -69,7 +70,7 @@ impl Money<'_> {
             return Some(0);
         }
         let used = self.units_since(Timestamp::MIN)?;
-        Some(whole(self.record)?.saturating_sub(used))
+        Some(most_units(self.record)?.saturating_sub(used))
     }
 }
 
@@ -93,12 +94,7 @@ impl Book<'_> {
             used: 0,
             reserved: 0,
             // A record that nobody can read may be a server of any account.
-            at_least: !self.lost.is_empty()
-                || self
-                    .damaged
-                    .iter()
-                    .any(|one| one.open && one.may_be_a_server())
-                || self.hidden.iter().any(|one| one.may_count(self.month)),
+            at_least: self.may_miss_a_server(self.month),
         };
         for one in its() {
             let Some(own) = &one.server.own_price else {
@@ -128,7 +124,7 @@ impl Book<'_> {
         let own = record
             .server()
             .and_then(|server| server.own_price.as_deref());
-        let Some((own, all)) = own.zip(whole(record)) else {
+        let Some((own, all)) = own.zip(most_units(record)) else {
             return Err(Refusal::new(
                 Cause::CannotTell,
                 format!(

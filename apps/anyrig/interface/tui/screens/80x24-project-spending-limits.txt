@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Limits  How much may be spent, and how much is left?
-│ 1     │ Cost   Limits   Real bill ◇   Credits ◇   Reports ◇               1 ›
+│ 1     │ Cost   Limits   Still billing   Real bill   Credits   Reports     1 ›
 │       │ ╭ All accounts together ────────────────────────────────────────────╮
 │ 2  ●6 │ │ Last 24 hours   cap $40.00                                        │
 │ 3     │ │ ━━━━━━━━━━━━━━━━╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍──────────────────────────      │

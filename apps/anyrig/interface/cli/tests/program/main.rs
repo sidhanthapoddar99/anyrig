@@ -14,6 +14,7 @@ mod groups;
 mod jobs;
 mod life;
 mod lost;
+mod money;
 #[cfg(target_os = "linux")]
 mod own_server;
 mod own_ssh;

@@ -8,6 +8,7 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 - anyrig plans with half of each limit that a provider publishes, because its console and other tools draw from the same one. The numbers stand as `Bucket` in the crate that sends: `aws/src/throttle.rs`, `azure/src/ask/call.rs`, `google-cloud/src/call.rs` and `vast-ai/src/call.rs`. Google and Vast.ai publish none, so theirs are low ones to begin with. Akash has none, and Google names none for Colab, so there only a refusal counts.
 - `all/src/polite.rs` says what each question is for. Whoever only looks waits first, a start waits for some of the room, and what an end needs, or the proof of one, never waits, because a held-up end costs money. Every method of the contract has to be passed on there, because one with a default would be lost without a word. A test holds it to that.
 - The request that starts a server goes out once, whatever the answer is, also when the login was refused, because only a person asks for a second start. What follows it, up to the proof of its end, counts as an end.
+- A question about a bill goes out once where the provider charges for it (`price_of_asking`), because each try may cost what a person said yes to once. That price is the most it can cost. A provider without a bill or a balance answers `Unsupported` with what a person can do instead, and never with an empty list.
 
 ## Quotas and reservations
 

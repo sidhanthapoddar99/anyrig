@@ -3,8 +3,8 @@
 use std::ffi::OsString;
 
 use anyrig_provider_contract::{
-    Abilities, Address, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Market, Offer,
-    Order, OwnEnd, Provider, Seen, Tool,
+    Abilities, Address, Billing, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Market,
+    Offer, Order, OwnEnd, Provider, Seen, Tool,
     link::{self, Identity, Link, SignIn},
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
@@ -309,6 +309,10 @@ impl Provider for Fake {
             set: &[("FAKE_CLOUD_ASKS", "no")],
             install: "nowhere",
         })
+    }
+
+    fn billing(&self) -> Option<&dyn Billing> {
+        Some(self)
     }
 
     fn does(&self, words: &[OsString]) -> Does {

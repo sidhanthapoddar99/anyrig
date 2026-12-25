@@ -101,6 +101,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Types(types)) => told(commands::types::run(&types, output), output),
         Some(Command::Quotas(of)) => told(commands::quotas::run(&of, output), output),
         Some(Command::Reserved(of)) => told(commands::reserved::run(&of, output), output),
+        Some(Command::Credits(credits)) => told(commands::credits::run(&credits, output), output),
+        Some(Command::Report(report)) => told(commands::report::run(&report, output), output),
         Some(Command::Config {
             command: ConfigCommand::Show,
         }) => told(commands::config::show(output), output),

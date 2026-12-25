@@ -3,6 +3,7 @@
 
 mod actions;
 mod live;
+mod money;
 mod page;
 mod sign_in;
 

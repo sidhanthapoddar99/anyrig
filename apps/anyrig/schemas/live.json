@@ -896,6 +896,30 @@
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
     },
+    "Notice": {
+      "description": "Something to know in time. It has no cause and no exit code, because nothing is wrong.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, when it is about one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "description": "The page with more about it, such as `spending/credits`.",
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "says",
+        "page"
+      ]
+    },
     "OwnPrice": {
       "description": "What an hour of a server costs in the unit that its account really pays with, as its offer said at the\nstart. A later rate changes nothing about a server that was started before.",
       "type": "object",
@@ -1993,6 +2017,13 @@
             "$ref": "#/$defs/Limit"
           }
         },
+        "notices": {
+          "description": "What a person should know in time, such as a credit that expires. Nothing here is a failure.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Notice"
+          }
+        },
         "open_servers": {
           "description": "How many may still bill. It counts those too whose record cannot be read or was lost. They are not in\n`servers`, and each is one of the `problems`.",
           "type": "integer",
@@ -2054,6 +2085,13 @@
         },
         "spending": {
           "$ref": "#/$defs/Spending"
+        },
+        "units": {
+          "description": "How much of each cap in units is taken, such as compute units. Only accounts that have or use some.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnitsLimit"
+          }
         }
       },
       "required": [
@@ -2066,12 +2104,14 @@
         "copies",
         "spending",
         "limits",
+        "units",
         "providers",
         "accounts",
         "own_servers",
         "settings",
         "service",
-        "problems"
+        "problems",
+        "notices"
       ]
     },
     "Span": {
@@ -2246,6 +2286,54 @@
           "type": "string",
           "const": "not-done"
         }
+      ]
+    },
+    "UnitsLimit": {
+      "description": "How much of an account's own unit is taken this month. The amounts are written as every screen shows them, such\nas `1,520` or `12.5`, and are never added to dollars.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "at_least": {
+          "description": "True when a server hides what it used. `used` and `reserved` are then the least they can be.",
+          "type": "boolean"
+        },
+        "cap": {
+          "description": "Nothing when none is set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "left": {
+          "description": "What a new server may still use. Nothing without a cap, and nothing when `at_least` is true.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reserved": {
+          "description": "Set aside for the open servers and not used yet.",
+          "type": "string"
+        },
+        "unit": {
+          "description": "Such as `compute units`. Nothing while no server of the account has shown its unit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "used": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "used",
+        "reserved",
+        "at_least"
       ]
     },
     "Usd": {

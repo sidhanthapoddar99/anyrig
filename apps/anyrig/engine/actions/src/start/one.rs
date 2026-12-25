@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use anyrig_caps::most_units;
 use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
@@ -57,6 +58,8 @@ pub struct Rented {
     pub reserved_end: Timestamp,
     /// The most it can cost until that end. Nothing when it cannot be told.
     pub most_it_can_cost: Option<Usd>,
+    /// The most it can use until then of the unit that its account pays with, such as `14.4 compute units`.
+    pub most_units: Option<String>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
     /// What the account's quotas and reservations say about a plan. Empty for a server that is there.
@@ -105,6 +108,7 @@ pub(super) fn after_end(hour: Usd, together: &str) -> Line {
 
 impl Rented {
     pub(super) fn of(record: Record, account: String, engine: &Engine) -> Result<Self, Refusal> {
+        let most_units = most_units(&record);
         let Body::Server(server) = record.body else {
             let what = format!("Record {} is no server", record.id);
             return Err(Refusal::internal(what));
@@ -135,6 +139,9 @@ impl Rented {
             proved_end: server.proved_end,
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
+            most_units: most_units
+                .zip(server.own_price.as_deref())
+                .map(|(most, own)| format!("{} {}", units::number(most), own.unit)),
             caps: Vec::new(),
             beforehand: Beforehand::default(),
             settled: Vec::new(),
@@ -209,14 +216,15 @@ impl Rented {
     /// What a start costs, when it ends and what is left then. They are the same lines for every start under
     /// the same caps, so a form can keep their places free.
     pub(crate) fn numbers(&self, say: Say) -> Vec<Line> {
-        let most = self.most_it_can_cost;
+        let most = match (self.most_it_can_cost.map(cost), &self.most_units) {
+            (Some(most), Some(units)) => format!("{most}, or {units}"),
+            (Some(most), None) => most,
+            (None, _) => "not known".to_owned(),
+        };
         let mut lines = vec![
             ("Price", self.price.clone()),
             ("Ends by itself", self.view.when(self.reserved_end)),
-            (
-                "Most it can cost",
-                most.map_or_else(|| "not known".to_owned(), cost),
-            ),
+            ("Most it can cost", most),
         ];
         lines.extend(caps(&self.caps, say));
         lines

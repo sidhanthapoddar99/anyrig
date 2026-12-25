@@ -18,7 +18,7 @@ pub use book::{Book, Money};
 pub use cost::{Cost, cost_of};
 pub use hidden::{Hidden, Stated};
 pub use taken::{Room, Span, Taken, covered};
-pub use units::UnitsTaken;
+pub use units::{UnitsTaken, most_units};
 
 /// The start of this month in `zone`. Bills and credits run by the month, so a cap does too.
 pub fn month_start(now: Timestamp, zone: &TimeZone) -> Result<Timestamp, Refusal> {

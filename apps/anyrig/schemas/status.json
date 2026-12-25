@@ -622,6 +622,30 @@
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
     },
+    "Notice": {
+      "description": "Something to know in time. It has no cause and no exit code, because nothing is wrong.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, when it is about one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "description": "The page with more about it, such as `spending/credits`.",
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "says",
+        "page"
+      ]
+    },
     "OwnServerView": {
       "description": "One of the person's own servers. anyrig never starts or ends it.",
       "type": "object",
@@ -1086,6 +1110,13 @@
           "description": "This computer's own ID, made from its public key.",
           "$ref": "#/$defs/NodeId"
         },
+        "notices": {
+          "description": "What a person should know in time, such as a credit that expires.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Notice"
+          }
+        },
         "open_servers": {
           "description": "Servers whose end the provider has not confirmed yet, and those whose record cannot be read. Each may\nstill bill.",
           "type": "integer",
@@ -1136,7 +1167,8 @@
         "limits",
         "providers",
         "own_servers",
-        "problems"
+        "problems",
+        "notices"
       ]
     },
     "Usd": {

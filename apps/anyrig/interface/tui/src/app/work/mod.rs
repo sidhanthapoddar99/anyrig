@@ -14,7 +14,7 @@ use anyrig_actions::{
     accounts::Checked,
     everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    jobs::{Asking, EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
     own::check::Trouble,
     quota::Limits,
     reserved,
@@ -22,6 +22,7 @@ use anyrig_actions::{
 };
 use anyrig_config::Project;
 use anyrig_inventory::samples::RunSamples;
+use anyrig_money::{Bills, Credits, Report, StillBilling};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use jiff::Timestamp;
 
@@ -67,6 +68,11 @@ pub(crate) enum Ask {
     OwnServers,
     Everything,
     Samples(RecordId),
+    /// The bills. Only a yes of the person sends one that costs money.
+    Bills(Asking, Usd),
+    Credits(Asking),
+    StillBilling,
+    Reports,
 }
 
 /// What it says to that.
@@ -85,6 +91,10 @@ pub(crate) enum Answer {
     OwnServers(Result<Vec<Trouble>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
     Samples(Result<Box<RunSamples>, Refusal>),
+    Bills(Result<Bills, Refusal>),
+    Credits(Result<Credits, Refusal>),
+    StillBilling(Result<StillBilling, Refusal>),
+    Reports(Result<Vec<Report>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

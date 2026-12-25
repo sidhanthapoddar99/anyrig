@@ -9,6 +9,7 @@ import { useConfigProblems } from "@/lib/hooks/use-config-problems";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { capText, leftText, SPAN, spent } from "@/lib/limits";
 import type { PageProps } from "@/lib/page-props";
+import { UnitCaps } from "./unit-caps";
 
 const columns = (known: boolean): Column<Limit>[] => [
   {
@@ -53,7 +54,7 @@ function Rows({ label, limits }: { label: string; limits: Limit[] }) {
 
 /** Each cap, and what is taken of it. */
 export function Limits({ page }: PageProps) {
-  const { limits, project } = useSnapshot();
+  const { limits, units, project } = useSnapshot();
   const accounts = [...new Set(limits.flatMap((limit) => limit.account ?? []))];
   return (
     <Page title={page.title} question={page.question} width="overview">
@@ -73,6 +74,7 @@ export function Limits({ page }: PageProps) {
           <Rows label={`Caps for ${account}`} limits={limits.filter((limit) => limit.account === account)} />
         </Part>
       ))}
+      {units.length > 0 && <UnitCaps units={units} />}
       {project && project.day !== null && (
         <Part title={`Project ${project.name}`}>
           <Rows label={`Cap for project ${project.name}`} limits={limits.filter((limit) => limit.project !== null)} />

@@ -288,6 +288,41 @@ fn a_change_of_shape_keeps_the_records_and_a_copy() {
     assert_eq!(refusal.cause, Cause::DatabaseNewer);
 }
 
+/// The step for money is new to both, also to the one that ran every step while some of them were empty.
+#[test]
+fn a_database_from_before_the_bills_keeps_its_records_and_can_hold_a_bill() {
+    for before in [5, 10] {
+        let (_dir, home) = home();
+        let old = record("old");
+        let store = Store::open_with(&home, &migrate::STEPS[..before]).expect("the old shape");
+        store.write(|change| change.put(&old)).expect("written");
+        drop(store);
+        let store = Store::open(&home).expect("the new shape");
+        assert_eq!(all_sound(&store, false), [old], "from step {before}");
+        let copy = home.backups().join(format!("anyrig-version-{before}.db"));
+        assert!(copy.exists(), "from step {before}");
+        let of = money::Of {
+            provider: "fake",
+            profile: "test",
+            account_id: "1",
+        };
+        assert_eq!(store.newest_bill(of, "2026-01").expect("read"), None);
+        let bill = money::KeptBill {
+            month: "2026-01".to_owned(),
+            zone: "UTC".to_owned(),
+            read_at: Timestamp::UNIX_EPOCH,
+            counted_until: None,
+            is_final: false,
+            tags: money::KeptTags::Seen,
+            lines: Vec::new(),
+        };
+        store
+            .write(|change| change.keep_bill(of, &bill))
+            .expect("kept");
+        assert_eq!(store.newest_bill(of, "2026-01").expect("read"), Some(bill));
+    }
+}
+
 /// It would take the person's own servers for damaged records of rented ones, and spend nothing more.
 #[test]
 fn an_anyrig_from_before_own_servers_refuses_the_database_as_a_whole() {

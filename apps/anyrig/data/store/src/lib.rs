@@ -3,6 +3,7 @@
 
 mod agreements;
 mod migrate;
+pub mod money;
 mod rows;
 mod samples;
 

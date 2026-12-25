@@ -20,7 +20,7 @@
     "result": {
       "anyOf": [
         {
-          "$ref": "#/$defs/Costs"
+          "$ref": "#/$defs/Report"
         },
         {
           "type": "null"
@@ -248,20 +248,27 @@
         }
       ]
     },
-    "Costs": {
-      "description": "The past servers whose own records do not say what they did cost.",
+    "Net": {
+      "description": "An amount of dollars that can go either way, such as a difference, or a month whose credits were larger than\nits bill. Money elsewhere has no sign, because a cap must never meet a negative number.",
       "type": "object",
       "properties": {
-        "servers": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Unsaid"
-          }
+        "amount": {
+          "description": "In millionths of a dollar.",
+          "$ref": "#/$defs/Usd"
+        },
+        "is_less": {
+          "description": "True when it is taken away.",
+          "type": "boolean"
         }
       },
       "required": [
-        "servers"
+        "amount",
+        "is_less"
       ]
+    },
+    "RecordId": {
+      "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
+      "type": "string"
     },
     "Refusal": {
       "description": "A refusal: its cause, one sentence, and what to do about it.",
@@ -283,84 +290,157 @@
         "fix"
       ]
     },
-    "Said": {
-      "description": "One amount that a person said.",
+    "Report": {
+      "type": "object",
+      "properties": {
+        "at_least": {
+          "description": "True when the cost of some server cannot be told, or when a record cannot be read. The sums are then the least\nit can be.",
+          "type": "boolean"
+        },
+        "by": {
+          "description": "What a row stands for, such as `project` or `label:team`.",
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportRow"
+          }
+        },
+        "to": {
+          "type": "string"
+        },
+        "total": {
+          "description": "All rows together, also those that `top` left out.",
+          "$ref": "#/$defs/ReportRow"
+        },
+        "zone": {
+          "description": "The time zone in which its days and months begin.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "zone",
+        "by",
+        "rows",
+        "total",
+        "at_least"
+      ]
+    },
+    "ReportRow": {
+      "type": "object",
+      "properties": {
+        "at_least": {
+          "description": "True when the cost of a server in this row cannot be told, so `cost` is only the least it can be.",
+          "type": "boolean"
+        },
+        "before": {
+          "description": "What it cost in the same length of time right before. Nothing for a day or a month, whose row above\nsays it, and nothing when it cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "billed": {
+          "description": "What the provider bills for this account and this month. Only for whole months by account, and only when\nsomebody has asked for the bill before.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Net"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost": {
+          "$ref": "#/$defs/Usd"
+        },
+        "idle_seconds": {
+          "description": "How much of that time its servers did nothing. Nothing when nobody knows it, which is not the same as 0. No\nreport knows it so far.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "server": {
+          "description": "The server that the row is about, when there is one row for each.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "servers": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "units": {
+          "description": "What was used of units that are no dollars. The dollars of them are in `cost`, at the rate of the start.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnitsUsed"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "servers",
+        "seconds",
+        "cost",
+        "at_least",
+        "units"
+      ]
+    },
+    "UnitsUsed": {
       "type": "object",
       "properties": {
         "amount": {
-          "$ref": "#/$defs/Usd"
+          "description": "Such as `12.5`. Nothing when none of it can be told, which is not the same as 0.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "at": {
-          "type": "string"
-        },
-        "by": {
-          "description": "Who said it, by their name on the computer.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "amount",
-        "by",
-        "at"
-      ]
-    },
-    "Unsaid": {
-      "description": "A past server whose own record does not say what it did cost.",
-      "type": "object",
-      "properties": {
-        "account": {
-          "description": "The account's name in the config, or else the name of the login.",
-          "type": "string"
-        },
-        "id": {
-          "description": "The ID of the record that hides it.",
-          "type": "string"
-        },
-        "is_newer": {
-          "description": "Only a newer anyrig can read it, so an update tells the cost again and nobody has to say it.",
+        "at_least": {
+          "description": "True when it cannot be told for some server, so it is only the least it can be.",
           "type": "boolean"
         },
-        "least": {
-          "description": "It did not cost less, as far as other records say.",
-          "$ref": "#/$defs/Usd"
-        },
-        "provider": {
+        "text": {
+          "description": "Such as `12.5 compute units`.",
           "type": "string"
         },
-        "provider_id": {
-          "description": "The provider's own ID of the server, to look for in its bill.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "said": {
-          "description": "What people said, oldest first. The last one counts.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Said"
-          }
-        },
-        "until": {
-          "description": "The latest moment that it can have cost something. Nothing when nobody knows.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "why": {
-          "description": "Why its cost cannot be read.",
+        "unit": {
+          "description": "Such as `compute units`.",
           "type": "string"
         }
       },
       "required": [
-        "id",
-        "provider",
-        "account",
-        "least",
-        "why",
-        "is_newer",
-        "said"
+        "unit",
+        "at_least",
+        "text"
       ]
     },
     "Usd": {

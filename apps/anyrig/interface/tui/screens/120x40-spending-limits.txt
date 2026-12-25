@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Limits  How much may be spent, and how much is left?
-│ Overview           1 │ Cost   Limits   Real bill ◇   Credits ◇   Reports ◇   Alerts and budgets ◇
+│ Overview           1 │ Cost   Limits   Still billing   Real bill   Credits   Reports   Alerts and budgets ◇
 │                      │ ╭ All accounts together ─────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ Last 24 hours   cap $40.00                                                                 │
 │ Servers         ●6 2 │ │ ━━━━━━━━━━━━━━━━╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍──────────────────────────                               │
@@ -31,7 +31,7 @@
 │ 24 hours $18.10 left │ │ · Set aside is what the open servers can still cost until they end. A new server has to    │
 │ ━━━━━╸╍╍╍╍╍╍──────── │ │   fit into what is left.                                                                   │
 │            of $40.00 │ │ · Change the caps for all accounts under Settings, Defaults and caps. Change those of one  │
-│ Month       ≥ $61.14 │ │   account in the file: day and month in its table.                                         │
+│ Month       ≥ $61.14 │ │   account in the file: day, month and units in its table.                                  │
 │ ━━━╸╍─────────────── │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │     spent of $400.00 │
 │ Now       $4.95032/h │

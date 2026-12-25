@@ -367,6 +367,27 @@ mod with_the_fake {
             assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
         }
     }
+
+    /// A person said yes to the price of one question. What costs nothing is asked again.
+    #[tokio::test]
+    async fn a_bill_that_costs_money_is_asked_for_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let one = polite(&home, Duration::from_secs(20));
+        let cloud = Fake::at(home.root());
+        let billing = one.billing().expect("a bill");
+        assert!(billing.price_of_asking() > Usd::ZERO);
+        cloud.count();
+        cloud.make_trouble(Operation::Bill, Trouble::TooManyRequests);
+        let day = |text: &str| text.parse::<Date>().expect("a day");
+        let bill = billing.bill(day("2026-01-01"), day("2026-02-01")).await;
+        assert_eq!(bill.expect_err("too many").kind, FailureKind::RateLimited);
+        assert_eq!(cloud.calls(Operation::Bill), 1);
+        assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
+        cloud.make_trouble(Operation::Balances, Trouble::TooManyRequests);
+        billing.balances().await.expect("the second answer is one");
+        assert_eq!(cloud.calls(Operation::Balances), 2);
+    }
 }
 
 /// The real adapter for Google Colab, in front of its stand-in.

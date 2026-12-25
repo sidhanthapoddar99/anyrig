@@ -55,6 +55,7 @@ impl Rig {
                 runs: home.service_state().exists(),
                 ..ServiceView::default()
             },
+            notices: |_, _, _, _, _| Ok(Vec::new()),
         };
         let clock = Still(at(NOW));
         let zone = TimeZone::get("Asia/Kolkata").expect("a zone");

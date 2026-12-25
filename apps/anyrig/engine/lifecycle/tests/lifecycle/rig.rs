@@ -99,6 +99,7 @@ impl Rig {
             }],
             newer: |_| None,
             service: |_| ServiceView::default(),
+            notices: |_, _, _, _, _| Ok(Vec::new()),
         };
         let clock = Box::new(self.fake.clone());
         Inventory::new(self.home.clone(), program, clock, self.zone.clone())

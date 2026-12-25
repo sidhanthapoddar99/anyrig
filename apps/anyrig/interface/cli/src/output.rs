@@ -6,7 +6,7 @@ use std::{
     process::ExitCode,
 };
 
-use anyrig_inventory::view::Problem;
+use anyrig_inventory::view::{Notice, Problem};
 use anyrig_types::{
     answer::Envelope,
     cause::{Cause, Refusal},
@@ -110,6 +110,12 @@ pub(crate) fn problems(problems: &[Problem]) -> String {
         format!("\nProblem: {}\nTo fix it: {}\n", clean(message), clean(fix))
     };
     problems.iter().map(text).collect()
+}
+
+/// What a person should know in time, below any other text.
+pub(crate) fn notices(notices: &[Notice]) -> String {
+    let text = |notice: &Notice| format!("\nNote: {}\n", clean(&notice.says));
+    notices.iter().map(text).collect()
 }
 
 fn json(value: &impl Serialize) -> Result<String, Refusal> {

@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Cost  What did I spend, and on what?
-│ Overview           1 │ Cost   Limits   Real bill ◇   Credits ◇   Reports ◇   Alerts and budgets ◇
+│ Overview           1 │ Cost   Limits   Still billing   Real bill   Credits   Reports   Alerts and budgets ◇
 │                      │ ╭ Today ─────────────╮ ╭ This month ────────╮ ╭ Now ───────────────╮ ╭ Set aside ────────────╮
 │ Work                 │ │ at least $8.21     │ │ at least $61.14    │ │ $4.95032/h         │ │ $11.42                │
 │ Servers         ●6 2 │ │ since midnight     │ │ since the first    │ │ all open servers   │ │ and not spent yet     │

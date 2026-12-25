@@ -77,7 +77,19 @@ impl Billing for Polite {
     }
 
     async fn bill(&self, from: Date, until: Date) -> Result<Bill, Failure> {
-        look!(self, its_billing, bill(from, until))
+        let its = self.its_billing()?;
+        if its.price_of_asking() == Usd::ZERO {
+            return look!(self, its_billing, bill(from, until));
+        }
+        // It goes out once, because each try may cost what a person said yes to once.
+        self.looks_around().await?;
+        let said = budget::with(Purpose::Look, its.bill(from, until)).await;
+        if let Err(failure) = &said
+            && failure.kind == FailureKind::RateLimited
+        {
+            self.manners.slow_down();
+        }
+        said
     }
 
     fn zone(&self) -> &'static str {

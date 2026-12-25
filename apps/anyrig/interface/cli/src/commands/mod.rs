@@ -6,6 +6,7 @@ pub(crate) mod cli;
 pub(crate) mod close;
 pub(crate) mod config;
 pub(crate) mod cost;
+pub(crate) mod credits;
 pub(crate) mod down;
 pub(crate) mod everything;
 pub(crate) mod exec;
@@ -18,6 +19,7 @@ pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
 pub(crate) mod quotas;
+pub(crate) mod report;
 pub(crate) mod reserved;
 pub(crate) mod run;
 pub(crate) mod samples;
@@ -82,6 +84,7 @@ fn inventory_of(home: Home, place: Option<Place>) -> Inventory {
         providers,
         newer,
         service: service::view,
+        notices: anyrig_money::notices,
     };
     let clock = anyrig_providers::clock(home.root());
     let inventory = Inventory::new(home, program, clock, None::<TimeZone>);

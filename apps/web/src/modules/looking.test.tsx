@@ -54,6 +54,8 @@ const home = (more: Partial<Snapshot> = {}) =>
     project: null,
     problems: [],
     service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
+    notices: [],
+    units: [],
     ...more,
   }) as unknown as Snapshot;
 
@@ -113,6 +115,8 @@ const thing = (more: Partial<Held>): Held => ({
   server_type: "t3.a",
   state: "running",
   started_at: null,
+  bytes: null,
+  price_per_hour: null,
   planned_end: null,
   ...more,
 });

@@ -71,6 +71,7 @@ fn place(app: &App) -> Option<(Sheet, Option<List>, Rect)> {
             (title, work::ending(ending, theme), None)
         }
         Dialog::Stop { title, .. } => ("Stop this start?".to_owned(), work::stop(title), None),
+        Dialog::Pay(price) => ("Ask for the bills?".to_owned(), work::pay(*price), None),
         Dialog::Leave => (
             "Leave while this is at work?".to_owned(),
             work::leave(&app.desk.jobs),

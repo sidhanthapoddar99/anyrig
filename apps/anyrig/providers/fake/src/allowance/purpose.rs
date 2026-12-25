@@ -12,7 +12,9 @@ impl Operation {
             | Self::Everything
             | Self::LookMany
             | Self::Quotas
-            | Self::Reservations => Purpose::Look,
+            | Self::Reservations
+            | Self::Bill
+            | Self::Balances => Purpose::Look,
             Self::Start | Self::MayStart => Purpose::Change,
             // An end asks first which account the login opens.
             Self::Account
@@ -55,6 +57,8 @@ impl Operation {
             Self::Link => "link",
             Self::LinkRead => "link-read",
             Self::MayStillCome => "may-still-come",
+            Self::Bill => "bill",
+            Self::Balances => "balances",
         }
     }
 }

@@ -123,6 +123,26 @@ impl<'a> Book<'a> {
         })
     }
 
+    /// Whether a server that cost something since `from` may be missing here, because its record cannot be read or
+    /// is lost. It may be one of any account.
+    pub fn may_miss_a_server(&self, from: Timestamp) -> bool {
+        let mut open = self.damaged.iter().filter(|one| one.open);
+        !self.lost.is_empty()
+            || open.any(anyrig_store::Damaged::may_be_a_server)
+            || self.hidden.iter().any(|one| one.may_count(from))
+    }
+
+    /// Whether this computer started the server with this ID and cannot read its record.
+    pub fn is_unread(&self, id: &RecordId) -> bool {
+        self.lost.contains(id) || self.damaged.iter().any(|one| one.id == id.as_str())
+    }
+
+    /// The same by the provider's own ID, where the row still says it.
+    pub fn is_unread_at_provider(&self, provider_id: &str) -> bool {
+        let mut damaged = self.damaged.iter();
+        damaged.any(|one| one.provider_id.as_deref() == Some(provider_id))
+    }
+
     pub fn server(&self, id: &RecordId) -> Option<&Money<'a>> {
         self.servers.iter().find(|one| one.record.id == *id)
     }
