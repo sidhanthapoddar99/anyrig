@@ -13,7 +13,12 @@ use std::{
 use anyrig_access::{Ends, Wanted};
 use anyrig_actions::{Engine, find, given};
 use anyrig_base::{home::Home, stop::Asked};
-use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
+use anyrig_types::{cause::Refusal, id::RecordId, record::Body, used::RunUse, words::clean};
+use anyrig_usage::{
+    advice::advise,
+    alongside::{after, alongside},
+    fit::Verdict,
+};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -89,7 +94,7 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             err: copy_of(io::stderr()),
         }
     };
-    let ran = anyrig_actions::run(async {
+    let (ran, used) = anyrig_actions::run(async {
         let asked = Arc::new(Asked::default());
         let told = asked.clone();
         signals::watch(output, move || {
@@ -105,7 +110,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             command: &exec.command,
             folder: exec.cwd.as_deref(),
         };
-        host.run(&wanted, ends, &asked).await
+        let ran = alongside(&engine, &record.id, host.run(&wanted, ends, &asked)).await?;
+        let took = ran.ended_at.duration_since(ran.record.created_at);
+        let used = after(&engine, &record.id, &ran.record.id, took).await;
+        Ok::<_, Refusal>((ran, used))
     })?;
     if output.json {
         let code = ran.exit_code;
@@ -134,7 +142,25 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             engine.home.run(&ran.record.id).display()
         ));
     }
+    // One line, and only for a person, once nothing of the command comes any more.
+    if let Some(used) = used.filter(|_| has_a_reader) {
+        tell(&engine, &used, output);
+    }
     Ok(ran.exit_code)
+}
+
+/// What the command used, when somebody can tell which machine would have done.
+fn tell(engine: &Engine, used: &RunUse, output: Output) {
+    let Ok(others) = engine.store.run_uses() else {
+        return;
+    };
+    let advice = advise(used, &others, None);
+    if [Verdict::Smaller, Verdict::Bigger].contains(&advice.verdict) {
+        output.note(&format!(
+            "{} More: anyrig usage {} --look",
+            advice.text, used.run
+        ));
+    }
 }
 
 /// What is piped into this program is for the command. A person's own typing is not, because Ctrl+C belongs

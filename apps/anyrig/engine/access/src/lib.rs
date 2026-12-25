@@ -19,6 +19,7 @@ mod end;
 mod host;
 mod host_key;
 mod keys;
+mod look;
 mod marks;
 mod run;
 mod script;
@@ -38,7 +39,8 @@ pub use copy::{
 };
 pub use end::boot;
 pub use host::Host;
-pub use run::{Ends, Ran, Wanted};
+pub use look::Load;
+pub use run::{Ends, Ran, Wanted, settle_runs};
 pub use tools::check as check_tools;
 
 /// How long each step may take.

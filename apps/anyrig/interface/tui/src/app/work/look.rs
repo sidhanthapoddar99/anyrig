@@ -3,10 +3,14 @@
 
 use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
 use anyrig_types::cause::Refusal;
-use jiff::Timestamp;
+use anyrig_usage::view::{RunReport, ServersUse};
+use jiff::{SignedDuration, Timestamp};
 
 use super::{Answer, Ask};
 use crate::app::{App, msg::Effect};
+
+/// What is kept on this computer is read again after this time while its page is open. That asks nobody.
+const KEPT: SignedDuration = SignedDuration::from_secs(15);
 
 /// One such question, and what was said to it last.
 #[derive(Debug)]
@@ -22,6 +26,8 @@ pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
     pub(crate) everything: Look<Vec<Holding>>,
+    pub(crate) usage: Look<ServersUse>,
+    pub(crate) runs: Look<Vec<RunReport>>,
 }
 
 impl<T> Default for Look<T> {
@@ -52,6 +58,12 @@ impl<T> Look<T> {
         begins
     }
 
+    /// Whether what is kept here was read too long ago.
+    fn is_old(&self, now: Timestamp) -> bool {
+        let last = self.said.as_ref().filter(|_| self.refusal.is_none());
+        last.is_some_and(|(_, at)| now.duration_since(*at) >= KEPT)
+    }
+
     fn heard(&mut self, number: u64, answer: Result<T, Refusal>, now: Timestamp) {
         if self.waits_for != Some(number) {
             return;
@@ -75,11 +87,24 @@ impl App {
         }
         let page = (self.section().id, self.page().id);
         let number = self.desk.number();
+        let now = self.now;
         let looks = &mut self.desk.looks;
         let (begins, ask) = match page {
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
+            // Only the person's own r opens a connection to the servers.
+            ("servers", "use" | "running") => {
+                let begins = again || looks.usage.is_old(now);
+                let ask = Ask::Usage {
+                    now: again && page.1 == "use",
+                };
+                (looks.usage.begins(begins, number), ask)
+            }
+            ("runs", "commands") => {
+                let begins = again || looks.runs.is_old(now);
+                (looks.runs.begins(begins, number), Ask::Runs)
+            }
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -96,6 +121,8 @@ impl App {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
+            Answer::Usage(said) => looks.usage.heard(number, said, now),
+            Answer::Runs(said) => looks.runs.heard(number, said, now),
             other => return Some(other),
         }
         None

@@ -28,8 +28,8 @@ use crate::{
     problems::stuck,
     spending::{Calendar, add_up},
     view::{
-        AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
-        ServerView, SettingView, Settings, Snapshot, Spending,
+        AccountView, Computer, CopyView, Limit, Notice, OwnServerView, Problem, ProviderView,
+        RunView, ServerView, SettingView, Settings, Snapshot, Spending,
     },
 };
 
@@ -42,6 +42,10 @@ pub struct Program {
     pub newer: fn(&Home) -> Option<String>,
 }
 
+/// Says what is worth a word in this home, for everything that was just read of it. The crates that know such
+/// things build on this one, so the program hands them in.
+pub type Notices = fn(&Home, &Snapshot) -> Vec<Notice>;
+
 /// Reads one home. It opens the files anew each time, so it holds nothing between two looks.
 pub struct Inventory {
     home: Home,
@@ -49,6 +53,7 @@ pub struct Inventory {
     clock: Box<dyn Clock>,
     zone: Box<dyn Fn() -> TimeZone + Send + Sync>,
     place: Option<Place>,
+    notices: Vec<Notices>,
 }
 
 impl Inventory {
@@ -67,7 +72,14 @@ impl Inventory {
             clock,
             zone: Box::new(move || zone.clone().unwrap_or_else(TimeZone::system)),
             place: None,
+            notices: Vec::new(),
         }
+    }
+
+    /// The same, and it also says what this one has to say.
+    pub fn with_notices(mut self, notices: Notices) -> Self {
+        self.notices.push(notices);
+        self
     }
 
     /// The same, and it looks for a project file at this place.
@@ -145,7 +157,7 @@ impl Inventory {
         let damaged = &records.damaged;
         let spending = add_up(&costs, &calendar, damaged)?;
         let is_lost = !lost.ids.is_empty();
-        Ok(Snapshot {
+        let mut snapshot = Snapshot {
             read_at: now,
             computer: Computer {
                 id: node.id,
@@ -177,7 +189,12 @@ impl Inventory {
                 + lost.ids.len(),
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
-        })
+            notices: Vec::new(),
+        };
+        let all = self.notices.iter();
+        let notices = all.flat_map(|its| its(&self.home, &snapshot)).collect();
+        snapshot.notices = notices;
+        Ok(snapshot)
     }
 
     fn provider_names(&self) -> Vec<&str> {

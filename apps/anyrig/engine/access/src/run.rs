@@ -11,10 +11,11 @@ use std::{
     time::Duration,
 };
 
-use anyrig_base::{files, lock::Lock, random, steps, stop::Asked};
+use anyrig_base::{files, home::Home, lock::Lock, random, steps, stop::Asked};
+use anyrig_store::{Row, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
+    id::{NodeId, RecordId},
     record::{Body, RECORD_VERSION, Record, Run},
     words::{clean, span},
 };
@@ -93,7 +94,7 @@ impl Host<'_> {
         asked: &Asked,
     ) -> Result<Ran, Refusal> {
         self.end()?;
-        self.settle_runs()?;
+        settle_runs(self.home, self.store, self.node, self.clock.now())?;
         let mut record = self.plan(wanted)?;
         let access = self.access();
         let begun = self.begin_run(&access, wanted, &record.id);
@@ -128,7 +129,7 @@ impl Host<'_> {
         let seen = watch(&access, session, &record.id, asked).await;
         steps::reached("run.ended");
         let ended_at = self.clock.now();
-        self.close_run(&mut record, ended_at, seen.code)?;
+        close(self.home, self.store, &mut record, (ended_at, seen.code))?;
         match (&seen.stopped, seen.code) {
             (Some(stopped), _) => Err(self.stopped(stopped, &folder)),
             (None, None) => Err(self.lost(&seen.said, ended_at, &folder)),
@@ -225,41 +226,6 @@ impl Host<'_> {
         })
     }
 
-    fn close_run(
-        &self,
-        record: &mut Record,
-        at: Timestamp,
-        code: Option<u8>,
-    ) -> Result<(), Refusal> {
-        if let Body::Run(run) = &mut record.body {
-            run.ended_at = Some(at);
-            run.exit_code = code.map(i32::from);
-        }
-        record.changed_at = at;
-        self.store.write(|write| write.put(record))?;
-        files::remove(&self.home.lock(record.id.as_str()))
-    }
-
-    /// Closes the runs whose anyrig died. Nobody has seen how they ended, and their records say so.
-    fn settle_runs(&self) -> Result<(), Refusal> {
-        for record in self.store.list(true)?.sound {
-            if !matches!(record.body, Body::Run(_)) || record.owner != *self.node {
-                continue;
-            }
-            let Some(_lock) = Lock::try_take(&self.home.lock(record.id.as_str()))? else {
-                continue;
-            };
-            // Read again under the lock, because its anyrig may just have finished.
-            let row = self.store.get(&record.id)?;
-            if let Some(anyrig_store::Row::Sound(mut record)) = row.filter(|row| row.is_open()) {
-                self.close_run(&mut record, self.clock.now(), None)?;
-            } else {
-                files::remove(&self.home.lock(record.id.as_str()))?;
-            }
-        }
-        Ok(())
-    }
-
     fn stopped(&self, stopped: &Stopped, folder: &Path) -> Refusal {
         let (name, id) = (clean(&self.record.name), &self.record.id);
         let kept = format!("What it had printed is in {}", folder.display());
@@ -305,6 +271,48 @@ impl Host<'_> {
             format!("Look at it: anyrig exec {id} -- ps -ef. {kept}"),
         )
     }
+}
+
+/// Closes the runs whose anyrig died, whatever server they belong to. Nobody has seen how they ended, and their
+/// records say so: they have an end and no code.
+pub fn settle_runs(
+    home: &Home,
+    store: &Store,
+    node: &NodeId,
+    now: Timestamp,
+) -> Result<(), Refusal> {
+    for record in store.list(true)?.sound {
+        if !matches!(record.body, Body::Run(_)) || record.owner != *node {
+            continue;
+        }
+        let Some(_lock) = Lock::try_take(&home.lock(record.id.as_str()))? else {
+            continue;
+        };
+        // Read again under the lock, because its anyrig may just have finished.
+        let row = store.get(&record.id)?;
+        if let Some(Row::Sound(mut record)) = row.filter(Row::is_open) {
+            close(home, store, &mut record, (now, None))?;
+        } else {
+            files::remove(&home.lock(record.id.as_str()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes down when a run ended, and with which code when somebody saw it.
+fn close(
+    home: &Home,
+    store: &Store,
+    record: &mut Record,
+    (at, code): (Timestamp, Option<u8>),
+) -> Result<(), Refusal> {
+    if let Body::Run(run) = &mut record.body {
+        run.ended_at = Some(at);
+        run.exit_code = code.map(i32::from);
+    }
+    record.changed_at = at;
+    store.write(|write| write.put(record))?;
+    files::remove(&home.lock(record.id.as_str()))
 }
 
 /// Follows a command until it has ended and everything that it printed is here.

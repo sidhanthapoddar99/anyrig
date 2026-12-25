@@ -83,6 +83,7 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Push(push)) => told(commands::push::run(&push, output), output),
         Some(Command::Pull(pull)) => told(commands::pull::run(&pull, output), output),
         Some(Command::History(history)) => told(commands::history::run(&history, output), output),
+        Some(Command::Usage(usage)) => told(commands::usage::run(&usage, output), output),
         Some(Command::Status(status)) => told(commands::status::run(&status, output), output),
         Some(Command::Types(types)) => told(commands::types::run(&types, output), output),
         Some(Command::Config {

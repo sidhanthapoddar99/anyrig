@@ -8,6 +8,7 @@ import { Page, Part } from "@/components/page";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { commandLine, runSays } from "@/lib/run-state";
 import { between } from "@/lib/time";
+import { Used } from "./components/used";
 
 /** Everything about one command. */
 export function RunPage({ id }: { id: string }) {
@@ -50,6 +51,7 @@ export function RunPage({ id }: { id: string }) {
           ]}
         />
       </Part>
+      {run.ended_at && <Used id={run.id} />}
       <Part title="What it printed">
         {run.stdout && run.stderr ? (
           <Facts

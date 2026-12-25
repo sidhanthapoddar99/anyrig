@@ -18,6 +18,7 @@ pub(crate) mod types;
 pub(crate) mod uninstall;
 pub(crate) mod up;
 pub(crate) mod update;
+pub(crate) mod usage;
 pub(crate) mod version;
 
 use anyrig_actions::Providers;
@@ -59,6 +60,7 @@ fn inventory() -> Result<Inventory, Refusal> {
     };
     let clock = anyrig_providers::clock(home.root());
     let inventory = Inventory::new(home, program, clock, None::<TimeZone>);
+    let inventory = inventory.with_notices(anyrig_usage::notices);
     // In a folder that is gone there is no project, and the servers are to be seen all the same.
     Ok(match Place::here() {
         Ok(place) => inventory.in_project(place),

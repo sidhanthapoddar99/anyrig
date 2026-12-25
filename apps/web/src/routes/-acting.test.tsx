@@ -57,6 +57,7 @@ const home = (servers: Server[]) =>
     project: null,
     computer: { newer: null },
     problems: [],
+    notices: [],
   }) as unknown as Snapshot;
 
 const job = (more: Partial<Job>) =>

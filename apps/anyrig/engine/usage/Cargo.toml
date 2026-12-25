@@ -7,13 +7,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyrig-access.workspace = true
+anyrig-actions.workspace = true
 anyrig-base.workspace = true
 anyrig-config.workspace = true
+anyrig-inventory.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-store.workspace = true
 anyrig-types.workspace = true
 jiff.workspace = true
-rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

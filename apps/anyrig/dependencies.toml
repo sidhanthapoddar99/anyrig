@@ -55,13 +55,15 @@ anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "
 anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-catalog = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
-anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+# It opens the engine as every way in does, asks no second rule what fits a need, and shows the inventory's own
+# servers. The inventory cannot use it, so the program hands its notices in there.
+anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.
 # Its tests start, extend and end servers of the fake provider through the screen.
-anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
+anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-usage", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
 # A page sends back the project file that it saw with a price, and the config says what stands in one. Its tests
 # start servers on the fake provider and look into the records afterwards.
-anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]
+anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-usage", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]
 anyrig = ["*"]

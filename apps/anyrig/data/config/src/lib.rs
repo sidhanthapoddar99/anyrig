@@ -26,6 +26,13 @@ pub use project::{Place, Project};
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
 const DEFAULT_HOURS: u32 = 4;
 const MOST_HOURS: u32 = 24;
+/// The minutes after which a server may be called idle. Fewer would point out every pause between two commands,
+/// and a server runs no longer than a day at once.
+const LEAST_IDLE: u32 = 15;
+const MOST_IDLE: u32 = 24 * 60;
+/// The label with which nobody is told that a server does nothing, such as one that waits for work. Only the
+/// person can give it: a project file that has it is refused, because it would hide a server that costs money.
+pub const IDLE_OK: (&str, &str) = ("idle-ok", "yes");
 
 /// The whole file, with every default filled in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +41,7 @@ pub struct Config {
     pub defaults: Defaults,
     pub caps: Caps,
     pub update: Update,
+    pub usage: Usage,
     pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
     pub servers: BTreeMap<String, OwnServer>,
@@ -96,6 +104,26 @@ pub struct Update {
 impl Default for Update {
     fn default() -> Self {
         Self { look: true }
+    }
+}
+
+/// How anyrig looks at the servers that run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Usage {
+    /// Look at each open server once a minute while `anyrig serve` runs, and at the server of a command while
+    /// that runs.
+    pub watch: bool,
+    /// How long a server has to do nothing until it is called idle.
+    pub idle_minutes: u32,
+}
+
+impl Default for Usage {
+    fn default() -> Self {
+        Self {
+            watch: true,
+            idle_minutes: 60,
+        }
     }
 }
 
@@ -332,6 +360,11 @@ impl Config {
                 );
                 return wrong(key, format!("is {hours}"), fix);
             }
+        }
+        let idle = self.usage.idle_minutes;
+        if !(LEAST_IDLE..=MOST_IDLE).contains(&idle) {
+            let fix = format!("Use {LEAST_IDLE} to {MOST_IDLE} minutes");
+            return wrong("usage.idle_minutes", format!("is {idle}"), fix);
         }
         if self.defaults.hours > self.caps.hours {
             let what = format!(

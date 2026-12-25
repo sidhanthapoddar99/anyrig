@@ -3,6 +3,7 @@
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
+    io,
     os::unix::fs::OpenOptionsExt,
     path::Path,
     time::{Duration, Instant},
@@ -50,6 +51,23 @@ impl Lock {
         }
     }
 
+    /// Whether somebody holds it now. It makes no file, so whoever only looks changes nothing.
+    pub fn is_held(path: &Path) -> Result<bool, Refusal> {
+        let file = match File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(refusal(path, "opened", &e)),
+        };
+        match file.try_lock_shared() {
+            Ok(()) => {
+                drop(Self { file });
+                Ok(false)
+            }
+            Err(TryLockError::WouldBlock) => Ok(true),
+            Err(TryLockError::Error(e)) => Err(refusal(path, "locked", &e)),
+        }
+    }
+
     /// Takes the lock, or refuses with what the holder is probably doing.
     pub fn take_or_refuse(path: &Path, doing: &str) -> Result<Self, Refusal> {
         Self::try_take(path)?.ok_or_else(|| {
@@ -87,6 +105,18 @@ mod tests {
     use std::{process::Command, thread};
 
     use super::*;
+
+    #[test]
+    fn asking_for_a_lock_takes_none_and_makes_no_file() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("one.lock");
+        assert_eq!(Lock::is_held(&path), Ok(false));
+        assert!(!path.exists());
+        let lock = Lock::try_take(&path).expect("it opens");
+        assert_eq!(Lock::is_held(&path), Ok(true));
+        drop(lock);
+        assert_eq!(Lock::is_held(&path), Ok(false));
+    }
 
     #[test]
     fn a_dropped_lock_is_free_while_other_programs_start() {

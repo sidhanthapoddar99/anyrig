@@ -36,6 +36,7 @@ export {
   type Copy,
   type Field,
   type Limit,
+  type Notice,
   type Problem,
   type Project,
   type Run,
@@ -46,4 +47,12 @@ export {
   snapshotQuery,
   type Spending,
 } from "./snapshot";
+export {
+  askRunUse,
+  askServersUse,
+  type HourUse,
+  type RunReport,
+  type ServersUse,
+  type ServerUse,
+} from "./usage";
 export { otherVersion } from "./version";

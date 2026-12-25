@@ -131,7 +131,7 @@ impl Bench {
             match effect {
                 Effect::Ask { number, ask } => {
                     self.asked.push((*ask).clone());
-                    let answer = Box::new(ask_of(&self.jobs, *ask));
+                    let answer = Box::new(ask_of(&self.inventory, &self.jobs, *ask));
                     waits.extend(self.stage.app.take(Msg::Heard { number, answer }));
                 }
                 Effect::Quit => self.has_quit = true,

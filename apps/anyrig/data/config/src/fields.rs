@@ -22,6 +22,11 @@ pub enum Kind {
     Hours {
         most: u32,
     },
+    /// A whole number of minutes.
+    Minutes {
+        least: u32,
+        most: u32,
+    },
     /// US dollars, such as `20` or `0.35`. Nothing means no limit.
     Dollars,
     /// The name of an account in the file, or nothing.
@@ -60,6 +65,7 @@ const fn field(
 
 const TERMINAL: (&str, &str) = ("general", "Terminal");
 const UPDATES: (&str, &str) = ("general", "Updates");
+const WATCHING: (&str, &str) = ("general", "Watching");
 const NEW_SERVERS: (&str, &str) = ("limits", "New servers");
 const CAPS: (&str, &str) = ("limits", "Caps");
 
@@ -93,6 +99,25 @@ pub const FIELDS: &[Field] = &[
         "Look for updates",
         "Look for a newer version at most once a day, after a command. It never installs anything.",
         Kind::Switch,
+    ),
+    field(
+        WATCHING,
+        "usage.watch",
+        "Watch the servers",
+        "Look at each open server once a minute while anyrig serve runs, and at the server of a command while \
+         that runs. It never ends one.",
+        Kind::Switch,
+    ),
+    field(
+        WATCHING,
+        "usage.idle_minutes",
+        "Idle after",
+        "How many minutes a server has to do nothing until anyrig points it out. The label idle-ok=yes keeps \
+         one server quiet.",
+        Kind::Minutes {
+            least: crate::LEAST_IDLE,
+            most: crate::MOST_IDLE,
+        },
     ),
     field(
         NEW_SERVERS,

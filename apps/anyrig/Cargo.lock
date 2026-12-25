@@ -504,6 +504,7 @@ dependencies = [
  "anyrig-pages",
  "anyrig-store",
  "anyrig-types",
+ "anyrig-usage",
  "axum",
  "futures-core",
  "jiff",
@@ -558,6 +559,7 @@ dependencies = [
  "anyrig-inventory",
  "anyrig-pages",
  "anyrig-types",
+ "anyrig-usage",
  "crossterm",
  "jiff",
  "ratatui",
@@ -594,14 +596,16 @@ dependencies = [
 name = "anyrig-usage"
 version = "0.0.0"
 dependencies = [
+ "anyrig-access",
+ "anyrig-actions",
  "anyrig-base",
  "anyrig-config",
  "anyrig-fake",
+ "anyrig-inventory",
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
  "jiff",
- "rusqlite",
  "schemars",
  "serde",
  "serde_json",

@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    ssh::Ssh, status::Status, types::Types, up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -48,6 +48,8 @@ pub(crate) enum Command {
     Exec(Exec),
     /// List past servers, and what was run on them and copied
     History(History),
+    /// Show how busy the open servers are and which do nothing, or what a run used and what would have done
+    Usage(Usage),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first

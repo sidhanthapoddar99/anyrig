@@ -51,6 +51,7 @@ const home = (more: Partial<Snapshot> = {}) =>
     settings: { file: "/config.toml", fields: [], in_force: [] },
     project: null,
     problems: [],
+    notices: [],
     ...more,
   }) as unknown as Snapshot;
 

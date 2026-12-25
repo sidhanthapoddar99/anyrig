@@ -86,6 +86,9 @@ fn takes(edit: &Edit) -> String {
         Kind::Hours { most } => {
             format!("A whole number from 1 to {most}. Leave it empty for anyrig's default.")
         }
+        Kind::Minutes { least, most } => {
+            format!("A whole number from {least} to {most}. Leave it empty for anyrig's default.")
+        }
         _ => String::new(),
     }
 }

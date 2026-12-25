@@ -59,6 +59,7 @@ const home = (more: Partial<Snapshot>) =>
     project: null,
     computer: { newer: null },
     problems: [],
+    notices: [],
     ...more,
   }) as unknown as Snapshot;
 

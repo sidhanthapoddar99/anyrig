@@ -6,20 +6,22 @@ use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_inventory::{
     standing::Standing,
-    view::{Problem, ServerView, Snapshot},
+    view::{Notice, Problem, ServerView, Snapshot},
 };
 use anyrig_types::{
     cause::Refusal,
+    id::RecordId,
     words::{cost, price, span},
 };
+use anyrig_usage::{Asked, of_servers, view::ServerUse};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    commands::{PROVIDERS, everything},
+    commands::{PROVIDERS, everything, usage},
     filter::Filter,
-    output::{Answer, Output, problems},
+    output::{Answer, Output, notices, problems},
     table::table,
 };
 
@@ -30,6 +32,9 @@ pub(crate) struct Ps {
     /// Also ask the providers for everything on your accounts that can cost money, whoever started it
     #[arg(long, conflicts_with_all = ["labels", "project"])]
     all: bool,
+    /// Also show how busy each one is, as far as anybody looked. Take a look now: anyrig usage --look
+    #[arg(long = "use")]
+    with_use: bool,
 }
 
 /// The open servers.
@@ -46,6 +51,10 @@ pub(crate) struct Listed {
     pub(crate) problems: Vec<Problem>,
     /// With `--all`, what each account holds as its provider says, whoever started it.
     pub(crate) everything: Option<Vec<Holding>>,
+    /// With `--use`, how busy each of the servers is.
+    pub(crate) usage: Option<Vec<ServerUse>>,
+    /// What a person may want to know, although nothing is wrong, such as a server that does nothing.
+    pub(crate) notices: Vec<Notice>,
     /// How many can be read and do not fit what was asked for.
     #[serde(skip)]
     others: usize,
@@ -53,16 +62,29 @@ pub(crate) struct Listed {
 
 pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
     let filter = ps.filter.checked()?;
+    let inventory = super::inventory()?;
+    let snapshot = inventory.read()?;
+    let usage = ps.with_use.then(|| {
+        let all = of_servers(inventory.home(), &snapshot, &Asked::default());
+        all.map(|all| all.servers)
+    });
+    let mut usage = usage.transpose()?;
     let Snapshot {
         read_at,
         mut servers,
         open_servers,
         problems,
+        mut notices,
         ..
-    } = super::inventory()?.read()?;
+    } = snapshot;
     servers.retain(|server| server.open);
     let all = servers.len();
     servers.retain(|server| filter.takes(server));
+    let is_listed = |id: &RecordId| servers.iter().any(|server| server.id == *id);
+    notices.retain(|notice| notice.server.as_ref().is_none_or(is_listed));
+    if let Some(usage) = &mut usage {
+        usage.retain(|one| is_listed(&one.server));
+    }
     let everything = ps.all.then(|| {
         let home = Home::open()?;
         let config = Config::read(&home.config(), PROVIDERS.names)?;
@@ -70,6 +92,8 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
     });
     output.answer(&Listed {
         everything: everything.transpose()?,
+        usage,
+        notices,
         others: all - servers.len(),
         read_at,
         servers,
@@ -124,7 +148,10 @@ impl Answer for Listed {
         if let Some(all) = &self.everything {
             text += &everything::text(all, self.read_at);
         }
-        text + &problems(&self.problems)
+        if let Some(usage) = self.usage.as_ref().filter(|all| !all.is_empty()) {
+            text += &format!("\n{}", usage::list(usage, false));
+        }
+        text + &notices(&self.notices) + &problems(&self.problems)
     }
 }
 

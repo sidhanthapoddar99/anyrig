@@ -8,7 +8,7 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-use super::{Cx, Details, View, project_cell, time_cell};
+use super::{Cx, Details, View, project_cell, time_cell, usage};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, By, Cell, Column, Entry, Item, Table},
@@ -235,9 +235,13 @@ pub(super) fn run_details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         }
     }
     items.push(Item::Fact("Record", run.id.to_string(), Role::Text));
+    let mut blocks = vec![Block::Boxed(Boxed::new("Command", items))];
+    if run.ended_at.is_some() {
+        blocks.extend(usage::of_run(run, cx));
+    }
     Some(Details {
         title: clean(&run.name),
-        blocks: vec![Block::Boxed(Boxed::new("Command", items))],
+        blocks,
     })
 }
 

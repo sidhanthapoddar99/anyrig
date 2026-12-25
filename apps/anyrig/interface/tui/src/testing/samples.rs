@@ -93,6 +93,7 @@ pub(crate) fn empty() -> Snapshot {
         own_servers: Vec::new(),
         settings: settings(&[]),
         problems: Vec::new(),
+        notices: Vec::new(),
     }
 }
 
@@ -110,7 +111,8 @@ pub(crate) fn settings(set: &[(&str, Value, usize)]) -> Settings {
     let default = |key: &str| match key {
         "tui.theme" => json!("auto"),
         "tui.clock" => json!("24-hour"),
-        "tui.mouse" | "update.look" => json!(true),
+        "tui.mouse" | "update.look" | "usage.watch" => json!(true),
+        "usage.idle_minutes" => json!(60),
         "defaults.hours" => json!(4),
         "caps.hours" => json!(24),
         _ => Value::Null,

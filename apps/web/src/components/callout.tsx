@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 import { PageLink } from "@/components/page-link";
 import type { ReactNode } from "react";
-import type { Problem as ProblemData } from "@/lib/api";
+import type { Notice as NoticeData, Problem as ProblemData } from "@/lib/api";
 import type { Tone } from "@/lib/server-state";
 import { TONE_ICON } from "./badge";
 
@@ -49,6 +49,18 @@ export const Problem = ({ problem, here = false }: ProblemProps) => (
     <p>{problem.fix}</p>
     {problem.server && !here && (
       <PageLink to={`/server/${problem.server}`} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
+        See the server
+      </PageLink>
+    )}
+  </Callout>
+);
+
+/** What is worth a word although nothing is wrong. It never calls for haste, so it stands below the problems. */
+export const Notice = ({ notice }: { notice: NoticeData }) => (
+  <Callout tone="warn" title={notice.message}>
+    <p>{notice.fix}</p>
+    {notice.server && (
+      <PageLink to={`/server/${notice.server}`} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
         See the server
       </PageLink>
     )}

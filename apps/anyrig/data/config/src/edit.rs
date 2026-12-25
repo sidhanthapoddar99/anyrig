@@ -205,6 +205,12 @@ fn item(field: &Field, new: &Value) -> Result<Option<toml_edit::Value>, Refusal>
             Some(hours) if (1..=i64::from(most)).contains(&hours) => hours.into(),
             _ => return refused(&format!("1 to {most} hours")),
         },
+        (Kind::Minutes { least, most }, Value::Number(minutes)) => match minutes.as_i64() {
+            Some(minutes) if (i64::from(least)..=i64::from(most)).contains(&minutes) => {
+                minutes.into()
+            }
+            _ => return refused(&format!("{least} to {most} minutes")),
+        },
         // Kept as text unless it is a whole number, because a decimal number in the file may lose a digit.
         (Kind::Dollars, Value::String(_) | Value::Number(_)) => {
             let text = new
@@ -222,6 +228,9 @@ fn item(field: &Field, new: &Value) -> Result<Option<toml_edit::Value>, Refusal>
         (Kind::Switch, _) => return refused("true or false"),
         (Kind::Account, _) => return refused("the name of an account"),
         (Kind::Hours { most }, _) => return refused(&format!("1 to {most} hours")),
+        (Kind::Minutes { least, most }, _) => {
+            return refused(&format!("{least} to {most} minutes"));
+        }
         (Kind::Dollars, _) => return refused("an amount of US dollars, such as 20 or 0.35"),
     }))
 }

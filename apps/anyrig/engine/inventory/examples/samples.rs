@@ -17,6 +17,9 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp};
 
+#[path = "samples/looks.rs"]
+mod looks;
+
 const CONFIG: &str = r#"# A sample home. Nothing in it is real.
 [defaults]
 account = "main"
@@ -304,7 +307,13 @@ impl Samples<'_> {
             ended_at: Some(at(times.started + 3)),
         };
         put(times.started + 2, name, Body::Copy(copied))?;
-        let ended = times.gone.is_some() || times.state == ServerState::Ending;
+        // The work on the open Vast.ai one ended hours ago, so that the screens have an idle server to show.
+        let left_alone = machine == 5 && times.gone.is_none();
+        let until = if left_alone { -130 } else { until };
+        if times.gone.is_none() {
+            looks::add(self.write, (&id, machine), (now, times.started, until))?;
+        }
+        let ended = times.gone.is_some() || left_alone || times.state == ServerState::Ending;
         let run = Run {
             server: id,
             command: command.iter().map(|word| (*word).to_owned()).collect(),

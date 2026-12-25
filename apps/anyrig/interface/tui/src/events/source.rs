@@ -12,6 +12,7 @@ use std::{
 use anyrig_actions::jobs::{Job, Jobs, Search};
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_types::cause::Refusal;
+use anyrig_usage as usage;
 use serde_json::Value;
 
 use super::threads::{Mail, start};
@@ -47,7 +48,7 @@ impl Source for Own {
     }
 
     fn ask(&self, ask: Ask) -> Answer {
-        ask_of(&self.jobs, ask)
+        ask_of(&self.inventory, &self.jobs, ask)
     }
 
     fn jobs(&self) -> Vec<Job> {
@@ -55,7 +56,7 @@ impl Source for Own {
     }
 }
 
-pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
+pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
     match ask {
         Ask::QuoteStart(form) => Answer::Quote(jobs.quote_start(&form).map(Quote::from)),
         Ask::Offers(search) => Answer::Offers(jobs.offers(&search)),
@@ -76,6 +77,16 @@ pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Types => Answer::Types(jobs.types(&Search::default())),
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::Everything => Answer::Everything(jobs.everything()),
+        Ask::Usage { now } => {
+            let asked = usage::Asked::default();
+            Answer::Usage(usage::ask::servers(
+                jobs.providers(),
+                inventory,
+                &asked,
+                now,
+            ))
+        }
+        Ask::Runs => Answer::Runs(usage::ask::runs(inventory.home())),
     }
 }
 

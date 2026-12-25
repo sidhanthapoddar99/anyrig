@@ -49,7 +49,7 @@ fn row(setting: &SettingView, theme: Theme) -> Item {
             Span::styled(words, theme.style(Role::Accent)),
             Span::styled(" ›", theme.style(Role::Dim)),
         ]),
-        Kind::Hours { .. } | Kind::Dollars | Kind::Account => {
+        Kind::Hours { .. } | Kind::Minutes { .. } | Kind::Dollars | Kind::Account => {
             Line::styled(words, theme.style(Role::Accent))
         }
     };
@@ -75,6 +75,7 @@ pub(crate) fn words(kind: Kind, value: &Value) -> String {
             Some(1) => "1 hour".to_owned(),
             _ => format!("{hours} hours"),
         },
+        (Kind::Minutes { .. }, Value::Number(minutes)) => format!("{minutes} minutes"),
         (_, Value::Null) => "none".to_owned(),
         (_, Value::String(text)) => clean(text),
         (_, value) => value.to_string(),

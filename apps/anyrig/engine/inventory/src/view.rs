@@ -43,6 +43,22 @@ pub struct Snapshot {
     pub project: Option<Project>,
     /// What needs a person. Empty when all is well.
     pub problems: Vec<Problem>,
+    /// What a person may want to know, although nothing is wrong.
+    pub notices: Vec<Notice>,
+}
+
+/// Something that is worth a word, and what a person can do about it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Notice {
+    /// The same for as long as it is about the same thing, so that nobody is told twice.
+    pub id: String,
+    pub message: String,
+    /// What to do about it.
+    pub fix: String,
+    /// The server it is about, when it is one of `servers`.
+    pub server: Option<RecordId>,
+    #[schemars(with = "String")]
+    pub since: Timestamp,
 }
 
 /// Something that needs a person, and what to do about it.

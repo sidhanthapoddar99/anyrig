@@ -18,6 +18,7 @@ import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
 import { ThisComputer } from "@/modules/this-computer";
 import { Types } from "@/modules/types";
+import { Use } from "@/modules/use";
 
 export const READY: Record<string, ComponentType<PageProps>> = {
   "overview/now": Overview,
@@ -25,6 +26,7 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/past": PastServersPage,
   "servers/start": Start,
   "servers/all": OnTheAccounts,
+  "servers/use": Use,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "spending/cost": Cost,

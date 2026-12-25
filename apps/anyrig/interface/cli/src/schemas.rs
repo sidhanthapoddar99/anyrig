@@ -25,6 +25,7 @@ use anyrig_types::{
     money::Usd,
     server::Capacity,
 };
+use anyrig_usage::view::{RunReport, ServersUse};
 use schemars::{Schema, schema_for};
 use serde::Serialize;
 use serde_json::json;
@@ -45,7 +46,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 29] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -60,6 +61,8 @@ fn the_schema_files_match_the_answers() {
         ("types", schema_for!(Envelope<Listing>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
+        ("usage", schema_for!(Envelope<ServersUse>)),
+        ("run-use", schema_for!(Envelope<RunReport>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
         ("update", schema_for!(Envelope<Updated>)),

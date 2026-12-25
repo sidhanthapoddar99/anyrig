@@ -26,3 +26,9 @@ test("asks before a cap is raised or removed, and for nothing else", () => {
   expect(loosens(hours("caps.hours", 8), 24)).toBe(true);
   expect(loosens(hours("defaults.hours", 4), 24)).toBe(false);
 });
+
+test("holds minutes to the least and the most that the service takes", () => {
+  const minutes = { key: "usage.idle_minutes", is: "minutes", least: 15, most: 1440, value: 60 } as Field;
+  expect(readEntry(minutes, "90")).toEqual({ ok: true, send: 90, amount: 90 });
+  for (const wrong of ["", "14", "1441", "1.5"]) expect(readEntry(minutes, wrong).ok, wrong).toBe(false);
+});

@@ -16,6 +16,7 @@ import { useProviderTitle, useSnapshot } from "@/lib/hooks/use-snapshot";
 import { money, price } from "@/lib/money";
 import { endOf, serverSays } from "@/lib/server-state";
 import { useNow } from "@/lib/stores/clock";
+import { UseOfServer } from "./components/use";
 
 const NOT_KNOWN = "not known";
 
@@ -45,6 +46,7 @@ export function ServerPage({ id }: { id: string }) {
       <Part title="End and cost">
         <EndAndCost server={server} />
       </Part>
+      <UseOfServer id={server.id} open={server.open} />
       <Part title="Machine">
         <Machine server={server} />
       </Part>

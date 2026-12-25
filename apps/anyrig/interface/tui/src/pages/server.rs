@@ -6,7 +6,7 @@ use anyrig_types::{
     words::{self, clean},
 };
 
-use super::{Cx, Details, runs, sum};
+use super::{Cx, Details, runs, sum, usage};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, Item},
@@ -40,13 +40,13 @@ pub(super) fn account(server: &ServerView) -> String {
 pub(super) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
     let mut servers = cx.snapshot.servers.iter();
     let server = servers.find(|server| server.id.as_str() == id)?;
-    let blocks = vec![
-        state(server, cx),
-        money(server, cx),
+    let mut blocks = vec![state(server, cx), money(server, cx)];
+    blocks.extend(usage::of_server(id, cx));
+    blocks.extend([
         machine(server),
         Block::Table(runs::commands_of(id, cx)),
         Block::Table(runs::copies_of(id, cx)),
-    ];
+    ]);
     Some(Details {
         title: clean(&server.name),
         blocks,

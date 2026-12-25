@@ -24,6 +24,7 @@ pub(crate) const SERVERS: Section = Section {
             "On the accounts",
             "What costs money there, whoever started it?",
         ),
+        ready("use", "Use", "Which servers do nothing?"),
         Page {
             id: "groups",
             title: "Groups",
