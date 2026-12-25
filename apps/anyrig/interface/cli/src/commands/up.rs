@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyrig_actions::{
     given,
-    start::{Rental, STOPPING, cut_off, size},
+    start::{STOPPING, cut_off, size},
 };
 use anyrig_lifecycle::Stop;
 use anyrig_types::cause::Refusal;
@@ -56,9 +56,7 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         let told = stop.clone();
         signals::watch(output, move || interrupted(&told, output))?;
         let started = renting.start(&agreed, &stop, output).await?;
-        let (account, engine) = (&renting.account, &renting.engine);
-        let rental = Rental::done(started.started, size, account, agreed.settled, engine)?;
-        output.answer(&rental.fell_back(started.fell_back))
+        output.answer(&renting.done(started, agreed)?)
     })
 }
 

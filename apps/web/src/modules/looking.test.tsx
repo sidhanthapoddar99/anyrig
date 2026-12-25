@@ -81,17 +81,24 @@ const type = (server_type: string, more: Partial<Listing["types"][number]>) => (
   server_type,
   capacity: "on-demand" as const,
   price_per_hour: 1,
+  now_per_hour: null,
   price: "$0.10/h",
   specs: { cpus: 2, memory_mib: 4096, gpus: null, arch: null },
   has: { cpus: "2", memory: "4 GiB", gpus: "not known", arch: "not known", all: "2 CPUs, 4 GiB" },
+  traffic_out_per_gib: null,
+  until: null,
+  host: null,
+  after_end_per_hour: null,
+  distance_km: null,
+  old: null,
   ...more,
 });
 const lapsed = { cause: "login-expired", message: "The login has expired", fix: "Log in again" };
 const listing = {
   types: [type("t3.a", {}), type("t3.b", { capacity: "spot", price: "$0.03/h" })],
   asked: [
-    { account: "main", provider: "aws", region: "us-west-2", types: 2, as_of: null, age: "3h 10m", problem: null },
-    { account: "lab", provider: "aws", region: null, types: 0, as_of: null, age: null, problem: lapsed },
+    { account: "main", provider: "aws", region: "us-west-2", types: 2, as_of: null, age: "3h 10m", is_fresh: true, problem: null },
+    { account: "lab", provider: "aws", region: null, types: 0, as_of: null, age: null, is_fresh: false, problem: lapsed },
   ],
 };
 
@@ -280,7 +287,7 @@ test("a start sends back the project file that its quote named", async () => {
   const sent = vi.fn(async (_: string, { body }: { body: string }) => new Response(body));
   vi.stubGlobal("fetch", sent);
   vi.stubGlobal("localStorage", { getItem: () => "a token" });
-  await start("k", EMPTY, { most: 7, project: loom }).catch(() => undefined);
+  await start("k", EMPTY, { most: 7, project: loom, form: null }).catch(() => undefined);
   const [, request] = sent.mock.calls[0] ?? [];
   expect(JSON.parse(request?.body ?? "null")).toEqual({ key: "k", form: EMPTY, most: 7, project: loom });
 });

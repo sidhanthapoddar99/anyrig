@@ -15,6 +15,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     kept::{SAVES, Size, UseFor},
+    money::Usd,
     record::Record,
     words::clean,
 };
@@ -96,7 +97,7 @@ impl Keeping<'_> {
             let before = after.clone();
             after.coming = after.coming.saturating_sub(had).saturating_add(adds);
             let bytes = after.counts_as();
-            self.room_for_more(&records, &before, &record)?;
+            self.room_for_more(&records, &before, &record, Usd::ZERO)?;
             if job.is_some() {
                 write.put_size(bucket, Size { at, bytes })?;
             }

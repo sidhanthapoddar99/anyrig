@@ -138,6 +138,7 @@ impl Jobs<'_> {
         job.clock_off = (off.abs() > CLOCK_OFF).then_some(off);
         job.seen_at = Some(self.now());
         apply(job, seen, look.clock);
+        self.count_what_it_says(job, record, &seen.saves)?;
         self.keep(job)?;
         steps::reached("job.seen");
         Ok(())
@@ -219,6 +220,7 @@ impl Jobs<'_> {
             steps::reached("job.saves-deleted");
         }
         self.no_more_saves(job).await?;
+        self.count_the_last(job)?;
         job.finished_at = Some(self.now());
         self.keep(job)
     }

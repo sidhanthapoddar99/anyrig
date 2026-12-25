@@ -175,6 +175,8 @@ impl Cloud {
             most_servers: self
                 .market
                 .and_then(|market| market.sells_once.then_some(1)),
+            least: self.beside.map(|(least, _)| least),
+            traffic_out_per_gib: self.beside.map(|(_, traffic)| traffic),
             ..More::default()
         }
     }

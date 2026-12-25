@@ -7,7 +7,9 @@ mod images;
 mod killed;
 mod money;
 mod rules;
+mod starts;
 mod still;
+mod traffic;
 
 use std::{fs, io::Read, path::PathBuf};
 

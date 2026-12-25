@@ -4,14 +4,15 @@ use std::time::Duration;
 
 use anyrig_lifecycle::Lifecycle;
 use anyrig_provider_contract::Reservation;
+use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
     server::{Capacity, Server},
 };
 use jiff::Timestamp;
 
-use super::{Cover, Covered, covers, of};
-use crate::{beforehand::asked_for, whose::Place};
+use super::{Cover, Covered, Told, covers, of};
+use crate::{beforehand::asked_for, share::Heard, whose::Place};
 
 /// How long a start waits for it. Without an answer it only knows less.
 const FOR_A_START: Duration = Duration::from_secs(15);
@@ -42,19 +43,28 @@ impl Paid {
         let Ok(Some(heard)) = of(place, FOR_A_START) else {
             return Ok(None);
         };
+        Self::heard(life.store, place, heard).map(Some)
+    }
+
+    /// What this answer comes to, together with what this computer started since.
+    pub(crate) fn heard(
+        store: &Store,
+        place: &Place<'_>,
+        heard: Heard<Told>,
+    ) -> Result<Self, Refusal> {
         let at = heard.answer.at;
         // One that was asked for before the provider answered may have been made after it.
-        let started = asked_for(life, place, |record, server| {
+        let started = asked_for(store, place, |record, server| {
             server.capacity == Capacity::OnDemand
                 && (record.created_at > at || server.started_at.is_none_or(|since| since > at))
         })?;
-        Ok(Some(Self {
+        Ok(Self {
             told: heard.answer.reservations,
             started,
             region: place.region.to_owned(),
-            now: life.clock.now(),
+            now: place.clock.now(),
             old: heard.old,
-        }))
+        })
     }
 
     /// Whether so many servers of this type would get some of it, and of which one.

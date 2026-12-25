@@ -54,3 +54,37 @@ fn the_same_key_gives_the_same_server_whichever_kind_it_became() {
     assert_eq!(second["capacity"], "on-demand");
     assert_eq!(cloud.left().len(), 1);
 }
+
+/// A choice compares Spot at its price now and sets money aside at the one on demand. The person reads both before they
+/// agree, and hears of it when none is left at the start.
+#[test]
+fn a_choice_with_any_takes_spot_says_both_prices_and_falls_back_when_none_is_left() {
+    let alone = Alone::new();
+    let need = [
+        "up",
+        "--need",
+        "cpus=2,mem=1G",
+        "--account",
+        "any",
+        "--capacity",
+        "any",
+    ];
+    let said = alone.computer.run(&[&need[..], &["--dry-run"]].concat());
+    let said = text(&said.stdout).split_whitespace();
+    let said = said.collect::<Vec<_>>().join(" ");
+    for part in [
+        "As Spot an hour costs $0.12/h now, and it can rise to $0.36/h, the price on demand. So $1.44 is set aside",
+        "the same one on demand takes its place",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let start = [&need[..], &["--yes", "--json"]].concat();
+    let started = alone.computer.result_of(&start);
+    assert_eq!(started["capacity"], "spot", "{started}");
+    assert_eq!(started["most_it_can_cost"], 4 * 360_000);
+    alone.computer.cloud().run_out_of_spot(false);
+    let started = alone.computer.result_of(&start);
+    assert_eq!(started["capacity"], "on-demand", "{started}");
+    assert_ne!(started["spot"]["why_not"], Value::Null, "{started}");
+    assert_eq!(alone.computer.cloud().left().len(), 2);
+}

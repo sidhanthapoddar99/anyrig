@@ -46,12 +46,12 @@
   "fields": [
     {
       "field": "account",
-      "help": "The account that pays.",
+      "help": "The account that pays. The word any lets anyrig choose among all.",
       "title": "Account"
     },
     {
       "field": "server_type",
-      "help": "The provider's own word for the machine, such as t3.small.",
+      "help": "The provider's own word for the machine, such as t3.small, or what it needs, such as cpus=8,mem=32G.",
       "title": "Type"
     },
     {
@@ -80,6 +80,11 @@
       "title": "Time"
     },
     {
+      "field": "traffic_out",
+      "help": "How much each server sends to the internet, such as 100G. All of its price is set aside from the start.",
+      "title": "Traffic out"
+    },
+    {
       "field": "name",
       "help": "A word to find it by. Empty makes one up from the type.",
       "title": "Name"
@@ -103,6 +108,20 @@
       "field": "max_usd",
       "help": "Refuse the start when it could cost more dollars than this until its end.",
       "title": "Most to pay"
+    }
+  ],
+  "hows": [
+    {
+      "is": "on-demand",
+      "word": "on demand"
+    },
+    {
+      "is": "spot",
+      "word": "spot"
+    },
+    {
+      "is": "any",
+      "word": "whichever is cheaper"
     }
   ],
   "need": "cpus=8,mem=32G",

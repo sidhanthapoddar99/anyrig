@@ -5,10 +5,11 @@ use std::{collections::BTreeMap, path::PathBuf};
 use anyrig_access::{Errand, Found, Listing};
 use anyrig_base::steps;
 use anyrig_provider_contract::{Content, FailureKind, Link, Object, Way};
-use anyrig_store::{BucketCopy, KnownFile, Pieces};
+use anyrig_store::{BucketCopy, KnownFile, Pieces, Sent};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    money::Usd,
     words::count,
 };
 
@@ -88,14 +89,26 @@ impl Keeping<'_> {
         let sizes = items.iter().map(|one| one.found.bytes);
         let (files, bytes) = (items.len() as u64, sizes.fold(0, u64::saturating_add));
         // What is replaced can stay beside the new one for a while, so nothing is taken off for it.
-        self.set_aside(copy, bytes)?;
+        let traffic = &copying.traffic;
+        let mut sent = Sent {
+            // A server may have to read all of it back.
+            bucket: match copying.server {
+                Some(_) => traffic.from_bucket.costs(bytes),
+                None => Usd::ZERO,
+            },
+            server: traffic.from_server.costs(bytes),
+        };
+        self.set_aside(copy, bytes, sent)?;
         steps::reached("keep.copy-counted");
-        self.send_items(copying, bucket, &copy.id, items).await?;
+        let back = self.send_items(copying, bucket, &copy.id, items).await?;
+        sent.bucket = traffic.from_bucket.costs(back);
         Ok(Done {
             files,
             bytes,
             same,
             left_out: listing.secrets,
+            sent,
+            hides: traffic.from_server.hides(bytes) || traffic.from_bucket.hides(back),
         })
     }
 
@@ -122,14 +135,15 @@ impl Keeping<'_> {
             .collect()
     }
 
+    /// Gives how many bytes the other side had to read back.
     async fn send_items(
         &self,
         copying: &Copying<'_>,
         bucket: &str,
         copy: &RecordId,
         items: Vec<Item>,
-    ) -> Result<(), Refusal> {
-        let (mut files, mut bytes) = (0, 0);
+    ) -> Result<u64, Refusal> {
+        let (mut files, mut bytes, mut back) = (0, 0, 0);
         let (large, small): (Vec<_>, Vec<_>) =
             items.into_iter().partition(|one| one.found.bytes > PIECE);
         for run in runs(small, |one| one.found.bytes) {
@@ -143,7 +157,7 @@ impl Keeping<'_> {
                 copying.carrier.run(&errands).await?;
                 self.check(copying, bucket, &run, are_held).await
             };
-            copying.unless_stopped(ARRIVED, work).await?;
+            back += copying.unless_stopped(ARRIVED, work).await?;
             files += run.len() as u64;
             bytes += run.iter().map(|one| one.found.bytes).sum::<u64>();
             (copying.tell)(files, bytes);
@@ -154,10 +168,10 @@ impl Keeping<'_> {
             files += 1;
             bytes += item.found.bytes;
             let check = self.check(copying, bucket, std::slice::from_ref(&item), is_held);
-            copying.unless_stopped(ARRIVED, check).await?;
+            back += copying.unless_stopped(ARRIVED, check).await?;
             (copying.tell)(files, bytes);
         }
-        Ok(())
+        Ok(back)
     }
 
     /// An address to put one file behind, or one piece of it. It takes only what the other side said it has, where the
@@ -290,14 +304,15 @@ impl Keeping<'_> {
     }
 
     /// Looks whether each file arrived whole and was not changed on its way, and remembers what is in it. What a
-    /// server sent to a plain address can be something else than it had said, so then it is read back once.
+    /// server sent to a plain address can be something else than it had said, so then it is read back once. It gives
+    /// how many bytes that were.
     async fn check(
         &self,
         copying: &Copying<'_>,
         bucket: &str,
         items: &[Item],
         are_held: bool,
-    ) -> Result<(), Refusal> {
+    ) -> Result<u64, Refusal> {
         let by = copying.server.clone().filter(|_| !are_held);
         let mut arrived = Vec::new();
         for item in items {
@@ -323,8 +338,10 @@ impl Keeping<'_> {
             arrived.push(object);
         }
         // After the list, so that a file that is put there in between has another time than the one written down.
+        let mut back = 0;
         if by.is_some() {
             self.read_back(copying, bucket, items).await?;
+            back = items.iter().map(|one| one.found.bytes).sum();
         }
         for (item, object) in items.iter().zip(arrived) {
             let Some(changed_at) = object.changed_at else {
@@ -340,7 +357,7 @@ impl Keeping<'_> {
             self.store
                 .write(|write| write.put_file(&copying.bucket.id, &file))?;
         }
-        Ok(())
+        Ok(back)
     }
 
     /// Has the other side read these files out of the bucket again and compares their hashes with what it had said.

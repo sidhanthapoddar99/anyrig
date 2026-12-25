@@ -1,7 +1,10 @@
 //! The form of a new server: what is typed, and the price that belongs to it.
 
-use anyrig_actions::form::{Field, Form, Wrong};
-use anyrig_types::{cause::Refusal, server::Capacity};
+use anyrig_actions::{
+    form::{Field, Form, Wrong},
+    start::How,
+};
+use anyrig_types::cause::Refusal;
 use jiff::{SignedDuration, Timestamp};
 
 use super::{Ask, Quote};
@@ -39,11 +42,8 @@ impl Filling {
         }
     }
 
-    pub(crate) const fn capacity(&self) -> Capacity {
-        match self.form.capacity {
-            Some(capacity) => capacity,
-            None => Capacity::OnDemand,
-        }
+    pub(crate) fn how(&self) -> How {
+        self.form.capacity.unwrap_or_default()
     }
 
     /// Without a type there is nothing to ask a price for.

@@ -4,7 +4,7 @@ use anyrig_base::{
     proof::{Found, Made, Proof, unreadable},
     steps,
 };
-use anyrig_caps::{cost_of, sum};
+use anyrig_caps::{cost_of, cost_so_far, sum};
 use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
@@ -12,7 +12,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, CopyOutcome, Record},
-    server::{EndedHow, LATE, Server, ServerState},
+    server::{EndedHow, LATE, SavesCost, Server, ServerState},
 };
 use jiff::Timestamp;
 
@@ -379,11 +379,16 @@ impl Lifecycle<'_> {
         spent: Option<Usd>,
     ) -> Result<(), Refusal> {
         let now = self.clock.now();
+        // A copy may have begun since the record was read.
+        let copied = self.store.copied(&record.id)?;
         let server = server_mut(record)?;
+        // What the saves of its jobs cost stays apart, because only a later look at them tells it.
+        let never_had_a_job = server.job.is_some();
+        (server.beside.copied, server.beside.saves) = (copied, SavesCost::default());
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
             (None, Some(started_at)) => {
-                let ran = cost_of(server.hour_so_far(), started_at, gone_at)?;
+                let ran = cost_so_far(server, started_at, gone_at)?;
                 // What stayed of it has billed on until this moment.
                 let stayed = server.after_end_per_hour.filter(|_| now > gone_at);
                 let stayed = stayed.map(|hour| cost_of(hour, gone_at, now)).transpose()?;
@@ -399,6 +404,9 @@ impl Lifecycle<'_> {
         self.forget_job(record);
         self.store.write(|write| {
             write.put(record)?;
+            if never_had_a_job {
+                write.forget_saves_sent(&record.id)?;
+            }
             let open = write.list(true)?.sound;
             for mut work in open.iter().cloned() {
                 let ended_at = Some(gone_at.max(work.created_at));

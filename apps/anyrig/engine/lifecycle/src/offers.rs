@@ -18,6 +18,31 @@ pub async fn offers(
     Ok(offers)
 }
 
+/// The same with a disk of at least so many GiB, which a start from an image may need.
+pub async fn offers_with_disk(
+    provider: &dyn Provider,
+    region: &str,
+    gib: u32,
+    config: &Config,
+) -> Result<Vec<Offer>, Failure> {
+    let mut offers = provider.offers_with_disk(region, gib).await?;
+    at_own_rates(&mut offers, config);
+    Ok(offers)
+}
+
+/// What this one type costs this person now, at the provider itself. A start and its quote go by nothing else.
+pub(crate) async fn offers_of(
+    provider: &dyn Provider,
+    region: &str,
+    server_type: &str,
+    disk_gib: Option<u32>,
+    config: &Config,
+) -> Result<Vec<Offer>, Failure> {
+    let mut offers = provider.offers_of(region, server_type, disk_gib).await?;
+    at_own_rates(&mut offers, config);
+    Ok(offers)
+}
+
 /// Where the account pays in units and the person has said what one is worth to them, the dollars of an hour go by
 /// that rate. Every list, every quote and every start comes through here, so that no screen shows another price than
 /// the one that a start sets aside.

@@ -107,8 +107,8 @@ impl GoogleCloud {
         let Some(usual) = prices.usual_disk(kind) else {
             return Err(vec![prices.no_price(&kind.name)]);
         };
-        let wished = order.wishes.disk_gib.map_or(usual, u64::from);
-        let disk = wished.max(source.least_gib);
+        let wished = order.wishes.disk_gib.map_or(0, u64::from);
+        let disk = wished.max(usual).max(source.least_gib);
         let project = self.caller.login.project().await.map_err(|no| vec![no])?;
         let mut missing = room(project, &place, &whole, (kind, order.capacity), disk);
         missing.extend(self.is_agreed(order, &prices, (kind, usual, disk)).err());

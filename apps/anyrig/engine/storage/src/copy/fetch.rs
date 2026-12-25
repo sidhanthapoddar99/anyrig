@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use anyrig_access::{Errand, Moved, may_be_copied};
 use anyrig_base::steps;
 use anyrig_provider_contract::{Object, Way};
+use anyrig_store::{BucketCopy, Sent};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    money::Usd,
 };
 
 use super::{
@@ -28,16 +30,26 @@ impl Keeping<'_> {
         &self,
         copying: &Copying<'_>,
         bucket: &str,
-        id: &RecordId,
+        copy: &mut BucketCopy,
     ) -> Result<Done, Refusal> {
         let (items, left_out, is_one) = self.wanted(copying, bucket).await?;
         let to = copying.carrier.place(&copying.path).await?;
         // It gets its name only when all of it is here, so nobody takes a half copy for a whole one.
-        let beside = beside(&to, id)?;
+        let beside = beside(&to, &copy.id)?;
         let (files, bytes) = (
             items.len() as u64,
-            items.iter().map(|one| one.object.bytes).sum(),
+            // A sum that begins at 0 again would pass every cap.
+            (items.iter().map(|one| one.object.bytes)).fold(0, u64::saturating_add),
         );
+        let leaves = copying.traffic.from_bucket;
+        let sent = Sent {
+            bucket: leaves.costs(bytes),
+            server: Usd::ZERO,
+        };
+        if sent != Sent::default() {
+            self.set_aside(copy, 0, sent)?;
+            steps::reached("keep.fetch-counted");
+        }
         let work = self.fetch_items(copying, bucket, items, &beside);
         let fetched = tokio::select! {
             fetched = work => fetched,
@@ -79,6 +91,8 @@ impl Keeping<'_> {
             bytes,
             same: 0,
             left_out,
+            sent,
+            hides: leaves.hides(bytes),
         })
     }
 

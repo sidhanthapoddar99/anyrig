@@ -71,6 +71,8 @@ pub struct KeptMoney<'a> {
     pub per_month: Usd,
     pub(crate) ahead: Ahead,
     sizes: &'a [Size],
+    /// What the traffic of its copies cost, and when.
+    sent: &'a [(Timestamp, Usd)],
     now: Timestamp,
 }
 
@@ -146,7 +148,7 @@ fn month_end(now: Timestamp, zone: &TimeZone) -> Result<Timestamp, Refusal> {
 impl<'a> KeptMoney<'a> {
     pub(crate) fn of(
         record: &'a Record,
-        sizes: &'a [Size],
+        (sizes, sent): (&'a [Size], &'a [(Timestamp, Usd)]),
         config: &'a Config,
         now: Timestamp,
         zone: &TimeZone,
@@ -169,6 +171,7 @@ impl<'a> KeptMoney<'a> {
             },
             ahead: ahead_of(kept, now, zone)?,
             sizes,
+            sent,
             now,
         };
         money.cost = money.before(now)?;
@@ -207,7 +210,10 @@ impl<'a> KeptMoney<'a> {
         }
         let last = now_is.unwrap_or_else(|| self.kept.counts_as());
         all += weight(last, end.duration_since(from).max(SignedDuration::ZERO));
-        priced(self.kept.per_gib_month, all)
+        let sent = self.sent.iter().filter(|(at, _)| *at <= moment);
+        sent.map(|(_, cost)| *cost)
+            .try_fold(priced(self.kept.per_gib_month, all)?, Usd::checked_add)
+            .ok_or_else(too_large)
     }
 
     pub fn between(&self, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {

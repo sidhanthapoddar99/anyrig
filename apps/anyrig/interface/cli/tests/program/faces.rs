@@ -113,6 +113,8 @@ fn asks_to_start(computer: &Computer) -> Pty {
         words("t3.small"),
         DOWN.repeat(5),
         words("2h"),
+        // Past what it sends to the internet.
+        DOWN.to_owned(),
         words("demo"),
         words("weave"),
         words("run=7"),

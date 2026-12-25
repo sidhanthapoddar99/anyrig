@@ -7,12 +7,16 @@ use anyrig_types::{
     cause::Refusal,
     id::RecordId,
     kept::Size,
+    money::Usd,
     record::{Body, Record},
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
+use self::out::{Out, copied};
 use crate::{Change, Records, Row, Store, failed};
+
+mod out;
 
 impl Change<'_> {
     /// Remembers how large it was at that moment.
@@ -56,24 +60,39 @@ fn add_coming(record: &mut Record, coming: &BTreeMap<String, u64>) {
     }
 }
 
-/// One record with what its copies can still add.
-pub(crate) fn with_coming(
+/// More than any cap, for a sum that cannot be counted.
+const MOST: Usd = Usd::from_micros(u64::MAX);
+
+/// The table holds none below 0.
+fn usd(micros: i64) -> Usd {
+    u64::try_from(micros).map_or(MOST, Usd::from_micros)
+}
+
+/// One record with what its copies can still add, or have cost it.
+pub(crate) fn with_copies(
     connection: &Connection,
     mut row: Option<Row>,
 ) -> Result<Option<Row>, Refusal> {
-    if let Some(Row::Sound(record)) = &mut row
-        && record.kept().is_some()
-    {
-        add_coming(record, &coming(connection)?);
+    if let Some(Row::Sound(record)) = &mut row {
+        match record.body {
+            Body::Kept(_) => add_coming(record, &coming(connection)?),
+            Body::Server(_) => Out::read(connection)?.add_to(record),
+            _ => {}
+        }
     }
     Ok(row)
 }
 
-/// Puts the sizes beside the records that they belong to, and into each bucket what is coming.
+/// Puts the sizes and the traffic beside the records that they belong to, into each bucket what is coming, and into
+/// each server what its copies have cost.
 pub(crate) fn with_sizes(
     connection: &Connection,
     mut records: Records,
 ) -> Result<Records, Refusal> {
+    let out = Out::read(connection)?;
+    for record in &mut records.sound {
+        out.add_to(record);
+    }
     if records.sound.iter().all(|record| record.kept().is_none()) {
         return Ok(records);
     }
@@ -99,7 +118,28 @@ pub(crate) fn with_sizes(
             records.sizes.entry(id).or_default().push(size);
         }
     }
+    sent(connection, &mut records)?;
     Ok(records)
+}
+
+/// Puts beside each bucket what the traffic of its copies cost, and when.
+fn sent(connection: &Connection, records: &mut Records) -> Result<(), Refusal> {
+    let read = || -> rusqlite::Result<Vec<(String, i64, i64)>> {
+        let mut query = connection.prepare(
+            "SELECT bucket, started_at, bucket_sent FROM kept_copies WHERE bucket_sent > 0 ORDER BY started_at",
+        )?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        rows.collect()
+    };
+    for (bucket, at, micros) in read().map_err(|e| failed("could not be read", &e))? {
+        let wrong = || Refusal::internal(format!("A copy of {bucket} cannot be read"));
+        let at = Timestamp::from_millisecond(at).map_err(|_| wrong())?;
+        let id: RecordId = bucket.parse().map_err(|_| wrong())?;
+        if records.know(&id) {
+            records.sent.entry(id).or_default().push((at, usd(micros)));
+        }
+    }
+    Ok(())
 }
 
 /// A file that this computer put into a bucket, as the provider listed it right after.
@@ -123,6 +163,15 @@ impl KnownFile {
     }
 }
 
+/// What the traffic of a copy costs each side. Nothing where it is free, and also where nobody knows its price.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    /// What left the bucket, which the bucket's account pays.
+    pub bucket: Usd,
+    /// What left the server, which the server's account pays.
+    pub server: Usd,
+}
+
 /// One copy to or from a bucket.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BucketCopy {
@@ -136,6 +185,8 @@ pub struct BucketCopy {
     pub bytes: Option<u64>,
     /// What it can add to the bucket. It counts there until the copy has ended.
     pub adds: u64,
+    /// What its traffic costs at most. It counts from the beginning, whatever became of the copy.
+    pub sent: Sent,
     /// Whether all of it arrived. Nothing while nobody has seen how it ended.
     pub is_whole: Option<bool>,
     pub started_at: Timestamp,
@@ -257,11 +308,12 @@ impl Change<'_> {
         self.transaction
             .execute(
                 "INSERT INTO kept_copies (id, bucket, server, source, target, files, bytes, adds, outcome,
-                                          started_at, ended_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                                          started_at, ended_at, bucket_sent, server_sent)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
                  ON CONFLICT (id) DO UPDATE SET
                    files = excluded.files, bytes = excluded.bytes, adds = excluded.adds,
-                   outcome = excluded.outcome, ended_at = excluded.ended_at",
+                   outcome = excluded.outcome, ended_at = excluded.ended_at,
+                   bucket_sent = excluded.bucket_sent, server_sent = excluded.server_sent",
                 params![
                     copy.id.as_str(),
                     copy.bucket.as_str(),
@@ -274,6 +326,8 @@ impl Change<'_> {
                     outcome,
                     copy.started_at.as_millisecond(),
                     copy.ended_at.map(Timestamp::as_millisecond),
+                    number(copy.sent.bucket.micros()),
+                    number(copy.sent.server.micros()),
                 ],
             )
             .map_err(|e| failed("could not keep a copy", &e))?;
@@ -282,6 +336,12 @@ impl Change<'_> {
 }
 
 impl Store {
+    /// What the copies into buckets have cost this server in traffic until now.
+    pub fn copied(&self, server: &RecordId) -> Result<Usd, Refusal> {
+        let its = copied(&self.connection)?;
+        Ok(its.get(server.as_str()).copied().unwrap_or_default())
+    }
+
     /// What this computer knows of the files that it put into this bucket, by their keys.
     pub fn known_files(&self, bucket: &RecordId) -> Result<BTreeMap<String, KnownFile>, Refusal> {
         let read = || -> rusqlite::Result<Vec<Option<KnownFile>>> {
@@ -334,7 +394,8 @@ impl Store {
         };
         let read = || -> rusqlite::Result<Vec<Option<BucketCopy>>> {
             let mut query = self.connection.prepare(&format!(
-                "SELECT id, server, source, target, files, bytes, adds, outcome, started_at, ended_at, bucket
+                "SELECT id, server, source, target, files, bytes, adds, outcome, started_at, ended_at, bucket,
+                        bucket_sent, server_sent
                  FROM kept_copies WHERE {side} {which} ORDER BY started_at DESC, id DESC",
             ))?;
             let rows = query.query_map([its.map(RecordId::as_str)], |row| {
@@ -353,6 +414,10 @@ impl Store {
                     files: size(row.get(4)?),
                     bytes: size(row.get(5)?),
                     adds: u64::try_from(row.get::<_, i64>(6)?).unwrap_or(u64::MAX),
+                    sent: Sent {
+                        bucket: usd(row.get(11)?),
+                        server: usd(row.get(12)?),
+                    },
                     is_whole: outcome.map(|word| word == WHOLE),
                     started_at: time(row.get(8)?),
                     ended_at: row.get::<_, Option<i64>>(9)?.map(time),

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyrig_caps::most_units;
+use anyrig_store::Row;
 use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
@@ -20,6 +21,7 @@ use super::SpotFirst;
 use crate::{
     CapLeft, Engine, Settled,
     beforehand::Beforehand,
+    choose::Chosen,
     engine::View,
     find,
     room::{Line, Say, caps},
@@ -46,6 +48,8 @@ pub struct Rented {
     pub region: String,
     pub server_type: String,
     pub capacity: Capacity,
+    /// The image or snapshot that it starts from, by anyrig's own ID. Nothing for the provider's plain system.
+    pub from: Option<RecordId>,
     /// The most that an hour costs. Money is set aside for this one.
     pub price_per_hour: Usd,
     /// What an hour of a spot server costs right now, where that is less.
@@ -69,6 +73,18 @@ pub struct Rented {
     pub most_it_can_cost: Option<Usd>,
     /// The most it can use until then of the unit that its account pays with, such as `14.4 compute units`.
     pub most_units: Option<String>,
+    /// The least that a start costs, however short it is. It is in the most that it can cost.
+    pub least: Option<Usd>,
+    /// What it is expected to send to the internet, in GiB, as somebody said it.
+    pub traffic_out_gib: Option<u64>,
+    /// What all of that costs. It is in the most that it can cost. Nothing when nobody knows its price.
+    pub traffic_out: Option<Usd>,
+    /// What the saves of its job can cost in traffic until its end. It is in the most that it can cost.
+    pub saves_traffic: Option<Usd>,
+    /// Whether its saves cost traffic at a price that nobody knows. Then no number here holds it.
+    pub saves_unpriced: bool,
+    /// What an hour still costs after its own end, until anyrig deletes it. It is in no other number here.
+    pub after_end_per_hour: Option<Usd>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
     /// What the account's quotas and reservations say about a plan. Empty for a server that is there.
@@ -77,16 +93,19 @@ pub struct Rented {
     pub same_name: Vec<RecordId>,
     /// What earlier programs had left halfway. A plan settles nothing.
     pub settled: Vec<Settled>,
+    /// Why it runs there, when anyrig chose the place. Nothing when a person named everything.
+    pub chosen: Option<Chosen>,
     /// The computer that asked for it.
     pub requester: NodeId,
-    #[serde(skip)]
-    pub(super) after_end_per_hour: Option<Usd>,
     /// Whether it only stands still when its provider takes it back.
     #[serde(skip)]
     pub(super) stands_still: bool,
     /// Whether its owner is a stranger. A person hears that before they agree.
     #[serde(skip)]
     pub(super) is_strangers: bool,
+    /// The same in words, such as `image tools`.
+    #[serde(skip)]
+    pub(super) starts_from: Option<String>,
     #[serde(skip)]
     pub(super) view: View,
 }
@@ -114,6 +133,12 @@ const LINKED: &str = "a small program on it ends it, and all that is on it is lo
 const COUNTS: &str =
     "one on demand under your caps, also after it is gone, until its real cost is known";
 
+/// The reason for its place, when anyrig chose it.
+pub(super) fn why_there(chosen: Option<&Chosen>) -> Vec<Line> {
+    let its = chosen.map(|its| ("Why there", its.reason.clone()));
+    its.into_iter().collect()
+}
+
 /// The most that it can cost ends with the server, so what is not in there has to be said.
 pub(super) fn after_end(hour: Usd, together: &str) -> Line {
     let what = format!(
@@ -121,6 +146,17 @@ pub(super) fn after_end(hour: Usd, together: &str) -> Line {
         price(hour)
     );
     ("After its end", what)
+}
+
+/// Its name now, or its ID when nobody can read its record any more.
+fn name_of(engine: &Engine, id: &RecordId) -> String {
+    match engine.store.get(id) {
+        Ok(Some(Row::Sound(record))) => {
+            let word = record.kept().map_or("disk", |kept| kept.what.word());
+            format!("{word} {}", clean(&record.name))
+        }
+        _ => id.to_string(),
+    }
 }
 
 impl Rented {
@@ -136,6 +172,7 @@ impl Rented {
         let price = server.price();
         // It only adds a line to a plan, so it never keeps back what was just started.
         let is_strangers = engine.is_strangers(&login.provider, &login.profile);
+        let starts_from = server.from.as_ref().map(|id| name_of(engine, id));
         Ok(Self {
             outcome: Outcome::Planned,
             same_name,
@@ -151,6 +188,8 @@ impl Rented {
             region: server.region,
             server_type: server.server_type,
             capacity: server.capacity,
+            from: server.from,
+            starts_from,
             price_per_hour: server.price_per_hour,
             now_per_hour: server.taking.now_per_hour,
             price,
@@ -167,6 +206,12 @@ impl Rented {
             caps: Vec::new(),
             beforehand: Beforehand::default(),
             settled: Vec::new(),
+            chosen: None,
+            least: server.beside.least,
+            traffic_out_gib: server.beside.traffic_gib,
+            traffic_out: server.beside.traffic,
+            saves_traffic: Some(server.beside.saves.most).filter(|its| *its > Usd::ZERO),
+            saves_unpriced: false,
             requester: record.requester,
             after_end_per_hour: server.after_end_per_hour,
             is_strangers: is_strangers.unwrap_or_default(),
@@ -185,7 +230,8 @@ impl Rented {
     }
 
     pub(crate) fn all(&self, say: Say) -> Vec<Line> {
-        let mut lines = vec![("Server", self.name.clone())];
+        let mut lines = why_there(self.chosen.as_ref());
+        lines.push(("Server", self.name.clone()));
         lines.extend(self.about());
         lines.extend(self.numbers(say));
         lines.extend(self.beforehand.lines());
@@ -217,6 +263,11 @@ impl Rented {
             ("Account", self.account.clone()),
         ]);
         lines.extend(self.taken_back());
+        lines.extend(
+            self.starts_from
+                .iter()
+                .map(|its| ("Starts from", its.clone())),
+        );
         if self.is_strangers {
             lines.push(("Whose it is", NOTE.to_owned()));
         }
@@ -269,8 +320,44 @@ impl Rented {
             ("Ends by itself", self.view.when(self.reserved_end)),
             ("Most it can cost", most),
         ];
+        lines.extend(self.parts());
         lines.extend(caps(&self.caps, say));
         lines
+    }
+
+    /// What is in the most that it can cost beside its hours, so that nobody wonders where the number comes from.
+    pub(super) fn parts(&self) -> Vec<Line> {
+        let least = self.least.filter(|least| *least > Usd::ZERO);
+        let least = least.map(|least| {
+            let what = format!("{}, however short it runs", cost(least));
+            ("Least it costs", what)
+        });
+        let traffic = self.traffic_out_gib.map(|gib| {
+            let what = match self.traffic_out {
+                Some(all) => format!(
+                    "{gib} GiB to the internet for {}, counted whole from the start",
+                    cost(all)
+                ),
+                None => format!(
+                    "{gib} GiB to the internet. Its price is not known, so it is in no number here"
+                ),
+            };
+            ("Traffic out", what)
+        });
+        let saves = match self.saves_traffic {
+            Some(most) => Some(format!(
+                "up to {} on the way to their bucket, when each is as large as it may be",
+                cost(most)
+            )),
+            None => self.saves_unpriced.then(|| {
+                "nobody says what it costs on the way to their bucket, so it is in no number here".to_owned()
+            }),
+        };
+        let saves = saves.map(|what| {
+            let cheaper = ". To a bucket in the region of the server it costs nothing";
+            ("Traffic of its saves", what + cheaper)
+        });
+        least.into_iter().chain(traffic).chain(saves).collect()
     }
 
     /// What to know when other open servers have its name.

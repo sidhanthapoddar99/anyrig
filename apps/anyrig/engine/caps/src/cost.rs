@@ -14,11 +14,41 @@ use crate::too_large;
 /// what is set aside must never be less than what is written down in the end.
 pub(crate) const LEAST: SignedDuration = SignedDuration::from_hours(1);
 
-/// What a server of this price costs from `from` to `to`. It is the one sum behind what is set aside for a
-/// server, what it shows while it runs, and what is written down when it is gone.
+/// What a server of this price costs from `from` to `to`.
 pub fn cost_of(price: Usd, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
     price
         .per_hour_for(to.duration_since(from).max(LEAST))
+        .ok_or_else(too_large)
+}
+
+/// The most that this server costs from `from` to `to`, with what it costs beside its hours. It is the one sum behind
+/// what is set aside for a server and what a limit counts. A Spot server is in it at its price on demand, because its
+/// own can rise up to that.
+pub fn cost_with(server: &Server, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
+    let beyond = server.beside.copied_beyond();
+    whole(server, (server.price_per_hour, beyond), from, to)
+}
+
+/// The same at the price that it had at its start. A server shows this while it runs, and it is written down when it
+/// is gone.
+pub fn cost_so_far(server: &Server, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
+    let beyond = server.beside.copied_so_far();
+    whole(server, (server.hour_so_far(), beyond), from, to)
+}
+
+/// Nobody counts what a server did send, so all the traffic that money was set aside for counts as sent, and what its
+/// copies into buckets sent counts where that is more.
+fn whole(
+    server: &Server,
+    (hour, beyond): (Usd, Usd),
+    from: Timestamp,
+    to: Timestamp,
+) -> Result<Usd, Refusal> {
+    let hours = cost_of(hour, from, to)?;
+    hours
+        .max(server.beside.least.unwrap_or_default())
+        .checked_add(server.beside.traffic.unwrap_or_default())
+        .and_then(|sum| sum.checked_add(beyond))
         .ok_or_else(too_large)
 }
 
@@ -43,7 +73,11 @@ impl Cost {
         let from = server.started_at.unwrap_or(record.created_at);
         let to = server.gone_at.unwrap_or(now).max(from);
         let amount = if server.state == ServerState::Gone {
-            reservation.and_then(|its| its.spent).or(said)?
+            // What the saves of its jobs cost was known only after that was written down.
+            let spent = reservation.and_then(|its| its.spent);
+            let saves = server.beside.saves.most;
+            let spent = spent.map(|spent| spent.checked_add(saves).ok_or_else(too_large));
+            spent.transpose().ok()?.or(said)?
         } else if server.started_at.is_none() {
             // The provider may have been asked. What it started, and when, is not known. A start that is
             // still at work has cost nothing worth counting.
@@ -54,7 +88,7 @@ impl Cost {
                 to: from,
             });
         } else {
-            cost_of(server.hour_so_far(), from, to).ok()?
+            cost_so_far(server, from, to).ok()?
         };
         Some(Self { amount, from, to })
     }
@@ -78,7 +112,7 @@ impl Cost {
         if is_known {
             return Some(self);
         }
-        let most = cost_of(server.price_per_hour, self.from, self.to).ok()?;
+        let most = cost_with(server, self.from, self.to).ok()?;
         Some(Self {
             amount: self.amount.max(most),
             ..self
@@ -111,7 +145,8 @@ impl Cost {
         self.between(from, Timestamp::MAX)
     }
 
-    /// Whether it took less than a second, which [`Self::seconds_between`] does not count, and ended after `moment`.
+    /// Whether it took less than a second, which no count of seconds shows, and ended after `moment`, as
+    /// [`Self::since`] counts it.
     pub(crate) fn is_a_moment_since(&self, moment: Timestamp) -> bool {
         self.to.duration_since(self.from) < SignedDuration::from_secs(1) && self.to > moment
     }
@@ -129,4 +164,28 @@ impl Cost {
 /// A negative time counts as none.
 fn nanos(time: SignedDuration) -> u128 {
     u128::try_from(time.as_nanos()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_of_less_than_a_second_is_there_and_counts_once() {
+        let at = |text: &str| text.parse::<Timestamp>().expect("a time");
+        let cost = |from, to| Cost {
+            amount: Usd::ZERO,
+            from: at(from),
+            to: at(to),
+        };
+        let month = at("2026-12-01T00:00:00Z");
+        let short = cost("2026-12-24T00:00:00Z", "2026-12-24T00:00:00.6Z");
+        assert!(short.is_a_moment_since(month));
+        assert!(!short.is_a_moment_since(at("2026-12-25T00:00:00Z")));
+        // Over the edge of a month it is one of the month that it ended in.
+        let over = cost("2026-11-30T23:59:59.7Z", "2026-12-01T00:00:00.1Z");
+        assert!(over.is_a_moment_since(month));
+        let long = cost("2026-12-24T00:00:00Z", "2026-12-24T00:00:01Z");
+        assert!(!long.is_a_moment_since(month));
+    }
 }

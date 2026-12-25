@@ -127,7 +127,29 @@ impl Provider for Aws {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        Ok(self.caller.prices(&self.prices, region).await?.offers())
+        let prices = self.caller.prices(&self.prices, region, false).await?;
+        Ok(prices.offers(price::DISK))
+    }
+
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
+        let prices = self.caller.prices(&self.prices, region, false).await?;
+        Ok(prices.offers(price::DISK.max(gib.into())))
+    }
+
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        let prices = self.caller.prices(&self.prices, region, true).await?;
+        Ok(prices.offers(price::DISK))
+    }
+
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        let disk = price::DISK.max(disk_gib.map_or(0, u64::from));
+        let prices = self.caller.prices_of(region, server_type).await?;
+        Ok(prices.offers(disk))
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {

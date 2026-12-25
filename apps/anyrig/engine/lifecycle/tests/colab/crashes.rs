@@ -6,7 +6,7 @@ use std::{env, path::PathBuf};
 use anyrig_base::child::{self, Child};
 use anyrig_google_colab_stand_in::{Fault, Start};
 use anyrig_lifecycle::Outcome;
-use anyrig_types::server::ServerState;
+use anyrig_types::{money::Usd, record::Body, server::ServerState};
 use jiff::SignedDuration;
 
 use crate::rig::{HOURS, Rig};
@@ -123,6 +123,31 @@ async fn an_extend_killed_at_any_step_keeps_the_money_and_the_end_together() {
         rig.life().end(&id).await.expect("ended");
         rig.assert_settled();
     }
+}
+
+/// Only the hours of the later end are given back. The traffic that was announced stays set aside.
+#[tokio::test]
+async fn an_extend_killed_before_it_moved_the_end_keeps_the_announced_traffic() {
+    let rig = Rig::new();
+    let id = rig.start("t4").await;
+    let traffic = Usd::from_micros(1_000_000);
+    for mut record in rig.records() {
+        match &mut record.body {
+            Body::Server(server) => server.beside.traffic = Some(traffic),
+            Body::Reservation(its) => {
+                its.amount = its.amount.checked_add(traffic).expect("a small sum");
+            }
+            _ => continue,
+        }
+        rig.store.write(|write| write.put(&record)).expect("kept");
+    }
+    let before = rig.spent();
+    killed_at(&rig, "extends", "extend.reserved");
+    assert!(rig.spent() > before, "the hours are set aside");
+    assert_eq!(rig.recover().await, [Outcome::Fine]);
+    assert_eq!(rig.spent(), before);
+    rig.life().end(&id).await.expect("ended");
+    rig.assert_settled();
 }
 
 #[tokio::test]

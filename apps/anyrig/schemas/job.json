@@ -337,6 +337,7 @@
         "count",
         "at_least",
         "time",
+        "traffic_out",
         "name",
         "description",
         "project",

@@ -334,6 +334,17 @@
               "type": "null"
             }
           ]
+        },
+        "traffic": {
+          "description": "What the traffic of this copy costs at most, which the caps count. Nothing when nobody knows the price of a part\nof it, and then no cap counts that part.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -370,6 +381,12 @@
         "message",
         "fix"
       ]
+    },
+    "Usd": {
+      "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
     }
   }
 }

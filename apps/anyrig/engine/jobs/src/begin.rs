@@ -114,6 +114,7 @@ impl Jobs<'_> {
 
     async fn begin_there(&self, job: &mut Job, record: &Record) -> Result<(), Refusal> {
         self.may_begin(record, job).await?;
+        self.count_from_here(job, record).await?;
         let host = self.host(record);
         let [out, _] = self.files_on(&job.id, job.before.len());
         if let Some(folder) = out.parent() {
@@ -121,23 +122,7 @@ impl Jobs<'_> {
         }
         self.give_saver(job, record).await?;
         let from_here = self.bring_save_from_here(job, &host).await?;
-        if let Some(sent) = &mut job.sent {
-            let picked = Picked::of(Path::new(&sent.from))?;
-            let target = Target {
-                folder: job.folder.as_deref().map(OsStr::new),
-                overwrites: false,
-            };
-            let pushed = host
-                .push(
-                    &picked,
-                    target,
-                    &Arc::new(Progress::default()),
-                    &Asked::default(),
-                )
-                .await?;
-            sent.to = pushed.to;
-            job.runs_in = Some(sent.to.clone());
-        }
+        push_there(job, &host).await?;
         let folder = job.runs_in.clone().or_else(|| job.folder.clone());
         if !job.before.is_empty() && job.save.is_some() {
             let into = folder.as_deref().unwrap_or("~");
@@ -150,6 +135,8 @@ impl Jobs<'_> {
                 Restored::Number(number) => number,
                 Restored::Nothing => 0,
             };
+            // The server goes on counting from there.
+            job.sending.number = job.saved;
         }
         let command: Vec<OsString> = job.command.iter().map(OsString::from).collect();
         // On its second server nothing was pushed when nothing is sent, so its folder has to be named.
@@ -169,6 +156,7 @@ impl Jobs<'_> {
         job.problem = None;
         if let Some(again) = &mut job.again {
             again.failed = 0;
+            again.not_there.clear();
         }
         Ok(())
     }
@@ -270,6 +258,25 @@ const fn may_have_begun(cause: Cause) -> bool {
         cause,
         Cause::NoConnection | Cause::ConnectionLost | Cause::CannotTell | Cause::Unreachable
     )
+}
+
+/// Brings the folder that a job was started with onto its server.
+async fn push_there(job: &mut Job, host: &Host<'_>) -> Result<(), Refusal> {
+    let Some(sent) = &mut job.sent else {
+        return Ok(());
+    };
+    let picked = Picked::of(Path::new(&sent.from))?;
+    let target = Target {
+        folder: job.folder.as_deref().map(OsStr::new),
+        overwrites: false,
+    };
+    let progress = Arc::new(Progress::default());
+    let pushed = host
+        .push(&picked, target, &progress, &Asked::default())
+        .await?;
+    sent.to = pushed.to;
+    job.runs_in = Some(sent.to.clone());
+    Ok(())
 }
 
 #[cfg(test)]

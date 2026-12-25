@@ -1,10 +1,10 @@
 //! The form of a new server while a person fills it in.
 
 use anyrig_actions::{
-    form::{Field, paid},
+    ANY,
+    form::{Field, HOWS, how_paid},
     jobs::Search,
 };
-use anyrig_types::server::Capacity;
 
 use super::{
     Ask,
@@ -50,6 +50,7 @@ impl App {
                     region: now.region,
                     // Each key narrows the list that is here already.
                     need: String::new(),
+                    ..Search::default()
                 });
                 return vec![Effect::Ask {
                     number,
@@ -70,14 +71,19 @@ impl App {
     /// The values that a field can have, each with what stands beside it.
     pub(super) fn choices(&self, field: Field) -> Vec<Choice> {
         match field {
-            Field::Capacity => [Capacity::OnDemand, Capacity::Spot]
-                .map(|it| Choice::of(paid(it), String::new()))
+            Field::Capacity => HOWS
+                .map(|it| Choice::of(how_paid(it), String::new()))
                 .into(),
             _ => {
                 let accounts = self.snapshot.iter().flat_map(|it| &it.accounts);
-                accounts
-                    .map(|account| Choice::of(&account.name, format!("  {}", account.provider)))
-                    .collect()
+                let accounts = accounts
+                    .map(|account| Choice::of(&account.name, format!("  {}", account.provider)));
+                let mut all: Vec<_> = accounts.collect();
+                if !all.is_empty() {
+                    let best = Choice::of(ANY, "  let anyrig choose the account".to_owned());
+                    all.insert(0, best);
+                }
+                all
             }
         }
     }
@@ -86,7 +92,7 @@ impl App {
     pub(crate) fn value(&self, field: Field) -> String {
         let form = &self.desk.form;
         if field == Field::Capacity {
-            return paid(form.capacity()).to_owned();
+            return how_paid(form.how()).to_owned();
         }
         if !form.form.account.is_empty() {
             return form.form.account.clone();
@@ -114,8 +120,7 @@ impl App {
     pub(super) fn set(&mut self, field: Field, value: String) -> Vec<Effect> {
         let form = &mut self.desk.form.form;
         if field == Field::Capacity {
-            let is_spot = value == paid(Capacity::Spot);
-            form.capacity = is_spot.then_some(Capacity::Spot);
+            form.capacity = HOWS.into_iter().find(|one| how_paid(*one) == value);
         } else if let Some(text) = form.text(field) {
             *text = value;
         }

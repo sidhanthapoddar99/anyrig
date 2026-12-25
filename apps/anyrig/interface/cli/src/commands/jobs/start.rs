@@ -9,17 +9,20 @@ use std::{
 
 use anyrig_access::Picked;
 use anyrig_actions::{
+    Engine,
+    choose::agreed,
     given, oneshot,
-    start::{Rental, Rented, STOPPING, cut_off},
+    start::{Rental, STOPPING, cut_off},
 };
-use anyrig_jobs::{Again, Begin, Jobs, no_job_there};
-use anyrig_lifecycle::{Request, Stop};
+use anyrig_base::random;
+use anyrig_jobs::{Again, Begin, Frame, Jobs, no_job_there};
+use anyrig_lifecycle::Stop;
 use anyrig_provider_contract::link::Identity;
 use anyrig_types::{
     cause::{Cause, Refusal},
     record::Record,
     server::Account,
-    words::{cost, span},
+    words::{clean, cost, span},
 };
 use jiff::SignedDuration;
 
@@ -62,23 +65,34 @@ pub(crate) struct Start {
 }
 
 pub(super) fn run(start: &Start, output: Output) -> Result<(), Refusal> {
+    let done = leaves(start, output);
+    done.map_err(|why| start.leave.has_no_room(why))
+}
+
+fn leaves(start: &Start, output: Output) -> Result<(), Refusal> {
     let then = || Then::of(start.dry_run, start.yes, output);
-    let (mut renting, then) = start.kind.opens(None, None, output, then)?;
+    // Everything that could be wrong is looked at before a place is chosen and before anybody pays for a server.
+    let picked = start.push.as_deref().map(Picked::of).transpose()?;
+    let mut asked = None;
+    let sends = |engine: &Engine, time| {
+        let jobs = Jobs::of(engine);
+        let begin = start.begin(&jobs)?;
+        let sends = jobs.sends(&begin, time)?;
+        asked = Some(begin);
+        Ok(sends)
+    };
+    let kind = &start.kind;
+    let (mut renting, then) = kind.opens_for_a_job(None, None, output, then, sends)?;
+    let mut begin = asked.ok_or_else(|| Refusal::internal("Nobody said what the job is"))?;
     if renting.provider.identity() == Identity::ByProvider {
         let title = (PROVIDERS.title)(renting.provider.name());
         return Err(no_job_there(&format!("A server at {title}")));
     }
     let jobs = Jobs::of(&renting.engine);
-    let picked = start.push.as_deref().map(Picked::of).transpose()?;
-    let mut begin = start
-        .leave
-        .begin(&jobs, &start.command, start.cwd.as_ref())?;
-    begin.sends = start.push.as_deref().map(sent).transpose()?;
-    // Everything that could be wrong is looked at before anybody pays for a server.
-    jobs.check(&begin)?;
     let ends = jobs.now() + start.within.unwrap_or_default().max(renting.request.time);
     anyrig_actions::run(jobs.check_buckets(&begin, Some(ends)))?;
-    let more = start.more(&renting.request, &begin, picked.as_ref())?;
+    let more = start.more(&renting, &begin, picked.as_ref())?;
+    let again = start.again(&renting)?;
     let Then::Start(consent) = then else {
         output.answer(&anyrig_actions::run(renting.plan())?)?;
         if !output.json {
@@ -104,13 +118,16 @@ pub(super) fn run(start: &Start, output: Output) -> Result<(), Refusal> {
             return Err(Refusal::internal("A job has one server"));
         };
         let record = record.clone();
-        let (account, engine) = (&renting.account, &renting.engine);
-        let rental = Rental::done(started.started, None, account, agreed.settled, engine)?;
-        let Rental::One(rented) = rental.fell_back(started.fell_back) else {
+        let Rental::One(rented) = renting.done(started, agreed)? else {
             return Err(Refusal::internal("A job has one server"));
         };
-        let jobs = Jobs::of(engine);
-        begin.again = start.again(&renting, &rented, &record.account)?;
+        let jobs = Jobs::of(&renting.engine);
+        begin.again = again.map(|again| Again {
+            name: rented.name.clone(),
+            project_file: rented.project_file.clone(),
+            account: record.account.clone(),
+            ..again
+        });
         if !output.json {
             output.note("leaving the job there");
         }
@@ -170,7 +187,7 @@ impl Start {
     /// What a person agrees to beside the first server.
     fn more(
         &self,
-        request: &Request,
+        renting: &Renting,
         begin: &Begin,
         picked: Option<&Picked>,
     ) -> Result<String, Refusal> {
@@ -190,8 +207,8 @@ impl Start {
             ));
         }
         lines.extend(self.leave.says(begin));
-        lines.push(match (self.within, request.max_usd) {
-            (Some(within), Some(_)) if within < request.time => {
+        lines.push(match (self.within, renting.limit) {
+            (Some(within), Some(_)) if within < renting.request.time => {
                 return Err(Refusal::new(
                     Cause::Usage,
                     "The first server would run longer than --within",
@@ -206,8 +223,9 @@ impl Start {
                 (
                     "Goes on",
                     format!(
-                        "with another server when this one is taken back or reaches its end. The command then runs \
+                        "with another server when this one is taken back or reaches its end{}. The command then runs \
                          again, {again}. One server at a time, for no more than {} together and no longer than {}",
+                        self.elsewhere(renting)?,
                         cost(max_usd),
                         span(within)
                     ),
@@ -236,38 +254,89 @@ impl Start {
         Ok(format!("\n{}", facts(&lines)))
     }
 
-    fn again(
-        &self,
-        renting: &Renting,
-        rented: &Rented,
-        account: &Account,
-    ) -> Result<Option<Again>, Refusal> {
+    /// The job as it was asked for.
+    fn begin(&self, jobs: &Jobs<'_>) -> Result<Begin, Refusal> {
+        let begin = self.leave.begin(jobs, &self.command, self.cwd.as_ref())?;
+        let begin = Begin {
+            id: Some(random::record_id(jobs.now())?),
+            sends: self.push.as_deref().map(sent).transpose()?,
+            ..begin
+        };
+        jobs.check(&begin)?;
+        Ok(begin)
+    }
+
+    /// Where the servers after the first one run, for a person who has to agree to it. Nothing when it is one place.
+    fn elsewhere(&self, renting: &Renting) -> Result<String, Refusal> {
+        let Some(frame) = frame(renting)? else {
+            return Ok(String::new());
+        };
+        let config = &renting.engine.config;
+        let names = frame.pays.iter();
+        let names = names.filter_map(|pays| config.account_of(&pays.provider, &pays.profile));
+        let names: Vec<_> = names.map(|(name, _)| clean(name)).collect();
+        let whom = if names.len() == 1 {
+            "account"
+        } else {
+            "accounts"
+        };
+        Ok(format!(
+            ". It is chosen like this one, by the prices, caps and quotas of that moment, and only at {whom} {}",
+            names.join(", ")
+        ))
+    }
+
+    /// What may follow the first server, as far as it is known before that one runs.
+    fn again(&self, renting: &Renting) -> Result<Option<Again>, Refusal> {
         let request = &renting.request;
-        let (Some(within), Some(max_usd)) = (self.within, request.max_usd) else {
+        // The limit of the request is only what the first one may cost.
+        let (Some(within), Some(max_usd)) = (self.within, renting.limit) else {
             return Ok(None);
         };
         let until = renting.engine.now().checked_add(within).map_err(|_| {
             Refusal::new(Cause::Usage, "--within is too long", "Give a shorter one")
         })?;
         Ok(Some(Again {
-            name: rented.name.clone(),
+            name: request.name.clone(),
             description: request.description.clone(),
             project: request.project.clone(),
-            project_file: rented.project_file.clone(),
+            project_file: None,
             labels: request.labels.clone(),
-            account: account.clone(),
+            account: Account {
+                provider: renting.provider.name().to_owned(),
+                profile: request.profile.clone(),
+                account_id: String::new(),
+            },
             server_type: request.server_type.clone(),
             region: request.region.clone(),
-            paid: renting.how,
+            // Where the place was chosen, the first server is one of the two that would do.
+            paid: self.kind.how(),
             from: request.from.clone(),
+            traffic_out_gib: request.traffic_out_gib,
+            frame: frame(renting)?,
             time: request.time,
             max_usd,
             until,
             next_try: None,
             next: None,
             failed: 0,
+            not_there: Vec::new(),
         }))
     }
+}
+
+/// What was left to anyrig, for the servers after the first one. Nothing when the person named one place.
+fn frame(renting: &Renting) -> Result<Option<Frame>, Refusal> {
+    let Some(wish) = &renting.wish else {
+        return Ok(None);
+    };
+    let pays = agreed(&renting.engine, PROVIDERS, wish)?;
+    let mut frame = Frame::of(wish, pays);
+    if frame.near.is_none() && frame.region.is_none() && frame.pays.len() == 1 {
+        // The region that the account has now, whatever config.toml says later.
+        frame.region = Some(renting.request.region.clone());
+    }
+    Ok(Some(frame))
 }
 
 /// The real path, because the job may begin again from another folder.

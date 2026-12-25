@@ -27,6 +27,7 @@ impl Jobs<'_> {
         job: &mut Job,
         record: &Record,
     ) -> Result<(), Refusal> {
+        self.count_a_gone_one(job, record)?;
         // Nobody asks for a job that ended here before, unless its results may be there.
         let is_open = !job.state.is_over() && !job.is_to_stop;
         let told = if is_open || job.results.is_some() {
@@ -238,6 +239,7 @@ mod tests {
             price_per_hour: Usd::ZERO,
             own_price: None,
             after_end_per_hour: None,
+            beside: Beside::default(),
             reserved_end: at(240),
             proved_end: None,
             started_at: Some(at(0)),

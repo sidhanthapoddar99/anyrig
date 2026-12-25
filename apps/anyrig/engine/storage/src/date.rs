@@ -11,6 +11,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     kept::{DAY, KeptState, SAVES, UseFor, What},
+    money::Usd,
     record::Record,
     words::{clean, count},
 };
@@ -115,7 +116,7 @@ impl Keeping<'_> {
             let before = kept_of(&record)?.clone();
             kept_mut(&mut record)?.delete_on = date;
             record.changed_at = now;
-            self.room_for_more(&records, &before, &record)?;
+            self.room_for_more(&records, &before, &record, Usd::ZERO)?;
             write.put(&record)?;
             Ok(record)
         })?;

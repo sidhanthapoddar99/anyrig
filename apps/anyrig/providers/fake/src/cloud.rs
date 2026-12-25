@@ -3,13 +3,13 @@
 use std::{collections::BTreeMap, path::Path};
 
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order, WhyGone};
-use anyrig_types::{id::RecordId, server::Capacity};
+use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Held, HeldEnds, Operation, Trouble, allowance::Allowance, disk, doors::Door, linked,
-    trouble::lost_answer,
+    trouble::lost_answer, types,
 };
 
 pub(crate) mod ages;
@@ -56,11 +56,21 @@ pub(crate) struct Server {
     /// It stands still, and its disk bills on.
     #[serde(default)]
     is_stopped: bool,
+    /// What an hour of it costs as a Spot server. Nothing for one on demand.
     #[serde(default)]
-    is_spot: bool,
+    spot: Option<Usd>,
+    /// What it asked for, or nothing for the usual one.
+    #[serde(default)]
+    disk_gib: Option<u32>,
 }
 
 impl Server {
+    /// What an hour of it costs.
+    fn price(&self) -> Usd {
+        let its = || types::price_with(&self.server_type, self.disk_gib.unwrap_or_default());
+        self.spot.unwrap_or_else(its)
+    }
+
     fn machine(&self) -> Machine {
         Machine {
             id: self.id.clone(),
@@ -88,6 +98,8 @@ pub(crate) struct Cloud {
     pub(crate) starts: usize,
     /// An hour costs twice as much as before.
     pub(crate) is_dearer: bool,
+    /// It keeps a list of its own, which still has the prices from before they rose.
+    pub(crate) has_an_old_list: bool,
     /// After its own end a server leaves its disk, which goes on billing.
     pub(crate) disks_stay: bool,
     next: u32,
@@ -160,6 +172,15 @@ pub(crate) struct Cloud {
     pub(crate) purse: Purse,
     #[serde(default)]
     pub(crate) spot: Spot,
+    /// It also has Spot prices, single hosts and a second region.
+    #[serde(default)]
+    pub(crate) is_wide: bool,
+    /// The least that a start costs, and what a GiB to the internet does.
+    #[serde(default)]
+    pub(crate) beside: Option<(Usd, Usd)>,
+    /// How large each disk is that is kept from now on.
+    #[serde(default)]
+    pub(crate) kept_gib: Option<u32>,
 }
 
 /// What it does with servers that it may take back.
@@ -179,6 +200,7 @@ impl Cloud {
             troubles: Vec::new(),
             starts: 0,
             is_dearer: false,
+            has_an_old_list: false,
             disks_stay: false,
             next: 0,
             servers: Vec::new(),
@@ -207,6 +229,9 @@ impl Cloud {
             holds_none: false,
             purse: Purse::default(),
             spot: Spot::default(),
+            is_wide: false,
+            beside: None,
+            kept_gib: None,
         }
     }
 
@@ -260,6 +285,15 @@ impl Cloud {
             ));
         }
         let kept = image.map(|image| disk::place(beside, image));
+        let disk_gib = order.wishes.disk_gib;
+        let price = types::price_with(&order.server_type, disk_gib.unwrap_or_default());
+        let most = order.wishes.most_per_hour;
+        if disk_gib.is_some() && most.is_some_and(|most| price > most) {
+            return Err(Failure::new(
+                FailureKind::NotAllowed,
+                "fake: that disk costs more than was agreed to",
+            ));
+        }
         let end = match &self.held_ends {
             Some(limits) => limits.first(self.now, order.end)?,
             None => order.end,
@@ -298,7 +332,8 @@ impl Cloud {
             planned_end: Some(order.end),
             is_linked: self.is_linked,
             is_stopped: false,
-            is_spot: order.capacity == Capacity::Spot,
+            spot: (order.capacity == Capacity::Spot).then(|| crate::market::now(self, price)),
+            disk_gib,
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -309,6 +344,12 @@ impl Cloud {
             return Err(Failure::new(FailureKind::NoCapacity, why).after_it_ran());
         }
         Ok(machine)
+    }
+
+    pub(crate) fn disks_of_servers(&self) -> Vec<u32> {
+        let ours = self.servers.iter().filter(|server| server.ours);
+        ours.map(|server| server.disk_gib.unwrap_or(types::USUAL_GIB))
+            .collect()
     }
 
     /// Every machine that no ssh reaches.

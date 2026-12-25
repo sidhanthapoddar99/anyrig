@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                                                                                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Reserved  What have I paid for already?
-│ Overview           1 │ Machine types   Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│ Overview           1 │ Machine types   Regions   Price history   Where to run   Quotas   Reserved
 │                      │ ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭ Selected ─────────────────────────────────────────────────────────╮
 │ Work                 │ │ What your accounts pay for already. anyrig only looks at it, and never buys, changes or ends any.    │ │ capacity reservation                                              │
 │ Servers         ●6 2 │ │ The caps count the full price of every server all the same.                                          │ ╰───────────────────────────────────────────────────────────────────╯

@@ -63,8 +63,11 @@ impl State {
                          <availabilityZone>{REGION}a</availabilityZone>"
                     )
                 };
+                let only = asked.filter("instance-type");
+                let has = only.is_none_or(|names| names.contains(&TYPE));
                 let all = [(TYPE, "Linux/UNIX"), (TYPE, "Linux/UNIX")].map(price);
-                Ok(self.page(asked, "spotPriceHistorySet", all.into()))
+                let all = if has { all.into() } else { Vec::new() };
+                Ok(self.page(asked, "spotPriceHistorySet", all))
             }
             other => Err(no(400, "InvalidAction", other)),
         }

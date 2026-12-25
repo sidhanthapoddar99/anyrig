@@ -5,7 +5,7 @@ use anyrig_types::{
     specs::{Arch, Gpus, Specs},
 };
 
-use crate::{PRICE, TYPE};
+use crate::{MORE_DISK, PRICE, TYPE};
 
 /// One type, and what an hour of it costs with its disk.
 pub(crate) struct Kind {
@@ -56,12 +56,20 @@ pub(crate) fn all(more: bool) -> Vec<Kind> {
     all
 }
 
-/// What an hour of this type costs. One that is not in the list costs as much as the usual one.
-/// What a spot server costs, where the same one on demand costs this. It is that all the time here.
-pub(crate) fn as_spot(price: Usd) -> Usd {
-    Usd::from_micros(price.micros() / 3)
+/// The disk that is in the price of each type, in GiB.
+pub(crate) const USUAL_GIB: u32 = 8;
+
+/// What an hour of a disk costs above the usual one.
+pub(crate) fn more_disk(gib: u32) -> Usd {
+    Usd::from_micros(MORE_DISK.micros() * u64::from(gib.saturating_sub(USUAL_GIB)))
 }
 
+/// What an hour of this type costs with such a disk. One that is not in the list costs as much as the usual one.
+pub(crate) fn price_with(name: &str, gib: u32) -> Usd {
+    Usd::from_micros(price(name).micros() + more_disk(gib).micros())
+}
+
+/// What an hour of this type costs. One that is not in the list costs as much as the usual one.
 pub(crate) fn price(name: &str) -> Usd {
     let mut all = all(true).into_iter();
     all.find(|kind| kind.name == name)

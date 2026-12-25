@@ -2,11 +2,37 @@
 // service's own words, and what the page has to send so that nothing else happens than what a person saw.
 import { z } from "zod";
 import type { StartForm } from "../start-fields";
+import { chosen } from "./catalog";
 import { ask } from "./client";
 import { fact, job } from "./live";
 import { maybe, project as projectFile, usd } from "./snapshot";
 
+const text = z.string();
+
+/** A form with the place in it that was chosen for it. */
+export const filled = z.object({
+  account: text,
+  server_type: text,
+  region: text,
+  capacity: maybe(z.enum(["on-demand", "spot", "any"])),
+  count: text,
+  at_least: text,
+  time: text,
+  traffic_out: text,
+  name: text,
+  description: text,
+  project: text,
+  labels: text,
+  max_usd: text,
+  /** The image or snapshot that it starts from, by its ID. The quote puts the project's own here. */
+  image: maybe(text),
+});
+
 export const startQuote = z.object({
+  /** Where it should run and why, when the form left that to anyrig. */
+  chosen: maybe(chosen),
+  /** The form with that place in it. The start sends this one, so that nothing is chosen again. */
+  form: maybe(filled),
   /** The price, the end and what is left of each cap. */
   facts: z.array(fact),
   /** The question whether to start it. */
@@ -52,8 +78,8 @@ export const newKey = () => crypto.randomUUID();
 export const quoteStart = (form: StartForm, signal?: AbortSignal) =>
   ask({ path: "/api/start/quote", body: form, result: startQuote, signedIn: true, signal });
 
-export const start = (key: string, form: StartForm, { most, project }: Pick<StartQuote, "most" | "project">) =>
-  ask({ path: "/api/start", body: { key, form, most, project }, result: job, signedIn: true });
+export const start = (key: string, typed: StartForm, { most, project, form }: Pick<StartQuote, "most" | "project" | "form">) =>
+  ask({ path: "/api/start", body: { key, form: form ?? typed, most, project }, result: job, signedIn: true });
 
 export const quoteExtension = async (id: string, time: string, signal?: AbortSignal): Promise<Extension> => {
   const quote = await ask({ path: "/api/extend/quote", body: { id, time }, result: extendQuote, signedIn: true, signal });

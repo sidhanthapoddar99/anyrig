@@ -4,7 +4,10 @@ use anyrig_access::{JobLook, Standing};
 use anyrig_types::{id::RecordId, own::Process};
 use jiff::Timestamp;
 
-use crate::job::{Job, JobState, Stream, VERSION};
+use crate::{
+    job::{Job, JobState, Stream, VERSION},
+    sending::Sending,
+};
 
 /// An ID that ends in this number.
 pub(crate) fn id(number: u8) -> RecordId {
@@ -52,6 +55,7 @@ pub(crate) fn job() -> Job {
         saves_until: None,
         saves_end: None,
         results: None,
+        sending: Sending::default(),
         again: None,
         is_to_stop: false,
         part_of: None,

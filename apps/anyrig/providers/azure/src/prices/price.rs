@@ -80,8 +80,9 @@ impl Prices {
         sizes.map(|price| (&price.size, price.hour))
     }
 
-    pub(crate) fn offers(&self) -> Vec<Offer> {
-        let Some(rest) = self.rest(DISK) else {
+    /// With a disk of this size. Where Azure's list has none that large, nothing is offered.
+    pub(crate) fn offers(&self, disk_gib: u32) -> Vec<Offer> {
+        let Some(rest) = self.rest(disk_gib) else {
             return Vec::new();
         };
         let mut offers = Vec::new();
@@ -130,13 +131,29 @@ impl Caller {
     /// The prices of a region: from the file while they are fresh, and from Azure otherwise.
     pub(crate) async fn prices(&self, place: &str) -> Result<Prices, Refused> {
         let place = region(place)?;
-        if let Some(kept) = self.kept_prices(place) {
+        match self.kept_prices(place) {
+            Some(kept) => Ok(kept),
+            None => self.prices_anew(place, SignedDuration::ZERO).await,
+        }
+    }
+
+    /// The same from Azure itself. Only a file that is younger than this counts.
+    pub(crate) async fn prices_anew(
+        &self,
+        place: &str,
+        moment: SignedDuration,
+    ) -> Result<Prices, Refused> {
+        let place = region(place)?;
+        let now = self.clock.now();
+        if let Some(kept) = self.kept_prices(place)
+            && now.duration_since(kept.at) < moment
+        {
             return Ok(kept);
         }
-        let prices = self.ask_for_prices(place, self.clock.now()).await?;
+        let prices = self.ask_for_prices(place, now).await?;
         // Without a file the next command asks again, and nothing else is lost. A region without a single
         // offer is not kept, because that may be a mistake of the moment.
-        if !prices.offers().is_empty()
+        if !prices.offers(DISK).is_empty()
             && files::private_folder(&self.prices).is_ok()
             && let Ok(text) = serde_json::to_vec(&prices)
         {
@@ -260,7 +277,7 @@ mod tests {
             "1 Hour",
             0.005,
         );
-        let prices = Prices {
+        let mut prices = Prices {
             version: VERSION,
             subscription: String::new(),
             region: "eastus".to_owned(),
@@ -282,7 +299,7 @@ mod tests {
         };
         // $0.096 for the machine, $2.40 over the 672 hours of February for the disk, $0.005 for the address.
         assert_eq!(prices.most(D2, DISK), Some(Usd::from_micros(104_572)));
-        let offers = prices.offers();
+        let offers = prices.offers(DISK);
         assert_eq!(
             offers.len(),
             1,
@@ -294,5 +311,13 @@ mod tests {
         );
         // A larger disk has no price here, so such a server has none either.
         assert_eq!(prices.most(D2, 64), None);
+        assert_eq!(prices.offers(64), []);
+        // With one it is offered at the price that its start is held to, and the next larger one is what Azure sells.
+        prices.disks.insert(128, 9_600_000_000_000);
+        for gib in [64, 100, 128] {
+            let shown = prices.offers(gib).pop().map(|offer| offer.price_per_hour);
+            assert_eq!(shown, Some(Usd::from_micros(115_286)), "{gib}");
+            assert_eq!(shown, prices.most(D2, gib));
+        }
     }
 }

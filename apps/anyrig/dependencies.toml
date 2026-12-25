@@ -49,8 +49,12 @@ anyrig-access = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider
 # a timer inside. The one for Google Colab knows no servers of the fake, so its tests open the provider themselves, at
 # an address of this computer. One test holds a start against what the faces show.
 anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-aws-stand-in", "dev:anyrig-google-colab", "dev:anyrig-google-colab-stand-in", "dev:anyrig-http", "dev:anyrig-inventory"]
+# It keeps what the providers said of their types, regions and prices, and asks none of them. The rule for where
+# a job runs is in it too, and is given everything, so each case is a test. It stands below the actions, because
+# they ask the providers and hand each answer over.
+anyrig-catalog = ["anyrig-types", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-base"]
 # What is kept at a provider without a server: buckets, snapshots, images. It counts what the lifecycle has lost
-# against the caps too. It stands above the actions, because both screens and the command line reach it only there.
+# against the caps too. It stands below the actions, because both screens and the command line reach it only there.
 anyrig-storage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract"]
 # What providers bill, what credit is left, and reports. It stands below the actions, because they ask the providers
 # for it all at once and hand every screen its answers, so that each screen shows the same.
@@ -58,29 +62,29 @@ anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", 
 # What a person asks for, around the lifecycle: what was left out, what it would do in numbers and words, what
 # they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
 # providers in, so the engine still names none.
-anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-storage", "anyrig-money", "anyrig-provider-contract", "dev:anyrig-fake"]
-# What is run, rented together, offered and used. Each owns its own tables, names no provider and
+anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-storage", "anyrig-money", "anyrig-catalog", "anyrig-provider-contract", "dev:anyrig-fake"]
+# What is run, rented together and used. Each owns its own tables, names no provider and
 # leaves every start and every end to the lifecycle, so that the rules about money stay in one place.
 # Work that goes on alone opens the engine as every way in does. So the next server of a job passes the same limits as
 # one that a person starts, and its saves are read and deleted where every other file of a bucket is.
-anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-storage", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-catalog", "anyrig-storage", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
-anyrig-catalog = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 # It opens the engine as every way in does, asks no second rule what fits a need, and shows the inventory's own
 # servers. The inventory cannot use it, so the program hands its notices in there. The money cannot either, because the
 # actions stand on it and this crate stands on them. So the faces hand in how long each server was idle, for a report.
-anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
+anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-catalog", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
 # The background service. It looks at the open servers through the same rules as every other program, reads
 # the accounts from the config for their price lists, and knows neither a provider nor the web page. How busy the
 # servers are is seen right after such a look, and the work that goes on alone too, so that nothing else needs a time
 # of its own.
-anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions", "anyrig-jobs", "anyrig-usage"]
+anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions", "anyrig-provider-contract", "anyrig-jobs", "anyrig-usage"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars. The answers about money
-# have the types of the crate that works them out, so no screen adds one up again.
+# have the types of the crate that works them out, so no screen adds one up again. The catalog brings the words of a
+# need, which the person types there.
 # Its tests start, extend and end servers of the fake provider through the screen.
-anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-actions", "anyrig-jobs", "anyrig-usage", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
+anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-catalog", "anyrig-actions", "anyrig-jobs", "anyrig-usage", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
 # A page sends back the project file that it saw with a price, and the config says what stands in one. Its tests
 # start servers on the fake provider and look into the records afterwards.
 anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-actions", "anyrig-jobs", "anyrig-usage", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]

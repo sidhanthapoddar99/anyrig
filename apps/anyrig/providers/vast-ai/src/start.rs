@@ -124,7 +124,7 @@ impl VastAi {
     async fn offer_of(&self, order: &Order) -> Result<Taken, Failure> {
         let number = number(&order.server_type)?;
         let country = offers::country(&order.region)?;
-        let disk = order.wishes.disk_gib.unwrap_or(DISK);
+        let disk = order.wishes.disk_gib.map_or(DISK, |gib| gib.max(DISK));
         let listed = self
             .caller
             .offer(self.floor, order.capacity, number, disk)

@@ -7,6 +7,7 @@
 use anyrig_store::Records;
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     record::Record,
     server::{Account, Capacity},
     words::{count, span},
@@ -31,8 +32,9 @@ impl Lifecycle<'_> {
         Err(sign.refusal(name, account).into())
     }
 
-    /// Refuses a Spot server that nothing would end after its provider took it back, before anybody agrees to it.
-    pub(crate) fn is_watched_enough(&self, capacity: Capacity) -> Result<(), Refusal> {
+    /// Refuses a Spot server that nothing would end after its provider took it back, before anybody agrees to it. It is
+    /// public, because a choice leaves such a one out for the same reason.
+    pub fn is_watched_enough(&self, capacity: Capacity) -> Result<(), Refusal> {
         let needs_it = capacity == Capacity::Spot && self.provider.stands_still_when_taken();
         if !needs_it || self.home.service_runs() {
             return Ok(());
@@ -46,6 +48,27 @@ impl Lifecycle<'_> {
             ),
             "Start it with anyrig service start, and keep this computer on. Or ask for one on demand",
         ))
+    }
+
+    /// Refuses what every start with this login would be refused for, whatever type it asks for: a sign of a block, too
+    /// many servers or starts, or a time that the provider cannot hold. It lets a choice between accounts leave this
+    /// one out, and the start looks again.
+    pub async fn takes_a_start(
+        &self,
+        profile: &str,
+        servers: u32,
+        time: SignedDuration,
+    ) -> Result<(), Refusal> {
+        self.check_block(profile).await?;
+        self.has_room_for(servers)?;
+        self.first_end(self.clock.now(), time)?;
+        let account = Account {
+            provider: self.provider.name().to_owned(),
+            profile: profile.to_owned(),
+            // Only a start asks which account the login opens.
+            account_id: String::new(),
+        };
+        self.check_limits(&self.store.list(false)?, &account, None)
     }
 
     /// Refuses a server that would run longer than the provider lets one run.
@@ -89,24 +112,24 @@ impl Lifecycle<'_> {
 
     /// Refuses a start that the provider's limits have no room for. It runs in the change of the database that sets
     /// the money aside, so two starts at once never both take the last place.
-    pub(crate) fn check_limits(&self, records: &Records, wanted: &Record) -> Result<(), Refusal> {
+    pub(crate) fn check_limits(
+        &self,
+        records: &Records,
+        account: &Account,
+        wanted: Option<&RecordId>,
+    ) -> Result<(), Refusal> {
         let limits = self.provider.limits();
         let now = self.clock.now();
         let its = || {
             let is_its = |one: &&Record| {
-                one.server().is_some()
-                    && is_same(&one.account, &wanted.account)
-                    && one.id != wanted.id
+                one.server().is_some() && is_same(&one.account, account) && Some(&one.id) != wanted
             };
             records.sound.iter().filter(is_its)
         };
         // One that nobody can read may be a server that runs, so it takes a place.
         let hidden = || {
-            let is_its = |account: &Account| is_same(account, &wanted.account);
-            records
-                .damaged
-                .iter()
-                .filter(move |one| is_its(&one.account))
+            let damaged = records.damaged.iter();
+            damaged.filter(|one| is_same(&one.account, account))
         };
         let open =
             its().filter(|one| one.is_open()).count() + hidden().filter(|one| one.open).count();

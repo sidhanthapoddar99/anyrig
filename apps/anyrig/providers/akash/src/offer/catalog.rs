@@ -102,11 +102,20 @@ impl Catalog {
 impl Caller {
     /// The list: from the file while it is fresh, and from the Console otherwise.
     pub(crate) async fn catalog(&self, folder: &Path) -> Result<Catalog, Refused> {
+        self.catalog_within(folder, KEPT).await
+    }
+
+    /// The same, where the file only counts while it is younger than this.
+    pub(crate) async fn catalog_within(
+        &self,
+        folder: &Path,
+        moment: SignedDuration,
+    ) -> Result<Catalog, Refused> {
         let (file, now) = (folder.join(FILE), self.clock.now());
         let kept = files::read_private(&file).ok().flatten();
         let kept: Option<Catalog> = kept.and_then(|text| serde_json::from_slice(&text).ok());
         let is_fresh =
-            |kept: &Catalog| kept.version == VERSION && kept.at <= now && now < kept.at + KEPT;
+            |kept: &Catalog| kept.version == VERSION && kept.at <= now && now < kept.at + moment;
         if let Some(kept) = kept.filter(is_fresh) {
             return Ok(kept);
         }

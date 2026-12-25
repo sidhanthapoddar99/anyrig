@@ -145,6 +145,11 @@ impl Stored {
 }
 
 impl Cloud {
+    /// The size of a server's disk, and so of a copy of it.
+    pub(crate) fn disk_bytes(&self) -> u64 {
+        self.kept_gib.map_or(DISK_BYTES, |gib| u64::from(gib) * GIB)
+    }
+
     fn store(&mut self, kind: Kind, label: &Label, trouble: Option<Trouble>) -> usize {
         let id = self.new_id(match kind {
             Kind::Bucket => "bucket",
@@ -176,7 +181,10 @@ impl Cloud {
             visible_at: self.now + late,
             ready_at: self.now + work,
             has_failed: trouble == Some(Trouble::GivesUp),
-            disk_bytes: if kind == Kind::Bucket { 0 } else { DISK_BYTES },
+            disk_bytes: match kind {
+                Kind::Bucket => 0,
+                Kind::Snapshot | Kind::Image => self.disk_bytes(),
+            },
             parts,
             is_public: trouble == Some(Trouble::OpenToAll),
             is_hanging: false,

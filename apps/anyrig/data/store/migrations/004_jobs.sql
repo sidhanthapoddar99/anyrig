@@ -37,3 +37,17 @@ CREATE TABLE saves_coming (
     adds   INTEGER NOT NULL CHECK (adds >= 0),
     PRIMARY KEY (bucket, job)
 ) STRICT, WITHOUT ROWID;
+
+-- What the saves and results of a job cost in traffic on their way out of one of its servers, in millionths of a
+-- dollar: until now, and with all that can still follow until its end. A later end adds what its saves can cost in that
+-- time. The server's own record says nothing of it, because each look at the job changes it, also after the server is
+-- gone.
+CREATE TABLE saves_sent (
+    server   TEXT    NOT NULL,
+    job      TEXT    NOT NULL,
+    so_far   INTEGER NOT NULL CHECK (so_far >= 0),
+    most     INTEGER NOT NULL CHECK (most >= so_far),
+    each     INTEGER NOT NULL CHECK (each >= 0),
+    per_hour INTEGER NOT NULL CHECK (per_hour >= 0),
+    PRIMARY KEY (server, job)
+) STRICT, WITHOUT ROWID;

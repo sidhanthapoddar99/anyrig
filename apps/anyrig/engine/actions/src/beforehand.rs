@@ -14,6 +14,7 @@ use std::{collections::BTreeMap, thread, time::Duration};
 
 use anyrig_lifecycle::{Full, GroupQuote, Lifecycle, Request, Size};
 use anyrig_provider_contract::Offer;
+use anyrig_store::Store;
 use anyrig_types::{
     cause::{Cause, Refusal},
     record::Record,
@@ -145,7 +146,7 @@ async fn room(
             }
         };
         // The provider's answer cannot have these.
-        let started = asked_for(life, &place, |record, _| record.created_at > told.at)?;
+        let started = asked_for(life.store, &place, |record, _| record.created_at > told.at)?;
         match under(life, of, &told.quotas, offers, &started, (count, held)) {
             Fits::Some(_) if !told.is_new && place.fresh.is_zero() => {
                 return unknown("The provider's last answer is an old one");
@@ -162,11 +163,11 @@ async fn room(
 
 /// The open servers of this login in this region that this computer asked for, as far as `is_meant` says so.
 pub(crate) fn asked_for(
-    life: &Lifecycle<'_>,
+    store: &Store,
     place: &Place<'_>,
     is_meant: impl Fn(&Record, &Server) -> bool,
 ) -> Result<Vec<Server>, Refusal> {
-    let open = life.store.list(true)?.sound;
+    let open = store.list(true)?.sound;
     let ours = open.iter().filter(|record| {
         record.account.provider == place.provider.name() && record.account.profile == place.profile
     });
@@ -174,6 +175,18 @@ pub(crate) fn asked_for(
     let meant =
         ours.filter(|(record, server)| server.region == place.region && is_meant(record, server));
     Ok(meant.map(|(_, server)| server.clone()).collect())
+}
+
+/// The servers that a provider's answer did not count yet, with what each one has.
+pub(crate) fn running(
+    started: &[Server],
+    specs: impl Fn(&str, Capacity) -> Specs,
+) -> Vec<(String, Specs, Capacity)> {
+    let its = started.iter().map(|its| {
+        let has = specs(&its.server_type, its.capacity);
+        (its.server_type.clone(), has, its.capacity)
+    });
+    its.collect()
 }
 
 /// How much room there is, in words, or for how many, with the ways out.
@@ -198,13 +211,7 @@ fn under(
         let its = known.get(&(name, how == Capacity::Spot));
         its.map(|its| (*its).clone()).unwrap_or_default()
     };
-    let running: Vec<_> = started
-        .iter()
-        .map(|its| {
-            let has = specs(&its.server_type, its.capacity);
-            (its.server_type.clone(), has, its.capacity)
-        })
-        .collect();
+    let running = running(started, specs);
     let its = specs(&server.server_type, server.capacity);
     let wanted = (server.server_type.as_str(), &its, server.capacity);
     match room_for(quotas, wanted, count, &running) {

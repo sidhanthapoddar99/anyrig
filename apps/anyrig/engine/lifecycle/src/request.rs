@@ -3,14 +3,16 @@
 use std::collections::BTreeMap;
 
 use anyrig_base::random;
-use anyrig_caps::{Room, cost_of};
+use anyrig_caps::{Room, cost_with};
 use anyrig_provider_contract::{More, Offer};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
-    server::{Account, Capacity, Group, RequestKey, Server, ServerState, Taking},
+    server::{
+        Account, Beside, Capacity, Group, RequestKey, SavesCost, Sends, Server, ServerState, Taking,
+    },
     specs::Specs,
     words::count,
 };
@@ -18,7 +20,7 @@ use jiff::SignedDuration;
 
 use crate::{
     Lifecycle, key, not_a_server,
-    offers::{offers, own_price},
+    offers::{offers_of, own_price},
 };
 
 /// The shortest time a server is rented for. Its start costs minutes in which it does no work, and it counts
@@ -38,6 +40,12 @@ pub struct Request {
     pub capacity: Capacity,
     /// At least [`SHORTEST`].
     pub time: SignedDuration,
+    /// How much each of the servers sends to the internet, when somebody said it. Its price is set aside too, where the
+    /// provider names one.
+    pub traffic_out_gib: Option<u64>,
+    /// What the saves of its job can send to their buckets until its end. It is counted beside the reservation, because
+    /// each look at the job lowers it.
+    pub sends: Option<JobSends>,
     /// Refuse when the server could cost more than this until its end.
     pub max_usd: Option<Usd>,
     /// Asking again with the same key gives the same server back.
@@ -48,6 +56,13 @@ pub struct Request {
     pub room: Option<Full>,
     /// The image or snapshot of this computer that it starts from. Without one it is the provider's plain system.
     pub from: Option<RecordId>,
+}
+
+/// The job that a server is started for, and what it can send from there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobSends {
+    pub job: RecordId,
+    pub to: Vec<Sends>,
 }
 
 /// A limit of the provider's own that has room for so many servers, and no more.
@@ -174,7 +189,14 @@ impl Lifecycle<'_> {
         if !self.is_linked() {
             anyrig_access::check_tools()?;
         }
-        let offers = offers(self.provider, &request.region, self.config).await?;
+        let offers = offers_of(
+            self.provider,
+            &request.region,
+            &request.server_type,
+            self.disk_for(request)?,
+            self.config,
+        )
+        .await?;
         // The plan of the account can be known only now, and with it how long a server may run.
         self.first_end(self.clock.now(), request.time)?;
         let offer = offers.into_iter().find(|offer| {
@@ -278,6 +300,7 @@ impl Lifecycle<'_> {
                 price_per_hour: offer.price_per_hour,
                 own_price: own_price.clone(),
                 after_end_per_hour: offer.more.after_end_per_hour,
+                beside: beside(offer, request, self.provider.name()),
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,
@@ -317,14 +340,31 @@ fn no_server() -> Refusal {
     Refusal::internal("A request came to no server")
 }
 
+/// What this offer costs beside its hours, for what is asked for. An amount that is too large to count becomes the
+/// largest there is, so that no cap lets it through.
+fn beside(offer: &Offer, request: &Request, provider: &str) -> Beside {
+    let each = offer.more.traffic_out_per_gib;
+    let traffic = each.zip(request.traffic_out_gib);
+    let sends = request.sends.as_ref();
+    let from = (provider, request.region.as_str());
+    let saves = sends.and_then(|sends| Sends::cost(&sends.to, from, each));
+    Beside {
+        least: offer.more.least,
+        traffic_gib: request.traffic_out_gib,
+        traffic: traffic.map(|(each, gib)| Usd::from_micros(each.micros().saturating_mul(gib))),
+        traffic_each: offer.more.traffic_out_per_gib,
+        copied: Usd::ZERO,
+        saves: SavesCost {
+            most: saves.unwrap_or_default(),
+            ..SavesCost::default()
+        },
+    }
+}
+
 /// The most that a server costs until the end that money is set aside for.
 pub(crate) fn most(record: &Record) -> Result<Usd, Refusal> {
     let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
-    cost_of(
-        server.price_per_hour,
-        record.created_at,
-        server.reserved_end,
-    )
+    cost_with(server, record.created_at, server.reserved_end)
 }
 
 /// Refuses when this many servers pass the limit that came with their request.

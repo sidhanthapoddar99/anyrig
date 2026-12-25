@@ -4,8 +4,7 @@ use std::ffi::OsString;
 
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
-    Machine, Market, More, NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool,
-    WhyGone,
+    Machine, Market, NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool, WhyGone,
     link::{self, Identity, Link, SignIn},
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
@@ -16,8 +15,8 @@ use crate::{
     Fake, NAME, REGION, TYPE,
     cloud::Cloud,
     container::CALLS,
+    market,
     trouble::{Operation, Trouble, lost_answer},
-    types,
 };
 
 impl Fake {
@@ -45,19 +44,6 @@ impl Fake {
             Some(answer) => answer,
             None => std::future::pending().await,
         }
-    }
-}
-
-/// The same server for a third of the price right now, and for no more than its price on demand.
-fn as_spot(offer: Offer) -> Offer {
-    let now = types::as_spot(offer.price_per_hour);
-    Offer {
-        capacity: Capacity::Spot,
-        more: More {
-            now_per_hour: Some(now),
-            ..offer.more
-        },
-        ..offer
     }
 }
 
@@ -97,28 +83,21 @@ impl Provider for Fake {
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
         self.call(Operation::Offers, |cloud, _| {
-            let times = if cloud.is_dearer { 2 } else { 1 };
-            if region != REGION {
-                return Vec::new();
-            }
-            let offer = |kind: types::Kind| Offer {
-                server_type: kind.name.to_owned(),
-                region: REGION.to_owned(),
-                capacity: Capacity::OnDemand,
-                price_per_hour: Usd::from_micros(kind.price.micros() * times),
-                specs: kind.specs,
-                as_of: cloud.now,
-                more: cloud.more(kind.price.micros() * times),
-            };
-            let mut all: Vec<_> = types::all(cloud.rents_more)
-                .into_iter()
-                .filter(|kind| !cloud.is_taken(kind.name))
-                .map(offer)
-                .collect();
-            if cloud.spot.is_rented {
-                all.extend(all.clone().into_iter().map(as_spot));
-            }
-            all
+            market::offers(cloud, region, cloud.is_dearer && !cloud.has_an_old_list)
+        })
+        .await
+    }
+
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        self.call(Operation::Offers, |cloud, _| {
+            market::offers(cloud, region, cloud.is_dearer)
+        })
+        .await
+    }
+
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
+        self.call(Operation::Offers, |cloud, _| {
+            market::offers_with(cloud, region, cloud.is_dearer, gib)
         })
         .await
     }

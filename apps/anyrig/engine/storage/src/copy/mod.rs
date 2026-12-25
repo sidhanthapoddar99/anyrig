@@ -11,6 +11,7 @@ mod fetch;
 mod left;
 mod links;
 mod send;
+mod traffic;
 
 use std::{
     future::Future,
@@ -19,11 +20,12 @@ use std::{
 
 use anyrig_access::Carrier;
 use anyrig_base::{files, lock::Lock, random, stop::Asked};
-use anyrig_store::BucketCopy;
+use anyrig_store::{BucketCopy, Sent};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     kept::{SAVES, Size, UseFor},
+    money::Usd,
     record::Record,
     words::clean,
 };
@@ -31,6 +33,7 @@ use anyrig_types::{
 use crate::{Keeping, kept_mut, kept_of, size::ready_bucket};
 
 pub(crate) use links::OPEN;
+pub use traffic::{Leaves, Traffic};
 
 /// Tells how many files and bytes are done.
 pub type Tell<'a> = &'a (dyn Fn(u64, u64) + Sync);
@@ -48,6 +51,8 @@ pub struct Copying<'a> {
     pub path: PathBuf,
     /// Whether files that are there already with other content are replaced.
     pub replace: bool,
+    /// What the bytes cost on their way.
+    pub traffic: Traffic,
     pub asked: &'a Asked,
     pub tell: Tell<'a>,
 }
@@ -62,6 +67,8 @@ pub struct Copied {
     pub same: u64,
     /// The files that may hold secrets, so they stayed where they are.
     pub left_out: Vec<String>,
+    /// What the traffic cost. Nothing when nobody knows the price of a part of it, and then no cap counts that part.
+    pub traffic: Option<Usd>,
 }
 
 /// What came out of the work itself, before it is written down.
@@ -70,6 +77,9 @@ struct Done {
     bytes: u64,
     same: u64,
     left_out: Vec<String>,
+    sent: Sent,
+    /// Whether nobody knows what a part of the traffic cost.
+    hides: bool,
 }
 
 impl Copying<'_> {
@@ -151,8 +161,8 @@ impl Keeping<'_> {
     pub async fn fetch(&self, copying: &Copying<'_>) -> Result<Copied, Refusal> {
         let bucket = self.usable_bucket(copying.bucket).await?;
         let ends = (copying.place(), copying.path.to_string_lossy().into_owned());
-        let (_lock, copy) = self.begin(copying, ends)?;
-        let done = self.fetch_all(copying, &bucket, &copy.id).await;
+        let (_lock, mut copy) = self.begin(copying, ends)?;
+        let done = self.fetch_all(copying, &bucket, &mut copy).await;
         self.end(copy, &bucket, done).await
     }
 
@@ -171,6 +181,7 @@ impl Keeping<'_> {
             files: None,
             bytes: None,
             adds: 0,
+            sent: Sent::default(),
             is_whole: None,
             started_at: now,
             ended_at: None,
@@ -199,6 +210,8 @@ impl Keeping<'_> {
         if let Ok(done) = &done {
             copy.files = Some(done.files);
             copy.bytes = Some(done.bytes);
+            // One that broke off keeps what was set aside, because nobody sees how much of it was on its way.
+            copy.sent = done.sent;
         }
         let id = copy.id.clone();
         self.close_copy(copy, bucket).await?;
@@ -210,14 +223,19 @@ impl Keeping<'_> {
             bytes: done.bytes,
             same: done.same,
             left_out: done.left_out,
+            traffic: match done.hides {
+                true => None,
+                false => done.sent.bucket.checked_add(done.sent.server),
+            },
         })
     }
 
-    /// Counts what the copy can add to the bucket, before any of it is sent. The caps are asked in the same change
-    /// that writes it down, and beside what other copies can still add.
-    fn set_aside(&self, copy: &mut BucketCopy, adds: u64) -> Result<(), Refusal> {
+    /// Counts what the copy can add to the bucket and what its traffic costs at most, before any of it is sent. The caps
+    /// are asked in the same change that writes it down, and beside what other copies can still add.
+    fn set_aside(&self, copy: &mut BucketCopy, adds: u64, sent: Sent) -> Result<(), Refusal> {
         let counted = BucketCopy {
             adds,
+            sent,
             ..copy.clone()
         };
         let at = self.clock.now();
@@ -231,8 +249,12 @@ impl Keeping<'_> {
             let after = kept_mut(&mut record)?;
             after.coming = after.coming.saturating_add(adds);
             let bytes = after.counts_as();
-            self.room_for_more(&records, &before, &record)?;
+            self.room_for_more(&records, &before, &record, sent.bucket)?;
+            self.room_for_sending(&records, copy, sent)?;
             write.put_copy(&counted)?;
+            if adds == 0 {
+                return Ok(());
+            }
             write.put_size(&copy.bucket, Size { at, bytes })
         })?;
         *copy = counted;

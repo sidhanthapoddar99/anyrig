@@ -50,6 +50,7 @@ fn wanted(end: Timestamp) -> Server {
         capacity: Capacity::OnDemand,
         price_per_hour: PRICE,
         own_price: None,
+        beside: anyrig_types::server::Beside::default(),
         after_end_per_hour: None,
         reserved_end: end,
         proved_end: None,

@@ -27,6 +27,7 @@ pub struct Usd(u64);
 
 const MICROS: u64 = 1_000_000;
 const SECONDS_PER_HOUR: u128 = 3600;
+const GIB: u128 = 1024 * 1024 * 1024;
 
 impl Usd {
     pub const ZERO: Self = Self(0);
@@ -68,6 +69,13 @@ impl Usd {
             u128::try_from(time.as_secs()).unwrap_or(0) + u128::from(time.subsec_nanos() > 0);
         let micros = (u128::from(self.0) * seconds).div_ceil(SECONDS_PER_HOUR);
         u64::try_from(micros).ok().map(Self)
+    }
+
+    /// What this price per GiB costs for so many bytes, rounded up. One that is too large to count becomes the largest
+    /// there is, so that no cap lets it through.
+    pub fn per_gib_for(self, bytes: u64) -> Self {
+        let all = (u128::from(self.0) * u128::from(bytes)).div_ceil(GIB);
+        Self(u64::try_from(all).unwrap_or(u64::MAX))
     }
 }
 

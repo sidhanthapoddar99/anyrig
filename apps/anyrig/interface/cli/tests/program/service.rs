@@ -484,14 +484,13 @@ fn a_list_is_an_old_one_when_the_provider_asks_to_slow_down_and_says_so() {
     computer.result(&["ps", "--all"]);
     computer.a_while_later();
     computer.cloud().be_crowded(1);
-    let listed = computer.result(&["types"]);
-    let old = listed["asked"][0]["old"].as_str().expect("it is old");
-    let says = "ago, because the provider asked anyrig to slow down";
-    assert!(
-        old.starts_with("This is from 1m ") && old.ends_with(says),
-        "{old}"
-    );
+    // The kept list is good for a day, so only somebody who wants a new one asks.
+    let listed = computer.result(&["types", "--refresh"]);
+    let asked = &listed["asked"][0];
+    assert_eq!(asked["problem"]["cause"], "rate-limited", "{asked}");
+    assert!(asked["age"].is_string(), "{asked}");
     assert_eq!(listed["types"][0]["price"], "$0.36/h");
+    let says = "ago, because the provider asked anyrig to slow down";
     let everything = computer.result(&["ps", "--all"])["everything"][0].take();
     assert!(
         everything["old"]
@@ -499,13 +498,13 @@ fn a_list_is_an_old_one_when_the_provider_asks_to_slow_down_and_says_so() {
             .expect("it is old")
             .ends_with(says)
     );
-    for words in [&["types"][..], &["ps", "--all"]] {
+    for (words, says) in [
+        (&["types", "--refresh"][..], "so this list is "),
+        (&["ps", "--all"], "work: an old list. This is from 1m"),
+    ] {
         let said = computer.run(words);
         let said = text(&said.stdout);
-        assert!(
-            said.contains("work: an old list. This is from 1m"),
-            "{said}"
-        );
+        assert!(said.contains(says), "{said}");
     }
     // Money is never spent on an old price.
     computer.refused(&["up", "--type", "t3.small", "--yes"], Cause::RateLimited);

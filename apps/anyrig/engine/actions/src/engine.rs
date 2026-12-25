@@ -102,6 +102,10 @@ impl Engine {
         Self::open(self.providers, self.home.clone(), config)
     }
 
+    pub(crate) fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
+
     pub fn now(&self) -> Timestamp {
         self.clock.now()
     }
@@ -229,6 +233,11 @@ impl Engine {
     /// How long a provider may take to say how a server stands.
     pub const fn answer(&self) -> Duration {
         self.providers.answer
+    }
+
+    /// The providers of this program, for a choice between them.
+    pub const fn providers(&self) -> Providers {
+        self.providers
     }
 
     /// The names of the providers that the config may use.

@@ -36,7 +36,7 @@ impl Alone {
     }
 
     /// Whoever comes next starts something of their own, which first settles what a killed program left.
-    fn somebody_starts_another(&self) {
+    pub(super) fn somebody_starts_another(&self) {
         let other = self.computer.up("other", &[]);
         self.computer.result(&["down", &other]);
         self.computer.a_while_later();
@@ -227,7 +227,7 @@ fn going_on_that_is_killed_again_and_again_still_comes_to_its_end() {
 impl Alone {
     /// The job runs again from its save, on one more server, and ends there.
     #[track_caller]
-    fn goes_on_once(&self, id: &str, step: &str) {
+    pub(super) fn goes_on_once(&self, id: &str, step: &str) {
         self.comes_to(id, "running", step);
         self.begins_again(2);
         assert_eq!(self.servers().len(), 1, "{step}");

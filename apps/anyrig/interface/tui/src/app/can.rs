@@ -53,7 +53,12 @@ impl App {
     }
 
     pub(super) fn can_find(&self) -> bool {
-        !self.shown.main.columns.is_empty()
+        // These two pages ask for words before there is any table.
+        let asks = matches!(
+            (self.section().id, self.page().id),
+            ("catalog", "prices" | "choose")
+        );
+        asks || !self.shown.main.columns.is_empty()
     }
 
     pub(super) fn is_sorted(&self) -> bool {

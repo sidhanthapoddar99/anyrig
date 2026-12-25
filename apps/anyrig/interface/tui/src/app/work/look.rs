@@ -2,8 +2,17 @@
 //! command ran. It changes nothing there, and each answer stays until the person asks again.
 
 use anyrig_actions::{
-    accounts::Checked, everything::Holding, jobs::Asking, kept::registry::Registry,
-    own::check::Trouble, quota::Limits, reserved, types::Listing,
+    accounts::Checked,
+    choose::Chosen,
+    everything::Holding,
+    jobs::{Asking, JobSearch, PriceSearch},
+    kept::registry::Registry,
+    own::check::Trouble,
+    prices::Prices,
+    quota::Limits,
+    regions::Regions,
+    reserved,
+    types::Listing,
 };
 use anyrig_inventory::{samples::RunSamples, view::RunView};
 use anyrig_jobs::JobsShown;
@@ -27,6 +36,8 @@ const KEPT: SignedDuration = SignedDuration::from_secs(15);
 #[derive(Debug)]
 pub(crate) struct Look<T> {
     waits_for: Option<u64>,
+    /// What was typed for it, on a page that asks for something.
+    pub(crate) typed: String,
     /// The last answer that brought something. It stays while a new one is on its way.
     pub(crate) said: Option<(T, Timestamp)>,
     pub(crate) refusal: Option<Refusal>,
@@ -35,6 +46,9 @@ pub(crate) struct Look<T> {
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
+    pub(crate) regions: Look<Regions>,
+    pub(crate) prices: Look<Prices>,
+    pub(crate) choose: Look<Chosen>,
     pub(crate) quotas: Look<Limits>,
     pub(crate) reserved: Look<reserved::Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
@@ -87,6 +101,7 @@ impl<T> Default for Look<T> {
     fn default() -> Self {
         Self {
             waits_for: None,
+            typed: String::new(),
             said: None,
             refusal: None,
         }
@@ -115,6 +130,21 @@ impl<T> Look<T> {
     fn is_old(&self, now: Timestamp) -> bool {
         let last = self.said.as_ref().filter(|_| self.refusal.is_none());
         last.is_some_and(|(_, at)| now.duration_since(*at) >= KEPT)
+    }
+
+    /// The same for a page that needs words first. Other words are another question, so the answer to the ones
+    /// before goes away with them.
+    fn begins_with(&mut self, typed: &str, again: bool, number: u64) -> bool {
+        if typed.is_empty() {
+            return false;
+        }
+        if self.typed != typed {
+            *self = Self {
+                typed: typed.to_owned(),
+                ..Self::default()
+            };
+        }
+        self.begins(again, number)
     }
 
     fn heard(&mut self, number: u64, answer: Result<T, Refusal>, now: Timestamp) {
@@ -150,6 +180,11 @@ impl App {
             return Vec::new();
         }
         let run = self.opened_run().cloned();
+        // While somebody types, the words are not whole yet.
+        let typed = match self.level() {
+            Some(level) if level.item.is_none() && !self.searching => level.find.trim().to_owned(),
+            _ => String::new(),
+        };
         let number = self.desk.number();
         let now = self.now;
         let looks = &mut self.desk.looks;
@@ -158,9 +193,26 @@ impl App {
                 let begins = looks.begins_samples(&run, again, number, self.now);
                 (begins, Ask::Samples(run.id))
             }
-            ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
+            ("catalog", "types") => (looks.types.begins(again, number), Ask::Types { again }),
             ("catalog", "quotas") => (looks.quotas.begins(again, number), Ask::Quotas),
             ("catalog", "reserved") => (looks.reserved.begins(again, number), Ask::Reserved),
+            ("catalog", "regions") => (looks.regions.begins(again, number), Ask::Regions { again }),
+            ("catalog", "prices") => {
+                let begins = looks.prices.begins_with(&typed, again, number);
+                let search = PriceSearch {
+                    refresh: again,
+                    ..crate::pages::prices::search(&typed)
+                };
+                (begins, Ask::Prices(search))
+            }
+            ("catalog", "choose") => {
+                let begins = looks.choose.begins_with(&typed, again, number);
+                let search = JobSearch {
+                    refresh: again,
+                    ..crate::pages::choose::search(&typed)
+                };
+                (begins, Ask::Choose(search))
+            }
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("accounts", "own-servers") => {
                 (looks.own_servers.begins(again, number), Ask::OwnServers)
@@ -239,6 +291,11 @@ impl App {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Quotas(said) => looks.quotas.heard(number, said, now),
             Answer::Reserved(said) => looks.reserved.heard(number, said, now),
+            Answer::Regions(said) => looks.regions.heard(number, said, now),
+            Answer::Prices(said) => looks.prices.heard(number, said, now),
+            Answer::Chosen(said) => {
+                looks.choose.heard(number, said.map(|chosen| *chosen), now);
+            }
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::OwnServers(said) => looks.own_servers.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),

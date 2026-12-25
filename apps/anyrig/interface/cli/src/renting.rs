@@ -7,17 +7,18 @@ use std::{
 };
 
 use anyrig_actions::{
-    Engine, Settled, given,
+    ANY, Asking, Engine, Settled,
+    choose::{Chosen, Wish, choose},
+    given,
     kept::find::{of_project, to_start_from},
-    need::Need,
     project::is_as_seen,
-    start::{self, Heard, Outcome, Rental, Seen, Wanted, look_at, unseen},
+    start::{self, Heard, Outcome, Rental, Seen, Wanted, look_at, unseen, usual_time},
     strangers::nobody_agreed,
-    types::{Wish, cheapest},
 };
 use anyrig_base::{home::Home, steps};
+use anyrig_catalog::{choosing::Allowed, need::Need};
 use anyrig_config::Config;
-use anyrig_lifecycle::{Lifecycle, Request, Size, StartedAny, Stop};
+use anyrig_lifecycle::{JobSends, Lifecycle, Request, Size, StartedAny, Stop};
 use anyrig_provider_contract::Provider;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -43,21 +44,12 @@ pub(crate) struct Kind {
     /// The provider's own word for the size of the server, such as t3.small
     #[arg(long = "type", value_name = "TYPE", value_parser = given::word)]
     server_type: Option<String>,
-    /// What it needs instead of a type: cpus=32,mem=64G. It takes the cheapest type that certainly has all of
-    /// it, or before that one with a free place in a reservation of the account. See what fits: anyrig types
-    /// --need cpus=32,mem=64G
+    /// What it needs instead of a type: cpus=32,mem=64G. It takes the best machine that certainly has all of it, at
+    /// the default account or, without one, at any. See it first: anyrig choose --need cpus=32,mem=64G
     #[arg(long, conflicts_with = "server_type")]
     need: Option<Need>,
-    /// The account in config.toml that pays. The default is defaults.account
-    #[arg(long, value_name = "NAME", value_parser = given::word)]
-    account: Option<String>,
-    /// Where it runs. The default is the region of the account in config.toml
-    #[arg(long, value_parser = given::word)]
-    region: Option<String>,
-    /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time. With any it
-    /// takes a spot one when there is one, and one on demand otherwise
-    #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
-    capacity: How,
+    #[command(flatten)]
+    place: Place,
     /// When it ends by itself, counted from now: 2h, or 90m. An hour at least. The default is
     /// defaults.hours in config.toml
     #[arg(long = "for", value_name = "TIME", value_parser = given::time)]
@@ -77,7 +69,14 @@ pub(crate) struct Kind {
     /// A label to find it by. Give the option again for another one
     #[arg(long = "label", value_name = "NAME=VALUE", value_parser = given::label)]
     labels: Vec<(String, String)>,
-    /// Start it from this snapshot, by its name or its ID, instead of a plain system
+    #[command(flatten)]
+    start: StartFrom,
+}
+
+/// What a server starts from, for a choice alone and for a start.
+#[derive(Clone, Debug, clap::Args)]
+pub(crate) struct StartFrom {
+    /// Start it from this snapshot, by its name or its ID, instead of a plain system. It runs only where that lies
     #[arg(long, value_name = "SNAPSHOT", value_parser = given::word, conflicts_with = "image")]
     from: Option<String>,
     /// Start it from the newest image of this name. The default is the image of the project's anyrig.toml
@@ -85,10 +84,43 @@ pub(crate) struct Kind {
     image: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+impl StartFrom {
+    /// The snapshot or image that it means. A name that means none is refused, and never becomes a plain start.
+    pub(crate) fn record(
+        &self,
+        engine: &Engine,
+        output: Output,
+    ) -> Result<Option<RecordId>, Refusal> {
+        let record = match (&self.from, &self.image) {
+            (Some(name), _) => Some(to_start_from(engine, What::Snapshot, name)?),
+            (None, Some(name)) => Some(to_start_from(engine, What::Image, name)?),
+            (None, None) => of_project(engine)?,
+        };
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        if !output.json {
+            let what = record.kept().map_or(What::Image, |kept| kept.what);
+            let age = span(engine.now().duration_since(record.created_at));
+            let (word, name) = (what.word(), clean(&record.name));
+            output.note(&format!(
+                "it starts from {word} {name}, {}, made {age} ago",
+                record.id
+            ));
+            let built = record.kept().and_then(|kept| kept.built.as_ref());
+            if built.is_some_and(|built| !built.is_tried) {
+                output.note("no server from this image has worked yet");
+            }
+        }
+        Ok(Some(record.id))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum How {
     OnDemand,
     Spot,
+    /// Whichever is cheaper now
     Any,
 }
 
@@ -101,6 +133,11 @@ impl How {
             Self::Any => None,
         }
     }
+
+    /// The same for a choice.
+    pub(crate) fn allowed(self) -> Allowed {
+        start::How::from(self).allowed()
+    }
 }
 
 impl From<How> for start::How {
@@ -111,6 +148,29 @@ impl From<How> for start::How {
             How::Any => Self::Any,
         }
     }
+}
+
+/// Where a job may run, for a choice alone and for a start.
+#[derive(Clone, Debug, clap::Args)]
+pub(crate) struct Place {
+    /// The account in config.toml that pays, or the word any for all of them. The default is defaults.account. With
+    /// a need it is all of them when that is not set
+    #[arg(long, value_name = "NAME", value_parser = given::word)]
+    pub(crate) account: Option<String>,
+    /// Where it runs, or the word any for every region that is on. The default is the region of each account
+    #[arg(long, value_parser = given::word)]
+    pub(crate) region: Option<String>,
+    /// Look in the country of this region, or else in the nearest one
+    #[arg(long, value_name = "REGION", value_parser = given::word, conflicts_with = "region")]
+    pub(crate) near: Option<String>,
+    /// How it may be paid for. A spot server is cheaper, and the provider may take it back at any time. With any it
+    /// takes whichever is cheaper now, and when that spot server is gone by the start, the same one on demand if that
+    /// is the best of those
+    #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
+    pub(crate) capacity: How,
+    /// How much each server sends to the internet, such as 100G. The price of all of it is set aside from the start
+    #[arg(long, value_name = "AMOUNT", value_parser = given::traffic)]
+    pub(crate) traffic_out: Option<u64>,
 }
 
 /// How the request goes on once it is known what it would start.
@@ -141,6 +201,14 @@ pub(crate) struct Renting {
     /// Which servers will do.
     pub(crate) how: start::How,
     pub(crate) size: Option<Size>,
+    /// Why it should run there, when anyrig chose the place.
+    pub(crate) chosen: Option<Chosen>,
+    /// What was left open, when anyrig chose the place.
+    pub(crate) wish: Option<Wish>,
+    /// The person's own limit. The one of the request may be the price that was seen with the choice.
+    pub(crate) limit: Option<Usd>,
+    /// What was settled before the choice.
+    settled: Vec<Settled>,
 }
 
 /// What a person agreed to, and what was settled before.
@@ -154,112 +222,129 @@ pub(crate) struct Agreed {
 impl Kind {
     /// Reads the config and what is asked for. A mistake is said here, before anybody is asked and before
     /// anything is written. `then` is found out in between, because it can refuse too.
-    pub(crate) fn opens<T>(
+    ///
+    /// Where something is left open, the place is chosen here, over all accounts that are meant.
+    pub(crate) fn opens(
         &self,
         key: Option<&str>,
         size: Option<Size>,
         output: Output,
-        then: impl FnOnce() -> Result<T, Refusal>,
-    ) -> Result<(Renting, T), Refusal> {
+        then: impl FnOnce() -> Result<Then, Refusal>,
+    ) -> Result<(Renting, Then), Refusal> {
+        self.opens_for_a_job(key, size, output, then, |_, _| Ok(None))
+    }
+
+    /// The same for a job. `sends` says what its saves can send from a server that runs this long, because that has a
+    /// price of its own at each place.
+    pub(crate) fn opens_for_a_job(
+        &self,
+        key: Option<&str>,
+        size: Option<Size>,
+        output: Output,
+        then: impl FnOnce() -> Result<Then, Refusal>,
+        sends: impl FnOnce(&Engine, SignedDuration) -> Result<Option<JobSends>, Refusal>,
+    ) -> Result<(Renting, Then), Refusal> {
         let home = Home::open()?;
         let config = commands::config(&home)?;
         opted_in(&config, output)?;
-        let mut wanted = self.wanted(key);
-        let (account, region) = wanted.place(&config).map_err(|wrong| wrong.refusal)?;
-        // With a need the type is not known yet.
-        if self.need.is_none() {
-            wanted.request(&config).map_err(|wrong| wrong.refusal)?;
+        let mut wanted = self.wanted(key, size);
+        if !self.is_open() {
+            let (account, _) = wanted.request(&config).map_err(|wrong| wrong.refusal)?;
+            // Before the first record, so that a provider that is not built yet leaves nothing behind.
+            PROVIDERS.of(&config.accounts[&account], &home)?;
         }
-        let login = &config.accounts[&account];
-        // Before the first record, so that a provider that is not built yet leaves nothing behind.
-        let provider = PROVIDERS.of(login, &home)?;
-        let login_name = login.profile.clone();
         let then = then()?;
         let engine = Engine::open(PROVIDERS, home, config)?;
-        wanted.from = self.source(&engine, output)?;
-        let life = engine.life(&*provider);
-        let servers = size.map_or(1, |size| size.count);
-        let request = self.request(wanted, &life, (&login_name, &region, servers), output)?;
+        wanted.from = self.start.record(&engine, output)?;
+        let time = self.time.unwrap_or_else(|| usual_time(&engine.config));
+        let sends = sends(&engine, time)?;
+        let (mut chosen, mut wish, mut settled) = (None, None, Vec::new());
+        // An image decides where it can run and what its disk costs, so nothing starts from one without the choice.
+        if self.is_open() || wanted.from.is_some() {
+            if then != Then::Show {
+                settled = leftovers(&engine, output)?;
+            }
+            let mut open = self.wish(&wanted);
+            open.sends = sends.iter().flat_map(|its| its.to.clone()).collect();
+            let its = choose(&engine, PROVIDERS, &open)?;
+            its.put_into(&mut wanted);
+            (chosen, wish) = (Some(its), Some(open));
+        }
+        let (account, mut request) = wanted
+            .request(&engine.config)
+            .map_err(|wrong| wrong.refusal)?;
+        request.sends = sends;
+        let provider = PROVIDERS.of(&engine.config.accounts[&account], &engine.home)?;
         let renting = Renting {
             engine,
             provider,
             account,
             request,
-            how: self.capacity.into(),
+            how: wanted.how,
             size,
+            chosen,
+            wish,
+            limit: self.max_usd,
+            settled,
         };
         Ok((renting, then))
     }
 
-    /// What is asked for, with the type that a need comes to.
-    fn request(
-        &self,
-        mut wanted: Wanted,
-        life: &Lifecycle<'_>,
-        (profile, region, servers): (&str, &str, u32),
-        output: Output,
-    ) -> Result<Request, Refusal> {
-        if let Some(need) = &self.need {
-            let key = wanted.key.clone();
-            let wish = Wish {
-                need,
-                profile,
-                region,
-                servers,
-                capacity: wanted.capacity,
-                key: key.as_deref(),
-            };
-            let its = cheapest(life, wish);
-            let its = anyrig_actions::run(its)?;
-            if !output.json {
-                output.note(&its.says);
-            }
-            wanted.server_type = Some(its.server_type);
-        }
-        let request = wanted.request(life.config);
-        Ok(request.map_err(|wrong| wrong.refusal)?.1)
+    /// Which servers will do, as the person said it.
+    pub(crate) fn how(&self) -> start::How {
+        self.place.capacity.into()
     }
 
-    /// The snapshot or image that it starts from. A name that means none is refused, and never becomes a plain start.
-    fn source(&self, engine: &Engine, output: Output) -> Result<Option<RecordId>, Refusal> {
-        let record = match (&self.from, &self.image) {
-            (Some(name), _) => Some(to_start_from(engine, What::Snapshot, name)?),
-            (None, Some(name)) => Some(to_start_from(engine, What::Image, name)?),
-            (None, None) => of_project(engine)?,
-        };
-        let Some(record) = record else {
-            return Ok(None);
-        };
-        if !output.json {
-            let what = record.kept().map_or(What::Image, |kept| kept.what);
-            let age = span(engine.now().duration_since(record.created_at));
-            let (word, name) = (what.word(), clean(&record.name));
-            output.note(&format!(
-                "it starts from {word} {name}, {}, made {age} ago",
-                record.id
-            ));
-            let built = record.kept().and_then(|kept| kept.built.as_ref());
-            if built.is_some_and(|built| !built.is_tried) {
-                output.note("no server from this image has worked yet");
-            }
-        }
-        Ok(Some(record.id))
+    /// Whether something is left for anyrig to choose. With a type and a place nothing is.
+    fn is_open(&self) -> bool {
+        let place = &self.place;
+        let is_any = |word: &Option<String>| word.as_deref() == Some(ANY);
+        self.need.is_some()
+            || is_any(&place.account)
+            || is_any(&place.region)
+            || place.near.is_some()
+            || place.capacity == How::Any
     }
 
-    fn wanted(&self, key: Option<&str>) -> Wanted {
-        Wanted {
-            account: self.account.clone(),
+    fn wish(&self, wanted: &Wanted) -> Wish {
+        let place = &self.place;
+        Wish {
+            need: self.need.clone(),
             server_type: self.server_type.clone(),
-            region: self.region.clone(),
-            capacity: start::How::from(self.capacity).capacity(),
+            account: place.account.clone(),
+            region: place.region.clone(),
+            near: place.near.clone(),
+            capacity: place.capacity.allowed(),
             time: self.time,
+            traffic_out_gib: place.traffic_out,
+            sends: Vec::new(),
+            among: None,
+            but: Vec::new(),
+            max_usd: self.max_usd,
+            key: wanted.key.clone(),
+            size: wanted.size,
+            asking: Asking::WhenOld,
+            from: wanted.from.clone(),
+            more: wanted.options(),
+        }
+    }
+
+    fn wanted(&self, key: Option<&str>, size: Option<Size>) -> Wanted {
+        Wanted {
+            account: self.place.account.clone(),
+            server_type: self.server_type.clone(),
+            region: self.place.region.clone(),
+            // Where either will do, the choice says which one it is.
+            how: self.place.capacity.into(),
+            time: self.time,
+            traffic_out_gib: self.place.traffic_out,
             max_usd: self.max_usd,
             key: key.map(ToOwned::to_owned),
             name: self.name.clone(),
             description: self.description.clone(),
             project: self.project.clone(),
             labels: self.labels.clone(),
-            size: None,
+            size,
             from: None,
         }
     }
@@ -290,9 +375,31 @@ impl Renting {
 
     async fn planned(&self) -> Result<(Seen, Rental), Refusal> {
         let life = self.engine.life(&*self.provider);
-        let seen = look_at(&life, &self.request, self.size, self.how).await?;
+        let seen = look_at(&life, &self.request, self.size, self.how).await;
+        let seen = seen.map_err(|why| self.failed(why))?;
         let plan = seen.plan(&self.account, &self.engine)?;
-        Ok((seen, plan))
+        Ok((seen, plan.because(self.chosen.as_ref())))
+    }
+
+    /// The same refusal with what helps: the next best place, or whose money a cap still holds.
+    fn failed(&self, why: Refusal) -> Refusal {
+        match &self.chosen {
+            Some(chosen) => chosen.failed(&self.engine, why, self.limit),
+            None => self.engine.with_leftovers(why),
+        }
+    }
+
+    /// The answer once it runs.
+    pub(crate) fn done(&self, started: StartedAny, agreed: Agreed) -> Result<Rental, Refusal> {
+        let StartedAny { started, fell_back } = started;
+        let its = Rental::done(
+            started,
+            self.size,
+            &self.account,
+            agreed.settled,
+            &self.engine,
+        )?;
+        Ok(its.because(self.chosen.as_ref()).fell_back(fell_back))
     }
 
     /// Compares the records with what the providers say, shows a person what would start, and asks. `show` gets the
@@ -304,10 +411,12 @@ impl Renting {
         show: impl Fn(&str),
         more: &str,
     ) -> Result<Agreed, Refusal> {
-        let settled = self
+        let looked = self
             .engine
             .look_first(self.engine.login(&self.account))
             .await?;
+        let shown = self.settled.len();
+        let settled: Vec<_> = self.settled.iter().cloned().chain(looked).collect();
         if output.json {
             steps::reached("up.agreed");
             return Ok(Agreed {
@@ -315,7 +424,7 @@ impl Renting {
                 seen: None,
             });
         }
-        for one in &settled {
+        for one in &settled[shown..] {
             output.note(&one.text());
         }
         let (seen, plan) = self.planned().await?;
@@ -359,11 +468,36 @@ impl Renting {
             progress: &say,
             ..self.engine.life(&*self.provider)
         };
-        match seen {
+        let started = match seen {
             Some(seen) => seen.start(&life, stop).await,
             None => unseen(&life, &self.request, self.size, self.how, stop).await,
+        };
+        let started = started.map_err(|why| self.failed(why))?;
+        let its = &started.started;
+        if let Some(chosen) = &self.chosen
+            && let Some(note) = chosen.keep(&self.engine, &its.servers, its.is_reused)
+            && !output.json
+        {
+            output.note(&note);
+        }
+        Ok(started)
+    }
+}
+
+/// Money is still set aside for what an earlier program left halfway, so that is settled before anything is held
+/// against the caps.
+fn leftovers(engine: &Engine, output: Output) -> Result<Vec<Settled>, Refusal> {
+    let open = engine.still_open()?;
+    if !open.iter().any(|one| one.is_left(&engine.home)) {
+        return Ok(Vec::new());
+    }
+    let settled = anyrig_actions::run(engine.settle(&[]))?;
+    if !output.json {
+        for one in &settled {
+            output.note(&one.text());
         }
     }
+    Ok(settled)
 }
 
 /// A program may only start a server where somebody has said so in the project itself. A person at a terminal

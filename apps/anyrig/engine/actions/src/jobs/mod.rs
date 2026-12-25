@@ -4,6 +4,8 @@
 //! Every piece has a key that the screen made up once, for one form. Asking again with it gives the same piece
 //! back, so a second click, a second page or a repeated request never does it twice.
 
+mod catalog;
+mod choosing;
 mod handle;
 mod job;
 mod kept;
@@ -13,6 +15,7 @@ mod quote;
 mod work;
 
 use std::{
+    collections::VecDeque,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
@@ -29,6 +32,7 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
+pub use catalog::{JobSearch, PriceSearch, RegionSearch};
 pub use job::{Fact, Failure, Job, Kind, Left, State, Step, StepState};
 pub use kept::{KeptAct, KeptQuote, Seen as KeptSeen};
 pub use look::Search;
@@ -37,7 +41,9 @@ pub use quote::{EndQuote, EndRow, ExtendQuote, StartQuote};
 
 use self::handle::{Failed, Finished, Handle};
 use crate::{
-    Providers, end, extend,
+    Providers,
+    choose::Chosen,
+    end, extend,
     form::{Form, Wrong},
     project::is_as_seen,
     start,
@@ -64,6 +70,8 @@ struct Shared {
     /// Called after every change, from whichever thread made it.
     changed: Box<dyn Fn() + Send + Sync>,
     all: Mutex<All>,
+    /// The forms that were filled in lately, with the choice behind each.
+    chose: Mutex<VecDeque<(Form, Chosen)>>,
 }
 
 #[derive(Default)]
@@ -135,6 +143,7 @@ impl Jobs {
             place,
             changed: Box::new(changed),
             all: Mutex::default(),
+            chose: Mutex::default(),
         }))
     }
 
@@ -173,6 +182,7 @@ impl Jobs {
             return Ok(job);
         }
         let config = self.0.config()?;
+        choosing::is_closed(form, &config)?;
         is_as_seen(config.project.as_ref(), project.as_ref())?;
         let wanted = form.wanted(&config)?;
         let (account, mut request) = wanted.request(&config)?;
@@ -185,8 +195,10 @@ impl Jobs {
         let asked_for = work::Asked {
             account,
             request,
+            how: wanted.how,
             size: wanted.size,
             seen: most,
+            chosen: self.0.chose(form),
         };
         let work = move |handle: &Handle| work::start(handle, config, asked_for);
         Ok(self.begin(key, asked, Kind::Start, title, steps, work)?)

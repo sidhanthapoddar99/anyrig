@@ -2,7 +2,7 @@
 //! the other two, and the rules above are the same for all three.
 
 use anyrig_caps::ListPrice;
-use anyrig_provider_contract::{Buckets, Failure, Images, KeptKind, Label, Provider};
+use anyrig_provider_contract::{Buckets, Failure, FailureKind, Images, KeptKind, Label, Provider};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -68,6 +68,23 @@ pub async fn list_price(
         Lasting::Address => ListPrice::Hour(price),
         Lasting::Kept(_) | Lasting::Disk => ListPrice::GibMonth(price),
     }))
+}
+
+/// What a GiB costs that leaves this region of the provider for the internet, and nothing when it does not say. Its
+/// price falls with the sum of a month, which nobody here knows, so it is the highest one.
+pub async fn traffic_price(provider: &dyn Provider, region: &str) -> Result<Option<Usd>, Failure> {
+    let Some(market) = provider.market() else {
+        return Ok(None);
+    };
+    let list = match market.beside(region).await {
+        // A login that may not read the prices never can, and then a copy would never go.
+        Err(why) if matches!(why.kind, FailureKind::Unsupported | FailureKind::NotAllowed) => {
+            return Ok(None);
+        }
+        list => list?,
+    };
+    let steps = list.traffic_out.into_iter().map(|(_, each)| each);
+    Ok(steps.max().filter(|each| *each > Usd::ZERO))
 }
 
 /// The two that come from a server's disk. A bucket is none of them.

@@ -10,14 +10,16 @@ use anyrig_types::{
     kept::{GIB, UseFor, What},
     money::Usd,
     record::Record,
-    server::Capacity,
 };
 use jiff::Timestamp;
 
 pub use shown::Kept;
 
 use super::{find::Found, given::Until};
-use crate::{Engine, Settled, given, project, start::Wanted};
+use crate::{
+    Engine, Settled, given, project,
+    start::{How, Wanted},
+};
 
 /// What a bucket counts as when nobody says how much will lie in it.
 pub const BUCKET_COUNTS_AS: u64 = 10 * GIB;
@@ -82,8 +84,9 @@ pub(crate) fn place(
         account,
         server_type: None,
         region,
-        capacity: Capacity::OnDemand,
+        how: How::OnDemand,
         time: None,
+        traffic_out_gib: None,
         max_usd: None,
         key: None,
         name: None,

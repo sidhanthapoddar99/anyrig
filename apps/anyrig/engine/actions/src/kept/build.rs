@@ -140,6 +140,8 @@ impl<'a> Build<'a> {
             region: self.region.clone(),
             capacity: Capacity::OnDemand,
             time: SHORTEST,
+            traffic_out_gib: None,
+            sends: None,
             max_usd: None,
             key: None,
             job: None,

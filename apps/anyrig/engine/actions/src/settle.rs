@@ -14,7 +14,7 @@ use anyrig_base::{
     together::together,
 };
 use anyrig_lifecycle::{AtWork, Look, Outcome, Recovered};
-use anyrig_provider_contract::Provider;
+use anyrig_provider_contract::{Provider, names::without_names};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -36,6 +36,17 @@ pub struct Settled {
     pub outcome: Settling,
     /// Why it could not be settled, or why it never became something that can be used.
     pub problem: Option<Refusal>,
+}
+
+impl Settled {
+    /// The same as it may be written down: what a provider refused can name an account, a person or a bucket.
+    #[must_use]
+    pub fn to_keep(&self) -> Self {
+        Self {
+            problem: self.problem.as_ref().map(without_names),
+            ..self.clone()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -197,6 +208,28 @@ impl Engine {
             }
         }
         Ok(open)
+    }
+
+    /// The same refusal, and when a cap is the reason, the servers that were left halfway beside it. Money is still set
+    /// aside for those, so without a word about them nobody would know where it went.
+    pub fn with_leftovers(&self, why: Refusal) -> Refusal {
+        if why.cause != Cause::CapReached {
+            return why;
+        }
+        let open = self.still_open().unwrap_or_default();
+        let left = open.iter().filter(|one| one.is_left(&self.home));
+        let left: Vec<_> = left.map(|one| one.id.as_str()).collect();
+        if left.is_empty() {
+            return why;
+        }
+        Refusal {
+            fix: format!(
+                "Money is still set aside for what was left halfway, so end that first: anyrig down {}. {}",
+                left.join(" "),
+                why.fix
+            ),
+            ..why
+        }
     }
 
     /// What came of each login, all of them at once. What has to end is settled at every login first. Only then is
@@ -395,5 +428,31 @@ impl Settled {
                 "server {id} was left halfway, or its own end did not come, and it is ended now"
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The service writes what it settled into a file and shows it on a page.
+    #[test]
+    fn what_is_written_down_of_a_bucket_names_no_bucket_and_keeps_its_cause() {
+        let settled = Settled {
+            id: "rec_a".to_owned(),
+            kept: Some("bucket"),
+            outcome: Settling::NoAnswer,
+            problem: Some(Refusal::new(
+                Cause::InTheWay,
+                "The bucket ada-films is not empty, so it stays",
+                "Look at s3://ada-films/one",
+            )),
+        };
+        let kept = settled.to_keep();
+        assert!(settled.text().contains("ada-films"));
+        assert!(!kept.text().contains("ada-films"), "{}", kept.text());
+        let why = kept.problem.expect("still there");
+        assert_eq!(why.cause, Cause::InTheWay);
+        assert!(!why.fix.contains("ada-films"), "{}", why.fix);
     }
 }

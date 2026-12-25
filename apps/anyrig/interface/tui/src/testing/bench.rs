@@ -192,6 +192,8 @@ impl Bench {
         self.key(KeyCode::Enter);
         self.keys("2h");
         self.key(KeyCode::Enter);
+        // Past what it sends to the internet.
+        self.key(KeyCode::Down);
         self.key(KeyCode::Enter);
         self.keys(name);
         self.key(KeyCode::Enter);

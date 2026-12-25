@@ -14,7 +14,9 @@ impl Operation {
             | Self::Quotas
             | Self::Reservations
             | Self::Bill
-            | Self::Balances => Purpose::Look,
+            | Self::Balances
+            | Self::Regions
+            | Self::Prices => Purpose::Look,
             // What is kept bills by the month, so none of it is as urgent as the end of a server.
             Self::Start
             | Self::MayStart
@@ -83,6 +85,8 @@ impl Operation {
             Self::Registry => "registry",
             Self::Bill => "bill",
             Self::Balances => "balances",
+            Self::Regions => "regions",
+            Self::Prices => "prices",
         }
     }
 }

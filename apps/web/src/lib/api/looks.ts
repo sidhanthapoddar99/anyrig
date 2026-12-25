@@ -10,11 +10,28 @@ export const offered = z.object({
   region: z.string(),
   server_type: z.string(),
   capacity: z.enum(["on-demand", "spot"]),
-  price_per_hour: usd,
+  /** The most that an hour can cost, which is what a cap sets aside. Null when nobody knows it. */
+  price_per_hour: maybe(usd),
+  /** What it costs now, where that is another amount. */
+  now_per_hour: maybe(usd),
   price: z.string(),
   specs,
   /** The same in words. What nobody knows says so. */
   has: z.object({ cpus: z.string(), memory: z.string(), gpus: z.string(), arch: z.string(), all: z.string() }),
+  traffic_out_per_gib: maybe(usd),
+  /** What a start costs at least, however soon it ends. */
+  least: maybe(usd),
+  /** How many of them the account can have at once. */
+  most_servers: maybe(z.number()),
+  /** When a stranger's machine is let no longer. */
+  until: maybe(time),
+  /** What the provider says of a stranger's machine. */
+  host: maybe(z.string()),
+  /** What an hour still costs after its own end, until anyrig deletes it. */
+  after_end_per_hour: maybe(usd),
+  distance_km: maybe(z.number()),
+  /** How old its price is, when that is too old to trust. */
+  old: maybe(z.string()),
 });
 export type Offered = z.infer<typeof offered>;
 
@@ -29,7 +46,11 @@ const asked = z.object({
   age: maybe(z.string()),
   /** Why it is an old one, when the provider gave no new one. */
   old: maybe(z.string()),
+  /** Whether it is new enough to choose from. */
+  is_fresh: z.boolean(),
   problem: maybe(refusal),
+  /** What else to know of the list. */
+  note: maybe(z.string()),
 });
 export type Asked = z.infer<typeof asked>;
 
@@ -112,7 +133,12 @@ export type Trouble = z.infer<typeof trouble>;
 
 export interface Search {
   account?: string;
+  /** One, several with commas, or `any`. */
   region?: string;
+  near?: string;
+  sort?: "price" | "gpu-price" | "memory" | "distance";
+  /** Ask everybody, also where the kept list is fresh. */
+  refresh?: boolean;
   /** Such as `cpus=32,mem=64G`. */
   need?: string;
 }

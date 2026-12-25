@@ -31,7 +31,7 @@ impl Aws {
         least: u64,
     ) -> Result<(u64, Option<String>), Refused> {
         let wishes = &order.wishes;
-        let disk = wishes.disk_gib.map_or(DISK.max(least), u64::from);
+        let disk = wishes.disk_gib.map_or(least, u64::from).max(DISK);
         if disk < least {
             let why = format!("The image needs a disk of {least} GB, and asked was {disk} GB");
             return Err(refuse(why, "Ask for a larger disk, or for none"));
@@ -54,7 +54,7 @@ impl Aws {
             return Ok((disk, None));
         }
         let region = order.region.as_str();
-        let prices = self.caller.prices(&self.prices, region).await?;
+        let prices = self.caller.prices_of(region, &order.server_type).await?;
         let whole = prices.whole(&order.server_type, disk);
         let whole = whole.ok_or_else(|| no_price(&order.server_type, region))?;
         // Spot is never paid higher than on demand, so a higher bid is that price.

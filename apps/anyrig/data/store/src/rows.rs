@@ -7,6 +7,7 @@ use anyrig_types::{
     cause::Refusal,
     id::RecordId,
     kept::Size,
+    money::Usd,
     own::OWN,
     record::{RECORD_VERSION, Record},
     server::Account,
@@ -89,6 +90,8 @@ pub struct Records {
     pub damaged: Vec<Damaged>,
     /// How large each kept thing was, oldest first, by its record.
     pub sizes: BTreeMap<RecordId, Vec<Size>>,
+    /// What the traffic of its copies cost each bucket, and when, oldest first.
+    pub sent: BTreeMap<RecordId, Vec<(Timestamp, Usd)>>,
 }
 
 impl Records {

@@ -123,6 +123,7 @@ impl Inventory {
         let kept_proofs = self.home.kept_proofs()?;
         let store = Store::open(&self.home)?;
         let records = store.list(false)?;
+        let mut reasons = store.choices()?;
         let mut lost = Lost::among(proofs, &records, &self.home);
         let (lost_kept, lost_problems) = kept::lost(kept_proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
@@ -176,7 +177,11 @@ impl Inventory {
         let mut costs: Vec<_> = book
             .servers
             .iter()
-            .map(|money| (server_view(money, &node.id), money.cost))
+            .map(|money| {
+                let mut server = server_view(money, &node.id);
+                server.chosen_because = reasons.remove(&server.id);
+                (server, money.cost)
+            })
             .collect();
         costs.sort_by_key(|(server, _)| {
             let soonest = server.open.then_some(server.reserved_end);
@@ -351,12 +356,13 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
             let used = money.units_since(Timestamp::MIN);
             units::spent(cost.amount, server.own_price.as_deref(), used)
         }),
-        most_it_can_cost: money.reservation.map(|its| its.amount),
+        most_it_can_cost: money.most(),
         still_reserved: money.still_reserved,
         requester: record.requester.clone(),
         mine: record.requester == *this,
         group: server.group.clone(),
         is_of_a_job: server.job.is_some(),
+        chosen_because: None,
     }
 }
 

@@ -2,6 +2,7 @@
 //! UI and the command line can use it at the same time.
 
 mod agreements;
+pub mod catalog;
 mod kept;
 mod migrate;
 pub mod money;
@@ -21,7 +22,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
-pub use kept::{BucketCopy, KnownFile, Pieces};
+pub use kept::{BucketCopy, KnownFile, Pieces, Sent};
 pub use own::refused;
 pub use rows::{Damaged, Records, Row};
 
@@ -95,7 +96,7 @@ impl Store {
 
     /// One record, and `None` when there is none with that ID.
     pub fn get(&self, id: &RecordId) -> Result<Option<Row>, Refusal> {
-        kept::with_coming(&self.connection, rows::get(&self.connection, id)?)
+        kept::with_copies(&self.connection, rows::get(&self.connection, id)?)
     }
 
     /// Every record, or only those that may still run or bill, oldest first.
@@ -150,7 +151,7 @@ impl Change<'_> {
 
     /// One record as this change sees it, and `None` when there is none with that ID.
     pub fn get(&self, id: &RecordId) -> Result<Option<Row>, Refusal> {
-        kept::with_coming(&self.transaction, rows::get(&self.transaction, id)?)
+        kept::with_copies(&self.transaction, rows::get(&self.transaction, id)?)
     }
 
     /// Every record as this change sees it.

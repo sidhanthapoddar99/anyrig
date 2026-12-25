@@ -86,6 +86,8 @@ const server = z.object({
   group: maybe(together),
   /** Whether a job started it, and ends it once its work is done. */
   is_of_a_job: z.boolean(),
+  /** Why it ran there, when anyrig chose the place. */
+  chosen_because: maybe(z.string()),
 });
 
 /** The servers with one value of the label `group`, of which one at least may still bill. */

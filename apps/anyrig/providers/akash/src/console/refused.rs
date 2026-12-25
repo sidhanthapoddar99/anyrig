@@ -155,6 +155,9 @@ pub(crate) fn plain(text: &str, key: Option<&Key>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
+
     use super::*;
 
     fn answer(status: u16, code: &str, message: &str) -> Answer {
@@ -211,5 +214,18 @@ mod tests {
         let failure = refused(Asked::Question, &answer(400, "", &long), None).failure;
         assert!(failure.message.chars().count() < MOST + 40);
         assert!(!failure.message.chars().any(char::is_control));
+    }
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let message =
+            "akash1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq of ada@example.com may not ask";
+        let failure = refused(Asked::Question, &answer(403, "", message), None).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["akash1qqqq", "ada@"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
     }
 }

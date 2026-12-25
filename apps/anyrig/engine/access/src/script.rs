@@ -2,6 +2,7 @@
 //! there and no file is left.
 
 mod ending;
+mod left;
 
 use std::{
     ffi::{OsStr, OsString},

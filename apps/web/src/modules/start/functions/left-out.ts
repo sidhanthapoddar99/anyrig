@@ -2,7 +2,7 @@
 import type { Snapshot } from "@/lib/api";
 import { valueText } from "@/lib/setting-text";
 import { labelsText } from "@/lib/project";
-import type { StartForm, TextField } from "@/lib/start-fields";
+import { ANY, type StartForm, type TextField } from "@/lib/start-fields";
 
 type Known = Pick<Snapshot, "accounts" | "settings" | "project">;
 
@@ -13,9 +13,10 @@ export const accountOf = ({ accounts }: Pick<Known, "accounts">, name: string) =
 export function leftOut(field: Exclude<TextField, "account">, form: StartForm, known: Known): string {
   switch (field) {
     case "server_type":
-      return "you choose";
+      return form.account === ANY ? "what it needs, or a type" : "you choose";
     case "region": {
       if (known.project?.region) return `${known.project.region}, the only one in ${known.project.name}`;
+      if (form.account === ANY) return "each account's own region";
       const region = accountOf(known, form.account)?.region;
       return region ? `${region}, the account's region` : "the account's region";
     }

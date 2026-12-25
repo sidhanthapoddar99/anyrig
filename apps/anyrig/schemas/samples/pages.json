@@ -398,24 +398,7 @@
             "title": "Regions",
             "question": "Where can I start a server?",
             "state": {
-              "is": "planned",
-              "phase": 3,
-              "says": [
-                "Which regions each account has turned on, and which machines exist there."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Regions",
-                  "columns": [
-                    "Region",
-                    "Provider",
-                    "Turned on",
-                    "Machine types",
-                    "Cheapest GPU"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -423,25 +406,7 @@
             "title": "Price history",
             "question": "Is this a good price?",
             "state": {
-              "is": "planned",
-              "phase": 3,
-              "says": [
-                "Prices over time, for Spot above all, so that a job can wait for a better one."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Prices",
-                  "columns": [
-                    "Type",
-                    "Region",
-                    "Now",
-                    "Lowest",
-                    "Highest",
-                    "Taken back"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -449,24 +414,7 @@
             "title": "Where to run",
             "question": "Which machine fits this job best?",
             "state": {
-              "is": "planned",
-              "phase": 3,
-              "says": [
-                "Say what the job needs, and anyrig names the machine and the account, with its reason.",
-                "Your own servers come first, then credits that expire soonest, then the lowest price."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Choices",
-                  "columns": [
-                    "Machine",
-                    "Account",
-                    "Price",
-                    "Reason"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {

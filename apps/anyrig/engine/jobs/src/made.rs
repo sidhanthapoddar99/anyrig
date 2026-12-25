@@ -6,6 +6,7 @@ use anyrig_access::{Launch, inside_the_folder};
 use anyrig_base::random;
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     record::Record,
     words::clean,
 };
@@ -13,6 +14,7 @@ use anyrig_types::{
 use crate::{
     job::{Came, Job, JobState, PartOf, Results, Sent, Stream, VERSION, Wanted},
     plan::{Again, InBucket, SavePlan},
+    sending::Sending,
     ways::Jobs,
 };
 
@@ -22,6 +24,8 @@ const NAME: usize = 60;
 /// What to leave running.
 #[derive(Clone, Debug, Default)]
 pub struct Begin {
+    /// The ID that it gets, when a server is started for it first and has to say whose it is.
+    pub id: Option<RecordId>,
     /// The program and its arguments.
     pub command: Vec<OsString>,
     /// The folder on the server. Without one it is the one of the last push.
@@ -79,7 +83,10 @@ impl Jobs<'_> {
         }
         Ok(Job {
             version: VERSION,
-            id: random::record_id(now)?,
+            id: match &begin.id {
+                Some(id) => id.clone(),
+                None => random::record_id(now)?,
+            },
             owner: self.engine.node.clone(),
             name: clean(&command.join(" ")).chars().take(NAME).collect(),
             project: record.project.clone(),
@@ -119,6 +126,7 @@ impl Jobs<'_> {
                 bucket,
                 are_there: false,
             }),
+            sending: Sending::default(),
             again: begin.again.clone(),
             is_to_stop: false,
             part_of: begin.part_of.clone(),

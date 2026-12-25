@@ -40,6 +40,36 @@ async fn a_larger_disk_starts_only_for_a_price_that_somebody_agreed_to() {
     assert_eq!(rig.stand_in.last(RUN)[DISK], "100");
 }
 
+/// What is shown for a larger disk is what a start with it is held to: a millionth less is refused.
+#[tokio::test]
+async fn the_price_that_is_shown_with_a_larger_disk_is_enough_for_the_start() {
+    let rig = Rig::new();
+    let plain = rig.order();
+    let shown = rig
+        .aws
+        .offers_of(&plain.region, &plain.server_type, Some(100));
+    let shown = shown.await.expect("offers");
+    let demand = shown.iter().find(|one| one.capacity == Capacity::OnDemand);
+    let most = demand.expect("it is sold").price_per_hour;
+    let with = |most| Wishes {
+        disk_gib: Some(100),
+        most_per_hour: Some(most),
+        ..Wishes::default()
+    };
+    let less = most.less(Usd::from_micros(1));
+    let order_of = |most| order(&rig, Capacity::OnDemand, with(most));
+    let refused = rig.aws.start(&order_of(less)).await;
+    refused.expect_err("it costs more than that");
+    rig.aws.start(&order_of(most)).await.expect("started");
+    // A disk that is smaller than the usual one costs what the usual one does.
+    let usual = rig.aws.offers_of(&plain.region, &plain.server_type, None);
+    let small = rig
+        .aws
+        .offers_of(&plain.region, &plain.server_type, Some(1));
+    let (usual, small) = (usual.await.expect("offers"), small.await.expect("offers"));
+    assert_eq!(usual[0].price_per_hour, small[0].price_per_hour);
+}
+
 /// A bid is for the whole hour, so the disk and the address, $0.008 here, are not left for the server.
 #[tokio::test]
 async fn a_bid_is_the_most_that_the_whole_hour_costs() {

@@ -6,7 +6,7 @@ use jiff::{SignedDuration, Timestamp, ToSpan, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 use super::{Cloud, Server};
-use crate::{BILL_CREDIT, DISK_PRICE, TRAFFIC, Trouble, types};
+use crate::{BILL_CREDIT, DISK_PRICE, TRAFFIC, Trouble};
 
 /// After this long the bill of a month does not change any more.
 const FINAL_AFTER: SignedDuration = SignedDuration::from_hours(3 * 24);
@@ -40,15 +40,6 @@ pub(super) fn midnight(day: Date) -> Timestamp {
     day.expect("a day in the calendar").timestamp()
 }
 
-fn price_of(server: &Server) -> Usd {
-    let price = types::price(&server.server_type);
-    if server.is_spot {
-        types::as_spot(price)
-    } else {
-        price
-    }
-}
-
 /// What something at this price cost from `start` until `to`, so that the days next to each other add up to the
 /// whole.
 fn until(price: Usd, start: Timestamp, to: Timestamp) -> u64 {
@@ -67,7 +58,7 @@ impl Cloud {
             .fold(Usd::ZERO, |sum, server| {
                 let ended = server.gone_at.unwrap_or(self.now);
                 let cleared = server.disk_gone_at.unwrap_or(self.now).max(ended);
-                let price = price_of(server);
+                let price = server.price();
                 let hours = price.per_hour_for(ended.duration_since(server.started_at));
                 let after = DISK_PRICE.per_hour_for(cleared.duration_since(ended));
                 [hours, after].into_iter().fold(sum, |sum, cost| {
@@ -155,7 +146,7 @@ impl Cloud {
             (
                 Thing::Server,
                 Some(&server.id),
-                price_of(server),
+                server.price(),
                 server.started_at,
                 ended,
             ),

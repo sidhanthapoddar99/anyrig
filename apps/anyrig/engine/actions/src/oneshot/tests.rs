@@ -7,12 +7,11 @@ use anyrig_base::{files, home::Home};
 use anyrig_fake::{Doors, Fake, Market, Operation, TYPE, Trouble};
 use anyrig_lifecycle::Request;
 use anyrig_provider_contract::Address;
-use anyrig_types::server::Capacity;
 
 use super::*;
 use crate::{
     Settling,
-    start::Wanted as Start,
+    start::{How, Wanted as Start},
     testing::{PROVIDERS, slow_down},
 };
 
@@ -54,8 +53,9 @@ impl Rig {
             account: None,
             server_type: Some(TYPE.to_owned()),
             region: None,
-            capacity: Capacity::OnDemand,
+            how: How::OnDemand,
             time: None,
+            traffic_out_gib: None,
             max_usd: None,
             key: None,
             name: None,

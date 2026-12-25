@@ -1,13 +1,14 @@
 //! How the servers of a start are paid for, and what somebody saw of it before they agreed. With `any` that is a Spot
 //! server while there is one, and one on demand otherwise.
 
+use anyrig_catalog::choosing::Allowed;
 use anyrig_lifecycle::{
     Both, GroupQuote, Lifecycle, Request, Size, StartedAny, Stop, is_none_left,
 };
 use anyrig_types::{
     cause::Refusal,
     money::Usd,
-    server::{Capacity, Server},
+    server::{Capacity, Sends, Server},
     words::{clean, price},
 };
 use schemars::JsonSchema;
@@ -20,9 +21,10 @@ use crate::{
 };
 
 /// Which servers will do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum How {
+    #[default]
     OnDemand,
     Spot,
     /// Spot while there is one, and on demand otherwise.
@@ -42,6 +44,14 @@ impl How {
         match capacity {
             Capacity::OnDemand => Self::OnDemand,
             Capacity::Spot => Self::Spot,
+        }
+    }
+
+    /// What a choice may take.
+    pub const fn allowed(self) -> Allowed {
+        match self {
+            Self::Any => Allowed::Any,
+            one => Allowed::Only(one.capacity()),
         }
     }
 }
@@ -143,7 +153,10 @@ impl Seen {
     /// What the start would do, for a person who has to agree to it.
     pub fn plan(&self, account: &str, engine: &Engine) -> Result<Rental, Refusal> {
         let (quote, said) = (self.quote.clone(), self.said.clone());
-        let plan = Rental::planned(quote, said, self.size, account, engine)?;
+        let mut plan = Rental::planned(quote, said, self.size, account, engine)?;
+        if let Rental::One(one) = &mut plan {
+            one.saves_unpriced = self.has_unpriced_saves();
+        }
         Ok(plan.tries_spot(self.spot.as_ref().map(|spot| match spot {
             Ok(tried) => SpotFirst {
                 now_per_hour: tried.now_per_hour,
@@ -154,6 +167,17 @@ impl Seen {
                 why_not: Some(why.clone()),
             },
         })))
+    }
+
+    /// Whether the saves of its job leave at a price that nobody knows.
+    fn has_unpriced_saves(&self) -> bool {
+        let first = self.quote.servers.first();
+        let its = first.and_then(|record| Some((record, record.server()?)));
+        let sends = self.request.sends.as_ref();
+        sends.zip(its).is_some_and(|(sends, (record, server))| {
+            let from = (record.account.provider.as_str(), server.region.as_str());
+            Sends::cost(&sends.to, from, server.beside.traffic_each).is_none()
+        })
     }
 
     /// The start that a person agreed to when they saw this. Neither of the two may cost more than they saw.

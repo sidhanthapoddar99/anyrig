@@ -3,6 +3,7 @@
 
 mod actions;
 mod background;
+mod catalog;
 mod dates;
 mod kept;
 mod live;
@@ -163,6 +164,7 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let app = Arc::new(app);
     let watching = tokio::spawn(live::watch_the_home(app.clone()));
+    let reading = tokio::spawn(catalog::keep_it_new(app.clone()));
     let dates = tokio::spawn(dates::keep_the_dates(app.clone()));
     let stopped = app.clone();
     let served = axum::serve(listener, router(app))
@@ -172,6 +174,7 @@ pub async fn run(
         })
         .await;
     watching.abort();
+    reading.abort();
     dates.abort();
     served
 }

@@ -412,8 +412,12 @@ fn leaving_while_a_start_runs_asks_first_and_ctrl_c_twice_leaves() {
 fn a_type_can_be_found_in_the_list_and_the_account_and_how_it_is_paid_are_steps() {
     let mut bench = at("servers/start");
     bench.stage.shows("work, your default");
+    // Before the accounts stands the word that leaves the choice to anyrig.
+    bench.key(Right);
+    assert_eq!(bench.stage.app.desk.form.form.account, "any");
     bench.key(Right);
     bench.stage.shows("play");
+    bench.key(Left);
     bench.key(Left);
     bench.key(Down);
     bench.key(Enter);
@@ -452,4 +456,31 @@ fn the_price_is_asked_for_again_when_it_is_old() {
     bench.look();
     assert_eq!(quotes(&bench), before + 1);
     bench.stage.shows(&time(125));
+}
+
+/// The price on the form is the one of the start, so what is sent to the internet is in it from the first moment.
+#[test]
+fn announced_traffic_is_a_part_of_the_price_and_goes_with_the_start() {
+    let mut bench = at("servers/start");
+    let usd = |cents: u64| anyrig_types::money::Usd::from_micros(cents * 10_000);
+    bench.fake.costs_beside(usd(0), usd(1));
+    bench.fill("demo");
+    bench.key(Home);
+    bench.key(Down);
+    bench.down_to_the_time();
+    bench.key(Down);
+    bench.key(Enter);
+    bench.keys("100G");
+    bench.key(Enter);
+    // $0.72 for two hours, and a dollar for 100 GiB.
+    for words in ["Traffic out       100G", "$1.72", "$8.28 of $10.00"] {
+        bench.stage.shows(words);
+    }
+    bench.key(End);
+    bench.key(Enter);
+    bench.stage.shows("counted whole from the start");
+    bench.keys("y");
+    assert_eq!(bench.done().state, State::Done);
+    bench.key(Esc);
+    bench.stage.shows("$8.28 left");
 }

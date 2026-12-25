@@ -373,18 +373,91 @@
           "description": "The account's name in the config.",
           "type": "string"
         },
+        "after_end_per_hour": {
+          "description": "What an hour still costs after the server's own end, until anyrig deletes it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "capacity": {
           "$ref": "#/$defs/Capacity"
+        },
+        "distance_km": {
+          "description": "How far its region is from the one that the search named, in kilometres.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "has": {
           "$ref": "#/$defs/Has"
         },
+        "host": {
+          "description": "What the provider says of a stranger's machine.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "least": {
+          "description": "The least that a start costs, however short it is.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "most_servers": {
+          "description": "How many servers can come of it, where it is one certain machine.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "now_per_hour": {
+          "description": "What an hour costs at this moment, where the provider says that it is another amount.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "old": {
+          "description": "How old its price is, in words, when it is too old to trust.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "price": {
-          "description": "The price in words.",
+          "description": "The price in words. Both stand there when they differ.",
           "type": "string"
         },
         "price_per_hour": {
-          "$ref": "#/$defs/Usd"
+          "description": "The most that an hour can cost. This is what a cap sets aside. Nothing when nobody knows it, such as for units\nthat nobody says the worth of.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "provider": {
           "type": "string"
@@ -397,6 +470,24 @@
         },
         "specs": {
           "$ref": "#/$defs/Specs"
+        },
+        "traffic_out_per_gib": {
+          "description": "What a GiB to the internet costs. Nothing when the provider did not say it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "until": {
+          "description": "When the host ends it, whatever runs on it. Only an offer of a market has one.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -405,7 +496,6 @@
         "region",
         "server_type",
         "capacity",
-        "price_per_hour",
         "price",
         "specs",
         "has"

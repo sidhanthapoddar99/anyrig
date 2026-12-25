@@ -61,6 +61,7 @@ pub struct Config {
     pub update: Update,
     pub usage: Usage,
     pub tui: Tui,
+    pub catalog: Catalog,
     pub accounts: BTreeMap<String, Account>,
     pub servers: BTreeMap<String, OwnServer>,
     /// The images that the person builds. A project may name one of these and never an ID, so a project from
@@ -152,6 +153,20 @@ impl Default for Usage {
     }
 }
 
+/// What anyrig keeps of the providers' prices.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Catalog {
+    /// Read the prices of each account's own region again when they are old, while a service of anyrig runs.
+    pub refresh: bool,
+}
+
+impl Default for Catalog {
+    fn default() -> Self {
+        Self { refresh: true }
+    }
+}
+
 /// How the terminal UI looks and behaves.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -205,6 +220,9 @@ pub struct Setting {
     /// Whether the value is an amount of money, in millionths of a US dollar.
     pub money: bool,
 }
+
+/// The word that means every account, so that no account can have it as its name.
+const ANY_ACCOUNT: &str = "any";
 
 /// The names of the values that hold money, in every table of the file.
 const MONEY: [&str; 4] = ["day", "month", "usd_per_hour", "colab-unit"];
@@ -365,6 +383,16 @@ impl Config {
             if let Err((what, fix)) = account.check_client() {
                 return wrong(&format!("accounts.{name}.client_file"), what, fix);
             }
+        }
+        // The word stands for every account where somebody asks for one.
+        if self.accounts.contains_key(ANY_ACCOUNT) {
+            return wrong(
+                &format!("accounts.{ANY_ACCOUNT}.provider"),
+                format!(
+                    "belongs to an account called {ANY_ACCOUNT}, and that word means all of them"
+                ),
+                "Give the account another name".to_owned(),
+            );
         }
         // A record names the provider and the profile, so of two such accounts one would get what both
         // spend, and the cap of the other would never fill.

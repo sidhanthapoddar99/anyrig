@@ -120,6 +120,14 @@ pub const FIELDS: &[Field] = &[
         },
     ),
     field(
+        UPDATES,
+        "catalog.refresh",
+        "Keep prices new",
+        "Read the prices of your accounts again when they are old, at most once an hour, while the background \
+         service or the web page runs. It asks the providers and starts nothing.",
+        Kind::Switch,
+    ),
+    field(
         NEW_SERVERS,
         "defaults.account",
         "Account",

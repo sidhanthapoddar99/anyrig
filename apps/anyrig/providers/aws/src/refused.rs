@@ -1,7 +1,7 @@
 //! What it means when AWS says no.
 
 use anyrig_http::{Answer, Lost};
-use anyrig_provider_contract::{Failure, FailureKind as Kind};
+use anyrig_provider_contract::{Failure, FailureKind as Kind, names::nameless};
 use jiff::Timestamp;
 use roxmltree::Document;
 use serde_json::Value;
@@ -81,7 +81,8 @@ pub(crate) fn refused(right: &str, answer: &Answer) -> Refused {
         .split("Encoded authorization failure message")
         .next();
     let message = message.unwrap_or_default().trim();
-    let mut failure = Failure::new(kind, format!("AWS refused {right}: {code}: {message}"));
+    let shown = nameless(message);
+    let mut failure = Failure::new(kind, format!("AWS refused {right}: {code}: {shown}"));
     if kind == Kind::NotAllowed {
         let right = missing(message).unwrap_or(right);
         let file = rights::file_with(right).map_or_else(String::new, |(name, _)| {
@@ -225,6 +226,9 @@ fn kind(status: u16, code: &str) -> Kind {
 
 #[cfg(test)]
 mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
+
     use super::*;
 
     fn answer(status: u16, body: &str) -> Answer {
@@ -301,16 +305,57 @@ mod tests {
 
     #[test]
     fn a_missing_right_is_named_and_the_coded_text_is_not_shown() {
-        let message = "You are not authorized to perform this operation. User: arn:aws:iam::1:user/x is not \
-                       authorized to perform: ec2:CreateTags on resource: arn. Encoded authorization failure \
-                       message: AbCdEf";
+        let message = "You are not authorized to perform this operation. User: arn:aws:iam::123456789012:user/ann \
+                       is not authorized to perform: ec2:CreateTags on resource: \
+                       arn:aws:ec2:us-east-1:123456789012:instance/* in account 123456789012. Encoded \
+                       authorization failure message: AbCdEf";
         let refused = refused(
             "ec2:RunInstances",
             &answer(403, &ec2("UnauthorizedOperation", message)),
         );
         assert_eq!(refused.failure.kind, Kind::NotAllowed);
-        assert!(!refused.failure.message.contains("AbCdEf"));
+        for hidden in ["AbCdEf", "123456789012", "ann"] {
+            assert!(!refused.failure.message.contains(hidden), "{hidden}");
+        }
         let fix = refused.failure.fix.expect("a fix");
         assert!(fix.contains("ec2:CreateTags"), "{fix}");
+    }
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let message = "You are not authorized. User: arn:aws:iam::123456789012:user/ada is not authorized to \
+                       perform: ec2:DescribeInstanceTypes on account 123456789012";
+        let body = ec2("UnauthorizedOperation", message);
+        let failure = refused("ec2:DescribeInstanceTypes", &answer(403, &body)).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["123456789012", "ada", "arn:"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
+
+    /// The name of a bucket has the number of the account in it.
+    #[test]
+    fn a_kept_refusal_of_a_bucket_names_no_account() {
+        let bucket = "anyrig-0abc-123456789012-eu-central-1-an";
+        let body = format!(
+            "<?xml version=\"1.0\"?><Error><Code>AccessDenied</Code><Message>User: \
+             arn:aws:iam::123456789012:user/ada is not authorized to perform: s3:PutObject on resource: \
+             \"arn:aws:s3:::{bucket}/one\"</Message><BucketName>{bucket}</BucketName></Error>"
+        );
+        let failure = refused("s3:PutObject", &answer(403, &body)).failure;
+        let there = Refusal::new(
+            anyrig_types::cause::Cause::InTheWay,
+            format!("The bucket {bucket} is not empty, so it stays"),
+            format!("Look at https://{bucket}.s3.eu-central-1.amazonaws.com/one"),
+        );
+        for why in [Refusal::from(failure), there] {
+            let kept = without_names(&why);
+            let text = format!("{} {}", kept.message, kept.fix);
+            for name in ["123456789012", "ada", "0abc"] {
+                assert!(!text.contains(name), "{name}: {text}");
+            }
+        }
     }
 }

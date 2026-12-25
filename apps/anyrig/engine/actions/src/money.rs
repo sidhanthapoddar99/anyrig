@@ -238,7 +238,20 @@ pub fn credits(
     how: Option<How>,
     limit: Duration,
 ) -> Result<Credits, Refusal> {
-    let accounts = picked(config, None)?;
+    credits_of(providers, home, config, how, limit, |_| true)
+}
+
+/// The same, and only the accounts that are meant are asked. Of the others stands there what is kept.
+pub(crate) fn credits_of(
+    providers: Providers,
+    home: &Home,
+    config: &Config,
+    how: Option<How>,
+    limit: Duration,
+    is_meant: impl Fn(&str) -> bool,
+) -> Result<Credits, Refusal> {
+    let mut accounts = picked(config, None)?;
+    accounts.retain(|(name, _)| is_meant(name));
     let now = now(providers, home);
     let mut problems = match how {
         None => BTreeMap::new(),

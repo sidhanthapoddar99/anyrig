@@ -7,18 +7,18 @@ mod beside;
 mod list;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     path::{Path, PathBuf},
 };
 
 use anyrig_base::files;
-use anyrig_provider_contract::Offer;
+use anyrig_provider_contract::{More, Offer};
 use anyrig_types::{money::Usd, server::Capacity, specs::Specs};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    call::{Caller, known, param},
+    call::{Caller, Params, filters, known, param},
     refused::Refused,
     xml,
 };
@@ -33,7 +33,7 @@ pub(crate) const DISK: u64 = 30;
 const HOURS: u128 = 28 * 24;
 const KEPT: SignedDuration = SignedDuration::from_hours(24);
 /// Raised with each change of the file, so that an older one is asked for again.
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 /// The system in the list of spot prices.
 const LINUX: &str = "Linux/UNIX";
 
@@ -54,8 +54,9 @@ pub(crate) struct Prices {
 struct Price {
     /// The server alone.
     hour: u64,
-    /// AWS sells it as Spot in this region.
-    spot: bool,
+    /// What it costs as Spot at that moment, in the dearest zone, because nobody knows yet in which one it starts.
+    /// `None` where AWS does not sell it as Spot.
+    spot: Option<u64>,
     specs: Specs,
 }
 
@@ -64,24 +65,28 @@ impl Prices {
     ///
     /// The price of Spot rises and falls while a server runs. What is set aside for one has to be enough, so
     /// it is offered at the price on demand, and its start tells AWS never to take more than that.
-    pub(crate) fn offers(&self) -> Vec<Offer> {
+    pub(crate) fn offers(&self, disk: u64) -> Vec<Offer> {
         let mut offers = Vec::new();
         for (name, price) in &self.types {
-            let Some(price_per_hour) = self.with(price.hour, DISK) else {
+            let Some(price_per_hour) = self.with(price.hour, disk) else {
                 continue;
             };
-            let offer = |capacity| Offer {
+            let offer = |capacity, now_per_hour| Offer {
                 server_type: name.clone(),
                 region: self.region.clone(),
                 capacity,
                 price_per_hour,
                 specs: price.specs.clone(),
                 as_of: self.at,
-                more: anyrig_provider_contract::More::default(),
+                more: More {
+                    now_per_hour,
+                    ..More::default()
+                },
             };
-            offers.push(offer(Capacity::OnDemand));
-            if price.spot {
-                offers.push(offer(Capacity::Spot));
+            offers.push(offer(Capacity::OnDemand, None));
+            if let Some(spot) = price.spot {
+                let now = self.with(spot, disk).filter(|now| *now < price_per_hour);
+                offers.push(offer(Capacity::Spot, now));
             }
         }
         offers
@@ -125,19 +130,26 @@ fn as_text(price: u64) -> String {
 }
 
 impl Caller {
-    /// The prices of a region: from the file while they are fresh, and from AWS otherwise.
-    pub(crate) async fn prices(&self, folder: &Path, region: &str) -> Result<Prices, Refused> {
+    /// The prices of a region: from the file while they are fresh, and from AWS otherwise. With `is_anew` the file
+    /// does not count.
+    pub(crate) async fn prices(
+        &self,
+        folder: &Path,
+        region: &str,
+        is_anew: bool,
+    ) -> Result<Prices, Refused> {
         let region = known(region)?;
         let file = place(folder, region);
         let now = self.clock.now();
-        if let Some(kept) = read(&file).filter(|kept| kept.region == region)
+        if !is_anew
+            && let Some(kept) = read(&file).filter(|kept| kept.region == region)
             && kept.version == VERSION
             && kept.at <= now
             && now < kept.at + KEPT
         {
             return Ok(kept);
         }
-        let prices = self.ask_for_prices(region, now).await?;
+        let prices = self.ask_for_prices(region, now, None).await?;
         // Without a file the next command asks again, and nothing else is lost. A region without a single
         // offer is not kept, because that may be a mistake of the moment.
         if !prices.types.is_empty()
@@ -149,8 +161,26 @@ impl Caller {
         Ok(prices)
     }
 
-    async fn ask_for_prices(&self, region: &str, now: Timestamp) -> Result<Prices, Refused> {
-        let servers = [
+    /// The prices of this one type at this moment. It is a handful of short questions, where the whole list takes
+    /// hundreds of pages, and no file has a part in it.
+    pub(crate) async fn prices_of(
+        &self,
+        region: &str,
+        server_type: &str,
+    ) -> Result<Prices, Refused> {
+        let region = known(region)?;
+        self.ask_for_prices(region, self.clock.now(), Some(server_type))
+            .await
+    }
+
+    /// Asks for all types, or for one alone.
+    async fn ask_for_prices(
+        &self,
+        region: &str,
+        now: Timestamp,
+        only: Option<&str>,
+    ) -> Result<Prices, Refused> {
+        let mut servers = vec![
             ("regionCode", region),
             ("operatingSystem", "Linux"),
             ("tenancy", "Shared"),
@@ -158,6 +188,7 @@ impl Caller {
             ("capacitystatus", "Used"),
             ("operation", "RunInstances"),
         ];
+        servers.extend(only.map(|name| ("instanceType", name)));
         let disks = [("regionCode", region), ("volumeApiName", "gp3")];
         let addresses = [("regionCode", region), ("group", "VPCPublicIPv4Address")];
         let (servers, disks, addresses) = tokio::try_join!(
@@ -191,20 +222,24 @@ impl Caller {
         (prices.disk, prices.address) = (disk, address);
         let mut by_type: BTreeMap<&str, Vec<&Product>> = BTreeMap::new();
         for product in servers.iter().filter(|p| p.usage.contains("BoxUsage:")) {
-            if let Some(name) = &product.server_type {
+            if let Some(name) = &product.server_type
+                && only.is_none_or(|only| only == name)
+            {
                 by_type.entry(name).or_default().push(product);
             }
         }
         if by_type.is_empty() {
             return Ok(prices);
         }
-        let (spot, mut types) =
-            tokio::try_join!(self.sold_as_spot(region, now), self.types(region))?;
+        let (spot, mut types) = tokio::try_join!(
+            self.sold_as_spot(region, now, only),
+            self.types(region, only)
+        )?;
         for (name, products) in by_type {
             if let Some(hour) = single(products.into_iter(), "Hrs") {
                 let price = Price {
                     hour,
-                    spot: spot.contains(name),
+                    spot: spot.get(name).copied(),
                     specs: types.remove(name).unwrap_or_default(),
                 };
                 prices.types.insert(name.to_owned(), price);
@@ -213,24 +248,28 @@ impl Caller {
         Ok(prices)
     }
 
-    /// The types that have a price as Spot right now.
+    /// The types that have a price as Spot right now, each with that of its dearest zone.
     async fn sold_as_spot(
         &self,
         region: &str,
         now: Timestamp,
-    ) -> Result<BTreeSet<String>, Refused> {
+        only: Option<&str>,
+    ) -> Result<BTreeMap<String, u64>, Refused> {
         let now = now.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
-        let params = vec![
+        let mut params = vec![
             param("StartTime", &now),
             param("EndTime", &now),
             param("ProductDescription.1", LINUX),
         ];
+        params.extend(only_type(only));
         let read = |root: roxmltree::Node<'_, '_>| {
             let mut names = Vec::new();
             for item in xml::items(root, "spotPriceHistorySet")? {
                 let price = xml::needed(item, "spotPrice")?;
-                if amount(price).is_some() && xml::needed(item, "productDescription")? == LINUX {
-                    names.push(xml::needed(item, "instanceType")?.to_owned());
+                if let Some(price) = amount(price)
+                    && xml::needed(item, "productDescription")? == LINUX
+                {
+                    names.push((xml::needed(item, "instanceType")?.to_owned(), price));
                 }
             }
             Ok(names)
@@ -238,8 +277,19 @@ impl Caller {
         let all = self
             .all(region, "DescribeSpotPriceHistory", params, read)
             .await?;
-        Ok(all.into_iter().collect())
+        let mut dearest = BTreeMap::new();
+        for (name, price) in all {
+            let its = dearest.entry(name).or_insert(price);
+            *its = price.max(*its);
+        }
+        Ok(dearest)
     }
+}
+
+/// What leaves one type of a list. A filter finds nothing for a name that AWS does not know, where the parameter for
+/// names is refused.
+pub(crate) fn only_type(only: Option<&str>) -> Params {
+    only.map_or_else(Vec::new, |name| filters(&[("instance-type", &[name])]))
 }
 
 fn place(folder: &Path, region: &str) -> PathBuf {
@@ -258,7 +308,7 @@ mod tests {
     fn a_price_is_never_rounded_down() {
         let price = Price {
             hour: 10_400_000_000,
-            spot: true,
+            spot: Some(2_000_000_000),
             specs: Specs::default(),
         };
         let prices = Prices {
@@ -269,11 +319,17 @@ mod tests {
             address: 5_000_000_001,
             types: BTreeMap::from([("t3.micro".to_owned(), price)]),
         };
-        let offers = prices.offers();
+        let offers = prices.offers(DISK);
         assert_eq!(offers.len(), 2);
-        for offer in offers {
+        for offer in &offers {
             assert_eq!(offer.price_per_hour, Usd::from_micros(15_401));
         }
+        // What is set aside stays the price on demand, and beside it stands what Spot costs now.
+        let now = offers.iter().map(|offer| offer.more.now_per_hour);
+        assert_eq!(
+            now.collect::<Vec<_>>(),
+            [None, Some(Usd::from_micros(7_001))]
+        );
         assert_eq!(prices.most("t3.micro").as_deref(), Some("0.010400000000"));
         assert_eq!(prices.most("t3.nano"), None);
         // A bid is for the whole hour, and never lifts the price over the one on demand.

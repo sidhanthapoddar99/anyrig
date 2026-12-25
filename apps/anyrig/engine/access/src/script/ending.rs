@@ -4,8 +4,7 @@ use std::time::Duration;
 
 use anyrig_types::id::RecordId;
 
-use super::{BORN, PROC, VARIABLE, remote, word};
-use crate::samples::there;
+use super::{BORN, PROC, left::left_of, remote, word};
 
 /// What the script below prints when nothing is left.
 pub(crate) const ALL_GONE: &str = "gone";
@@ -45,7 +44,7 @@ pub(crate) fn stop(process: u32, born: Option<&str>, run: &RecordId, what: What)
 
 pub(super) fn stop_script(process: u32, born: Option<&str>, run: &RecordId, what: What) -> String {
     let phases = match what {
-        What::Look => String::new(),
+        What::Look => "l=$(left)".to_owned(),
         What::Wait(most) => waits(most),
         What::End(wait) => phases(wait),
     };
@@ -60,7 +59,6 @@ if [ -n "$was" ]; then
   now=$(born "$p"); [ "$now" = "$was" ] || it=
 fi
 {phases}
-l=$(left)
 [ -r "$proc/self/stat" ] || l=${{l:-{GROUP_GONE}}}
 echo ${{l:-{ALL_GONE}}}"#,
         was = word(born.unwrap_or_default()),
@@ -68,42 +66,12 @@ echo ${{l:-{ALL_GONE}}}"#,
     )
 }
 
-/// Defines `left`, which prints the number of every process that is left of a command.
-fn left_of(run: &RecordId) -> String {
-    format!(
-        r#"left() {{
-  if [ -r "$proc/self/stat" ]; then
-    e=" $(grep -lsF {VARIABLE}={run} "$proc"/[0-9]*/environ | tr '\n' ' ')"
-    for f in "$proc"/[0-9]*/stat; do
-      i=${{f#"$proc"/}}; i=${{i%/stat}}
-      [ "$i" = "$p" ] && continue
-      {{ read -r s <"$f"; }} 2>/dev/null || continue
-      set -- ${{s##*") "}}
-      case $1 in Z|X) continue;; esac
-      case $e in *" $proc/$i/environ "*) echo "$i"; continue;; esac
-      [ "$4" = "$p" ] && ! grep -qsF {sampler}= "$proc/$i/environ" || continue
-      if [ -n "$it" ]; then echo "$i"; elif [ -z "$now" ]; then echo {UNKNOWN}; fi
-    done
-  else
-    a=$(ps -A -o pid= -o pgid= -o stat=) || {{ echo {UNKNOWN}; return; }}
-    echo "$a" | while read -r i g s; do
-      case $s in Z*) continue;; esac
-      if [ "$g" = "$p" ] && [ "$i" != "$p" ]; then
-        if [ -n "$it" ]; then echo "$i"; elif [ -z "$now" ]; then echo {UNKNOWN}; fi
-      fi
-    done
-  fi
-}}
-"#,
-        sampler = there::VARIABLE
-    )
-}
-
-/// Waits for whoever ends it already.
+/// Waits for whoever ends it already. What the last look found is in `l`, here and in [`phases`]: one more look would
+/// find what the script itself starts at its end, and take that for a part of the command.
 fn waits(most: Duration) -> String {
     format!(
         r#"until=$(($(date +%s)+{}))
-while [ -n "$(left)" ] && [ "$(date +%s)" -le "$until" ]; do sleep 0.1 2>/dev/null || sleep 1; done"#,
+while l=$(left); [ -n "$l" ] && [ "$(date +%s)" -le "$until" ]; do sleep 0.1 2>/dev/null || sleep 1; done"#,
         most.as_secs()
     )
 }
@@ -117,7 +85,7 @@ for t in INT:{seconds} TERM:{seconds} KILL:0 KILL:0 KILL:0 KILL:0 KILL:1; do
   for i in $(left); do [ "$i" = {UNKNOWN} ] || tell "${{t%:*}}" "$i"; done
   # By the clock, because looking at every process takes a while on a busy server.
   until=$(($(date +%s)+${{t#*:}}))
-  while [ -n "$(left)" ]; do
+  while l=$(left); [ -n "$l" ]; do
     [ "$(date +%s)" -le "$until" ] || continue 2
     sleep 0.1 2>/dev/null || sleep 1
   done

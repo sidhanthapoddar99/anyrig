@@ -81,6 +81,111 @@ impl Group {
     pub const LABEL: &str = "group";
 }
 
+/// What a server costs beside its hours. Nothing where the provider or the request did not say it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Beside {
+    /// The least that its start costs, however short it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub least: Option<Usd>,
+    /// How much somebody said that it sends to the internet, in GiB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic_gib: Option<u64>,
+    /// What all of that costs. It counts whole from the first moment, because nobody measures what was sent. Nothing
+    /// where nobody knows the price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<Usd>,
+    /// What a GiB to the internet costs from this one machine, where its provider said so with the offer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic_each: Option<Usd>,
+    /// What the copies into buckets have cost in traffic. The database adds it up at each reading, so it is no part of
+    /// what is written, and a copy never waits for whoever works on the server.
+    #[serde(skip)]
+    pub copied: Usd,
+    /// What the saves of its jobs cost in traffic. The database adds it up in the same way.
+    #[serde(skip)]
+    pub saves: SavesCost,
+}
+
+/// What the saves of the jobs on a server cost on their way out of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SavesCost {
+    /// What the server said that it has sent.
+    pub so_far: Usd,
+    /// The same with all that can still follow until its end. A server that nobody asked for yet has here what its job
+    /// will need.
+    pub most: Usd,
+    /// What one save of each job can cost, and what all of them can cost in an hour. A later end adds that.
+    pub each: Usd,
+    pub per_hour: Usd,
+}
+
+impl SavesCost {
+    /// What the saves can cost more when the server runs this much longer. One of each job more than fits into that
+    /// time, because the time until its next one is known only on the server.
+    pub fn grows_by(&self, time: SignedDuration) -> Usd {
+        let hours = self.per_hour.per_hour_for(time);
+        let all = hours.and_then(|hours| hours.checked_add(self.each));
+        all.unwrap_or(Usd::from_micros(u64::MAX))
+    }
+
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        let add = |one: Usd, other: Usd| {
+            let sum = one.checked_add(other);
+            sum.unwrap_or(Usd::from_micros(u64::MAX))
+        };
+        Self {
+            so_far: add(self.so_far, other.so_far),
+            most: add(self.most, other.most),
+            each: add(self.each, other.each),
+            per_hour: add(self.per_hour, other.per_hour),
+        }
+    }
+}
+
+impl Beside {
+    /// What its copies cost above the traffic that money was set aside for from the start, and all that the saves of
+    /// its jobs can cost. No reservation holds any of it.
+    pub fn copied_beyond(&self) -> Usd {
+        self.copied_and(self.saves.most)
+    }
+
+    /// The same with what the saves have cost until now.
+    pub fn copied_so_far(&self) -> Usd {
+        self.copied_and(self.saves.so_far)
+    }
+
+    fn copied_and(&self, saves: Usd) -> Usd {
+        let copied = self.copied.less(self.traffic.unwrap_or_default());
+        let most = Usd::from_micros(u64::MAX);
+        copied.checked_add(saves).unwrap_or(most)
+    }
+}
+
+/// What the jobs of a server can send to one bucket until its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sends {
+    /// Where the bucket lies.
+    pub provider: String,
+    pub region: String,
+    pub bytes: u64,
+}
+
+impl Sends {
+    /// What all of it costs from a server there, where `each` is the price of a GiB. A provider charges nothing for what
+    /// stays in one of its regions. Nothing when it leaves at a price that nobody knows.
+    pub fn cost(all: &[Self], (provider, region): (&str, &str), each: Option<Usd>) -> Option<Usd> {
+        let far = all
+            .iter()
+            .filter(|one| one.provider != provider || one.region != region);
+        let bytes = far.fold(0, |sum: u64, one| sum.saturating_add(one.bytes));
+        if bytes == 0 {
+            return Some(Usd::ZERO);
+        }
+        Some(each?.per_gib_for(bytes))
+    }
+}
+
 /// The server part of a record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Server {
@@ -102,6 +207,8 @@ pub struct Server {
     /// does or when nobody knows it. Then the whole time counts at the full price.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_end_per_hour: Option<Usd>,
+    #[serde(flatten)]
+    pub beside: Beside,
     /// The latest end that money is reserved for.
     #[schemars(with = "String")]
     pub reserved_end: Timestamp,

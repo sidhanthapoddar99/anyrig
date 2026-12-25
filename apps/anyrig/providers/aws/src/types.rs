@@ -7,6 +7,7 @@ use roxmltree::Node;
 
 use crate::{
     call::{Caller, param},
+    price::only_type,
     refused::Refused,
     xml::{self, Unreadable},
 };
@@ -16,8 +17,13 @@ const PAGE: &str = "100";
 
 impl Caller {
     /// Every type that this region has, by its name.
-    pub(crate) async fn types(&self, region: &str) -> Result<BTreeMap<String, Specs>, Refused> {
-        let params = vec![param("MaxResults", PAGE)];
+    pub(crate) async fn types(
+        &self,
+        region: &str,
+        only: Option<&str>,
+    ) -> Result<BTreeMap<String, Specs>, Refused> {
+        let mut params = vec![param("MaxResults", PAGE)];
+        params.extend(only_type(only));
         let all = self.all(region, "DescribeInstanceTypes", params, read);
         Ok(all.await?.into_iter().collect())
     }

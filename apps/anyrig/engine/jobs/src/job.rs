@@ -9,7 +9,10 @@ use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::plan::{Again, InBucket, SavePlan};
+use crate::{
+    plan::{Again, InBucket, SavePlan},
+    sending::Sending,
+};
 
 /// The version of a job's own shape. An old one stays readable, so a later version only adds fields that may be
 /// missing.
@@ -183,6 +186,9 @@ pub struct Job {
     #[schemars(with = "Option<String>")]
     pub saves_end: Option<Timestamp>,
     pub results: Option<Results>,
+    /// What went out of the server that it is on now.
+    #[serde(default)]
+    pub sending: Sending,
     pub again: Option<Again>,
     /// Whether somebody asked to stop it. From then on no other server starts for it, also when nobody could
     /// reach its own.

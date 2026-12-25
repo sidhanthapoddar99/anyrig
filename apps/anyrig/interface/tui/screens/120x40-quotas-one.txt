@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Quotas › Running standard servers
-│ Overview           1 │ Machine types   Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│ Overview           1 │ Machine types   Regions   Price history   Where to run   Quotas   Reserved
 │                      │ ╭ Quota ─────────────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ In use          104 vCPUs                                                                  │
 │ Servers         ●6 2 │ │ Allowed         128 vCPUs                                                                  │

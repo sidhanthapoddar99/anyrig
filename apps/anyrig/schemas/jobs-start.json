@@ -39,6 +39,30 @@
   ],
   "$defs": {
     "Account": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "fix": {
+          "description": "What helps, such as how to allow it.",
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "why",
+        "says",
+        "fix"
+      ]
+    },
+    "Account2": {
       "description": "The account a server lives in. The profile's name alone is not enough: the same profile can point at\nanother account later, and an empty list from there would look like \"the server is gone\".",
       "type": "object",
       "properties": {
@@ -64,7 +88,7 @@
       "type": "object",
       "properties": {
         "account": {
-          "$ref": "#/$defs/Account"
+          "$ref": "#/$defs/Account2"
         },
         "description": {
           "type": "string"
@@ -75,6 +99,17 @@
           "format": "uint32",
           "default": 0,
           "minimum": 0
+        },
+        "frame": {
+          "description": "What was left to anyrig. Without it every server starts at the place above.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Frame"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "from": {
           "description": "The image or snapshot that each of its servers starts from.",
@@ -118,6 +153,13 @@
             "null"
           ]
         },
+        "not_there": {
+          "description": "Where those were tried, so that the next one is tried elsewhere.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Kind"
+          }
+        },
         "paid": {
           "$ref": "#/$defs/How"
         },
@@ -143,6 +185,15 @@
         "time": {
           "type": "string"
         },
+        "traffic_out_gib": {
+          "description": "How much each of its servers sends to the internet, as somebody said it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "until": {
           "description": "Every server of the job has ended by then.",
           "type": "string"
@@ -159,6 +210,43 @@
         "time",
         "max_usd",
         "until"
+      ]
+    },
+    "Alternative": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "How to start it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        },
+        "most": {
+          "$ref": "#/$defs/Usd"
+        },
+        "says": {
+          "description": "Such as `b8 in birch for $1.20`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine",
+        "most",
+        "says"
       ]
     },
     "Beforehand": {
@@ -504,6 +592,111 @@
         }
       ]
     },
+    "Chosen": {
+      "description": "The machine that a job should run on, and why.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "How to start it. Nothing for a server that the request key has already.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected": {
+          "description": "What it should cost. Nothing when that cannot be told, such as for traffic without a known price.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "falls_back": {
+          "description": "Whether the same machine on demand takes its place when it is a Spot server that is gone by the start.",
+          "type": "boolean"
+        },
+        "left_out": {
+          "$ref": "#/$defs/LeftOut"
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        },
+        "most": {
+          "description": "The most that it can cost.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Alternative"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "description": "What is not in the numbers, or could not be found out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "own_servers": {
+          "description": "The person's own servers, which stand beside every choice. Nobody looked whether they are busy, and anyrig\nstarts none of them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnServer"
+          }
+        },
+        "paid_already": {
+          "description": "What the account pays for already and this gets, by the provider's own ID.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "paid_by": {
+          "description": "The provider's own ID of the credit that pays.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "All of it in one sentence.",
+          "type": "string"
+        },
+        "time": {
+          "description": "The time that it was chosen for.",
+          "type": "string"
+        },
+        "why": {
+          "description": "`paid-already`, `credit-expires-first`, `credit`, `cheapest`, `only-one`, `named` or `request-key`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine",
+        "reason",
+        "why",
+        "falls_back",
+        "left_out",
+        "own_servers",
+        "notes",
+        "time"
+      ]
+    },
     "Covered": {
       "description": "Whether the account has paid already for a server that is about to start.",
       "oneOf": [
@@ -558,6 +751,53 @@
           "type": "string",
           "const": "not-known"
         }
+      ]
+    },
+    "Frame": {
+      "description": "Where a person said that the servers of a job may run. Each one is chosen inside of it when it is needed, by the\nprices, the caps and the quotas of that moment.",
+      "type": "object",
+      "properties": {
+        "is_named": {
+          "description": "Whether the person named the account. Only then it may be one of strangers' machines without a word in the\nproject file.",
+          "type": "boolean",
+          "default": false
+        },
+        "near": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "need": {
+          "description": "Such as `cpus=8,mem=32G`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pays": {
+          "description": "The logins that may pay. Every other one needs a new yes, also when it stands in the config by now.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pays"
+          }
+        },
+        "region": {
+          "description": "A region, or `any`. Nothing for each account's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "pays"
       ]
     },
     "Group": {
@@ -839,6 +1079,17 @@
             "string",
             "null"
           ]
+        },
+        "sending": {
+          "description": "What went out of the server that it is on now.",
+          "$ref": "#/$defs/Sending",
+          "default": {
+            "cost": 0,
+            "number": 0,
+            "results_at": null,
+            "results_each": null,
+            "save_each": null
+          }
         },
         "sent": {
           "anyOf": [
@@ -1156,6 +1407,68 @@
         }
       ]
     },
+    "Kind": {
+      "description": "A kind of machine at one place, and who pays for it.",
+      "type": "object",
+      "properties": {
+        "paid": {
+          "$ref": "#/$defs/How"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "server_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "profile",
+        "region",
+        "server_type",
+        "paid"
+      ]
+    },
+    "LeftOut": {
+      "description": "What could not run the job.",
+      "type": "object",
+      "properties": {
+        "accounts": {
+          "description": "The accounts that nobody could be asked about.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Account"
+          }
+        },
+        "cheapest": {
+          "description": "The cheapest of them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Skipped"
+          }
+        },
+        "counts": {
+          "description": "How many there are for each reason.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "counts",
+        "cheapest",
+        "accounts"
+      ]
+    },
     "LostServer": {
       "type": "object",
       "properties": {
@@ -1183,6 +1496,72 @@
         "id"
       ]
     },
+    "Machine": {
+      "description": "A type at an account.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "after_end_per_hour": {
+          "description": "What an hour still costs after its own end, until anyrig deletes it. It is in no other number here.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Capacity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "host": {
+          "description": "What the provider says of a stranger's machine. Its owner can read every file and every command on it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "What a person calls it, such as `b8 in birch`.",
+          "type": "string"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
     "NextServer": {
       "description": "One more server for a job, as it was asked for.",
       "type": "object",
@@ -1193,6 +1572,25 @@
         "paid": {
           "$ref": "#/$defs/How"
         },
+        "profile": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why it runs there, when anyrig chose the place.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "server_type": {
+          "type": "string"
+        },
         "time": {
           "type": "string"
         }
@@ -1200,6 +1598,10 @@
       "required": [
         "time",
         "max_usd",
+        "provider",
+        "profile",
+        "region",
+        "server_type",
         "paid"
       ]
     },
@@ -1226,6 +1628,35 @@
         }
       ]
     },
+    "OwnServer": {
+      "description": "One of the person's own servers.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name in the config.",
+          "type": "string"
+        },
+        "price": {
+          "description": "The same in words, such as `$0.10/h` or `no price`.",
+          "type": "string"
+        },
+        "price_per_hour": {
+          "description": "What the person says that an hour of it costs them.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "price"
+      ]
+    },
     "PartOf": {
       "description": "What else this job is a part of, such as a task of a fleet.",
       "type": "object",
@@ -1240,6 +1671,22 @@
       "required": [
         "kind",
         "id"
+      ]
+    },
+    "Pays": {
+      "description": "A login that somebody agreed to, whatever its account is called in the config by then.",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "profile"
       ]
     },
     "Process": {
@@ -1293,6 +1740,17 @@
           "description": "The account's name in the config.",
           "type": "string"
         },
+        "after_end_per_hour": {
+          "description": "What an hour still costs after its own end, until anyrig deletes it. It is in no other number here.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "beforehand": {
           "description": "What the account's quotas and reservations say about a plan. Empty for a server that is there.",
           "$ref": "#/$defs/Beforehand"
@@ -1307,8 +1765,30 @@
             "$ref": "#/$defs/CapLeft"
           }
         },
+        "chosen": {
+          "description": "Why it runs there, when anyrig chose the place. Nothing when a person named everything.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Chosen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "description": {
           "type": "string"
+        },
+        "from": {
+          "description": "The image or snapshot that it starts from, by anyrig's own ID. Nothing for the provider's plain system.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "gives_notice": {
           "description": "Whether something says beforehand that the provider takes a spot server back. Nothing for one on demand, and\nnothing in a plan where the provider can give such a warning.",
@@ -1348,6 +1828,17 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "least": {
+          "description": "The least that a start costs, however short it is. It is in the most that it can cost.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "most_it_can_cost": {
           "description": "The most it can cost until that end. Nothing when it cannot be told.",
@@ -1433,6 +1924,21 @@
             "$ref": "#/$defs/RecordId"
           }
         },
+        "saves_traffic": {
+          "description": "What the saves of its job can cost in traffic until its end. It is in the most that it can cost.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "saves_unpriced": {
+          "description": "Whether its saves cost traffic at a price that nobody knows. Then no number here holds it.",
+          "type": "boolean"
+        },
         "server_type": {
           "type": "string"
         },
@@ -1453,6 +1959,26 @@
               "type": "null"
             }
           ]
+        },
+        "traffic_out": {
+          "description": "What all of that costs. It is in the most that it can cost. Nothing when nobody knows its price.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traffic_out_gib": {
+          "description": "What it is expected to send to the internet, in GiB, as somebody said it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "required": [
@@ -1469,6 +1995,7 @@
         "price",
         "has_ssh",
         "reserved_end",
+        "saves_unpriced",
         "caps",
         "beforehand",
         "same_name",
@@ -1585,6 +2112,55 @@
         }
       ]
     },
+    "Sending": {
+      "description": "What went out of the server that a job is on now, and at which price.",
+      "type": "object",
+      "properties": {
+        "cost": {
+          "description": "What all of it has cost, by the last word of the server.",
+          "$ref": "#/$defs/Usd"
+        },
+        "number": {
+          "description": "The number of the last save that is in that.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "results_at": {
+          "description": "When the last results in it were sent, by the server's clock.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "results_each": {
+          "description": "The same for the results.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "save_each": {
+          "description": "What a GiB costs on its way to the bucket for the saves. Nothing when nobody knows it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cost",
+        "number"
+      ]
+    },
     "Sent": {
       "description": "The folder that was copied to the server before the job began, so that another server gets it too.",
       "type": "object",
@@ -1687,6 +2263,32 @@
           "type": "string",
           "const": "key-left"
         }
+      ]
+    },
+    "Skipped": {
+      "type": "object",
+      "properties": {
+        "expected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        },
+        "why": {
+          "description": "The first reason that stopped it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine",
+        "why"
       ]
     },
     "Span": {

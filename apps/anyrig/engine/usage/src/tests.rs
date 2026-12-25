@@ -2,7 +2,7 @@
 //! nothing here says more than somebody saw.
 
 use anyrig_fake::Operation;
-use anyrig_store::BucketCopy;
+use anyrig_store::{BucketCopy, Sent};
 use anyrig_types::{
     id::RecordId,
     record::Body,
@@ -301,6 +301,7 @@ fn a_copy_between_a_bucket_and_a_server_is_work_of_that_server() {
         files: Some(1),
         bytes: Some(1),
         adds: 0,
+        sent: Sent::default(),
         is_whole: Some(true),
         started_at: rig.now() - HOUR,
         ended_at: Some(rig.now()),

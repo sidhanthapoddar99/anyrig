@@ -2,8 +2,8 @@
 //! person types.
 
 use anyrig_actions::{
-    covers,
-    form::{Field, Wrong, paid},
+    ANY, covers,
+    form::{Field, Wrong, how_paid},
 };
 use anyrig_inventory::view::Limit;
 use anyrig_types::words::clean;
@@ -54,7 +54,7 @@ fn row(field: Field, cx: &Cx<'_>) -> Item {
     } else if field == Field::Capacity {
         Line::from(vec![
             Words::styled("‹ ", dim),
-            Words::styled(paid(filling.capacity()), theme.style(Role::Accent)),
+            Words::styled(how_paid(filling.how()), theme.style(Role::Accent)),
             Words::styled(" ›", dim),
         ])
     } else if typed.trim().is_empty() {
@@ -94,6 +94,7 @@ fn left_out(field: Field, cx: &Cx<'_>) -> String {
         Field::Region if let Some((project, region)) = narrowed(cx) => {
             format!("{region}, the only one in {project}")
         }
+        Field::Region if cx.desk.form.form.account == ANY => "each account's own region".to_owned(),
         Field::Region => {
             let name = &cx.desk.form.form.account;
             let mut accounts = accounts.iter();
@@ -230,6 +231,9 @@ fn says(cx: &Cx<'_>) -> (String, Role) {
     }
     if let Some(note) = filling.ready().and_then(|quote| quote.note.clone()) {
         return (format!("▲ {note}"), Role::Warn);
+    }
+    if let Some(why) = filling.ready().and_then(|quote| quote.why.clone()) {
+        return (clean(&why), Role::Text);
     }
     let field = Field::ALL
         .into_iter()

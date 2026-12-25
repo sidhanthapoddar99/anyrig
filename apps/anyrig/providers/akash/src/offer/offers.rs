@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyrig_provider_contract::{Failure, Offer};
 use anyrig_types::money::Usd;
+use jiff::SignedDuration;
 use serde::Deserialize;
 
 use crate::{
@@ -29,8 +30,14 @@ struct Bidder {
 }
 
 impl Caller {
-    pub(crate) async fn offers(&self, folder: &Path, region: &str) -> Result<Vec<Offer>, Failure> {
-        let catalog = self.catalog(folder).await?;
+    /// What can be rented there. A list that was asked for within this time is good enough.
+    pub(crate) async fn offers(
+        &self,
+        folder: &Path,
+        region: &str,
+        moment: SignedDuration,
+    ) -> Result<Vec<Offer>, Failure> {
+        let catalog = self.catalog_within(folder, moment).await?;
         catalog.knows(region)?;
         let mut offers: Vec<Offer> = catalog.cpu_offers(region).collect();
         if region == ANYWHERE {

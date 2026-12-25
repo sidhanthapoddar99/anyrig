@@ -47,6 +47,21 @@ pub(crate) struct Leave {
 }
 
 impl Leave {
+    /// The same refusal, and when a limit on the cost is the reason, what the saves have to do with that. Nobody sees
+    /// from the price of a server that they can cost more than it.
+    pub(super) fn has_no_room(&self, why: Refusal) -> Refusal {
+        let to_a_bucket = self.save_to.is_some() || self.results_to.is_some();
+        if why.cause != Cause::CapReached || !to_a_bucket {
+            return why;
+        }
+        let fix = format!(
+            "{}. What the saves can send to a bucket in another region counts too: a smaller --save-most, a longer \
+             --save-every, or a bucket where the server runs",
+            why.fix.trim_end_matches('.')
+        );
+        Refusal { fix, ..why }
+    }
+
     /// Whether anything of it was given.
     pub(crate) fn is_given(&self) -> bool {
         self.end || !self.pulls.is_empty() || !self.saves.is_empty() || self.results_to.is_some()

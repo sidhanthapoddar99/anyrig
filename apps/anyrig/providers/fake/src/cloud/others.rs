@@ -29,7 +29,8 @@ impl Cloud {
             planned_end: old.planned_end,
             is_linked: false,
             is_stopped: false,
-            is_spot: false,
+            spot: None,
+            disk_gib: None,
         });
         id
     }
@@ -56,7 +57,8 @@ impl Cloud {
             planned_end: None,
             is_linked: false,
             is_stopped: false,
-            is_spot: false,
+            spot: None,
+            disk_gib: None,
         });
         id
     }
@@ -79,7 +81,7 @@ impl Cloud {
             .to_owned(),
             started_at: Some(server.started_at),
             planned_end: server.planned_end,
-            bytes: Some(DISK_BYTES),
+            bytes: Some(self.disk_bytes()),
             price_per_hour: None,
         });
         let is_held = |disk: &String| {

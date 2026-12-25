@@ -255,3 +255,32 @@ pub(crate) fn failed_start(call: &str, error: &Value) -> Refused {
         None => unreadable(call, "it ended with an error that is none of Google's"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
+    use serde_json::json;
+
+    use super::*;
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let message =
+            "ada@example.com cannot use project loomworks, consumer projects/123456789012";
+        let body = json!({ "error": { "status": "PERMISSION_DENIED", "message": message } });
+        let answer = Answer {
+            status: 403,
+            date: None,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+        let failure = refused("a look", &answer, false).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["loomworks", "ada@", "123456789012"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
+}

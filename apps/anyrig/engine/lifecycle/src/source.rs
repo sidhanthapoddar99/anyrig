@@ -1,10 +1,10 @@
 //! A start from an image or a snapshot of this computer's own list, instead of the provider's plain system.
 
 use anyrig_base::kept_proof::{FoundKept, KeptProof};
-use anyrig_store::Row;
+use anyrig_store::{Row, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
+    id::{NodeId, RecordId},
     kept::{Kept, KeptState, What},
     record::Record,
     specs::Arch,
@@ -174,27 +174,43 @@ impl Lifecycle<'_> {
         }
     }
 
-    /// The image or snapshot with this ID, when it can be used.
     fn kept(&self, id: &RecordId) -> Result<(Record, Kept), Refusal> {
-        let none = || {
-            Refusal::new(
-                Cause::NoImage,
-                format!("{id} is no image and no snapshot of this computer"),
-                "See them with: anyrig image ls, anyrig snapshot ls",
-            )
-        };
-        let Some(Row::Sound(record)) = self.store.get(id)? else {
-            return Err(none());
-        };
-        let kept = record.kept().cloned().ok_or_else(none)?;
-        if kept.what == What::Bucket || record.owner != *self.node {
-            return Err(none());
-        }
-        if kept.state != KeptState::Ready {
-            return Err(not_ready(&record, &kept));
-        }
-        Ok((*record, kept))
+        to_use(self.store, self.node, id)
     }
+
+    /// The disk that a server needs for what it starts from, so that its price is the one of that disk. Whether it
+    /// can be used at all is for [`Self::check_source`] to say.
+    pub(crate) fn disk_for(&self, request: &Request) -> Result<Option<u32>, Refusal> {
+        let Some(from) = &request.from else {
+            return Ok(None);
+        };
+        Ok(match self.store.get(from)? {
+            Some(Row::Sound(record)) => record.kept().and_then(|kept| kept.disk_gib),
+            _ => None,
+        })
+    }
+}
+
+/// The image or snapshot of this computer with this ID, when a server can start from it.
+pub fn to_use(store: &Store, node: &NodeId, id: &RecordId) -> Result<(Record, Kept), Refusal> {
+    let none = || {
+        Refusal::new(
+            Cause::NoImage,
+            format!("{id} is no image and no snapshot of this computer"),
+            "See them with: anyrig image ls, anyrig snapshot ls",
+        )
+    };
+    let Some(Row::Sound(record)) = store.get(id)? else {
+        return Err(none());
+    };
+    let kept = record.kept().cloned().ok_or_else(none)?;
+    if kept.what == What::Bucket || record.owner != *node {
+        return Err(none());
+    }
+    if kept.state != KeptState::Ready {
+        return Err(not_ready(&record, &kept));
+    }
+    Ok((*record, kept))
 }
 
 fn not_ready(record: &Record, kept: &Kept) -> Refusal {

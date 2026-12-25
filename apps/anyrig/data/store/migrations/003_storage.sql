@@ -31,6 +31,10 @@ CREATE TABLE kept_copies (
     bytes      INTEGER,
     -- What it can add to the bucket. It counts there until the copy has ended.
     adds       INTEGER NOT NULL DEFAULT 0 CHECK (adds >= 0),
+    -- What its traffic costs at most, in millionths of a dollar: what left the bucket, and what left the server. The
+    -- account of the bucket pays the first, and that of the server the second.
+    bucket_sent INTEGER NOT NULL DEFAULT 0 CHECK (bucket_sent >= 0),
+    server_sent INTEGER NOT NULL DEFAULT 0 CHECK (server_sent >= 0),
     -- `whole`, `broken-off`, or nothing while nobody has seen how it ended.
     outcome    TEXT,
     started_at INTEGER NOT NULL,
@@ -38,6 +42,7 @@ CREATE TABLE kept_copies (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX kept_copies_of ON kept_copies (bucket, started_at);
+CREATE INDEX kept_copies_by ON kept_copies (server) WHERE server_sent > 0;
 CREATE INDEX kept_copies_open ON kept_copies (bucket) WHERE ended_at IS NULL;
 
 -- The pieces of a large file that a provider holds until they are one file. They bill, and no list of the bucket

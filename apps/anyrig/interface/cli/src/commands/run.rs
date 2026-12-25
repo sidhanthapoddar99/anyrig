@@ -8,7 +8,7 @@ use anyrig_actions::{
     start::{Rental, Rented, cut_off},
 };
 use anyrig_base::stop::Asked;
-use anyrig_lifecycle::{StartedAny, Stop};
+use anyrig_lifecycle::Stop;
 use anyrig_types::{
     cause::Refusal,
     money::Usd,
@@ -140,13 +140,11 @@ async fn at(renting: &Renting, agreed: Agreed, work: &Work, output: Output) -> R
         Some(cut_off(told.0.servers()))
     })?;
     let started = renting.start(&agreed, &stop, output).await?;
-    let StartedAny { started, fell_back } = started;
-    let [record] = started.servers.as_slice() else {
+    let [record] = started.started.servers.as_slice() else {
         return Err(Refusal::internal("A job has one server"));
     };
     let (id, name) = (record.id.clone(), clean(&record.name));
-    let rental = Rental::done(started, None, &renting.account, agreed.settled, engine)?;
-    let rental = rental.fell_back(fell_back);
+    let rental = renting.done(started, agreed)?;
     if let Some(note) = rental.why_on_demand().filter(|_| !output.json) {
         output.note(&note);
     }

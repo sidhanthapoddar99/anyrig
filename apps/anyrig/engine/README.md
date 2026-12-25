@@ -17,9 +17,13 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - Files of a bucket that go to a stranger's machine ask the same question as a push, once for each bucket (`before_copy_of_bucket`), or a bucket would be a way around it.
 - anyrig puts no `.env` file into a bucket and takes none out, by the rule in `access/src/copy/names.rs`, and a recipe is sent by the same rule. A login for a registry lies only in the memory of the server, in `/run/`, which no copy of a disk holds.
 
+- What leaves a bucket, and what a server sends to one, costs what `traffic_price` says, or what the server's own offer said. It is worked out from the size, counts against the caps before the first file goes, and stays with a copy that was killed. In one region of one provider it is free, and so is what this computer or an own server sends. Where nobody knows the price, the copy says so and no cap counts it, because it goes by what a provider does not tell.
+- The copies of a server take from the traffic that was announced with its start first. Only what goes beyond it is new money (`Beside::copied_beyond`), beside the reservation and never in it, so an extension adds it once.
+
 ## Work that goes on alone (`jobs/`)
 
 - Two things run a command to its end. `anyrig run` (`actions/src/oneshot/`) starts a server, waits for the command and ends the server, so it needs this computer from the first moment to the last. A background job (`jobs start`, `exec --background`) goes on while this computer is off. Both start through `actions/src/start/`, copy through `access/src/copy/` and end through `lifecycle/`. The words of both name the other one, because a person who takes the wrong one loses work or pays for a server that waits.
+- Whether a command has ended with all its processes is asked in one place, `access/src/script/left.rs`. It says that nothing is left only after three empty looks in a row, because a program that starts another one and ends can slip through one look. A program that left the session and wrote over its own variables is found by nobody.
 - `jobs start` holds the lock of `anyrig run` until the job is written down. So recovery ends a server whose program died before that.
 - A job closes last: after the end of a server that is to end with it, and after its saves are deleted, because nobody looks at a closed job again. Saves are deleted only once their server can send no more of them.
 - No login goes to a server for its saves. It gets signed addresses, each for one object, as files for `curl -K`, because every program there can read the words of a command. An address stands in no record, log or message. Only the bucket's own list says that there is no save, because a refused address can mean either. `.ssh` and `.anyrig` are in no save, because they belong to one server.
@@ -28,6 +32,10 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - After three starts in a row on which the job did not begin, no other one is tried, and the job says so. A start for which nobody has an answer is not one of them, because its server may still come. The next one then waits until that server's asked end is over, so there are never two.
 - A job on a server that lives by its contact, such as a session at Colab, is refused, because it would end with the terminal. On an own server a job runs, but it has no end and no next server.
 - The words of a job's command go to its server through standard input, because every program there and here can read the words of `ssh`.
+- What the saves and results of a job cost on their way out of its server is one row per server and job (`saves_sent`), written by `jobs/src/sending.rs` alone. All that can still follow until the server's end counts from the start, and each look lowers it to what the server says. A cap is asked only when the row grows. An extension adds what the saves can cost in that time (`SavesCost::grows_by`) and asks the caps for it, because nobody can stop them from far away once the server knows its new end.
+- Reading a save back for the next server is traffic of the bucket and counts there. It is asked for before that server is paid for.
+- The next server of a job is chosen by the same `choose` as the first one, inside the `Frame` that the person agreed to: their need or type, their region, and the logins of that moment. A login that was added later is not in it. Its place is written down before anybody is asked for it. While a server may be open for it, exactly the same is asked for again, whatever would be chosen by now.
+- A place that gave no server is left out of the next choice (`Again.not_there`) until nothing else is left, or the job begins.
 - `watch/src/jobs.rs` looks at the jobs after the servers, so an end that is due always goes before the next start.
 
 ## Spot servers
@@ -55,6 +63,20 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - A report counts a kept thing by the hours and the sizes in its record (`money/src/report.rs`), beside the servers. One without a known price makes a sum say "at least".
 - In the comparison with a bill, a line goes to the server or the kept thing whose tag or ID it carries. A snapshot with the tag of a server is another thing and never goes to that server. Storage and traffic without a tag may be anyrig's or not, so they stand by themselves as "Not explained, no tag" (`not_told`) and in no other number.
 - AWS puts a tag on a bill only after a person switched it on there, and kept things carry their own, `anyrig-kept`. While only the one of the servers is on, the comparison goes on for servers and says how to switch on the other.
+
+## Choosing a machine
+
+- The credit that is lost soonest comes first, then the lowest expected cost, then the names, so the same facts always give the same machine. One number holds all of the cost: the person's own rate for a unit, the least charge of a start, disk and traffic. A free place in a reservation is paid for already and costs nothing more.
+- A quota that is full, a cap without room, a limit of the provider and a price that nobody knows each take a machine out of the choice, with the reason. The fullness of a quota is asked anew before it does so, because an old answer would hide a machine that is free.
+- A Spot server is compared at its price of this moment and meets the caps at its price on demand (`Costs::expected` and `Costs::most`), and the sentence says both, that it can be taken back, and which provider gives no warning. Without a price of this moment it stands behind every machine that has one, also behind one that a credit pays. With `--capacity any` the start turns to one on demand only where that is the best one on demand too (`Choice::falls_back`), because a person agreed to one place.
+- What the saves of a job can send is in the number of each place (`Job::sends`), because it costs nothing where the bucket lies and can cost more than the server everywhere else.
+- An account whose machines belong to strangers (`is_strangers_machine`) and one that lends sessions instead of servers are passed over until the person names the account or the project's file lists it. The answer says so and how to allow it.
+- An account that gave no answer is named in the choice, and an old list can be looked at and never chosen from, because a choice must not look complete when it is not.
+- The person's own servers stand beside a choice, at the person's own price or with none. anyrig cannot start one, and nobody looked whether it is busy.
+- An image or a snapshot lies in one region of one account, runs on one processor and needs a disk of its size. So `choose/source.rs` leaves only those places, names every other account with that reason, and takes each price with that disk (`offers_with_disk`). The start asks for the price with the same disk, so what is compared, agreed to and set aside is one number.
+- The image of a project's file counts in every choice there, and the quote writes its ID into the form. A form without it is refused at the start, because a newer image could have another disk and another price.
+- Announced traffic counts whole from the first moment, because nobody can read what was sent, and too high is safer than too low.
+- `up` and `run` settle what an earlier program left halfway before they choose, because its money still counts against the caps. A screen's quote changes nothing, so it names those servers when a cap refuses.
 
 ## What bills on
 

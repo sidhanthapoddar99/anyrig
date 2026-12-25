@@ -2,6 +2,7 @@
 // fails here, and not on a person's screen.
 import { expect, test } from "vitest";
 import accountsSchema from "../../../../anyrig/schemas/accounts.json";
+import chooseSchema from "../../../../anyrig/schemas/choose.json";
 import billSchema from "../../../../anyrig/schemas/bill.json";
 import costSchema from "../../../../anyrig/schemas/cost.json";
 import creditChangedSchema from "../../../../anyrig/schemas/credit-changed.json";
@@ -13,6 +14,8 @@ import liveSchema from "../../../../anyrig/schemas/live.json";
 import offersSchema from "../../../../anyrig/schemas/offers.json";
 import ownServersSchema from "../../../../anyrig/schemas/own-servers.json";
 import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
+import pricesSchema from "../../../../anyrig/schemas/prices.json";
+import regionsSchema from "../../../../anyrig/schemas/regions.json";
 import runUseSchema from "../../../../anyrig/schemas/run-use.json";
 import samplesSchema from "../../../../anyrig/schemas/samples.json";
 import snapshotSchema from "../../../../anyrig/schemas/snapshot.json";
@@ -21,7 +24,8 @@ import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
 import stillBillingSchema from "../../../../anyrig/schemas/still-billing.json";
 import typesSchema from "../../../../anyrig/schemas/types.json";
 import usageSchema from "../../../../anyrig/schemas/usage.json";
-import { endQuote, endRow, extendQuote, startQuote } from "./actions";
+import { endQuote, endRow, extendQuote, filled, startQuote } from "./actions";
+import { alternative, askedRegions, cheapGpu, chosen, machine, prices, priceView, region, regions, skipped } from "./catalog";
 import { fact, job, live } from "./live";
 import { called, checked, held, holding, listing, offered, trouble } from "./looks";
 import { menu } from "./menu";
@@ -82,6 +86,22 @@ test.each([
   ["Listing", typesSchema, listing.shape],
   ["Offered", typesSchema, offered.shape],
   ["Asked", typesSchema, listing.shape.asked.element.shape],
+  ["Chosen", chooseSchema, chosen.shape],
+  ["Machine", chooseSchema, machine.shape],
+  ["Alternative", chooseSchema, alternative.shape],
+  ["Skipped", chooseSchema, skipped.shape],
+  ["LeftOut", chooseSchema, chosen.shape.left_out.shape],
+  ["Account", chooseSchema, chosen.shape.left_out.shape.accounts.element.shape],
+  ["OwnServer", chooseSchema, chosen.shape.own_servers.element.shape],
+  // One that is missing here would be lost between the quote and the start.
+  ["Form", startQuoteSchema, filled.shape],
+  ["Regions", regionsSchema, regions.shape],
+  ["RegionView", regionsSchema, region.shape],
+  ["AskedRegions", regionsSchema, askedRegions.shape],
+  ["CheapGpu", regionsSchema, cheapGpu.shape],
+  ["Prices", pricesSchema, prices.shape],
+  ["PriceView", pricesSchema, priceView.shape],
+  ["PriceProblem", pricesSchema, prices.shape.problems.element.shape],
   ["Checked", accountsSchema, checked.shape],
   ["Trouble", ownServersSchema, trouble.shape],
   ["Called", accountsSchema, called.shape],

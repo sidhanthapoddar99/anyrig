@@ -4,33 +4,36 @@
 //! - One server at a time: the one before is gone by its provider's word, and a request that may have started one is
 //!   asked again with the same key, which gives that one back.
 //! - An end that is due goes first. Before each start the records are compared with what the providers say.
+//! - Where a person left the place to anyrig, each next one is chosen anew, by the prices, the caps and the quotas of
+//!   that moment, and only among the logins that they agreed to. It is written down before anybody is asked for it.
 //! - After three starts in a row on which the job never ran it stops, because each of them can cost an hour.
 
 use std::path::Path;
 
 use anyrig_actions::{
-    Engine, Login,
-    start::{How, Wanted, unseen},
+    ANY, Asking, Engine, Login,
+    choose::{Kind, Pays, Wish, choose_apart},
+    start::{Wanted, unseen},
 };
 use anyrig_base::steps;
-use anyrig_caps::{Book, Cost, Money, sum};
 use anyrig_config::{Config, Place};
-use anyrig_lifecycle::{Request, SHORTEST, Stop};
+use anyrig_lifecycle::{Request, Stop};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
     money::Usd,
     record::Record,
-    server::EndedHow,
     words::count,
 };
 use jiff::SignedDuration;
 
+use self::left::{InRoom, Left};
 use crate::{
     job::{Job, JobState},
-    plan::{Again, NextServer},
+    plan::{Again, Frame, NextServer},
     ways::Jobs,
 };
+
+mod left;
 
 /// How long it waits after a start that gave no server. After the second in a row it is twice as long.
 const PAUSE: SignedDuration = SignedDuration::from_mins(10);
@@ -38,8 +41,6 @@ const PAUSE: SignedDuration = SignedDuration::from_mins(10);
 const SOON: SignedDuration = SignedDuration::from_mins(1);
 /// So many starts in a row may fail.
 const MOST_FAILED: u32 = 3;
-/// After this many servers in a row that were taken back, `any` stops trying Spot.
-const TAKEN: usize = 2;
 
 impl Jobs<'_> {
     /// Starts the next server and begins the job there, from its newest whole save. It is called again and again
@@ -56,22 +57,28 @@ impl Jobs<'_> {
             return Ok(());
         }
         let account = &again.account;
-        self.engine
-            .look_first(Login {
-                provider: &account.provider,
-                profile: &account.profile,
-            })
-            .await?;
-        let next = match self.what_is_next(job, &again).await? {
-            Next::Server(next) => next,
-            Next::No(state, why) => {
+        let looked = self.engine.look_first(Login {
+            provider: &account.provider,
+            profile: &account.profile,
+        });
+        let is_known = looked.await;
+        if again.frame.is_none() {
+            // It is the only place. Where others will do, one of them may answer.
+            is_known.clone()?;
+        }
+        let started = match self.what_is_next(job, &again).await {
+            Ok(Next::Server(next)) => {
+                steps::reached("job.next-recorded");
+                self.start_next(job, &again, &next, is_known.is_ok()).await
+            }
+            Ok(Next::No(state, why)) => {
                 job.state = state;
                 job.why = Some(why);
                 return self.close(job).await;
             }
+            Err(why) => Err(why),
         };
-        steps::reached("job.next-recorded");
-        match self.start_next(job, &again, &next).await {
+        match started {
             Ok(record) => {
                 job.server = Some(record.id.clone());
                 job.state = JobState::Starting;
@@ -80,7 +87,8 @@ impl Jobs<'_> {
                 steps::reached("job.next-started");
                 self.set_up(job, &record).await
             }
-            Err(why) if why.cause == Cause::CapReached => {
+            // While one is open for it, the job goes on there.
+            Err(why) if why.cause == Cause::CapReached && !self.count_next(job)? => {
                 job.state = JobState::OutOfMoney;
                 job.why = Some(why.message);
                 self.change(job, |again| again.next = None)?;
@@ -97,15 +105,34 @@ impl Jobs<'_> {
         job: &Job,
         again: &Again,
         next: &NextServer,
+        is_known: bool,
     ) -> Result<Record, Refusal> {
         let engine = self.engine.under(self.config_of(again)?)?;
-        let request = request(&engine, job, again, next)?;
-        let account = &again.account;
-        let provider = engine.provider(&account.provider, &account.profile)?;
+        let mut request = request(&engine, job, again, next)?;
+        request.sends = self.next_sends(job, next.time)?;
+        let pays = &next.what.pays;
+        let first = &again.account;
+        if !is_known || !pays.is(&first.provider, &first.profile) {
+            // What runs at this login has to be known before money is spent there.
+            let looked = engine.look_first(Login {
+                provider: &pays.provider,
+                profile: &pays.profile,
+            });
+            looked.await?;
+        }
+        self.can_go_back(job, (&pays.provider, &next.what.region))
+            .await?;
+        let provider = engine.provider(&pays.provider, &pays.profile)?;
         let life = engine.life(&*provider);
-        let started = unseen(&life, &request, None, next.paid, &Stop::default()).await?;
+        let started = unseen(&life, &request, None, next.what.paid, &Stop::default()).await?;
         let first = started.started.servers.into_iter().next();
-        first.ok_or_else(|| Refusal::internal("A start gave no server"))
+        let first = first.ok_or_else(|| Refusal::internal("A start gave no server"))?;
+        if let Some(reason) = &next.reason {
+            // It is only told, so the server stays also when it cannot be kept.
+            let store = &engine.store;
+            let _ = store.write(|change| change.put_choice(&first.id, reason, engine.now()));
+        }
+        Ok(first)
     }
 
     /// What follows from a start that gave no server. One that may be running is asked for again with the same key.
@@ -123,7 +150,10 @@ impl Jobs<'_> {
         let at = self.now() + PAUSE * i32::try_from(failed).unwrap_or(1);
         self.change(job, |again| {
             again.failed = failed;
-            (again.next, again.next_try) = (None, Some(at));
+            again
+                .not_there
+                .extend(again.next.take().map(|next| next.what));
+            again.next_try = Some(at);
         })?;
         if self.gives_up(job, &why.message).await? {
             return Ok(());
@@ -149,18 +179,108 @@ impl Jobs<'_> {
 
     /// The next server, written down before it is asked for.
     async fn what_is_next(&self, job: &mut Job, again: &Again) -> Result<Next, Refusal> {
-        // A server is open for it, and asking for something else could start a second one.
-        if let Some(next) = &again.next
-            && self.settle_next(job).await?
-        {
-            return Ok(Next::Server(next.clone()));
+        if let Some(next) = &again.next {
+            // While a server is open for it, asking for something else could start a second one.
+            if self.settle_next(job).await? {
+                return Ok(Next::Server(next.clone()));
+            }
+            self.change(job, |again| again.next = None)?;
         }
         // Money and time are counted anew for each try, because the one before may have cost both.
-        let next = self.next_server(job, again)?;
-        if let Next::Server(next) = &next {
-            self.change(job, |again| again.next = Some(next.clone()))?;
+        let room = match self.what_is_left(job, again)? {
+            Left::Room(room) => room,
+            Left::No(state, why) => return Ok(Next::No(state, why)),
+        };
+        let next = self.place_for(job, again, room).await?;
+        self.change(job, |again| again.next = Some(next.clone()))?;
+        Ok(Next::Server(next))
+    }
+
+    /// Where the next server runs: at the one place that somebody named, or the best one inside of what they left open.
+    async fn place_for(
+        &self,
+        job: &Job,
+        again: &Again,
+        room: InRoom,
+    ) -> Result<NextServer, Refusal> {
+        let InRoom {
+            time,
+            max_usd,
+            paid,
+        } = room;
+        let Some(frame) = &again.frame else {
+            let account = &again.account;
+            return Ok(NextServer {
+                time,
+                max_usd,
+                what: Kind {
+                    pays: Pays {
+                        provider: account.provider.clone(),
+                        profile: account.profile.clone(),
+                    },
+                    region: again.region.clone(),
+                    server_type: again.server_type.clone(),
+                    paid,
+                },
+                reason: None,
+            });
+        };
+        let engine = self.engine.under(self.config_of(again)?)?;
+        let accounts = engine.config.accounts.clone();
+        let sends = self.next_sends(job, time)?;
+        let mut wish = Wish {
+            need: frame.need()?,
+            server_type: frame.server_type.clone(),
+            account: Some(whom(&engine, job, frame)?),
+            region: frame.region.clone(),
+            near: frame.near.clone(),
+            capacity: paid.allowed(),
+            time: Some(time),
+            traffic_out_gib: again.traffic_out_gib,
+            sends: sends.map(|its| its.to).unwrap_or_default(),
+            among: Some(frame.pays.clone()),
+            but: again.not_there.clone(),
+            max_usd: Some(max_usd),
+            key: None,
+            size: None,
+            // The price has to be the one of now.
+            asking: Asking::Now,
+            from: again.from.clone(),
+            more: String::new(),
+        };
+        let providers = engine.providers();
+        let mut chosen = choose_apart(engine, providers, wish.clone()).await;
+        if chosen.is_err() && !wish.but.is_empty() {
+            // Nothing else is left, so the first place is as good as before.
+            wish.but.clear();
+            let engine = self.engine.under(self.config_of(again)?)?;
+            chosen = choose_apart(engine, providers, wish).await;
         }
-        Ok(next)
+        let chosen = chosen?;
+        let paid = chosen.how().unwrap_or(paid);
+        let machine = chosen.machine;
+        let account = machine.account.and_then(|name| accounts.get(&name));
+        let (Some(account), Some(region), Some(server_type)) =
+            (account, machine.region, machine.server_type)
+        else {
+            return Err(Refusal::internal(
+                "The choice has no account, region or type",
+            ));
+        };
+        Ok(NextServer {
+            time,
+            max_usd,
+            what: Kind {
+                pays: Pays {
+                    provider: account.provider.clone(),
+                    profile: account.profile.clone(),
+                },
+                region,
+                server_type,
+                paid,
+            },
+            reason: Some(chosen.reason),
+        })
     }
 
     /// Settles what the last request for a next server came to, and says whether a server is open for it. One
@@ -183,6 +303,8 @@ impl Jobs<'_> {
         }
         for record in all {
             let spent = self.most_spent(std::slice::from_ref(&record.id));
+            // The job never began there.
+            self.count_none(job, &record.id)?;
             // The provider said that this one never started.
             if spent != Ok(Usd::ZERO) {
                 job.before.push(record.id);
@@ -232,88 +354,6 @@ impl Jobs<'_> {
         }
         Ok(config)
     }
-
-    fn next_server(&self, job: &Job, again: &Again) -> Result<Next, Refusal> {
-        let left = again.until.duration_since(self.now());
-        if left < SHORTEST {
-            return Ok(Next::No(
-                JobState::OutOfTime,
-                "its longest time is nearly over, and a server runs for at least an hour"
-                    .to_owned(),
-            ));
-        }
-        let spent = self.most_spent(&job.before)?;
-        let Some(max_usd) = less(again.max_usd, spent) else {
-            return Ok(Next::No(
-                JobState::OutOfMoney,
-                format!(
-                    "its servers can have cost {spent}, and the most for all of them is {}",
-                    again.max_usd
-                ),
-            ));
-        };
-        let paid = match again.paid {
-            How::Any if self.was_taken_back_often(&job.before)? => How::OnDemand,
-            paid => paid,
-        };
-        Ok(Next::Server(NextServer {
-            // Whole minutes, so that the same request reads the same after it was written down.
-            time: SignedDuration::from_mins(again.time.min(left).as_mins()),
-            max_usd,
-            paid,
-        }))
-    }
-
-    /// What the job's servers have cost, by anyrig's own count and at the price of their start.
-    pub(crate) fn cost_of(&self, servers: &[RecordId]) -> Result<Usd, Refusal> {
-        self.sum_of(servers, |money| money.cost)
-    }
-
-    /// The most that they can have cost, which is what counts against the most of the job.
-    fn most_spent(&self, servers: &[RecordId]) -> Result<Usd, Refusal> {
-        self.sum_of(servers, |money| money.counted)
-    }
-
-    /// A cost that nobody knows is a refusal, because taking it for nothing would let the job pass its most.
-    fn sum_of(
-        &self,
-        servers: &[RecordId],
-        which: fn(&Money<'_>) -> Option<Cost>,
-    ) -> Result<Usd, Refusal> {
-        let records = self.engine.store.list(false)?;
-        let book = Book::open(
-            &records,
-            &[],
-            &self.engine.config,
-            self.now(),
-            self.engine.zone(),
-        )?;
-        let mut costs = Vec::new();
-        for id in servers {
-            let cost = book.server(id).and_then(which).ok_or_else(|| {
-                Refusal::new(
-                    Cause::CannotTell,
-                    format!(
-                        "Nobody knows what server {id} cost, so no other one starts for the job"
-                    ),
-                    "Stop the job with anyrig jobs stop, and start it again",
-                )
-            })?;
-            costs.push(cost.amount);
-        }
-        sum(costs.into_iter())
-    }
-
-    /// Whether the last servers of the job were all taken back.
-    fn was_taken_back_often(&self, servers: &[RecordId]) -> Result<bool, Refusal> {
-        let mut taken = 0;
-        for id in servers.iter().rev().take(TAKEN) {
-            let record = self.server(id)?;
-            let how = record.server().and_then(|server| server.taking.ended_how);
-            taken += usize::from(how == Some(EndedHow::TakenBack));
-        }
-        Ok(taken >= TAKEN)
-    }
 }
 
 /// What comes after a server that is gone.
@@ -322,16 +362,22 @@ enum Next {
     No(JobState, String),
 }
 
-/// The request, by the way that every request goes, so that whoever took a right away from this account or this project
-/// meanwhile is heard.
-fn request(
-    engine: &Engine,
-    job: &Job,
-    again: &Again,
-    next: &NextServer,
-) -> Result<Request, Refusal> {
-    let login = &again.account;
-    let account = engine.config.account_of(&login.provider, &login.profile);
+/// Who may pay, in the word of a choice. Without any of these logins in the config nobody can, and that is no word of a
+/// provider that it has none.
+fn whom(engine: &Engine, job: &Job, frame: &Frame) -> Result<String, Refusal> {
+    let names = frame.pays.iter().map(|pays| name_of(engine, job, pays));
+    let first = names.reduce(Result::or);
+    let first = first.unwrap_or_else(|| Err(Refusal::internal("Nobody may pay for the job")))?;
+    Ok(if frame.is_named {
+        first
+    } else {
+        ANY.to_owned()
+    })
+}
+
+/// The name that this login has in the config now.
+fn name_of(engine: &Engine, job: &Job, pays: &Pays) -> Result<String, Refusal> {
+    let account = engine.config.account_of(&pays.provider, &pays.profile);
     let (account, _) = account.ok_or_else(|| {
         Refusal::new(
             Cause::Config,
@@ -343,12 +389,25 @@ fn request(
             format!("Put the account back, or stop the job: anyrig jobs stop {}", job.id),
         )
     })?;
+    Ok(account.to_owned())
+}
+
+/// The request, by the way that every request goes, so that whoever took a right away from this account or this project
+/// meanwhile is heard.
+fn request(
+    engine: &Engine,
+    job: &Job,
+    again: &Again,
+    next: &NextServer,
+) -> Result<Request, Refusal> {
+    let what = &next.what;
     let wanted = Wanted {
-        account: Some(account.to_owned()),
-        server_type: Some(again.server_type.clone()),
-        region: Some(again.region.clone()),
-        capacity: next.paid.capacity(),
+        account: Some(name_of(engine, job, &what.pays)?),
+        server_type: Some(what.server_type.clone()),
+        region: Some(what.region.clone()),
+        how: what.paid,
         time: Some(next.time),
+        traffic_out_gib: again.traffic_out_gib,
         max_usd: Some(next.max_usd),
         key: Some(key_of_next(job)),
         name: Some(again.name.clone()),
@@ -382,12 +441,6 @@ fn key_of_next(job: &Job) -> String {
     format!("{}-{}", job.id, job.before.len())
 }
 
-/// What is left of the most. Nothing when it is used up.
-fn less(most: Usd, spent: Usd) -> Option<Usd> {
-    let left = most.micros().checked_sub(spent.micros())?;
-    (left > 0).then(|| Usd::from_micros(left))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,14 +452,5 @@ mod tests {
             assert!(!is_a_no(cause), "{}", cause.name());
         }
         assert!(is_a_no(Cause::NoCapacity) && is_a_no(Cause::EndNotProved));
-    }
-
-    /// All servers of a job share one most, so what the first cost is gone for the second.
-    #[test]
-    fn the_most_is_for_all_servers_together() {
-        let usd = |micros| Usd::from_micros(micros);
-        assert_eq!(less(usd(5_000_000), usd(1_200_000)), Some(usd(3_800_000)));
-        assert_eq!(less(usd(5_000_000), usd(5_000_000)), None);
-        assert_eq!(less(usd(5_000_000), usd(5_000_001)), None);
     }
 }

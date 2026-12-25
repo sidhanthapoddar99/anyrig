@@ -123,6 +123,11 @@ impl Google {
         Home::at(&self.folder.path().join("home")).expect("a home")
     }
 
+    /// The folder that the prices are kept in.
+    pub(super) fn kept_in(&self) -> std::path::PathBuf {
+        self.folder.path().join("prices")
+    }
+
     /// Every request, such as `GET /compute/v1/projects/p-1`.
     pub(super) fn asked(&self) -> Vec<String> {
         self.asked.lock().expect("the lines").clone()

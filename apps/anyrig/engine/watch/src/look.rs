@@ -2,13 +2,11 @@
 
 use std::{thread, time::Duration};
 
-use anyrig_actions::{
-    Engine, Open, Providers, Settled, Settling, run,
-    types::{self, Filter},
-};
+use anyrig_actions::{Engine, Open, Providers, Settled, Settling, run, types};
 use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_jobs::{Due, Jobs};
+use anyrig_provider_contract::names::without_names;
 use anyrig_types::{cause::Refusal, words::count};
 use tokio::sync::oneshot;
 
@@ -25,6 +23,8 @@ pub(crate) struct Looked {
 pub(crate) struct Priced {
     pub(crate) lists: usize,
     pub(crate) problems: Vec<String>,
+    /// The person turned it off.
+    pub(crate) is_off: bool,
 }
 
 /// Does the work on a thread of its own.
@@ -59,22 +59,24 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
     config
         .accounts
         .retain(|_, account| account.region.is_some() && (providers.is_built)(&account.provider));
-    if config.accounts.is_empty() {
+    let is_off = !config.catalog.refresh;
+    let Some(listing) = types::keep_new(providers, home, &config, PRICES)? else {
         return Ok(Priced {
             lists: 0,
             problems: Vec::new(),
+            is_off,
         });
-    }
-    let listing = types::list(providers, home, &config, &Filter::default(), PRICES)?;
+    };
     let problems = listing.asked.iter().filter_map(|one| {
-        let why = one.problem.as_ref().map(|why| why.message.as_str());
-        let why = why.or(one.old.as_deref())?;
+        let why = one.problem.as_ref().map(|why| without_names(why).message);
+        let why = why.or_else(|| one.old.clone())?;
         Some(format!("{}: {}", one.account, why.trim_end_matches('.')))
     });
     let problems: Vec<_> = problems.collect();
     Ok(Priced {
         lists: listing.asked.len() - problems.len(),
         problems,
+        is_off,
     })
 }
 
@@ -103,7 +105,7 @@ impl Looked {
 
     fn of(&self, which: fn(Settling) -> bool) -> Vec<String> {
         let its = self.settled.iter().filter(|one| which(one.outcome));
-        its.map(|one| sentence(&one.text())).collect()
+        its.map(|one| sentence(&one.to_keep().text())).collect()
     }
 
     pub(crate) fn says(&self) -> String {
@@ -119,6 +121,7 @@ impl Looked {
 impl Priced {
     pub(crate) fn says(&self) -> String {
         match (self.problems.as_slice(), self.lists) {
+            _ if self.is_off => "Turned off by catalog.refresh in config.toml".to_owned(),
             ([], 0) => "No account has a region".to_owned(),
             ([], lists) => format!("{} up to date", count(lists, "list")),
             (problems, _) => sentence(&problems.join(". ")),

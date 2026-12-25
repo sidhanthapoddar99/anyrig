@@ -172,8 +172,16 @@ impl Jobs<'_> {
         for id in buckets_of(job).keys() {
             let (bucket, provider) = self.surely_opened(id)?;
             let keeping = self.engine.keeping(&*provider);
-            let is_there = if job.state == JobState::Starting && !job.before.is_empty() {
+            let is_there: Vec<_> = if job.state == JobState::Starting && !job.before.is_empty() {
                 let all = keeping.saves_of(&bucket, &job.id).await?;
+                if job
+                    .save
+                    .as_ref()
+                    .and_then(SavePlan::bucket)
+                    .is_some_and(|its| its.id == *id)
+                {
+                    self.count_going_back(job, (&bucket, record), &all).await?;
+                }
                 all.into_iter().map(|one| one.key).collect()
             } else {
                 Vec::new()
@@ -229,6 +237,10 @@ impl Jobs<'_> {
         let is_old = job.saves_until.is_some_and(|until| until < soon);
         if !is_old && (job.saves_end.is_none() || job.saves_end == end) {
             return Ok(());
+        }
+        if job.saves_end != end {
+            // More saves can come until the new end.
+            self.count_until_the_end(job, record)?;
         }
         self.give_saver(job, record).await?;
         self.keep(job)

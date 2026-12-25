@@ -32,11 +32,12 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
     kept::{Kept, What},
+    money::Usd,
     record::{Body, Record},
 };
 use jiff::{SignedDuration, tz::TimeZone};
 
-pub use copy::{Copied, Copying, Tell};
+pub use copy::{Copied, Copying, Leaves, Tell, Traffic};
 pub use date::{DAYS, by_default, latest};
 pub use image::{SETUP, recipe_hash};
 pub use make::{Ask, Quote, can_keep_disk};
@@ -44,7 +45,7 @@ pub use recover::{Outcome, Recovered};
 pub use registry::{Repository, by_repository};
 pub use saves::{Wanted, place_of};
 pub use size::Folder;
-pub use thing::{Lasting, list_price};
+pub use thing::{Lasting, list_price, traffic_price};
 
 /// The time between two questions to a provider that has not finished yet, and how many are asked.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
@@ -93,19 +94,23 @@ impl Keeping<'_> {
     }
 
     /// The same for a thing that is among the records already and will cost more, such as a bucket that grows. Only
-    /// the difference is new. What it has cost until now is in the records.
+    /// the difference is new. What it has cost until now is in the records. `spends` is what it costs at this moment and
+    /// never again, such as the traffic of a copy.
     fn room_for_more(
         &self,
         records: &Records,
         before: &Kept,
         after: &Record,
+        spends: Usd,
     ) -> Result<(), Refusal> {
         let now = self.clock.now();
         let was = anyrig_caps::ahead_of(before, now, self.zone)?;
         let is = anyrig_caps::ahead_of(kept_of(after)?, now, self.zone)?;
+        // What it spends at once counts in both.
+        let with = |more: Usd| more.checked_add(spends).unwrap_or(more);
         let more = Ahead {
-            day: is.day.less(was.day),
-            month: is.month.less(was.month),
+            day: with(is.day.less(was.day)),
+            month: with(is.month.less(was.month)),
         };
         // A date that comes nearer always has room, also when a cap is full.
         if more == Ahead::default() {
@@ -120,6 +125,15 @@ impl Keeping<'_> {
         record: &Record,
         ahead: Ahead,
     ) -> Result<Vec<Room>, Refusal> {
+        self.with_book(records, |book| book.check_kept(record, ahead))
+    }
+
+    /// Asks the caps, with everything that could hide a cost.
+    fn with_book<T>(
+        &self,
+        records: &Records,
+        ask: impl FnOnce(&Book<'_>) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
         let now = self.clock.now();
         let mut unknown = Vec::new();
         for id in self.home.proofs()? {
@@ -130,8 +144,7 @@ impl Keeping<'_> {
         }
         let lost_kept = anyrig_lifecycle::lost_kept(self.home, self.store, records)?;
         let book = Book::open(records, &unknown, self.config, now, self.zone)?;
-        let book = book.and_lost_kept(&lost_kept);
-        book.check_kept(record, ahead)
+        ask(&book.and_lost_kept(&lost_kept))
     }
 
     /// Refuses when the login now opens another account than the one the thing lies in. Every answer from there

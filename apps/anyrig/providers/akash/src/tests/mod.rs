@@ -2,6 +2,7 @@
 
 mod console;
 mod ends;
+mod prices;
 mod public;
 mod starts;
 mod wire;

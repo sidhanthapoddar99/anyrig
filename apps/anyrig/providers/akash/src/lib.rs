@@ -28,8 +28,9 @@ use std::path::PathBuf;
 use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
-    Abilities, Address, Balance, Bill, Billing, Boot, Ends, Failure, Machine, Market, Notice,
-    Offer, Order, OwnEnd, PricePoint, Provider, Quota, Region, Reservation, Seen, Step, WhyGone,
+    Abilities, Address, Balance, Bill, Billing, Boot, Ends, Failure, MOMENT, Machine, Market,
+    Notice, Offer, Order, OwnEnd, PricePoint, Provider, Quota, Region, Reservation, Seen, Step,
+    WhyGone,
 };
 use anyrig_types::{cause::Refusal, id::RecordId};
 use async_trait::async_trait;
@@ -129,7 +130,29 @@ impl Provider for Akash {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        self.caller.offers(&self.prices, region).await
+        self.caller
+            .offers(&self.prices, region, offer::catalog::KEPT)
+            .await
+    }
+
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        let anew = SignedDuration::ZERO;
+        self.caller.offers(&self.prices, region, anew).await
+    }
+
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        // The size of the disk belongs to the type here, and no server starts from an image.
+        if disk_gib.is_some() {
+            return Err(self.cannot("say what a server with a disk of another size costs"));
+        }
+        let mut offers = self.caller.offers(&self.prices, region, MOMENT).await?;
+        offers.retain(|offer| offer.server_type == server_type);
+        Ok(offers)
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {

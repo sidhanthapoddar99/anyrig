@@ -39,6 +39,8 @@ pub struct Extended {
     pub price: String,
     /// How much more is set aside for it.
     pub adds: Usd,
+    /// What of that is for the saves that its jobs can send in that time. Nothing when none of them costs any.
+    pub adds_for_saves: Option<Usd>,
     /// The most it can cost until the new end, all that it has cost already included.
     pub most_it_can_cost: Usd,
     /// What is left of each cap that covers it.
@@ -108,6 +110,7 @@ impl Extended {
             price_per_hour: server.price_per_hour,
             price: units::price(server.price_per_hour, server.own_price.as_deref()),
             adds: longer.adds,
+            adds_for_saves: Some(longer.adds_saves).filter(|its| *its > Usd::ZERO),
             most_it_can_cost: longer.most,
             caps: longer.rooms.into_iter().map(CapLeft::from).collect(),
             view: engine.view(),
@@ -125,11 +128,17 @@ impl Extended {
 
     /// The same without the server, for a screen that shows it already.
     pub(crate) fn numbers(&self, say: Say) -> Vec<Line> {
+        let saves = self.adds_for_saves;
+        let saves =
+            saves.map(|its| format!(", at most {} of it for traffic of its saves", cost(its)));
         let mut lines = vec![
             ("Ends by itself", self.view.when(self.old_end)),
             ("New end", self.view.when(self.new_end)),
             ("Price", self.price.clone()),
-            ("It adds", cost(self.adds)),
+            (
+                "It adds",
+                format!("{}{}", cost(self.adds), saves.unwrap_or_default()),
+            ),
             ("Most it can cost", cost(self.most_it_can_cost)),
         ];
         lines.extend(caps(&self.caps, say));

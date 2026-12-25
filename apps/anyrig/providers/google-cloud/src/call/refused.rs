@@ -201,3 +201,55 @@ pub(crate) fn nothing_started(refused: impl Into<Failure>) -> Failure {
     }
     failure
 }
+
+#[cfg(test)]
+mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
+    use serde_json::json;
+
+    use super::*;
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let message = "Compute Engine API has not been used in project loomworks before. ada@example.com has no \
+                       right on projects/loomworks/zones/a, project number 123456789012";
+        let body = json!({ "error": { "code": 403, "message": message,
+            "errors": [{ "reason": "accessNotConfigured" }] } });
+        let answer = |body: &Value| Answer {
+            status: 403,
+            date: None,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+        let failure = refused("compute.zones.list", "loomworks", &answer(&body)).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["loomworks", "ada@", "123456789012"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
+
+    /// The name of a bucket is one in all the world, so it says whose it is.
+    #[test]
+    fn a_kept_refusal_of_a_bucket_does_not_name_it() {
+        let message = "ada@example.com does not have storage.objects.list access to the Google Cloud Storage \
+                       bucket loomfilms. Permission denied on resource \
+                       '//storage.googleapis.com/projects/_/buckets/loomfilms/objects/one' (or it may not exist).";
+        let body = json!({ "error": { "code": 403, "message": message,
+            "errors": [{ "reason": "forbidden" }] } });
+        let answer = Answer {
+            status: 403,
+            date: None,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+        let failure = refused("storage.objects.list", "loomworks", &answer).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["loomfilms", "ada@"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
+}

@@ -58,10 +58,11 @@ pub use end::Ended;
 pub use extend::Longer;
 pub use group::{GroupQuote, NotStarted, StartedGroup};
 pub use job::AtWork;
-pub use offers::{at_own_rates, offers};
+pub use offers::{at_own_rates, offers, offers_with_disk};
 pub use reach::Progress;
 pub use recover::{Look, Outcome, Recovered, Rest};
-pub use request::{Full, Quote, Request, SHORTEST, Size};
+pub use request::{Full, JobSends, Quote, Request, SHORTEST, Size};
+pub use source::to_use;
 pub use start::Started;
 pub use stop::Stop;
 

@@ -54,9 +54,20 @@ impl<'a> Money<'a> {
             still_reserved: None,
         };
         if record.is_open() {
-            money.still_reserved = reservation.map(|its| its.amount.less(money.spent()));
+            money.still_reserved = money.most().map(|most| most.less(money.spent()));
         }
         money
+    }
+
+    /// The most that it can cost. The reservation was made before its copies, so what those cost beyond it comes on top.
+    pub fn most(&self) -> Option<Usd> {
+        let beyond = self.server.beside.copied_beyond();
+        let amount = self.reservation?.amount;
+        Some(
+            amount
+                .checked_add(beyond)
+                .unwrap_or(Usd::from_micros(u64::MAX)),
+        )
     }
 
     fn spent(&self) -> Usd {
@@ -120,7 +131,8 @@ impl<'a> Book<'a> {
         }
         let kept = records.sound.iter().map(|record| {
             let sizes = records.sizes.get(&record.id).map_or(&[][..], Vec::as_slice);
-            KeptMoney::of(record, sizes, config, now, zone)
+            let sent = records.sent.get(&record.id).map_or(&[][..], Vec::as_slice);
+            KeptMoney::of(record, (sizes, sent), config, now, zone)
         });
         Ok(Self {
             servers,

@@ -212,7 +212,7 @@ impl Aws {
             let most = match bid {
                 Some(bid) => bid,
                 None => {
-                    let prices = self.caller.prices(&self.prices, region).await?;
+                    let prices = self.caller.prices_of(region, &order.server_type).await?;
                     let most = prices.most(&order.server_type);
                     most.ok_or_else(|| no_price(&order.server_type, region))?
                 }

@@ -10,8 +10,9 @@ use std::{
 };
 
 use anyrig_access::{Carrier, LeftOut, Opened, Progress, SavePlace, object, open_save};
+use anyrig_actions::kept::copy::out_of_bucket;
 use anyrig_base::{files, lock::Lock, steps, stop::Asked};
-use anyrig_storage::{Copying, Tell, place_of};
+use anyrig_storage::{Copying, Tell, Traffic, place_of};
 use anyrig_types::{
     cause::{Cause, Refusal},
     words::clean,
@@ -182,6 +183,10 @@ impl Jobs<'_> {
             server: None,
             path: pieces.clone(),
             replace: false,
+            traffic: Traffic {
+                from_bucket: out_of_bucket(self.engine, &record, None).await?,
+                ..Traffic::default()
+            },
             asked,
             tell,
         };
