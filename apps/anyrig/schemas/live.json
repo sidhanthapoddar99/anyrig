@@ -516,12 +516,114 @@
         "server_type",
         "region",
         "capacity",
+        "count",
+        "at_least",
         "time",
         "name",
         "description",
         "project",
         "labels",
         "max_usd"
+      ]
+    },
+    "Group": {
+      "description": "The servers that one request started together, and the place of this one among them.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. There may be fewer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The ID of its first server, so that two groups with one name are never taken for one.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "description": "From 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "number",
+        "asked"
+      ]
+    },
+    "GroupView": {
+      "description": "The servers with one value of the label `group`, of which one at least may still bill.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. Nothing when they do not all come from one request.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cost_so_far": {
+          "description": "What all of them cost until now. Nothing when that cannot be told for one of them.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_end": {
+          "description": "When the first of them ends that may still bill.",
+          "type": "string"
+        },
+        "most_it_can_cost": {
+          "description": "The most that all of them can cost until their ends. Nothing when that cannot be told for one of them.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "description": "The value of the label.",
+          "type": "string"
+        },
+        "open_servers": {
+          "description": "How many of them may still bill.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "price_per_hour": {
+          "description": "What those that may still bill cost together.",
+          "$ref": "#/$defs/Usd"
+        },
+        "servers": {
+          "description": "Those that may still bill, and those that were asked for together with one of them and are gone. First to\nlast, as they were asked for.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordId"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "servers",
+        "open_servers",
+        "price_per_hour",
+        "first_end"
       ]
     },
     "Job": {
@@ -986,6 +1088,10 @@
         "id": {
           "$ref": "#/$defs/RecordId"
         },
+        "is_sampled": {
+          "description": "Whether there are samples of what its server did meanwhile.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -1026,7 +1132,8 @@
         "server",
         "name",
         "command",
-        "started_at"
+        "started_at",
+        "is_sampled"
       ]
     },
     "ServerState": {
@@ -1105,6 +1212,17 @@
             "null"
           ]
         },
+        "group": {
+          "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Group"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "has_ssh": {
           "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
           "type": "boolean"
@@ -1114,6 +1232,10 @@
         },
         "is_end_unknown": {
           "description": "It was found gone, and nobody here ended it or saw it go. `gone_at` is then the latest that it can have been, and\nbefore its end it means that something else ended it.",
+          "type": "boolean"
+        },
+        "is_of_a_job": {
+          "description": "Whether a job started it, and ends it once its work is done.",
           "type": "boolean"
         },
         "labels": {
@@ -1138,6 +1260,13 @@
         },
         "name": {
           "type": "string"
+        },
+        "not_running_since": {
+          "description": "Since when its provider does not show that it runs, although it can end itself only while it does. Its disk\nmay bill on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "open": {
           "description": "True until the provider says that it is gone. It may still bill.",
@@ -1241,7 +1370,77 @@
         "is_end_unknown",
         "has_ssh",
         "requester",
-        "mine"
+        "mine",
+        "is_of_a_job"
+      ]
+    },
+    "ServiceView": {
+      "description": "The background service of this home, which watches the open servers while no terminal is open.",
+      "type": "object",
+      "properties": {
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "log": {
+          "description": "The file with what it did.",
+          "type": "string"
+        },
+        "note": {
+          "description": "What a person should know: servers are open and it does not run.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "description": "Where it serves the web page, while it does.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "process": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "runs": {
+          "type": "boolean"
+        },
+        "says": {
+          "description": "The same in words, and why it does not run.",
+          "type": "string"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "work": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkView"
+          }
+        }
+      },
+      "required": [
+        "runs",
+        "says",
+        "log",
+        "work"
       ]
     },
     "Setting": {
@@ -1470,6 +1669,13 @@
             "$ref": "#/$defs/CopyView"
           }
         },
+        "groups": {
+          "description": "The servers that belong together, the group that ends soonest on top. A group whose servers are all gone\nis none any more.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupView"
+          }
+        },
         "limits": {
           "description": "All accounts together first, then each account in the order of the config: its day, then its month. Last\nthe day of the project file, when it sets a cap.",
           "type": "array",
@@ -1530,6 +1736,9 @@
             "$ref": "#/$defs/ServerView"
           }
         },
+        "service": {
+          "$ref": "#/$defs/ServiceView"
+        },
         "settings": {
           "$ref": "#/$defs/Settings"
         },
@@ -1542,6 +1751,7 @@
         "computer",
         "servers",
         "open_servers",
+        "groups",
         "runs",
         "copies",
         "spending",
@@ -1550,6 +1760,7 @@
         "accounts",
         "own_servers",
         "settings",
+        "service",
         "problems"
       ]
     },
@@ -1690,6 +1901,40 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "WorkView": {
+      "description": "One kind of work that the service does again and again.",
+      "type": "object",
+      "properties": {
+        "is_well": {
+          "type": "boolean"
+        },
+        "last": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "description": "Nothing while there is nothing to do or the service does not run.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "says": {
+          "description": "What came of it.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "says",
+        "is_well"
+      ]
     }
   }
 }

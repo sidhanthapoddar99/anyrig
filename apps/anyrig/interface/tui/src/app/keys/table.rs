@@ -126,7 +126,7 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
             &[Page],
             "x",
             "end",
-            "end the selected server, or those that you picked",
+            "end the selected server or group, or those that you picked",
             &[(Char('x'), Act::End)],
         )
         .when(App::can_end),

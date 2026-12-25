@@ -1,8 +1,10 @@
 //! The one database: every record anyrig keeps, in SQLite's shared mode, so the service, the terminal
 //! UI and the command line can use it at the same time.
 
+mod agreements;
 mod migrate;
 mod rows;
+mod samples;
 
 use std::{fs::OpenOptions, io, os::unix::fs::OpenOptionsExt, path::Path, time::Duration};
 

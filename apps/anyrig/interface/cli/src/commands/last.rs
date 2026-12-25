@@ -50,7 +50,7 @@ pub(crate) async fn last_jobs(jobs: &Jobs, output: Output) -> Result<(), Refusal
 }
 
 /// Such as "Starting demo (rec_…)".
-fn named(job: &Job) -> String {
+pub(super) fn named(job: &Job) -> String {
     match job.servers.as_slice() {
         [one] => format!("{} ({one})", job.title),
         _ => job.title.clone(),

@@ -3,12 +3,15 @@
 
 #[path = "../access/copies/mod.rs"]
 mod copies;
+mod idle;
 mod output;
 #[path = "../access/rig.rs"]
 #[expect(dead_code, reason = "the tests over ssh use the rest of it")]
 mod rig;
 #[path = "../access/runs.rs"]
 mod runs;
+#[path = "../access/samples.rs"]
+mod samples;
 #[path = "../access/stops.rs"]
 mod stops;
 

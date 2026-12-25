@@ -16,7 +16,10 @@
 //! that found room for it under every cap. Ending a server never asks for a cap.
 
 mod end;
+mod ends;
 mod extend;
+mod group;
+mod job;
 mod key;
 mod limits;
 mod linked;
@@ -48,21 +51,27 @@ use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 pub use end::Ended;
 pub use extend::Longer;
-pub use offers::offers;
+pub use group::{GroupQuote, NotStarted, StartedGroup};
+pub use job::AtWork;
+pub use offers::{at_own_rates, offers};
 pub use reach::Progress;
-pub use recover::{Outcome, Recovered};
-pub use request::{Quote, Request, SHORTEST};
+pub use recover::{Look, Outcome, Recovered};
+pub use request::{Quote, Request, SHORTEST, Size};
 pub use start::Started;
 pub use stop::Stop;
 
-/// The time between two questions to a provider that has not finished yet, and how many are asked.
+/// The time between two questions to a provider that has not finished yet.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);
-const TRIES: u32 = 30;
+
+/// How long work on a server waits for a look at it, in real time. A look asks the provider, and it ends the
+/// server when nothing else would.
+const A_LOOK: Duration = Duration::from_mins(1);
 
 /// How long a repeated request should wait for the first one, which may still be at its start. Longer than
 /// a start takes that has to look for its server and to wait until ssh works on it.
-pub const PATIENCE: Duration = Duration::from_mins(8);
-const _: () = assert!(PATIENCE.as_secs() > LIMITS.boot.as_secs().unsigned_abs());
+pub const PATIENCE: Duration = Duration::from_mins(10);
+// A container may take half as long again as a machine.
+const _: () = assert!(PATIENCE.as_secs() * 2 > LIMITS.boot.as_secs().unsigned_abs() * 3);
 
 /// What every step needs: whose home and records these are, which caps hold, and which provider to ask.
 pub struct Lifecycle<'a> {
@@ -84,9 +93,17 @@ pub struct Lifecycle<'a> {
 }
 
 impl Lifecycle<'_> {
-    /// Held through one server's start, extend, end or recovery.
-    fn lock(&self, id: &str) -> Result<Lock, Refusal> {
-        Lock::take_or_refuse(&self.home.lock(id), "changing this server")
+    /// Held through one server's start, extend or end. Recovery holds it too, and a service runs that again
+    /// and again, so whoever has work to do waits for it and never for other work.
+    async fn lock(&self, id: &str) -> Result<Lock, Refusal> {
+        let lock = Lock::after_a_look(&self.home.lock(id), A_LOOK).await?;
+        lock.ok_or_else(|| {
+            Refusal::new(
+                Cause::Busy,
+                "Another anyrig is changing this server",
+                "Wait for it to finish, then try again",
+            )
+        })
     }
 
     fn access(&self, id: &RecordId) -> Access {

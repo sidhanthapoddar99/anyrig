@@ -9,7 +9,10 @@ use anyrig_types::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{given, start::Wanted};
+use crate::{
+    given,
+    start::{self, Wanted},
+};
 
 /// One field of the form, under the name that it has there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
@@ -19,6 +22,8 @@ pub enum Field {
     ServerType,
     Region,
     Capacity,
+    Count,
+    AtLeast,
     Time,
     Name,
     Description,
@@ -29,11 +34,13 @@ pub enum Field {
 
 impl Field {
     /// In the order of the form: what a start needs first, then what only helps to find the server again.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Account,
         Self::ServerType,
         Self::Region,
         Self::Capacity,
+        Self::Count,
+        Self::AtLeast,
         Self::Time,
         Self::Name,
         Self::Project,
@@ -49,6 +56,8 @@ impl Field {
             Self::ServerType => "Type",
             Self::Region => "Region",
             Self::Capacity => "How it is paid",
+            Self::Count => "How many",
+            Self::AtLeast => "At least",
             Self::Time => "Time",
             Self::Name => "Name",
             Self::Project => "Project",
@@ -66,6 +75,12 @@ impl Field {
             Self::Region => "Where it runs. Empty takes the account's region.",
             Self::Capacity => {
                 "Spot costs less, and the provider may take the server back at any time."
+            }
+            Self::Count => {
+                "How many servers of this kind, for one price and with one label. Empty starts one."
+            }
+            Self::AtLeast => {
+                "How many of them will do. With fewer, none is started and none is kept. Empty needs all."
             }
             Self::Time => "How long until it ends by itself, such as 2h, 90m or 1h30m.",
             Self::Name => "A word to find it by. Empty makes one up from the type.",
@@ -104,6 +119,9 @@ pub struct Form {
     pub server_type: String,
     pub region: String,
     pub capacity: Option<Capacity>,
+    /// Such as `3`.
+    pub count: String,
+    pub at_least: String,
     /// Such as `2h` or `90m`.
     pub time: String,
     pub name: String,
@@ -157,6 +175,8 @@ impl Form {
             Field::ServerType => &mut self.server_type,
             Field::Region => &mut self.region,
             Field::Capacity => return None,
+            Field::Count => &mut self.count,
+            Field::AtLeast => &mut self.at_least,
             Field::Time => &mut self.time,
             Field::Name => &mut self.name,
             Field::Description => &mut self.description,
@@ -206,6 +226,11 @@ impl Form {
                 format!("Give one, or set accounts.{account}.region in config.toml"),
             ));
         }
+        let count = read(Field::Count, &self.count, given::number)?;
+        let at_least = read(Field::AtLeast, &self.at_least, given::number)?;
+        // Somebody who writes 1 wants a server like any other, and no group of one.
+        let count = count.filter(|count| *count != 1 || at_least.is_some());
+        let size = start::size(count, at_least)?;
         let labels = self.labels.split(',').map(str::trim);
         let labels = labels
             .filter(|one| !one.is_empty())
@@ -222,6 +247,7 @@ impl Form {
             description: read(Field::Description, &self.description, given::word)?,
             project: read(Field::Project, &self.project, given::word)?,
             labels: labels.collect::<Result<_, _>>()?,
+            size,
         })
     }
 }
@@ -291,9 +317,16 @@ mod tests {
         assert_eq!(wanted.account.as_deref(), Some("work"));
         assert_eq!((wanted.time, wanted.name), (None, None));
         type Change = fn(&mut Form);
-        let cases: [(Field, Change); 8] = [
+        let cases: [(Field, Change); 13] = [
             (Field::ServerType, |form| form.server_type = " ".to_owned()),
             (Field::Region, |form| form.region = String::new()),
+            (Field::Count, |form| form.count = "a few".to_owned()),
+            (Field::Count, |form| form.count = "0".to_owned()),
+            (Field::Count, |form| form.count = "51".to_owned()),
+            (Field::AtLeast, |form| {
+                (form.count, form.at_least) = ("3".to_owned(), "4".to_owned());
+            }),
+            (Field::AtLeast, |form| form.at_least = "2".to_owned()),
             (Field::Time, |form| form.time = "2".to_owned()),
             (Field::Name, |form| {
                 form.name = "rec_00000000000000000000000000".to_owned();

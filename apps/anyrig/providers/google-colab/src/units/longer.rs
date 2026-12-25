@@ -4,19 +4,20 @@ use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::Timestamp;
 
 use crate::{
-    Colab, look::known, start::guard::lives_until, units::offers::name_of, units::uses::Use,
+    Colab,
+    google::runtime::{made_at, record},
+    look::unknown,
+    start::guard::lives_until,
+    units::offers::name_of,
+    units::uses::Use,
 };
 
 impl Colab {
-    /// Whether a session that runs since `since` may go on until `end`. It changes nothing, and what nobody can
-    /// tell is a refusal, because the session ends well at its old time.
-    pub(crate) async fn may_go_on(
-        &self,
-        id: &str,
-        since: Timestamp,
-        end: Timestamp,
-    ) -> Result<(), Failure> {
-        known(id)?;
+    /// Whether a session may go on until `end`. It changes nothing, and what nobody can tell is a refusal, because the
+    /// session ends well at its old time.
+    pub(crate) async fn may_go_on(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
+        // Google says no time. The moment that the ID was made for is the earlier one, so no session gets too long.
+        let since = made_at(&record(id).ok_or_else(|| unknown(id))?);
         self.can_pay_for(id, since, end).await.map_err(|failure| {
             // It is about the question, and no longer time was asked for.
             let is_lost = failure.may_have_happened();

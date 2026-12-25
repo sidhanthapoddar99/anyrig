@@ -1,14 +1,19 @@
 //! `anyrig push`: files of this computer to a server.
 
-use std::{ffi::OsString, path::PathBuf, sync::Arc};
+use std::{
+    ffi::OsString,
+    io::{self, IsTerminal},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use anyrig_access::{LeftOut, Picked, Progress, Pushed, Target, WouldPush};
-use anyrig_actions::{Engine, find, given};
+use anyrig_actions::{Engine, Login, find, given, strangers};
 use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
-    record::Body,
+    record::{Body, Record},
     words::{clean, count},
 };
 use jiff::Timestamp;
@@ -16,6 +21,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
+    ask::Consent,
     commands::PROVIDERS,
     copying::{follow, left_out, size},
     output::{Answer, Output},
@@ -38,6 +44,9 @@ pub(crate) struct Push {
     /// Copy nothing, and show what would be copied. With --json it lists every file
     #[arg(long)]
     dry_run: bool,
+    /// Send it to a stranger's machine without a question. It holds for this one copy and is not kept
+    #[arg(long, conflicts_with = "dry_run")]
+    yes: bool,
 }
 
 /// A copy to a server, or what one would be.
@@ -75,28 +84,15 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
     let record = find::one(&engine, &push.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
+    engine.find_again(&record);
     let picked = Picked::of(&push.local)?;
     let target = Target {
         folder: push.remote.as_deref(),
         overwrites: push.overwrite,
     };
-    let mut sent = Sent {
-        id: None,
-        is_dry_run: push.dry_run,
-        server: record.id.clone(),
-        server_name: record.name.clone(),
-        from: picked.from().to_string_lossy().into_owned(),
-        to: String::new(),
-        files: 0,
-        bytes: 0,
-        removed: 0,
-        left_out: picked.left_out.clone(),
-        would_copy: None,
-        started_at: None,
-        ended_at: None,
-        server_ends_at: end,
-    };
+    let mut sent = Sent::of(&picked, &record, end);
     if push.dry_run {
+        sent.is_dry_run = true;
         let WouldPush {
             to,
             files,
@@ -107,25 +103,68 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
         sent.would_copy = Some(picked.files());
         return output.answer(&sent);
     }
+    let login = Login {
+        provider: &record.account.provider,
+        profile: &record.account.profile,
+    };
+    if !push.yes
+        && let Some(question) = engine.before_copy(login, &push.local)?
+    {
+        let is_answered = !output.json && io::stdin().is_terminal() && io::stdout().is_terminal();
+        if !is_answered {
+            let folder = push.local.display();
+            let command = format!("anyrig push {} {folder}", clean(&push.server));
+            return Err(strangers::nobody_agreed("nothing was sent", &command));
+        }
+        Consent::Ask.ask(&question.text, "nothing was sent")?;
+        engine.agreed(&question)?;
+    }
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.push(&picked, target, &progress, &asked);
-    let Pushed {
-        record,
-        to,
-        files,
-        bytes,
-        removed,
-    } = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
+    let pushed = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
     if let Some(news) = host.news() {
         output.note(&news);
     }
-    if let Body::Copy(copy) = record.body {
-        sent.ended_at = copy.ended_at;
+    output.answer(&sent.arrived(pushed))
+}
+
+impl Sent {
+    /// Before anything went.
+    pub(crate) fn of(picked: &Picked, server: &Record, end: Timestamp) -> Self {
+        Self {
+            id: None,
+            is_dry_run: false,
+            server: server.id.clone(),
+            server_name: server.name.clone(),
+            from: picked.from().to_string_lossy().into_owned(),
+            to: String::new(),
+            files: 0,
+            bytes: 0,
+            removed: 0,
+            left_out: picked.left_out.clone(),
+            would_copy: None,
+            started_at: None,
+            ended_at: None,
+            server_ends_at: end,
+        }
     }
-    sent.id = Some(record.id);
-    sent.started_at = Some(record.created_at);
-    (sent.to, sent.files, sent.bytes, sent.removed) = (to, files, bytes, removed);
-    output.answer(&sent)
+
+    pub(crate) fn arrived(mut self, pushed: Pushed) -> Self {
+        let Pushed {
+            record,
+            to,
+            files,
+            bytes,
+            removed,
+        } = pushed;
+        if let Body::Copy(copy) = record.body {
+            self.ended_at = copy.ended_at;
+        }
+        self.id = Some(record.id);
+        self.started_at = Some(record.created_at);
+        (self.to, self.files, self.bytes, self.removed) = (to, files, bytes, removed);
+        self
+    }
 }
 
 impl Answer for Sent {

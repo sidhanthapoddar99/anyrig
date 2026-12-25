@@ -2,10 +2,11 @@
 //! the names of what was left out.
 
 use std::{
+    cell::{Cell, RefCell},
     fmt::Write as _,
     io::{self, IsTerminal, Write},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyrig_access::{LeftOut, Progress, Why};
@@ -14,7 +15,7 @@ use anyrig_types::{
     cause::Refusal,
     words::{bytes, clean, count},
 };
-use tokio::time::{Instant, interval_at};
+use tokio::time::{MissedTickBehavior, interval};
 
 use crate::{output::Output, signals};
 
@@ -42,23 +43,62 @@ pub(crate) async fn follow<T>(
         }
         None
     })?;
-    let mut ticks = interval_at(Instant::now() + SHORT, BETWEEN);
-    let mut has_a_line = false;
-    let mut copy = std::pin::pin!(copy);
-    let copied = loop {
-        tokio::select! {
-            copied = &mut copy => break copied,
-            _ = ticks.tick(), if has_a_reader && asked.times() == 0 => {
-                has_a_line = true;
-                let _ = write!(io::stderr(), "{CLEAR}anyrig: {}", line(progress.now()));
-                let _ = io::stderr().flush();
+    let line = Line::default();
+    line.begins(progress);
+    let copied = line.shows(copy, asked, has_a_reader).await;
+    line.ends(asked);
+    copied
+}
+
+/// The one line that says how far a copy is. It goes when the copy is over.
+#[derive(Default)]
+pub(crate) struct Line {
+    copy: RefCell<Option<(Arc<Progress>, Instant)>>,
+    is_there: Cell<bool>,
+}
+
+impl Line {
+    /// From now on it is about this copy.
+    pub(crate) fn begins(&self, progress: &Arc<Progress>) {
+        self.copy.replace(Some((progress.clone(), Instant::now())));
+    }
+
+    /// The copy is over, and something else may be said.
+    pub(crate) fn ends(&self, asked: &Asked) {
+        self.copy.take();
+        if self.is_there.take() && asked.times() == 0 {
+            let _ = write!(io::stderr(), "{CLEAR}");
+        }
+    }
+
+    /// Brings the line up to date while this work goes on.
+    pub(crate) async fn shows<T>(
+        &self,
+        work: impl Future<Output = T>,
+        asked: &Asked,
+        has_a_reader: bool,
+    ) -> T {
+        let mut ticks = interval(BETWEEN);
+        ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut work = std::pin::pin!(work);
+        loop {
+            tokio::select! {
+                done = &mut work => return done,
+                _ = ticks.tick(), if has_a_reader && asked.times() == 0 => self.draws(),
             }
         }
-    };
-    if has_a_line && asked.times() == 0 {
-        let _ = write!(io::stderr(), "{CLEAR}");
     }
-    copied
+
+    fn draws(&self) {
+        let copy = self.copy.borrow();
+        let Some((progress, _)) = copy.as_ref().filter(|(_, since)| since.elapsed() >= SHORT)
+        else {
+            return;
+        };
+        self.is_there.set(true);
+        let _ = write!(io::stderr(), "{CLEAR}anyrig: {}", line(progress.now()));
+        let _ = io::stderr().flush();
+    }
 }
 
 fn line((files, now, all): (u64, u64, u64)) -> String {

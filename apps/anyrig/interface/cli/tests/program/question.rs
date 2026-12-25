@@ -159,7 +159,7 @@ fn the_help_alone_is_enough() {
         let left = computer.cloud().left().len();
         assert_eq!(left, usize::from(words[0] != "down"), "{example}");
     }
-    assert_eq!(done, ["up", "extend", "down"]);
+    assert_eq!(done, ["up", "run", "extend", "down"]);
     // The rest of them only look.
     for example in [
         "ps",

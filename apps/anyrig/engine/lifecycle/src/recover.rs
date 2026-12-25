@@ -1,10 +1,15 @@
-//! Cleaning up after a program that stopped halfway. It runs before anything new is started.
+//! Comparing the records with what the provider says, and cleaning up after a program that stopped halfway. It
+//! runs before anything that a person asks for changes something, and again and again in the service.
+
+use std::time::Duration;
 
 use anyrig_base::{
     lock::Lock,
     proof::{Found, Proof, unreadable},
+    together::together,
 };
-use anyrig_store::Row;
+use anyrig_provider_contract::OwnEnd;
+use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -12,9 +17,9 @@ use anyrig_types::{
     server::{LATE, ServerState},
 };
 
-use jiff::SignedDuration;
+use tokio::time::timeout;
 
-use crate::{Lifecycle, not_a_server, own_end::Made, server_mut};
+use crate::{AtWork, Lifecycle, not_a_server, own_end::Made, server_mut};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,12 +28,17 @@ pub enum Outcome {
     Fine,
     /// Another program is at work on it.
     Busy,
+    /// The provider said nothing, or refused to answer, so nobody knows how it stands. Nothing was changed.
+    NoAnswer(Refusal),
     /// Its start or its end had stopped halfway. It was ended and is gone.
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
     /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
     WentEarly,
+    /// Its provider does not show that it runs, so its own end would not come. It is named and left alone until
+    /// that end, because the work of a person lies on it.
+    NotRunning(Refusal),
     /// It could not be settled. It is tried again on the next run.
     Unsettled(Refusal),
     /// It is gone, and its key could not be deleted here. That is tried again on the next run.
@@ -42,30 +52,57 @@ pub struct Recovered {
     pub outcome: Outcome,
 }
 
+/// How far recovery goes.
+#[derive(Clone, Copy, Debug)]
+pub struct Look<'a> {
+    /// How long it waits for the provider's answer about one server.
+    pub answer: Duration,
+    /// Servers that somebody is about to end anyway.
+    pub without: &'a [RecordId],
+}
+
+impl Outcome {
+    /// Whether the provider was no help, or something is wrong with the server or its record.
+    fn of_a_refusal(why: Refusal) -> Self {
+        match why.cause {
+            Cause::Unreachable
+            | Cause::RateLimited
+            | Cause::NoLogin
+            | Cause::LoginExpired
+            | Cause::NotAllowed => Self::NoAnswer(why),
+            _ => Self::Unsettled(why),
+        }
+    }
+}
+
 impl Lifecycle<'_> {
-    /// Looks at every open server of this provider and this login that this computer owns. One that cannot be settled
-    /// never stops the others.
-    pub async fn recover(&self) -> Result<Vec<Recovered>, Refusal> {
+    /// Looks at every open server of this provider and this login that this computer owns, all of them at once.
+    /// One that cannot be settled never stops the others, and neither does one that the provider says nothing
+    /// about.
+    pub async fn recover(&self, look: Look<'_>) -> Result<Vec<Recovered>, Refusal> {
         let records = self.store.list(true)?;
-        let mut recovered = Vec::new();
-        for record in records.sound {
-            if record.server().is_none()
-                || record.owner != *self.node
-                || !self.is_ours(&record.account.provider, &record.account.profile)
-            {
-                continue;
-            }
-            let outcome = match self.settle(&record.id).await {
+        let ours = records.sound.iter().filter(|record| {
+            record.server().is_some()
+                && record.owner == *self.node
+                && !look.without.contains(&record.id)
+                && self.is_ours(&record.account.provider, &record.account.profile)
+        });
+        let settled = ours.map(|record| async {
+            let outcome = match self.settle(&record.id, look.answer).await {
                 // Its proof is still there too, so it is tried again below and named there.
-                Err(why) if why.cause == Cause::KeyLeft => continue,
-                outcome => outcome.unwrap_or_else(Outcome::Unsettled),
+                Err(why) if why.cause == Cause::KeyLeft => return None,
+                outcome => outcome.unwrap_or_else(Outcome::of_a_refusal),
             };
-            recovered.push(Recovered {
+            Some(Recovered {
                 id: record.id.to_string(),
                 outcome,
-            });
-        }
-        for damaged in records.damaged {
+            })
+        });
+        let settled = together(settled.collect()).await;
+        let mut recovered: Vec<_> = settled.into_iter().flatten().collect();
+        // The record of a command, of a copy or of money that was set aside can end no server.
+        let servers = records.damaged.into_iter();
+        for damaged in servers.filter(Damaged::may_be_a_server) {
             let refusal = Refusal::new(
                 Cause::RecordDamaged,
                 format!("Record {} cannot be read: {}", damaged.id, damaged.why),
@@ -76,17 +113,49 @@ impl Lifecycle<'_> {
                 outcome: Outcome::Unsettled(refusal),
             });
         }
-        for id in self.home.proofs()? {
-            let outcome = match self.settle_proof(&id).await {
+        let proofs = self.home.proofs()?;
+        let left = proofs.iter().filter(|id| !look.without.contains(id));
+        let left = left.map(|id| async {
+            let settled = self.settle_proof(id, look.answer).await;
+            let outcome = match settled {
                 Err(why) if why.cause == Cause::KeyLeft => Some(Outcome::KeyLeft(why)),
-                outcome => outcome.unwrap_or_else(|why| Some(Outcome::Unsettled(why))),
+                outcome => outcome.unwrap_or_else(|why| Some(Outcome::of_a_refusal(why))),
             };
-            if let Some(outcome) = outcome {
-                let id = id.to_string();
-                recovered.push(Recovered { id, outcome });
-            }
-        }
+            outcome.map(|outcome| Recovered {
+                id: id.to_string(),
+                outcome,
+            })
+        });
+        let left = together(left.collect()).await;
+        recovered.extend(left.into_iter().flatten());
         Ok(recovered)
+    }
+
+    /// The provider's answer to a question that changes nothing, when it comes in time.
+    async fn in_time<T>(
+        &self,
+        answer: Duration,
+        question: impl Future<Output = Result<T, Refusal>>,
+    ) -> Result<T, Refusal> {
+        let answered = timeout(answer, question).await.unwrap_or_else(|_| {
+            Err(Refusal::new(
+                Cause::Unreachable,
+                format!(
+                    "{} did not answer within {} seconds",
+                    self.provider.name(),
+                    answer.as_secs().max(1)
+                ),
+                "Check this computer's network, then try again",
+            ))
+        });
+        answered.map_err(|why| match why.cause {
+            // A question whose answer was lost changed nothing, so it is as if nobody had been asked.
+            Cause::CannotTell => Refusal {
+                cause: Cause::Unreachable,
+                ..why
+            },
+            _ => why,
+        })
     }
 
     /// Whether the open provider, with its login, is the one that this server was started with.
@@ -97,11 +166,15 @@ impl Lifecycle<'_> {
 
     /// A proof whose record is closed is removed, and the key with it. One that no record belongs to is what
     /// is left after the database was lost: its server may be in use, so it is named and never ended here.
-    async fn settle_proof(&self, id: &RecordId) -> Result<Option<Outcome>, Refusal> {
+    async fn settle_proof(
+        &self,
+        id: &RecordId,
+        answer: Duration,
+    ) -> Result<Option<Outcome>, Refusal> {
         if self.store.get(id)?.is_some_and(|row| row.is_open()) {
             return Ok(None);
         }
-        let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
+        let Some(_lock) = Lock::try_take_to_look(&self.home.lock(id.as_str()))? else {
             return Ok(Some(Outcome::Busy));
         };
         match self.store.get(id)? {
@@ -118,8 +191,11 @@ impl Lifecycle<'_> {
         if !self.is_ours(&proof.provider, &proof.profile) {
             return Ok(None);
         }
-        self.same_account(&proof.account_id).await?;
-        if self.is_over(&proof).await? {
+        let is_over = async {
+            self.same_account(&proof.account_id).await?;
+            self.is_over(&proof).await
+        };
+        if self.in_time(answer, is_over).await? {
             self.forget(id).await?;
             return Ok(Some(Outcome::HadEnded));
         }
@@ -138,9 +214,10 @@ impl Lifecycle<'_> {
             && !self.provider.may_still_come(tag, region).await?)
     }
 
-    /// Brings one open server in line with what its provider says. One whose end passed long ago is ended.
-    pub async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
-        let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
+    /// Brings one open server in line with what its provider says, which gets this long to answer. One whose end
+    /// passed long ago is ended.
+    async fn settle(&self, id: &RecordId, answer: Duration) -> Result<Outcome, Refusal> {
+        let Some(_lock) = Lock::try_take_to_look(&self.home.lock(id.as_str()))? else {
             return Ok(Outcome::Busy);
         };
         // Read again under the lock: the program that held it may just have finished.
@@ -153,10 +230,18 @@ impl Lifecycle<'_> {
         match (server.state, server.provider_id.clone()) {
             (ServerState::Gone, _) => Ok(Outcome::HadEnded),
             (ServerState::Proved, Some(provider_id)) => {
-                self.same_account(&record.account.account_id).await?;
+                let is_left = match &server.job {
+                    Some(job) => AtWork::is_left(self.home, job)?,
+                    None => false,
+                };
                 let (parts, reserved, proved) =
                     (server.parts.clone(), server.reserved_end, server.proved_end);
-                if self.is_gone(id, &provider_id, &parts).await? {
+                let price = server.price_per_hour;
+                let is_gone = async {
+                    self.same_account(&record.account.account_id).await?;
+                    self.is_gone(id, &provider_id, &parts).await
+                };
+                if self.in_time(answer, is_gone).await? {
                     let outcome = if self.went_early(server_mut(&mut record)?) {
                         Outcome::WentEarly
                     } else {
@@ -166,8 +251,9 @@ impl Lifecycle<'_> {
                     self.close(&mut record, gone_at, None).await?;
                     return Ok(outcome);
                 }
-                if self.clock.now().duration_since(reserved) > LATE {
-                    // Its own end did not work, so nothing else will ever end it.
+                let is_late = self.clock.now().duration_since(reserved) > LATE;
+                if is_late || is_left {
+                    // Its own end did not work, or its job died, so nothing else will ever end it.
                     return self.finish(&mut record).await.map(|_| Outcome::Ended);
                 }
                 if !has_proof {
@@ -175,17 +261,38 @@ impl Lifecycle<'_> {
                     let region = Some(server.region.as_str());
                     return Err(self.no_proof(id, &record.account, region, Some(&provider_id)));
                 }
-                // An end can sit in whole seconds, and then it is that much sooner.
-                let is_moved = proved
-                    .is_none_or(|end| reserved.duration_since(end) >= SignedDuration::from_secs(1));
+                // Where a disk or an address bills on, a server that is over is ended at once, although money is
+                // set aside for longer: the provider may have taken it back, or its later end was never set.
+                if self.provider.abilities().bills_after_own_end {
+                    let runs = async { Ok(self.provider.look(&provider_id).await?.is_some()) };
+                    if !self.in_time(answer, runs).await? {
+                        return self.finish(&mut record).await.map(|_| Outcome::Ended);
+                    }
+                }
+                // One without ssh cannot stand still. It is there, as its provider has just said, or it is gone.
+                if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
+                    && !self.is_linked()
+                    && !self.can_call(&mut record, &provider_id, answer).await?
+                {
+                    return Ok(Outcome::NotRunning(self.not_running(id, &provider_id)));
+                }
+                // A provider keeps an end in steps, and then it is up to one step sooner.
+                let is_moved = proved.is_none_or(|end| reserved.duration_since(end) >= self.step());
                 if is_moved {
                     // An extend stopped halfway, or could not say which end holds. The server knows it.
                     let made = Made {
                         id,
                         provider_id: &provider_id,
                         parts: &parts,
+                        price,
                     };
-                    let end = self.settled_end(made).await?;
+                    let end = match self.provider.abilities().own_end {
+                        // It is the server that settles this, over ssh, and that has limits of its own.
+                        OwnEnd::ByTimerInside | OwnEnd::ByCallFromInside => {
+                            self.settled_end(made).await?
+                        }
+                        _ => self.in_time(answer, self.settled_end(made)).await?,
+                    };
                     let end = end.filter(|end| *end <= reserved);
                     if let Some(end) = end.filter(|_| self.is_linked()) {
                         self.settle_reservation(&mut record, end)?;
@@ -197,7 +304,45 @@ impl Lifecycle<'_> {
                 }
                 Ok(Outcome::Fine)
             }
-            _ => self.finish(&mut record).await.map(|_| Outcome::Ended),
+            _ => {
+                // What follows changes something, and nothing cuts that off. So it begins only with a provider
+                // that answers.
+                let asked = self.same_account(&record.account.account_id);
+                self.in_time(answer, asked).await?;
+                self.finish(&mut record).await.map(|_| Outcome::Ended)
+            }
         }
+    }
+
+    /// Whether this server, which ends itself by a call from inside, still runs and can make that call. It writes
+    /// down since when it cannot, so that everybody who reads the records sees it.
+    async fn can_call(
+        &self,
+        record: &mut Record,
+        provider_id: &str,
+        answer: Duration,
+    ) -> Result<bool, Refusal> {
+        let can = async { Ok(self.provider.ends_from_inside(provider_id).await?) };
+        let can = self.in_time(answer, can).await?;
+        let known = record.server().and_then(|server| server.not_running_since);
+        if can == known.is_some() {
+            let since = (!can).then(|| self.clock.now());
+            self.keep(record, |server| server.not_running_since = since)?;
+        }
+        Ok(can)
+    }
+
+    /// The refusal for a server that can end itself only while it runs, and that its provider does not show
+    /// running.
+    pub(crate) fn not_running(&self, id: &RecordId, provider_id: &str) -> Refusal {
+        Refusal::new(
+            Cause::EndNotProved,
+            format!(
+                "{} does not show that server {id} runs ({provider_id} there), so it cannot end itself at its \
+                 time, and its disk may bill on",
+                self.provider.name()
+            ),
+            format!("End it now, with every file on it: anyrig down {id}"),
+        )
     }
 }

@@ -4,19 +4,21 @@ use std::collections::BTreeMap;
 
 use anyrig_base::random;
 use anyrig_caps::{Room, cost_of};
+use anyrig_provider_contract::{More, Offer};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
-    server::{Account, Capacity, RequestKey, Server, ServerState},
-    units::OwnPrice,
+    server::{Account, Capacity, Group, RequestKey, Server, ServerState},
+    specs::Specs,
+    words::count,
 };
 use jiff::SignedDuration;
 
 use crate::{
     Lifecycle, key, not_a_server,
     offers::{offers, own_price},
-    reservation_mut, reservation_of,
 };
 
 /// The shortest time a server is rented for. Its start costs minutes in which it does no work, and it counts
@@ -40,6 +42,53 @@ pub struct Request {
     pub max_usd: Option<Usd>,
     /// Asking again with the same key gives the same server back.
     pub key: Option<String>,
+    /// The job that ends it once its work is done.
+    pub job: Option<RecordId>,
+}
+
+/// How many servers of one kind to start together. The name in the [`Request`] is then the group's, and its key
+/// and the most it may cost count for all of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Size {
+    pub count: u32,
+    /// Start none when there is room for fewer than this, and end all when fewer come up. Said in advance,
+    /// because nobody may be there to ask when some of them fail.
+    pub at_least: u32,
+}
+
+impl Size {
+    /// The most that start together. Each one is a login over ssh from this computer at the same moment.
+    pub const MOST: u32 = 50;
+
+    pub fn check(self) -> Result<(), Refusal> {
+        let (is_wrong, fix) = if self.count == 0 || self.count > Self::MOST {
+            (
+                format!("{} servers cannot start together", self.count),
+                format!("Ask for 1 to {}", Self::MOST),
+            )
+        } else if self.at_least == 0 || self.at_least > self.count {
+            (
+                format!(
+                    "At least {} of {} servers makes no sense",
+                    self.at_least, self.count
+                ),
+                format!("Give a number from 1 to {}", self.count),
+            )
+        } else {
+            return Ok(());
+        };
+        Err(Refusal::new(Cause::Usage, is_wrong, fix))
+    }
+}
+
+/// How many servers are asked for.
+fn servers_of(size: Option<Size>) -> u32 {
+    size.map_or(1, |size| size.count)
+}
+
+/// The fewest servers that will do.
+pub(crate) fn at_least(size: Option<Size>) -> usize {
+    size.map_or(1, |size| size.at_least as usize)
 }
 
 /// What a start would do, before anybody agrees to it.
@@ -59,49 +108,26 @@ impl Lifecycle<'_> {
     /// Says what a start would do and refuses what a start would refuse. It writes nothing, and asks the
     /// provider only for its prices. All of it can be different a moment later, so the start asks again.
     pub async fn quote(&self, request: &Request) -> Result<Quote, Refusal> {
-        self.check_block(&request.profile).await?;
-        let (price, own_price) = self.price(request).await?;
-        let proofs = self.home.proofs()?;
-        let records = self.store.list(false)?;
-        // Which account the login opens is for the start to find out.
-        let mut record = self.plan(request, String::new(), price, own_price)?;
-        if let Some(first) = key::holder(&records, &record) {
-            record
-                .account
-                .account_id
-                .clone_from(&first.account.account_id);
-            key::same_request(first, &record)?;
-            let first = first.clone();
-            let mut reservation = reservation_of(records.sound, &first.id);
-            let most = reservation.as_mut().and_then(reservation_mut);
-            let most = most.map(|its| its.amount);
-            return Ok(Quote {
-                record: first,
-                is_reused: true,
-                most,
-                rooms: Vec::new(),
-            });
-        }
-        self.check_limits(&records, &record)?;
-        let most = within(&record, request.max_usd)?;
-        let rooms = self.room(proofs, &records, &record, |_| Ok(most))?;
+        let mut all = self.quote_group(request, None).await?;
         Ok(Quote {
-            record,
-            is_reused: false,
-            most: Some(most),
-            rooms,
+            record: all.servers.pop().ok_or_else(no_server)?,
+            is_reused: all.is_reused,
+            most: all.most,
+            rooms: all.rooms,
         })
     }
 
-    /// What the provider wants for an hour of what is asked for, and the same in the account's own unit where it
-    /// has one. Refuses a request that no server fits.
-    pub(crate) async fn price(
+    /// What the provider offers for what is asked for. Refuses a request that no server fits, and an end that the
+    /// provider cannot hold.
+    pub(crate) async fn offer(
         &self,
         request: &Request,
-    ) -> Result<(Usd, Option<OwnPrice>), Refusal> {
+        size: Option<Size>,
+    ) -> Result<Offer, Refusal> {
         if let Some(key) = &request.key {
             key::check(key)?;
         }
+        size.map_or(Ok(()), Size::check)?;
         if request.time < SHORTEST {
             return Err(Refusal::new(
                 Cause::Usage,
@@ -112,8 +138,6 @@ impl Lifecycle<'_> {
                 "Ask for an hour or more. A server can be ended sooner at any time",
             ));
         }
-        let now = self.clock.now();
-        self.check_longest(now, now.saturating_add(request.time).unwrap_or(now))?;
         if !self.provider.abilities().starts_and_ends {
             return Err(Refusal::new(
                 Cause::Unsupported,
@@ -132,54 +156,102 @@ impl Lifecycle<'_> {
                 "Name an account of another provider",
             ));
         }
+        self.has_room_for(servers_of(size))?;
+        self.first_end(self.clock.now(), request.time)?;
         if !self.is_linked() {
             anyrig_access::check_tools()?;
         }
         let offers = offers(self.provider, &request.region, self.config).await?;
-        let offer = offers
-            .into_iter()
-            .find(|offer| {
-                offer.server_type == request.server_type && offer.capacity == request.capacity
-            })
-            .ok_or_else(|| {
-                Refusal::new(
-                    Cause::WrongRegion,
-                    format!(
-                        "{} is not offered in {}",
-                        request.server_type, request.region
-                    ),
-                    "Choose another region or type",
-                )
-            })?;
-        Ok((offer.price_per_hour, own_price(&offer)?))
+        // The plan of the account can be known only now, and with it how long a server may run.
+        self.first_end(self.clock.now(), request.time)?;
+        let offer = offers.into_iter().find(|offer| {
+            offer.server_type == request.server_type && offer.capacity == request.capacity
+        });
+        let Some(offer) = offer.map_or_else(|| self.taken_before(request), |it| Ok(Some(it)))?
+        else {
+            return Err(Refusal::new(
+                Cause::WrongRegion,
+                format!(
+                    "{} is not offered in {}",
+                    request.server_type, request.region
+                ),
+                "Choose another region or type",
+            ));
+        };
+        let servers = servers_of(size);
+        match offer.more.most_servers.filter(|most| servers > *most) {
+            None => Ok(offer),
+            Some(most) => Err(Refusal::new(
+                Cause::NoCapacity,
+                format!(
+                    "{} is one certain machine, so no more than {} can come of it, and this asks for {servers}",
+                    offer.server_type,
+                    count(most as usize, "server")
+                ),
+                "Start each server by itself, and choose another type for each. See them: anyrig types",
+            )),
+        }
     }
 
-    /// The record of what will be asked for.
+    /// The offer that a request with this key took before. Where a type is one certain machine it is gone from the
+    /// list since then, and the program that asks again still has to get its server.
+    fn taken_before(&self, request: &Request) -> Result<Option<Offer>, Refusal> {
+        let Some(key) = &request.key else {
+            return Ok(None);
+        };
+        let records = self.store.list(true)?;
+        let first = key::holders(&records, self.node, key);
+        let server = first.first().and_then(|record| record.server());
+        Ok(server.map(|server| Offer {
+            server_type: request.server_type.clone(),
+            region: request.region.clone(),
+            capacity: request.capacity,
+            price_per_hour: server.price_per_hour,
+            specs: Specs::default(),
+            as_of: self.clock.now(),
+            more: More::default(),
+        }))
+    }
+
+    /// The records of what will be asked for, first to last.
     pub(crate) fn plan(
         &self,
         request: &Request,
-        account_id: String,
-        price_per_hour: Usd,
-        own_price: Option<OwnPrice>,
-    ) -> Result<Record, Refusal> {
+        size: Option<Size>,
+        account_id: &str,
+        offer: &Offer,
+    ) -> Result<Vec<Record>, Refusal> {
         let now = self.clock.now();
-        let end = now
-            .checked_add(request.time)
-            .map_err(|_| Refusal::new(Cause::Usage, "That time is too long", "Give fewer hours"))?;
-        Ok(Record {
+        // One moment counts for all of them, or their steps would not count from the same one.
+        let end = self.first_end(now, request.time)?;
+        let own_price = own_price(offer)?.map(Box::new);
+        let ids = (0..servers_of(size)).map(|_| random::record_id(now));
+        let mut ids: Vec<_> = ids.collect::<Result<_, _>>()?;
+        // Every list of records goes by their IDs, and there the first of a group should stand first too.
+        ids.sort();
+        let first = ids.first().cloned().ok_or_else(no_server)?;
+        let mut labels = request.labels.clone();
+        if size.is_some() {
+            let its = labels.entry(Group::LABEL.to_owned());
+            its.or_insert_with(|| request.name.clone());
+        }
+        let one = |(number, id): (u32, RecordId)| Record {
             version: RECORD_VERSION,
-            id: random::record_id(now)?,
+            id,
             owner: self.node.clone(),
             requester: self.node.clone(),
-            name: request.name.clone(),
+            name: match size {
+                Some(_) => format!("{}-{number}", request.name),
+                None => request.name.clone(),
+            },
             description: request.description.clone(),
             project: request.project.clone(),
             account: Account {
                 provider: self.provider.name().to_owned(),
                 profile: request.profile.clone(),
-                account_id,
+                account_id: account_id.to_owned(),
             },
-            labels: request.labels.clone(),
+            labels: labels.clone(),
             created_at: now,
             changed_at: now,
             body: Body::Server(Server {
@@ -189,21 +261,35 @@ impl Lifecycle<'_> {
                 region: request.region.clone(),
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
-                price_per_hour,
-                own_price,
+                price_per_hour: offer.price_per_hour,
+                own_price: own_price.clone(),
+                after_end_per_hour: offer.more.after_end_per_hour,
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,
                 gone_at: None,
                 is_end_unknown: false,
                 is_linked: self.is_linked(),
+                not_running_since: None,
                 request: request.key.clone().map(|key| RequestKey {
                     key,
                     time: request.time,
                 }),
+                group: size.map(|size| Group {
+                    id: first.clone(),
+                    name: request.name.clone(),
+                    number,
+                    asked: size.count,
+                }),
+                job: request.job.clone(),
             }),
-        })
+        };
+        Ok((1..).zip(ids).map(one).collect())
     }
+}
+
+fn no_server() -> Refusal {
+    Refusal::internal("A request came to no server")
 }
 
 /// The most that a server costs until the end that money is set aside for.
@@ -216,15 +302,19 @@ pub(crate) fn most(record: &Record) -> Result<Usd, Refusal> {
     )
 }
 
-/// The same, once it is known to pass no limit that came with the request.
-pub(crate) fn within(record: &Record, max_usd: Option<Usd>) -> Result<Usd, Refusal> {
-    let most = most(record)?;
-    match max_usd.filter(|max| most > *max) {
-        None => Ok(most),
-        Some(max) => Err(Refusal::new(
-            Cause::CapReached,
-            format!("It could cost {most} until its end, and the limit is {max}"),
-            "Ask for a shorter time or a cheaper type, or raise the limit",
-        )),
-    }
+/// Refuses when this many servers pass the limit that came with their request.
+pub(crate) fn within(most: Usd, servers: usize, max_usd: Option<Usd>) -> Result<(), Refusal> {
+    let Some(max) = max_usd.filter(|max| most > *max) else {
+        return Ok(());
+    };
+    let (who, its) = if servers == 1 {
+        ("It".to_owned(), "its")
+    } else {
+        (count(servers, "server"), "their")
+    };
+    Err(Refusal::new(
+        Cause::CapReached,
+        format!("{who} could cost {most} until {its} end, and the limit is {max}"),
+        "Ask for a shorter time or a cheaper type, or raise the limit",
+    ))
 }

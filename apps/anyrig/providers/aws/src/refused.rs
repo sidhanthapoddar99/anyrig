@@ -1,22 +1,33 @@
 //! What it means when AWS says no.
 
+use anyrig_http::{Answer, Lost};
 use anyrig_provider_contract::{Failure, FailureKind as Kind};
 use jiff::Timestamp;
 use roxmltree::Document;
 use serde_json::Value;
 
-use crate::http::{Answer, Lost};
+use crate::rights;
 
 /// A request that did not go well.
 #[derive(Debug)]
 pub(crate) struct Refused {
     pub(crate) failure: Failure,
     /// AWS's own word for it. Empty when none came.
-    pub(crate) code: Box<str>,
+    pub(crate) code: String,
     /// When AWS said so, by its own clock.
     pub(crate) date: Option<Timestamp>,
     /// AWS is busy or broken for a moment, and did not say that it did anything.
     pub(crate) is_busy: bool,
+    /// An earlier try of the same request may have been carried out, whatever AWS said to the last one.
+    pub(crate) after_unclear: bool,
+}
+
+impl Refused {
+    /// Whether any try of the request may have been carried out. For something new only this counts, because a refusal
+    /// of the last try says nothing about the one before.
+    pub(crate) fn any_may_have_happened(&self) -> bool {
+        self.after_unclear || self.failure.may_have_happened()
+    }
 }
 
 impl From<Refused> for Failure {
@@ -29,9 +40,10 @@ impl From<Failure> for Refused {
     fn from(failure: Failure) -> Self {
         Self {
             failure,
-            code: Box::default(),
+            code: String::new(),
             date: None,
             is_busy: false,
+            after_unclear: false,
         }
     }
 }
@@ -55,7 +67,7 @@ pub(crate) fn unreadable(action: &str, why: &str) -> Refused {
 /// The refusal in this answer, whose status is not 200. `right` is what the action needs, such as
 /// `ec2:RunInstances`.
 pub(crate) fn refused(right: &str, answer: &Answer) -> Refused {
-    let Some((code, message)) = said(&answer.body) else {
+    let Some((code, message)) = said(answer) else {
         let mut refused = unreadable(
             right,
             &format!("it has status {} and no error", answer.status),
@@ -72,27 +84,64 @@ pub(crate) fn refused(right: &str, answer: &Answer) -> Refused {
     let mut failure = Failure::new(kind, format!("AWS refused {right}: {code}: {message}"));
     if kind == Kind::NotAllowed {
         let right = missing(message).unwrap_or(right);
+        let file = rights::file_with(right).map_or_else(String::new, |(name, _)| {
+            format!(" (anyrig status --policy aws/{name} prints all of them)")
+        });
         failure = failure.with_fix(format!(
-            "Give this login the right {right}, or ask whoever runs the account"
+            "Give this login the right {right}{file}, or ask whoever runs the account"
         ));
     }
+    if let Some(region) = answer
+        .header("x-amz-bucket-region")
+        .filter(|_| kind == Kind::WrongRegion)
+    {
+        failure = failure.with_fix(format!("The bucket is in {region}"));
+    }
     if kind == Kind::Unsupported {
-        failure = failure.with_fix("Update anyrig, and report it if it stays: anyrig update");
+        failure = failure.with_fix(help(&code));
     }
     Refused {
         failure,
-        code: code.into(),
+        code,
         date: answer.date,
         is_busy: answer.status >= 500,
+        after_unclear: false,
+    }
+}
+
+/// A question before the first request that makes something leaves nothing behind.
+pub(crate) fn nothing_made(refused: Refused) -> Failure {
+    let mut failure = refused.failure;
+    if failure.may_have_happened() {
+        failure.kind = Kind::Unreachable;
+        failure.fix = Some("Nothing new was made. Try again in a few minutes".to_owned());
+    }
+    failure
+}
+
+/// What a person can do about a refusal that no kind stands for.
+fn help(code: &str) -> &'static str {
+    match code {
+        "BucketNotEmpty" => "Delete what is in it first",
+        "PreconditionFailed" | "ConditionalRequestConflict" => {
+            "Use another name, because a file with this one is there"
+        }
+        "NoSuchBucket" | "NoSuchKey" | "NoSuchUpload" => "Look at what is there now",
+        "InvalidSnapshot.InUse" => "Delete the image that needs it first",
+        _ => "Update anyrig, and report it if it stays: anyrig update",
     }
 }
 
 /// The code and the message, in XML or in JSON.
-fn said(body: &str) -> Option<(String, String)> {
+fn said(answer: &Answer) -> Option<(String, String)> {
+    let body = &answer.text();
     if let Ok(json) = serde_json::from_str::<Value>(body) {
         let word = |names: [&str; 2]| names.iter().find_map(|name| json.get(name)?.as_str());
+        // A service with paths names the error in a header, with an address behind a colon.
+        let header = answer.header("x-amzn-errortype");
+        let header = header.and_then(|code| code.split(':').next());
         // It can be a whole name, such as `com.amazon.coral.service#ThrottlingException`.
-        let code = word(["__type", "error"])?.rsplit('#').next()?;
+        let code = word(["__type", "error"]).or(header)?.rsplit('#').next()?;
         let message = word(["message", "Message"]).unwrap_or("it did not say why");
         return Some((code.to_owned(), message.to_owned()));
     }
@@ -132,6 +181,8 @@ fn kind(status: u16, code: &str) -> Kind {
         | "Throttling"
         | "ThrottlingException"
         | "TooManyRequestsException"
+        | "LimitExceededException"
+        | "SlowDown"
         | "SlowDownException" => Kind::RateLimited,
         "InsufficientInstanceCapacity"
         | "InsufficientVolumeCapacity"
@@ -141,14 +192,24 @@ fn kind(status: u16, code: &str) -> Kind {
         "InstanceLimitExceeded"
         | "VcpuLimitExceeded"
         | "VolumeLimitExceeded"
-        | "MaxSpotInstanceCountExceeded" => Kind::QuotaFull,
-        "InvalidInstanceType" | "Unsupported" => Kind::WrongRegion,
+        | "MaxSpotInstanceCountExceeded"
+        | "SnapshotLimitExceeded"
+        | "ResourceLimitExceeded"
+        | "TooManyBuckets" => Kind::QuotaFull,
+        "InvalidInstanceType"
+        | "Unsupported"
+        | "PermanentRedirect"
+        | "TemporaryRedirect"
+        | "AuthorizationHeaderMalformed" => Kind::WrongRegion,
         "AuthFailure"
         | "InvalidClientTokenId"
+        | "InvalidAccessKeyId"
         | "UnrecognizedClientException"
         | "SignatureDoesNotMatch"
         | "MissingAuthenticationToken" => Kind::NoLogin,
-        "RequestExpired" | "ExpiredToken" | "ExpiredTokenException" => Kind::LoginExpired,
+        "RequestExpired" | "ExpiredToken" | "ExpiredTokenException" | "RequestTimeTooSkewed" => {
+            Kind::LoginExpired
+        }
         "UnauthorizedOperation" | "AccessDenied" | "AccessDeniedException" | "Blocked" => {
             Kind::NotAllowed
         }
@@ -170,7 +231,8 @@ mod tests {
         Answer {
             status,
             date: None,
-            body: body.to_owned(),
+            headers: Vec::new(),
+            body: body.as_bytes().to_vec(),
         }
     }
 
@@ -216,7 +278,7 @@ mod tests {
             ),
         ] {
             let refused = refused("ec2:RunInstances", &answer(status, &body));
-            assert_eq!((&*refused.code, refused.failure.kind), (code, kind));
+            assert_eq!((refused.code.as_str(), refused.failure.kind), (code, kind));
             assert!(!refused.failure.may_have_happened(), "{code}");
         }
     }

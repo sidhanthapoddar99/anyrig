@@ -4,6 +4,7 @@ import type { PageProps } from "@/lib/page-props";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
+import { Groups } from "@/modules/groups";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
 import { Limits } from "@/modules/limits";
@@ -14,6 +15,7 @@ import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
+import { Service } from "@/modules/service";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
 import { ThisComputer } from "@/modules/this-computer";
@@ -25,6 +27,7 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/past": PastServersPage,
   "servers/start": Start,
   "servers/all": OnTheAccounts,
+  "servers/groups": Groups,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "spending/cost": Cost,
@@ -38,5 +41,6 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "settings/in-force": InForce,
   "settings/project": ProjectFile,
   "health/problems": Problems,
+  "health/service": Service,
   "help/help": Help,
 };

@@ -105,8 +105,7 @@ impl Host<'_> {
         let from = from
             .to_str()
             .filter(|from| !from.chars().any(char::is_control));
-        let from =
-            from.ok_or_else(|| usage("The path on the server is no plain text".to_owned()))?;
+        let from = from.ok_or_else(no_plain_text)?;
         let to = target(from, fetch.to)?;
         let offered = tokio::select! {
             offered = self.offered(from, last.as_deref()) => offered?,
@@ -306,6 +305,19 @@ fn put_in_place(beside: &Path, to: &Path, offered: &Offered) -> Result<(), Refus
             "Name another folder here",
         ),
     })
+}
+
+impl Fetch<'_> {
+    /// The real path that it would take here, or why it may not. It changes nothing, and asks no server.
+    pub fn place(&self) -> Result<PathBuf, Refusal> {
+        let from = self.from.to_str();
+        let from = from.filter(|from| !from.chars().any(char::is_control));
+        target(from.ok_or_else(no_plain_text)?, self.to)
+    }
+}
+
+fn no_plain_text() -> Refusal {
+    usage("The path on the server is no plain text".to_owned())
 }
 
 /// The real path here. It is new, or an empty folder, and it never becomes a part of a git folder.

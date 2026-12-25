@@ -9,7 +9,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     money::Usd,
     record::{CopyOutcome, Direction},
-    server::{Capacity, ServerState},
+    server::{Capacity, Group, ServerState},
     units::OwnPrice,
 };
 use jiff::Timestamp;
@@ -28,6 +28,9 @@ pub struct Snapshot {
     /// How many may still bill. It counts those too whose record cannot be read or was lost. They are not in
     /// `servers`, and each is one of the `problems`.
     pub open_servers: usize,
+    /// The servers that belong together, the group that ends soonest on top. A group whose servers are all gone
+    /// is none any more.
+    pub groups: Vec<GroupView>,
     /// Newest first.
     pub runs: Vec<RunView>,
     /// Newest first.
@@ -42,6 +45,7 @@ pub struct Snapshot {
     pub settings: Settings,
     /// The project file that is in force in the folder where this anyrig was started.
     pub project: Option<Project>,
+    pub service: ServiceView,
     /// What needs a person. Empty when all is well.
     pub problems: Vec<Problem>,
 }
@@ -53,6 +57,41 @@ pub struct Problem {
     pub refusal: Refusal,
     /// The server it is about, when it is one of `servers`.
     pub server: Option<RecordId>,
+}
+
+/// The background service of this home, which watches the open servers while no terminal is open.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ServiceView {
+    pub runs: bool,
+    /// The same in words, and why it does not run.
+    pub says: String,
+    /// What a person should know: servers are open and it does not run.
+    pub note: Option<String>,
+    pub process: Option<u32>,
+    pub version: Option<String>,
+    #[schemars(with = "Option<String>")]
+    pub started_at: Option<Timestamp>,
+    #[schemars(with = "Option<String>")]
+    pub ended_at: Option<Timestamp>,
+    /// Where it serves the web page, while it does.
+    pub page: Option<String>,
+    /// The file with what it did.
+    pub log: String,
+    pub work: Vec<WorkView>,
+}
+
+/// One kind of work that the service does again and again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct WorkView {
+    pub title: String,
+    #[schemars(with = "Option<String>")]
+    pub last: Option<Timestamp>,
+    /// Nothing while there is nothing to do or the service does not run.
+    #[schemars(with = "Option<String>")]
+    pub next: Option<Timestamp>,
+    /// What came of it.
+    pub says: String,
+    pub is_well: bool,
 }
 
 /// This computer.
@@ -112,6 +151,10 @@ pub struct ServerView {
     pub is_end_unknown: bool,
     /// Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.
     pub has_ssh: bool,
+    /// Since when its provider does not show that it runs, although it can end itself only while it does. Its disk
+    /// may bill on.
+    #[schemars(with = "Option<String>")]
+    pub not_running_since: Option<Timestamp>,
     /// anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.
     pub cost_so_far: Option<Usd>,
     /// The same in words, with the units that it used. Nothing when it cannot be told.
@@ -124,6 +167,33 @@ pub struct ServerView {
     /// The computer that asked for it, and whether that is this one.
     pub requester: NodeId,
     pub mine: bool,
+    /// The servers that were asked for with it. Nothing for one that was asked for alone.
+    pub group: Option<Group>,
+    /// Whether a job started it, and ends it once its work is done.
+    pub is_of_a_job: bool,
+}
+
+/// The servers with one value of the label `group`, of which one at least may still bill.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct GroupView {
+    /// The value of the label.
+    pub name: String,
+    /// Those that may still bill, and those that were asked for together with one of them and are gone. First to
+    /// last, as they were asked for.
+    pub servers: Vec<RecordId>,
+    /// How many of them may still bill.
+    pub open_servers: usize,
+    /// How many were asked for. Nothing when they do not all come from one request.
+    pub asked: Option<u32>,
+    /// What those that may still bill cost together.
+    pub price_per_hour: Usd,
+    /// What all of them cost until now. Nothing when that cannot be told for one of them.
+    pub cost_so_far: Option<Usd>,
+    /// The most that all of them can cost until their ends. Nothing when that cannot be told for one of them.
+    pub most_it_can_cost: Option<Usd>,
+    /// When the first of them ends that may still bill.
+    #[schemars(with = "String")]
+    pub first_end: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -144,6 +214,8 @@ pub struct RunView {
     /// The files on this computer with what it printed. Nothing when they are not here.
     pub stdout: Option<String>,
     pub stderr: Option<String>,
+    /// Whether there are samples of what its server did meanwhile.
+    pub is_sampled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

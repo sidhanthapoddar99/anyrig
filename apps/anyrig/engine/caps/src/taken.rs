@@ -12,7 +12,7 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{Book, Money, may_count, sum};
+use crate::{Book, Hidden, Money, sum};
 
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
@@ -20,6 +20,8 @@ const DAY: SignedDuration = SignedDuration::from_hours(24);
 
 /// The person's own file, as every refusal calls it.
 const CONFIG: &str = "config.toml";
+
+const UPDATE: &str = "Update anyrig, and it can be read again: anyrig update";
 
 /// The time a cap counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,7 +114,7 @@ impl Taken {
             Cause::CapReached,
             format!(
                 "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is set \
-                 aside for servers that still run"
+                 aside for other servers"
             ),
             format!(
                 "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise {key} \
@@ -168,7 +170,16 @@ impl Book<'_> {
             Whose::Account(account) => (account, None),
             Whose::Project(name) => (None, Some(name)),
         };
-        let mut damaged = self.damaged.iter().filter(|one| may_count(one, from));
+        let mut open = self
+            .damaged
+            .iter()
+            .filter(|one| one.open && one.may_be_a_server());
+        let mut hidden = self.hidden.iter().filter(|one| one.may_count(from));
+        let said = self.stated().filter(|one| match whose {
+            Whose::Account(Some(account)) => one.account.is_none_or(|its| its == account),
+            Whose::Account(None) | Whose::Project(_) => true,
+        });
+        let said = said.map(|one| one.cost);
         Ok(Taken {
             account: account.map(ToOwned::to_owned),
             project: project.map(ToOwned::to_owned),
@@ -176,11 +187,13 @@ impl Book<'_> {
             cap,
             used: sum(its()
                 .filter_map(|one| one.cost)
+                .chain(said)
                 .map(|cost| cost.since(from)))?,
             reserved: sum(its().filter_map(|one| one.still_reserved))?,
-            doubt: damaged
+            doubt: open
                 .next()
-                .map(Doubt::by_record)
+                .map(Doubt::by_open)
+                .or_else(|| hidden.next().map(Doubt::by_hidden))
                 .or_else(|| self.lost.first().map(Doubt::by_proof))
                 .or_else(|| its().find_map(|one| Doubt::by_server(one, from))),
         })
@@ -267,19 +280,31 @@ impl Book<'_> {
 }
 
 impl Doubt {
-    fn by_record(one: &Damaged) -> Self {
+    fn by_open(one: &Damaged) -> Self {
         let id = &one.id;
-        let fix = if one.is_newer {
-            "Update anyrig, and it can be read again: anyrig update".to_owned()
-        } else if one.open {
-            format!("End its server first: anyrig down {id}")
-        } else {
-            "See what is wrong, and how long it counts: anyrig status".to_owned()
-        };
         Self {
             cause: Cause::RecordDamaged,
             why: format!("record {id} cannot be read, so its cost is not known"),
-            fix,
+            fix: if one.is_newer {
+                UPDATE.to_owned()
+            } else {
+                format!("End its server first: anyrig down {id}")
+            },
+        }
+    }
+
+    /// A damaged record may belong to any account, because a row whose body cannot be read proves nothing else
+    /// about itself.
+    fn by_hidden(one: &Hidden<'_>) -> Self {
+        let id = one.id;
+        Self {
+            cause: Cause::RecordDamaged,
+            why: format!("record {id} cannot be read, so its cost is not known"),
+            fix: if one.is_newer {
+                UPDATE.to_owned()
+            } else {
+                say_it(id)
+            },
         }
     }
 
@@ -321,10 +346,17 @@ impl Doubt {
             Self {
                 cause: Cause::RecordDamaged,
                 why: format!("the record of what server {id} did cost is missing"),
-                fix: "See what is wrong: anyrig status".to_owned(),
+                fix: say_it(id.as_str()),
             }
         })
     }
+}
+
+/// How the caps can be told again.
+fn say_it(id: &str) -> String {
+    format!(
+        "Look in the provider's own bill what it did cost, and write that down: anyrig cost {id} <dollars>"
+    )
 }
 
 fn no_account(provider: &str, profile: &str) -> Refusal {

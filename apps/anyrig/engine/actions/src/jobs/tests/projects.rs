@@ -1,6 +1,7 @@
 //! What a project file in force makes of a start.
 
 use super::*;
+use crate::start::Rental;
 
 const FILE: &str = "name = \"loom\"\nproviders = [\"fake\"]\nregion = \"nowhere-1\"\n\n[caps]\nday = 1\nhours \
                     = 2\n\n[labels]\nteam = \"red\"\n";
@@ -42,7 +43,9 @@ fn it_fills_in_what_nobody_said_and_its_cap_counts() {
     let quote = rig.jobs.quote_start(&form).expect("a quote");
     // Two hours and not the four that the config gives.
     assert_eq!(quote.most, TWO_HOURS);
-    let plan = &quote.plan;
+    let Rental::One(plan) = &quote.plan else {
+        panic!("one server was asked for");
+    };
     assert_eq!(plan.project.as_deref(), Some("loom"));
     assert_eq!(plan.project_file.as_deref(), Some(path.as_str()));
     let labels: Vec<_> = plan

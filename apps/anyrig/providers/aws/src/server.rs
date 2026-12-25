@@ -1,5 +1,7 @@
 //! A server and its disk, as AWS describes them.
 
+mod many;
+
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Seen, Thing};
 use jiff::Timestamp;
 use roxmltree::Node;
@@ -54,7 +56,13 @@ pub(crate) struct Server {
     pub(crate) instance: String,
     pub(crate) state: String,
     pub(crate) address: Option<String>,
-    server_type: Option<String>,
+    pub(crate) server_type: Option<String>,
+    /// AWS may take it back.
+    pub(crate) is_spot: bool,
+    /// Why it ended, in AWS's word.
+    pub(crate) reason: Option<String>,
+    /// How many CPUs count against a quota.
+    pub(crate) cpus: Option<u64>,
     tags: Tags,
     started_at: Timestamp,
     root: Option<String>,
@@ -65,7 +73,7 @@ pub(crate) struct Server {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Disk {
     pub(crate) id: String,
-    device: String,
+    pub(crate) device: String,
     /// AWS deletes it when it ends the server.
     pub(crate) goes_too: bool,
 }
@@ -99,6 +107,9 @@ impl Server {
             state: xml::needed(item, "instanceState/name")?.to_owned(),
             address: xml::text(item, "ipAddress").map(str::to_owned),
             server_type: xml::text(item, "instanceType").map(str::to_owned),
+            is_spot: xml::text(item, "instanceLifecycle") == Some("spot"),
+            reason: xml::text(item, "stateReason/code").map(str::to_owned),
+            cpus: cpus(item),
             tags: Tags::read(item)?,
             started_at: time
                 .parse()
@@ -136,8 +147,14 @@ impl Server {
     }
 }
 
+/// The cores times what each of them does at once. A server without either is not counted by a guess.
+fn cpus(item: Node<'_, '_>) -> Option<u64> {
+    let number = |path: &str| xml::text(item, path)?.parse::<u64>().ok();
+    number("cpuOptions/coreCount")?.checked_mul(number("cpuOptions/threadsPerCore")?)
+}
+
 /// Every server in an answer that has them in groups.
-fn servers(root: Node<'_, '_>) -> Result<Vec<Server>, Unreadable> {
+pub(crate) fn servers(root: Node<'_, '_>) -> Result<Vec<Server>, Unreadable> {
     let mut all = Vec::new();
     for group in xml::items(root, "reservationSet")? {
         for item in xml::items(group, "instancesSet")? {
@@ -187,7 +204,7 @@ impl Caller {
             .await;
         let said = match answer {
             Ok(said) => said,
-            Err(no) if &*no.code == "InvalidInstanceID.NotFound" => {
+            Err(no) if no.code == "InvalidInstanceID.NotFound" => {
                 return Ok(Known::Nothing(no.date));
             }
             Err(other) => return Err(other),

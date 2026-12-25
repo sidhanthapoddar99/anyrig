@@ -82,7 +82,7 @@ impl Colab {
         }
         let now = self.caller.clock.now();
         let is_first_day = now.duration_since(asked_at) <= FOREVER;
-        match self.caller.request_for(id).await {
+        match self.ending.request_for(id).await {
             Ok(Request::Open) => Ok(true),
             Ok(Request::Made) => {
                 // Only from now on is it known, so it gets the same time to show itself. Without a note nobody
@@ -114,7 +114,7 @@ impl Colab {
             return Ok(Some(machine));
         }
         let may_come = self.may_come(&id, made_at(tag)).await?;
-        if let Some(runtime) = self.caller.anywhere(&id).await? {
+        if let Some(runtime) = self.ending.anywhere(&id).await? {
             return self.machine(&runtime).map(Some);
         }
         if !may_come {

@@ -4,7 +4,7 @@ use anyrig_provider_contract::{Failure, FailureKind};
 use serde::{Deserialize, Serialize};
 
 /// The calls that can run into trouble.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Operation {
     Account,
     Offers,
@@ -18,6 +18,8 @@ pub enum Operation {
     Address,
     ProveEnd,
     MoveEnd,
+    LastsUntil,
+    NoteEnd,
     MarkProved,
     End,
     IsGone,
@@ -53,6 +55,10 @@ pub enum Trouble {
     Silent,
     /// A start happens, and the server never gets an address.
     NoAddress,
+    /// A start happens, the server runs for this many minutes, and the provider takes it back and says so.
+    TakenBack {
+        minutes: u32,
+    },
     /// An end is accepted and never finishes, until the test says so.
     Hangs,
     /// The provider takes the question and never says a word.
@@ -80,6 +86,7 @@ impl Trouble {
             | Self::AnotherHostKey
             | Self::Silent
             | Self::NoAddress
+            | Self::TakenBack { .. }
             | Self::Hangs
             | Self::NeverAnswers => {
                 return None;

@@ -101,7 +101,7 @@ async fn another_gpu_than_asked_is_ended_again() {
         .expect_err("refused");
     assert_eq!(why.kind, FailureKind::NoCapacity);
     // It ran for a moment, and that is never nothing.
-    assert!(why.spent.is_some_and(|spent| spent.micros() > 0), "{why:?}");
+    assert!(why.has_run, "{why:?}");
     assert!(rig.stand_in.sessions().is_empty());
 }
 

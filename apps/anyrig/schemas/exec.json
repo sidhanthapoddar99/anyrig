@@ -279,6 +279,15 @@
           "description": "Whether the two files hold all of it. They do not when this computer's disk was full.",
           "type": "boolean"
         },
+        "samples": {
+          "description": "How many samples of the server are kept. Nothing when none were asked for.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
         "server": {
           "$ref": "#/$defs/RecordId"
         },

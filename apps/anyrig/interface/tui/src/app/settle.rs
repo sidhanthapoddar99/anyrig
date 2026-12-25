@@ -119,6 +119,7 @@ impl App {
             snapshot: self.snapshot.as_deref()?,
             desk: &self.desk,
             selected: level.selected.as_deref(),
+            opened: level.item.as_deref(),
             find: &level.find,
             sort: level.sort,
         })

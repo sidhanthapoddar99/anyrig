@@ -58,7 +58,7 @@ impl Handle {
     }
 
     pub(super) fn finish(&self, result: Result<Finished, Failed>) {
-        let servers: Vec<_> = self.stop.server().cloned().into_iter().collect();
+        let servers = self.stop.servers().to_vec();
         let now = self.shared.now();
         self.change(|job| {
             if job.servers.is_empty() {

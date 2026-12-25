@@ -69,6 +69,10 @@ def hold(there, inbox, is_command, end):
         line = file.read()
     # The secret of the marks stands in it, and nothing of the command may read it.
     os.remove(path(there, "line"))
+    # Whoever started the kernel may ignore Ctrl+C, and everything below inherits that. A shell that does can never
+    # listen to it again, so a command would be ended without the time to say its last words.
+    for number in (signal.SIGINT, signal.SIGQUIT):
+        signal.signal(number, signal.SIG_DFL)
     home = os.path.expanduser("~")
     script = subprocess.Popen(
         ["sh", "-c", line],

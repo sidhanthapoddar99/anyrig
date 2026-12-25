@@ -2,7 +2,7 @@
 //! Nothing here changes anything.
 
 use anyrig_config::Project;
-use anyrig_lifecycle::offers;
+use anyrig_lifecycle::Size;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -20,23 +20,26 @@ use crate::{
     find,
     form::{Field, Form, Wrong, read},
     given, run,
-    start::Rented,
-    types::{Offered, sort},
+    share::Heard,
+    start::Rental,
+    types::{self, Offered, sort},
 };
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct StartQuote {
-    pub plan: Rented,
+    pub plan: Rental,
     /// The price, the end and what is left of each cap, in words.
     pub facts: Vec<Fact>,
-    /// Everything about it, for the question whether to start it.
+    /// The question whether to start it.
+    pub asks: String,
+    /// Everything about it, for that question.
     pub all: Vec<Fact>,
     /// What the start has to carry, so that it is refused when it could cost more by then.
     pub most: Usd,
     /// The project file that is in force. The start has to carry this too.
     pub project: Option<Project>,
-    /// What to know when an open server has the same name.
-    pub same_name: Option<String>,
+    /// What to know besides: another open server has the same name, or there is no room for all.
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
@@ -69,6 +72,21 @@ pub struct EndRow {
     pub time_left: String,
 }
 
+/// A limit that several servers pass is no matter of their time alone: fewer of them may have room.
+fn told(why: Refusal, size: Option<Size>) -> Wrong {
+    let is_too_many = match why.cause {
+        Cause::CapReached => size.is_some(),
+        // One alone finds no place either, and then the number is right.
+        Cause::QuotaFull => size.is_some_and(|size| size.count > 1),
+        _ => false,
+    };
+    let mut wrong = Wrong::told(why);
+    if is_too_many {
+        wrong.field = Some(Field::Count);
+    }
+    wrong
+}
+
 impl Shared {
     pub(super) fn called(&self, id: &RecordId) -> Result<String, Refusal> {
         let engine = Engine::to_look(self.providers, self.home.clone())?;
@@ -81,36 +99,39 @@ impl Jobs {
     /// What the start of this form would do. A refusal says which field is the reason.
     pub fn quote_start(&self, form: &Form) -> Result<StartQuote, Wrong> {
         let config = self.0.config()?;
-        let (account, request) = form.wanted(&config)?.request(&config)?;
+        let wanted = form.wanted(&config)?;
+        let ((account, request), size) = (wanted.request(&config)?, wanted.size);
         let login = &config.accounts[&account];
         let provider = self.0.providers.of(login, &self.0.home);
         let provider = provider.map_err(Wrong::told)?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), config)?;
         run(async {
             let life = engine.life(&*provider);
-            let quote = match life.quote(&request).await {
+            let quote = match life.quote_group(&request, size).await {
                 Ok(quote) => quote,
                 Err(why) if why.cause == Cause::CapReached && request.max_usd.is_some() => {
                     // Without the person's own limit the same refusal comes again when a cap is the reason.
                     let mut unlimited = request.clone();
                     unlimited.max_usd = None;
-                    let is_a_cap = life.quote(&unlimited).await.err().as_ref() == Some(&why);
-                    let mut wrong = Wrong::told(why);
+                    let is_a_cap =
+                        life.quote_group(&unlimited, size).await.err().as_ref() == Some(&why);
+                    let mut wrong = told(why, size);
                     if !is_a_cap {
                         wrong.field = Some(Field::MaxUsd);
                     }
                     return Err(wrong);
                 }
-                Err(why) => return Err(Wrong::told(why)),
+                Err(why) => return Err(told(why, size)),
             };
             let most = quote
                 .most
                 .ok_or_else(|| Refusal::internal("Nobody can tell what this start costs"))?;
-            let plan = Rented::planned(quote, account, &engine)?;
+            let plan = Rental::planned(quote, size, &account, &engine)?;
             Ok(StartQuote {
                 facts: Fact::all(plan.numbers(CapLeft::short)),
+                asks: plan.asks(),
                 all: Fact::all(plan.all(CapLeft::short)),
-                same_name: plan.same_name(),
+                note: plan.note(),
                 project: engine.config.project.clone(),
                 most,
                 plan,
@@ -132,13 +153,15 @@ impl Jobs {
         };
         let (account, request) = named.wanted(&config)?.request(&config)?;
         let login = &config.accounts[&account];
-        let provider = self.0.providers.of(login, &self.0.home);
-        let provider = provider.map_err(Wrong::told)?;
-        let offers = run(async {
-            let offers = offers(&*provider, &request.region, &config).await;
-            offers.map_err(|failure| Wrong::told(failure.into()))
-        })?;
-        let its = offers.into_iter();
+        let (providers, whose) = (self.0.providers, (&self.0.home, &config));
+        let heard = types::offers(providers, whose, login, &request.region, types::LIMIT);
+        let Heard { answer, old } = heard.map_err(Wrong::told)?;
+        if let Some(why) = old {
+            // There is no place here to say how old it is, and a price stands beside each type.
+            let fix = "Wait a minute, then look again, or type the type yourself";
+            return Err(Wrong::told(Refusal::new(Cause::RateLimited, why, fix)));
+        }
+        let its = answer.into_iter();
         let its = its.map(|offer| Offered::of(&account, &login.provider, offer));
         let fits = |one: &Offered| {
             let need = need.as_ref();

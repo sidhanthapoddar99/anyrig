@@ -11,6 +11,9 @@ import { Types } from "./types";
 /** Stands for the default account in the list, where an empty text is not allowed. No account can have this name. */
 const DEFAULT = "\u0000default";
 
+/** What a phone offers to type with. */
+const KEYBOARDS: Partial<Record<FieldName, "decimal" | "numeric">> = { max_usd: "decimal", count: "numeric", at_least: "numeric" };
+
 interface Props {
   form: StartForm;
   /** What the service refuses, at the field that is the reason. */
@@ -45,6 +48,8 @@ export function Fields({ form, wrong }: Props) {
           className="w-full"
         />
       </Field>
+      {typed("count")}
+      {typed("at_least")}
       {typed("time")}
       {typed("name")}
       {typed("project")}
@@ -87,7 +92,7 @@ function Text({ name, form, invalid }: { name: Exclude<TextField, "account">; fo
       autoComplete="off"
       autoCapitalize="off"
       spellCheck={name === "description"}
-      inputMode={name === "max_usd" ? "decimal" : undefined}
+      inputMode={KEYBOARDS[name]}
       aria-describedby={ids.says}
       aria-invalid={invalid || undefined}
       onChange={(event) => changeForm({ [name]: event.target.value })}

@@ -10,7 +10,7 @@ use crate::{
 };
 
 const HEIGHT: usize = 7;
-const EIGHTHS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+pub(super) const EIGHTHS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
 pub(crate) struct Chart {
     pub(crate) title: &'static str,

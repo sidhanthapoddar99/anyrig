@@ -83,24 +83,24 @@ async fn a_start_that_the_units_do_not_last_for_never_reaches_google() {
 async fn a_later_end_needs_the_units_for_it_too() {
     let rig = Rig::new();
     let machine = rig.start("t4").await;
-    let since = machine.started_at.expect("the moment of the request");
     let until = |hours: i64| rig.hands.now() + SignedDuration::from_hours(hours);
+    let lasts = |end| rig.colab.lasts_until(&machine.id, end, Usd::ZERO);
     rig.stand_in.has_units(10.0);
-    let may = rig.colab.may_extend(&machine.id, since, until(4)).await;
+    let may = lasts(until(4)).await;
     assert_eq!(may, Ok(()));
-    let why = rig.colab.may_extend(&machine.id, since, until(6)).await;
+    let why = lasts(until(6)).await;
     let why = why.expect_err("too few units");
     assert_eq!(why.kind, FailureKind::QuotaFull, "{why}");
     // Colab takes more than the table says, and that counts.
     rig.stand_in.uses("T4", 3.0);
-    let why = rig.colab.may_extend(&machine.id, since, until(4)).await;
+    let why = lasts(until(4)).await;
     assert_eq!(why.expect_err("too few units").kind, FailureKind::QuotaFull);
     rig.stand_in.has_units(1000.0);
-    let why = rig.colab.may_extend(&machine.id, since, until(13)).await;
+    let why = lasts(until(13)).await;
     assert_eq!(why.expect_err("too long").kind, FailureKind::Unsupported);
     let mut old = rig.stand_in.sessions();
     rig.stand_in.take_away(&old.remove(0));
-    let why = rig.colab.may_extend(&machine.id, since, until(2)).await;
+    let why = lasts(until(2)).await;
     why.expect_err("it is gone");
 }
 
@@ -120,7 +120,7 @@ async fn a_session_that_only_the_balance_shows_stops_a_start() {
 #[tokio::test]
 async fn a_plan_that_nobody_asked_for_yet_counts_as_the_longest() {
     let rig = Rig::new();
-    let longest = || rig.colab.ends().longest;
+    let longest = || rig.colab.limits().longest;
     assert_eq!(longest(), Some(SignedDuration::from_hours(24)));
     rig.start("t4").await;
     assert_eq!(longest(), Some(SignedDuration::from_hours(12)));

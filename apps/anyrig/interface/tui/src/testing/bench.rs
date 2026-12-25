@@ -14,7 +14,10 @@ use anyrig_actions::{
 use anyrig_base::{clock::Clock, files, home::Home};
 use anyrig_config::Place;
 use anyrig_fake::{Doors, Fake, NAME};
-use anyrig_inventory::{Inventory, Program, view::Snapshot};
+use anyrig_inventory::{
+    Inventory, Program,
+    view::{ServiceView, Snapshot},
+};
 use anyrig_types::id::RecordId;
 use crossterm::event::KeyCode::{self, Char};
 use jiff::tz::TimeZone;
@@ -33,9 +36,11 @@ const PROVIDERS: Providers = Providers {
     title: |_| "Fake",
     is_built: |_| true,
     is_tried: |_| true,
-    open: |_, _, _, home| Ok(Box::new(Fake::at(home))),
+    open: |_, _, _, home| Ok(Box::new(Fake::at(home.root()))),
     policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
+    answer: std::time::Duration::from_secs(5),
+    wake: |_| {},
 };
 
 const CONFIG: &str = "defaults.account = \"work\"\ncaps.day = 10\ncaps.month = 100\n\
@@ -48,7 +53,7 @@ pub(crate) struct Bench {
     // Before the folder, because the doors live in it.
     _doors: Doors,
     pub(crate) fake: Fake,
-    inventory: Inventory,
+    pub(crate) inventory: Inventory,
     /// Every question that the screen asked.
     pub(crate) asked: Vec<Ask>,
     /// The screen wanted to leave.
@@ -59,6 +64,14 @@ pub(crate) struct Bench {
 impl Bench {
     pub(crate) fn new(size: (u16, u16), page: &str) -> Self {
         Self::with_a_project(size, page, "")
+    }
+
+    /// The few seconds are over in which an answer is good for the next one who asks.
+    pub(crate) fn a_while_later(&self) {
+        let answers = self.folder.path().join("home/answers");
+        for file in std::fs::read_dir(answers).expect("read") {
+            std::fs::remove_file(file.expect("read").path()).expect("deleted");
+        }
     }
 
     /// In a folder with this project file, or without one when the text is empty.
@@ -82,6 +95,7 @@ impl Bench {
                 tried: true,
             }],
             newer: |_| None,
+            service: |_| ServiceView::default(),
         };
         let clock = Box::new(Fake::at(home.root()));
         let inventory = Inventory::new(home.clone(), program, clock, TimeZone::UTC);
@@ -131,7 +145,7 @@ impl Bench {
             match effect {
                 Effect::Ask { number, ask } => {
                     self.asked.push((*ask).clone());
-                    let answer = Box::new(ask_of(&self.jobs, *ask));
+                    let answer = Box::new(ask_of(&self.inventory, &self.jobs, *ask));
                     waits.extend(self.stage.app.take(Msg::Heard { number, answer }));
                 }
                 Effect::Quit => self.has_quit = true,
@@ -173,9 +187,7 @@ impl Bench {
         self.key(KeyCode::Enter);
         self.keys("t3.small");
         self.key(KeyCode::Enter);
-        for _ in 0..3 {
-            self.key(KeyCode::Down);
-        }
+        self.down_to_the_time();
         self.key(KeyCode::Enter);
         self.keys("2h");
         self.key(KeyCode::Enter);
@@ -183,6 +195,13 @@ impl Bench {
         self.keys(name);
         self.key(KeyCode::Enter);
         self.key(KeyCode::End);
+    }
+
+    /// From the row after the type.
+    pub(crate) fn down_to_the_time(&mut self) {
+        for _ in 0..5 {
+            self.key(KeyCode::Down);
+        }
     }
 
     /// A server that runs, started without the screen.

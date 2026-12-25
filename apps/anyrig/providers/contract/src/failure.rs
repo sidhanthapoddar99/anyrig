@@ -2,10 +2,7 @@
 
 use std::fmt;
 
-use anyrig_types::{
-    cause::{Cause, Refusal},
-    money::Usd,
-};
+use anyrig_types::cause::{Cause, Refusal};
 
 /// Each kind allows another conclusion, so a provider never folds two of them into one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -83,9 +80,8 @@ pub struct Failure {
     pub message: String,
     /// What to do about it, when the provider knows better than the kind does, such as the exact command.
     pub fix: Option<String>,
-    /// What a start has cost although it failed, because something ran until the provider ended it again. `None`
-    /// when nothing ran.
-    pub spent: Option<Usd>,
+    /// Something of a failed start did run and is gone again. It is a clear no, and what it cost still counts.
+    pub has_run: bool,
 }
 
 impl Failure {
@@ -94,7 +90,7 @@ impl Failure {
             kind,
             message: message.into(),
             fix: None,
-            spent: None,
+            has_run: false,
         }
     }
 
@@ -102,6 +98,14 @@ impl Failure {
     pub fn with_fix(self, fix: impl Into<String>) -> Self {
         Self {
             fix: Some(fix.into()),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn after_it_ran(self) -> Self {
+        Self {
+            has_run: true,
             ..self
         }
     }

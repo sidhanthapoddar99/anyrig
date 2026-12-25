@@ -77,7 +77,7 @@ async fn each_cap_refuses_alone_and_says_everything_about_itself() {
             refusal.message,
             format!(
                 "It could cost $1.44, and $1.439999 is left of the cap of $1.439999 {named}: $0.00 is spent \
-                 and $0.00 is set aside for servers that still run"
+                 and $0.00 is set aside for other servers"
             )
         );
         assert!(
@@ -212,7 +212,7 @@ async fn starts_on_both_sides_of_midnight_count_together() {
     assert_eq!(
         refusal.message,
         "It could cost $1.44, and $0.56 is left of the cap of $2.00 for the last 24 hours, over all \
-         accounts together: $0.36 is spent and $1.08 is set aside for servers that still run"
+         accounts together: $0.36 is spent and $1.08 is set aside for other servers"
     );
     // What it did not use comes back, except for its first hour.
     rig.life().end(&id).await.expect("ended");
@@ -331,7 +331,7 @@ async fn an_extension_takes_only_what_it_adds_and_a_refused_one_changes_nothing(
     assert_eq!(
         refusal.message,
         "It could cost $0.72, and $0.56 is left of the cap of $2.00 for the last 24 hours, over all \
-         accounts together: $0.72 is spent and $0.72 is set aside for servers that still run"
+         accounts together: $0.72 is spent and $0.72 is set aside for other servers"
     );
     let server = rig.server(&id);
     assert_eq!((server.proved_end, server.reserved_end), (Some(end), end));

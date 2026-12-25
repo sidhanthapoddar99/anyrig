@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                                                                                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Running  What runs, what does it cost, and when does it end?
-│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups ◇   Fleets ◇   Kept ready ◇   Served models ◇
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Fleets ◇   Kept ready ◇   Served models ◇
 │                      │ ╭ Running ────────────────────────────────────────────────────────────────────────── 2 columns hidden ─╮ ╭ Selected ─────────────────────────────────────────────────────────╮
 │ Work                 │ │ STATE            NAME         PROJECT   TYPE              AGE   TIME LEFT       COST    PER HOUR     │ │ data-pack                                                         │
 │▌Servers         ●6 2 │ │ ▲ past its end   old-crawler  atlas     c7a.8xlarge    8h 20m        none     $13.69  $1.64224/h     │ ╰───────────────────────────────────────────────────────────────────╯

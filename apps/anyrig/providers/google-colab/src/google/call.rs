@@ -1,5 +1,7 @@
 //! The requests to Google: with the login and the project, read, and asked again where that is safe.
 
+use std::sync::Arc;
+
 use anyrig_base::clock::Clock;
 use anyrig_http::{Answer, Client, Request};
 use anyrig_provider_contract::{Failure, FailureKind};
@@ -9,7 +11,7 @@ use serde_json::Value;
 use crate::{
     end::Said,
     google::refused::{Refused, What, refused, unreadable},
-    login::Login,
+    login::{Login, Purpose},
     start::notes::Notes,
 };
 
@@ -25,11 +27,13 @@ const MOST: usize = 4 << 20;
 const PAGES: usize = 100;
 
 pub(crate) struct Caller {
-    pub(crate) client: Client,
-    pub(crate) login: Login,
-    pub(crate) clock: Box<dyn Clock>,
-    pub(crate) notes: Notes,
-    pub(crate) said: Said,
+    pub(crate) client: Arc<Client>,
+    pub(crate) login: Arc<Login>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) notes: Arc<Notes>,
+    pub(crate) said: Arc<Said>,
+    /// What everything is asked for that goes this way.
+    pub(crate) purpose: Purpose,
 }
 
 /// When a request may be asked again.
@@ -54,11 +58,23 @@ pub(crate) struct Call<'a> {
 }
 
 impl Caller {
+    /// The same way to Google, for an end and for the looks that one needs.
+    pub(crate) fn for_an_end(&self) -> Self {
+        Self {
+            client: self.client.clone(),
+            login: self.login.clone(),
+            clock: self.clock.clone(),
+            notes: self.notes.clone(),
+            said: self.said.clone(),
+            purpose: Purpose::End,
+        }
+    }
+
     /// Google's own ID of the account that this login opens.
     pub(crate) async fn owner(&self) -> Result<String, Refused> {
         // A login that was used a moment ago and has the right age is asked for no second time.
         self.token(None).await?;
-        if let Some(owner) = self.login.owner().await {
+        if let Some(owner) = self.login.owner() {
             return Ok(owner);
         }
         let call = Call {
@@ -77,14 +93,15 @@ impl Caller {
         let owner = owner
             .filter(is_id)
             .ok_or_else(|| unreadable("userinfo", "it does not say whose login it is"))?;
-        self.login.belongs_to(&token, owner.to_owned()).await;
+        self.login.belongs_to(&token, owner.to_owned());
         Ok(owner.to_owned())
     }
 
     /// A token that came through the person's own client. Whatever goes to Google asks for one first, also a program
     /// that has a login of its own.
     pub(crate) async fn token(&self, old: Option<&str>) -> Result<String, Failure> {
-        self.login.token(&self.client, &*self.clock, old).await
+        let (client, clock) = (&*self.client, &*self.clock);
+        self.login.token(client, clock, self.purpose, old).await
     }
 
     /// A question to Colab that changes nothing.

@@ -54,7 +54,19 @@ pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
             "anyrig config show",
             "every setting, and where it comes from",
         ),
-        ("anyrig serve", "the same pages in a browser"),
+        ("anyrig web", "the same pages in a browser"),
+        (
+            "anyrig service",
+            "does the background service run, and what does it do",
+        ),
+        (
+            "anyrig cost",
+            "say what a past server did cost, when its record is damaged",
+        ),
+        (
+            "anyrig cli",
+            "the provider's own command line, with your account and region",
+        ),
         ("anyrig update", "get the newest version"),
         ("anyrig --help", "every command"),
     ];

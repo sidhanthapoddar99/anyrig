@@ -28,6 +28,7 @@ export {
   type Search,
 } from "./looks";
 export { type Menu, menuQuery, type Page, type Part, type Plan, type Row, type Section } from "./menu";
+export { type Sampled, samplesOf, type SampleView } from "./samples";
 export { forgetToken, takeKey, TOKEN } from "./session";
 export { signIn } from "./sign-in";
 export {
@@ -35,6 +36,7 @@ export {
   changeSetting,
   type Copy,
   type Field,
+  type Group,
   type Limit,
   type Problem,
   type Project,
@@ -45,5 +47,6 @@ export {
   type Snapshot,
   snapshotQuery,
   type Spending,
+  type Work,
 } from "./snapshot";
 export { otherVersion } from "./version";

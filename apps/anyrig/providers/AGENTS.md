@@ -1,0 +1,41 @@
+# The providers
+
+Rules for the crates in this folder, beside those of the root brief. Each one is about a single provider, and nothing outside this folder may depend on it.
+
+## AWS
+
+- `aws/` signs its own requests and sends them through `shared/http/`, because the official SDK makes the program five times as large and its first build twenty times as slow.
+- `aws/policy.json` holds the rights that a login needs to start and end servers. A test fails when a call needs one more or one less. Each further part has a file of its own in `aws/policies/`, because a login should not be able to do what nobody uses.
+- `aws/` never buys, never shares what is kept and never changes the account. A test reads its source for the names of such calls.
+- `aws/` asks only buckets whose name anyrig made, because the name holds the record, the account and the region, and nobody else can take one like it.
+
+## Google Cloud
+
+- `google-cloud/` writes its own requests too, over `shared/http/`. It asks the program `gcloud` for the project and for a token, and reads no file of gcloud, because the shape of those is not documented. The token stays in memory, and a server only ever gets a smaller one. The feature `google-cloud` is off for the same reason as `aws`, and `role.json` holds the rights that a login needs there.
+- On Google Cloud no server is created without `terminationTime` and the action `DELETE` in the same request, and never with `maxRunDuration`, because a stop and a new start would give the server its full time again. A stopped server counts as there: Google clears its end and bills its disk. Its proof also refuses a server of another kind than the one asked for or on an old disk, because a server whose answer was lost is checked nowhere else. A disk whose server never showed keeps the record open, because it bills until somebody deletes it.
+
+## Azure
+
+- `azure/` takes its token from the Azure CLI by its own command and holds it only in memory. `role.json` there holds the rights for servers and `role-more.json` those for storage and bills. No test holds the calls against either, so change them together with a call.
+- The end of a server at Azure has two parts. Its schedule at Azure frees the machine and leaves the disk and the address, which bill until anyrig deletes the server's group. So `find`, `look` and `is_gone` go by the group, and a freed machine is never taken for one that is gone. A machine whose state Azure does not say counts as running, because an error there would keep it from being ended.
+
+## Vast.ai
+
+- One type there is one offer, because each machine has its own price and owner, and a start takes exactly that one or fails. `rights.json` holds the rights that a key needs, and a test holds it to the calls. So a group of one type has one server there, and `most_servers` in the offer refuses more before any money is set aside.
+- A rental there is a container that ends itself by a call from inside with the key of that one rental, because Vast.ai keeps no end of its own that deletes it. Its first process, `engine/access/src/end/container.sh`, asks again until the call is taken. The later end of an extension is written on the rental before the inside one moves, so what stands there is never too early.
+- A rental that has stopped cannot make that call, and its disk bills on. Before its agreed end anyrig only names it, because its files would be lost. After that end it is ended like every other server, because the person agreed to that time and money is set aside only until then.
+- The price and the time until which the owner rents the machine out are asked again before a server counts as proved, before an extension and when a half-done one is settled, because the answer to a start says neither.
+
+## Akash
+
+- `akash/` talks only to the Console of Akash, which holds the wallet and signs, so no key of a wallet is on this computer. The Console's "there is none" never means gone, because it says so too of what the key may not see. A start that fails there is closed again inside the crate, because nothing above it knows a deployment without a lease. No bill of it is ever called final, because the Console lists a deployment that closed a moment ago neither as open nor as closed. The feature `akash` stays off until a run on a real account has proved it.
+
+## Google Colab
+
+- One session at a time and few starts in an hour (`limits()`), because Google blocks accounts that ask for more. A start is one request that nothing repeats, `all/src/polite.rs` neither.
+- Each new Google login is checked at `tokeninfo`: it has to come from the person's own OAuth client. Without that answer nothing starts, is extended or runs, but an end goes on. An end is refused only when the answer names another client, because the session is then not this login's work.
+- Only a person lifts a sign of a block, with `anyrig unblock` at a terminal, because more requests make a block worse.
+
+## The fake
+
+- `Fake::be_a_market` makes it rent strangers' machines as containers. The first process of such a container is the real text that anyrig sends, and it runs for real over the files of that server, so its tests run only on Linux. It ends with its server and, when a test was killed, by itself.

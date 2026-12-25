@@ -35,6 +35,13 @@ test("a server past its end never looks as if it simply runs", () => {
   expect(server("pending", null, before)).toMatchObject(says);
 });
 
+test("a server that stands still before its end does not look as if it runs", () => {
+  const still = (proved_end: string) =>
+    serverSays({ state: "proved", proved_end, reserved_end: proved_end, not_running_since: before } as Server, now);
+  expect(still(later)).toMatchObject({ label: "Not running", tone: "bad", means: expect.stringContaining("may cost money") });
+  expect(still(before)).toMatchObject({ label: "Past its end" });
+});
+
 const run = (ended_at: string | null, exit_code: number | null, open: boolean) =>
   runSays({ ended_at, exit_code } as Run, open).is;
 

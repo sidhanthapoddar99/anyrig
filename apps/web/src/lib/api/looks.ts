@@ -37,6 +37,8 @@ const asked = z.object({
   as_of: maybe(time),
   /** How old the list is, in words. */
   age: maybe(z.string()),
+  /** Why it is an old one, when the provider gave no new one. */
+  old: maybe(z.string()),
   problem: maybe(refusal),
 });
 export type Asked = z.infer<typeof asked>;
@@ -76,7 +78,7 @@ export const held = z.object({
   server_type: maybe(z.string()),
   state: z.string(),
   started_at: maybe(time),
-  /** The end that its start planned. An extension does not change it. */
+  /** The end that its start planned. An extension does not always change it. */
   planned_end: maybe(time),
 });
 export type Held = z.infer<typeof held>;
@@ -90,6 +92,8 @@ export const holding = z.object({
   unseen: z.array(z.string()),
   things: z.array(held),
   problem: maybe(refusal),
+  /** Why this is an old answer, and how old. */
+  old: maybe(z.string()),
 });
 export type Holding = z.infer<typeof holding>;
 

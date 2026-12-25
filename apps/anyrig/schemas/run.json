@@ -1,0 +1,974 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Envelope",
+  "description": "Every `--json` answer is one of these: `result` when `ok`, `error` when not.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Refusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Job"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema",
+    "ok"
+  ],
+  "$defs": {
+    "CapLeft": {
+      "description": "What is left of one cap that covers a server, once the server's money is set aside.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, or nothing for all accounts together.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cap": {
+          "$ref": "#/$defs/Usd"
+        },
+        "left": {
+          "$ref": "#/$defs/Usd"
+        },
+        "project": {
+          "description": "The project whose own file sets this cap.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        }
+      },
+      "required": [
+        "span",
+        "cap",
+        "left"
+      ]
+    },
+    "Capacity": {
+      "description": "How the capacity is bought.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "on-demand"
+          ]
+        },
+        {
+          "description": "Cheaper, and the provider may take it back at any time.",
+          "type": "string",
+          "const": "spot"
+        }
+      ]
+    },
+    "Cause": {
+      "description": "One reason, with a stable name and an exit code of its own.",
+      "oneOf": [
+        {
+          "description": "anyrig itself failed. Please report it.",
+          "type": "string",
+          "const": "internal"
+        },
+        {
+          "description": "The command or one of its options is wrong.",
+          "type": "string",
+          "const": "usage"
+        },
+        {
+          "description": "The home folder is not safe to use, or cannot be used.",
+          "type": "string",
+          "const": "home"
+        },
+        {
+          "description": "The config file has an error, or holds something it must not.",
+          "type": "string",
+          "const": "config"
+        },
+        {
+          "description": "The database could not be read or written.",
+          "type": "string",
+          "const": "database"
+        },
+        {
+          "description": "The database was written by a newer anyrig.",
+          "type": "string",
+          "const": "database-newer"
+        },
+        {
+          "description": "A record cannot be read, so nothing that spends money may start.",
+          "type": "string",
+          "const": "record-damaged"
+        },
+        {
+          "description": "No record or server has that name or ID.",
+          "type": "string",
+          "const": "not-found"
+        },
+        {
+          "description": "Another anyrig is changing the same thing.",
+          "type": "string",
+          "const": "busy"
+        },
+        {
+          "description": "A rented server still runs.",
+          "type": "string",
+          "const": "servers-running"
+        },
+        {
+          "description": "The request key belongs to another request.",
+          "type": "string",
+          "const": "key-taken"
+        },
+        {
+          "description": "The server cannot be used: its end is not proved or has passed, and it is not gone yet.",
+          "type": "string",
+          "const": "not-healthy"
+        },
+        {
+          "description": "The step would pass a limit: a cap on spending, the longest hours, or the one that was given.",
+          "type": "string",
+          "const": "cap-reached"
+        },
+        {
+          "description": "No cap on spending covers the server, and a start asks for one first.",
+          "type": "string",
+          "const": "no-cap"
+        },
+        {
+          "description": "The server did not prove that it ends by itself, so it was ended.",
+          "type": "string",
+          "const": "end-not-proved"
+        },
+        {
+          "description": "It was told to stop, or the person did not say yes.",
+          "type": "string",
+          "const": "stopped"
+        },
+        {
+          "description": "This anyrig cannot prove that it started that server.",
+          "type": "string",
+          "const": "not-ours"
+        },
+        {
+          "description": "The project file has an error, or does not allow this.",
+          "type": "string",
+          "const": "project"
+        },
+        {
+          "description": "A program asked for a server where no project file lets programs start any.",
+          "type": "string",
+          "const": "not-opted-in"
+        },
+        {
+          "description": "The provider has none of that type free right now.",
+          "type": "string",
+          "const": "no-capacity"
+        },
+        {
+          "description": "The account's quota is too small for it.",
+          "type": "string",
+          "const": "quota-full"
+        },
+        {
+          "description": "The provider's own tool or login is missing.",
+          "type": "string",
+          "const": "no-login"
+        },
+        {
+          "description": "The provider's login has expired.",
+          "type": "string",
+          "const": "login-expired"
+        },
+        {
+          "description": "The account may not do that.",
+          "type": "string",
+          "const": "not-allowed"
+        },
+        {
+          "description": "The provider does not have that type in that region.",
+          "type": "string",
+          "const": "wrong-region"
+        },
+        {
+          "description": "The provider asked anyrig to slow down.",
+          "type": "string",
+          "const": "rate-limited"
+        },
+        {
+          "description": "The provider did not answer.",
+          "type": "string",
+          "const": "unreachable"
+        },
+        {
+          "description": "The provider's answer does not say what happened. Something may be running.",
+          "type": "string",
+          "const": "cannot-tell"
+        },
+        {
+          "description": "The provider cannot do that.",
+          "type": "string",
+          "const": "unsupported"
+        },
+        {
+          "description": "The system's own ssh or ssh-keygen is missing.",
+          "type": "string",
+          "const": "no-ssh"
+        },
+        {
+          "description": "ssh could not reach the server, so nothing ran there.",
+          "type": "string",
+          "const": "no-connection"
+        },
+        {
+          "description": "The connection broke while the command ran. It may still run on the server.",
+          "type": "string",
+          "const": "connection-lost"
+        },
+        {
+          "description": "The server showed another host key than its own, so nothing was sent to it.",
+          "type": "string",
+          "const": "host-key"
+        },
+        {
+          "description": "The folder for the command is not on the server, so nothing ran.",
+          "type": "string",
+          "const": "no-folder"
+        },
+        {
+          "description": "The server is gone, and its key could not be deleted here.",
+          "type": "string",
+          "const": "key-left"
+        },
+        {
+          "description": "The copy broke off, so nothing of it is used. No command runs in its folder until a whole one is there.",
+          "type": "string",
+          "const": "copy-broken"
+        },
+        {
+          "description": "What was there before would be lost, and no copy of anyrig put it there.",
+          "type": "string",
+          "const": "in-the-way"
+        },
+        {
+          "description": "The server sent files that could have reached out of their folder, so none of them was kept.",
+          "type": "string",
+          "const": "unsafe-copy"
+        },
+        {
+          "description": "The account lacks something that has to be set up at the provider first, such as an open port for ssh.",
+          "type": "string",
+          "const": "not-set-up"
+        },
+        {
+          "description": "The update could not be found, checked or installed.",
+          "type": "string",
+          "const": "update"
+        }
+      ]
+    },
+    "Executed": {
+      "description": "A command that ended by itself, whatever its code.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "The program and its arguments. What is no text is written with a sign in its place.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ended_at": {
+          "type": "string"
+        },
+        "exit_code": {
+          "description": "The command's own code. One that a signal ended has 128 and the signal's number.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "folder": {
+          "description": "The folder on the server that it ran in. Nothing for the user's home there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "anyrig's own ID of this run.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "is_whole": {
+          "description": "Whether the two files hold all of it. They do not when this computer's disk was full.",
+          "type": "boolean"
+        },
+        "samples": {
+          "description": "How many samples of the server are kept. Nothing when none were asked for.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "server": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "server_ends_at": {
+          "description": "When the server ends by itself.",
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
+        "stdout": {
+          "description": "The files on this computer with what it printed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "server",
+        "server_name",
+        "command",
+        "exit_code",
+        "started_at",
+        "ended_at",
+        "stdout",
+        "stderr",
+        "is_whole",
+        "server_ends_at"
+      ]
+    },
+    "Fetched": {
+      "description": "A copy from a server.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "How many files came. Links count too, and folders do not.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "from": {
+          "description": "The folder or the file on the server.",
+          "type": "string"
+        },
+        "id": {
+          "description": "anyrig's own ID of this copy.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "left_out": {
+          "description": "What stayed on the server, and why.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          }
+        },
+        "server": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "server_ends_at": {
+          "description": "When the server ends by itself.",
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "string"
+        },
+        "to": {
+          "description": "The folder or the file on this computer.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "server",
+        "server_name",
+        "from",
+        "to",
+        "files",
+        "bytes",
+        "left_out",
+        "started_at",
+        "server_ends_at"
+      ]
+    },
+    "Group": {
+      "description": "The servers that one request started together, and the place of this one among them.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. There may be fewer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The ID of its first server, so that two groups with one name are never taken for one.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "description": "From 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "number",
+        "asked"
+      ]
+    },
+    "Job": {
+      "description": "A command that ran on a server of its own, or that would.",
+      "type": "object",
+      "properties": {
+        "cost": {
+          "description": "What the server cost. Nothing while it runs, or when that cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "not_there": {
+          "description": "What was to come back and was not there, after a command that failed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pulled": {
+          "description": "What came back, as `anyrig pull` answers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Fetched"
+          }
+        },
+        "pushed": {
+          "description": "What went to it, as `anyrig push` answers.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ran": {
+          "description": "The command, as `anyrig exec` answers.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Executed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runs_until": {
+          "description": "When the server ends by itself that was to stay up. Nothing once its provider says that it is gone.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "description": "The server, as `anyrig up` answers. For a dry run the rest here is empty.",
+          "$ref": "#/$defs/Rented"
+        }
+      },
+      "required": [
+        "server",
+        "pulled",
+        "not_there"
+      ]
+    },
+    "LeftOut": {
+      "description": "Something that was not copied.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Its path inside the folder. What is no text in it is written with a sign in its place.",
+          "type": "string"
+        },
+        "why": {
+          "$ref": "#/$defs/Why"
+        }
+      },
+      "required": [
+        "path",
+        "why"
+      ]
+    },
+    "NodeId": {
+      "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
+      "type": "string"
+    },
+    "Outcome": {
+      "oneOf": [
+        {
+          "description": "Nothing was started. With an ID, the request key has this server already, and asking for it gives it\nback when it still runs.",
+          "type": "string",
+          "const": "planned"
+        },
+        {
+          "description": "It was started, it can be worked on, and it proved that it ends by itself.",
+          "type": "string",
+          "const": "started"
+        },
+        {
+          "description": "The request key had this server already, and it still runs. Nothing was started.",
+          "type": "string",
+          "const": "reused"
+        }
+      ]
+    },
+    "RecordId": {
+      "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
+      "type": "string"
+    },
+    "Refusal": {
+      "description": "A refusal: its cause, one sentence, and what to do about it.",
+      "type": "object",
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cause",
+        "message",
+        "fix"
+      ]
+    },
+    "Rented": {
+      "description": "A server that a start gave, or would give.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "capacity": {
+          "$ref": "#/$defs/Capacity"
+        },
+        "caps": {
+          "description": "What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CapLeft"
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "group": {
+          "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Group"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "has_ssh": {
+          "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "anyrig's own ID of the server. A plan has none, unless the request key has a server already.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "most_it_can_cost": {
+          "description": "The most it can cost until that end. Nothing when it cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "price": {
+          "description": "The price in words, with the units and their rate where the account pays in units.",
+          "type": "string"
+        },
+        "price_per_hour": {
+          "$ref": "#/$defs/Usd"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_file": {
+          "description": "The project file that was in force.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proved_end": {
+          "description": "When it ends by itself, as the server or its provider was read back to hold. Nothing for a plan.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "requester": {
+          "description": "The computer that asked for it.",
+          "$ref": "#/$defs/NodeId"
+        },
+        "reserved_end": {
+          "description": "The end that it was or would be asked for with. Money is set aside until then.",
+          "type": "string"
+        },
+        "same_name": {
+          "description": "The other open servers with the same name, so that only an ID tells them apart.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordId"
+          }
+        },
+        "server_type": {
+          "type": "string"
+        },
+        "settled": {
+          "description": "What earlier programs had left halfway. A plan settles nothing.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Settled"
+          }
+        }
+      },
+      "required": [
+        "outcome",
+        "name",
+        "description",
+        "labels",
+        "provider",
+        "account",
+        "region",
+        "server_type",
+        "capacity",
+        "price_per_hour",
+        "price",
+        "has_ssh",
+        "reserved_end",
+        "caps",
+        "same_name",
+        "settled",
+        "requester"
+      ]
+    },
+    "Sent": {
+      "description": "A copy to a server, or what one would be.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "How many files went. Links count too, and folders do not.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "from": {
+          "description": "The folder or the file on this computer.",
+          "type": "string"
+        },
+        "id": {
+          "description": "anyrig's own ID of this copy. Nothing for a dry run, which copies nothing.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_dry_run": {
+          "type": "boolean"
+        },
+        "left_out": {
+          "description": "What stayed here, and why.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          }
+        },
+        "removed": {
+          "description": "How many files of the copy before were removed there, because they are gone here.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "server": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "server_ends_at": {
+          "description": "When the server ends by itself.",
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "description": "The folder on the server. Commands run in it from now on.",
+          "type": "string"
+        },
+        "would_copy": {
+          "description": "Every file by its path in the folder, for a dry run only.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "is_dry_run",
+        "server",
+        "server_name",
+        "from",
+        "to",
+        "files",
+        "bytes",
+        "removed",
+        "left_out",
+        "server_ends_at"
+      ]
+    },
+    "Settled": {
+      "description": "A server that did not stand as its record said, and what was done about it before anything else.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Settling"
+        },
+        "problem": {
+          "description": "Why it could not be settled.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "outcome"
+      ]
+    },
+    "Settling": {
+      "oneOf": [
+        {
+          "description": "Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone.",
+          "type": "string",
+          "const": "ended"
+        },
+        {
+          "description": "It had ended by itself, and its record is closed now.",
+          "type": "string",
+          "const": "had-ended"
+        },
+        {
+          "description": "It was gone before its planned end, and nobody here had ended it. Its record is closed now.",
+          "type": "string",
+          "const": "went-early"
+        },
+        {
+          "description": "Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is\nleft alone until that end, because files lie on it.",
+          "type": "string",
+          "const": "not-running"
+        },
+        {
+          "description": "It may still cost money. The background service and the next start try again.",
+          "type": "string",
+          "const": "unsettled"
+        },
+        {
+          "description": "Its provider said nothing about it, so its record stays as it is.",
+          "type": "string",
+          "const": "no-answer"
+        },
+        {
+          "description": "It is gone and costs nothing. Its key could not be deleted here, and that is tried again.",
+          "type": "string",
+          "const": "key-left"
+        }
+      ]
+    },
+    "Span": {
+      "description": "The time a cap counts.",
+      "oneOf": [
+        {
+          "description": "The last 24 hours, so not since midnight.",
+          "type": "string",
+          "const": "day"
+        },
+        {
+          "description": "Since the first of this month.",
+          "type": "string",
+          "const": "month"
+        }
+      ]
+    },
+    "Usd": {
+      "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "Why": {
+      "oneOf": [
+        {
+          "description": "It may hold secrets: a `.env` file, or another name of one.",
+          "type": "string",
+          "const": "secrets"
+        },
+        {
+          "description": "A submodule of git that is not checked out here.",
+          "type": "string",
+          "const": "empty-submodule"
+        },
+        {
+          "description": "No file, link or folder, such as a socket.",
+          "type": "string",
+          "const": "no-file"
+        },
+        {
+          "description": "anyrig keeps its own list under this name in the folder on the server.",
+          "type": "string",
+          "const": "own-name"
+        },
+        {
+          "description": "A link on the server that leads out of the folder.",
+          "type": "string",
+          "const": "link-outside"
+        },
+        {
+          "description": "Git's own folder on the server. Its settings can name a program that runs here as soon as git looks.",
+          "type": "string",
+          "const": "git"
+        }
+      ]
+    }
+  }
+}

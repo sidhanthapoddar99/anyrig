@@ -1,17 +1,20 @@
 //! The fake cloud behind the interface that every provider fills in.
 
+use std::ffi::OsString;
+
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Inside, Machine, Offer, Order, OwnEnd, Provider,
-    Seen,
-    link::{Identity, Limits, Link, SignIn},
+    Abilities, Address, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Offer, Order,
+    OwnEnd, Provider, Seen, Tool,
+    link::{self, Identity, Link, SignIn},
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
     Fake, NAME, REGION, TYPE,
     cloud::Cloud,
+    container::CALLS,
     trouble::{Operation, Trouble, lost_answer},
     types,
 };
@@ -48,16 +51,22 @@ impl Provider for Fake {
         NAME
     }
 
+    fn profile(&self) -> Option<&str> {
+        self.profile.as_deref()
+    }
+
     fn abilities(&self) -> Abilities {
         Abilities {
             starts_and_ends: true,
-            own_end: if self.is_linked() {
-                OwnEnd::ByCallFromInside
-            } else if self.with(|cloud| cloud.has_timers_inside) {
-                OwnEnd::ByTimerInside
-            } else {
-                OwnEnd::ByProvider
-            },
+            own_end: self.with(|cloud| {
+                if cloud.is_linked || cloud.market.is_some() {
+                    OwnEnd::ByCallFromInside
+                } else if cloud.has_timers_inside {
+                    OwnEnd::ByTimerInside
+                } else {
+                    OwnEnd::ByProvider
+                }
+            }),
             end_moves: true,
             bills_after_own_end: self.with(|cloud| cloud.disks_stay),
             takes_keys: self.with(|cloud| !cloud.takes_no_keys && !cloud.is_linked),
@@ -87,15 +96,20 @@ impl Provider for Fake {
             };
             types::all(cloud.rents_more)
                 .into_iter()
+                .filter(|kind| !cloud.is_taken(kind.name))
                 .map(offer)
                 .collect()
         })
         .await
     }
 
-    async fn may_start(&self, _order: &Order) -> Result<(), Vec<Failure>> {
-        let answer = self.call(Operation::MayStart, |_, _| ());
-        answer.await.map_err(|failure| vec![failure])
+    async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
+        let answer = self.call(Operation::MayStart, |cloud, _| {
+            let limits = cloud.limits.map(|its| its.first(cloud.now, order.end));
+            limits.transpose().map(|_| ())
+        });
+        let answer = answer.await.and_then(|answer| answer);
+        answer.map_err(|failure| vec![failure])
     }
 
     fn usual_type(&self) -> Option<&'static str> {
@@ -106,7 +120,8 @@ impl Provider for Fake {
         let all = self
             .call(Operation::Everything, |cloud, _| cloud.everything())
             .await?;
-        if region != REGION {
+        let has_no_regions = |cloud: &mut Cloud| cloud.market.is_some_and(|it| it.has_no_regions);
+        if region != REGION && !self.with(has_no_regions) {
             let what = format!("fake: there is no region {region}");
             return Err(Failure::new(FailureKind::WrongRegion, what));
         }
@@ -116,12 +131,15 @@ impl Provider for Fake {
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
         self.call(Operation::Start, |cloud, trouble| {
             let machine = cloud.start(order, trouble);
-            if cloud.is_linked && trouble != Some(Trouble::NoAddress) {
+            if let Ok(machine) = &machine
+                && cloud.is_linked
+                && trouble != Some(Trouble::NoAddress)
+            {
                 self.machine(&machine.id).make();
             }
             machine
         })
-        .await
+        .await?
     }
 
     async fn find(&self, tag: &RecordId, _region: &str) -> Result<Vec<Machine>, Failure> {
@@ -153,23 +171,12 @@ impl Provider for Fake {
         }
     }
 
-    fn limits(&self) -> Limits {
+    fn limits(&self) -> link::Limits {
         self.its_limits()
     }
 
     fn sign_in(&self) -> Option<SignIn> {
         self.is_linked().then(|| self.its_sign_in())
-    }
-
-    fn inside(&self) -> Option<Inside> {
-        self.is_linked().then_some(crate::link::INSIDE)
-    }
-
-    async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
-        self.call(Operation::ProveEnd, |cloud, _| {
-            cloud.is_linked && !cloud.disks_stay && cloud.look(id).is_some()
-        })
-        .await
     }
 
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {
@@ -186,12 +193,70 @@ impl Provider for Fake {
 
     async fn move_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
         self.call(Operation::MoveEnd, |cloud, _| cloud.move_end(id, end))
-            .await
+            .await?
+    }
+
+    fn ends(&self) -> Ends {
+        let limits = self.with(|cloud| cloud.limits);
+        limits.map_or(Ends::ANY, |limits| limits.ends)
+    }
+
+    fn moves_before(&self) -> SignedDuration {
+        let limits = self.with(|cloud| cloud.limits);
+        limits.map_or(SignedDuration::ZERO, |limits| limits.moves_before)
     }
 
     async fn ends_when_off(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
         self.call(Operation::ProveEnd, |cloud, _| {
             cloud.ends_when_off(id, parts)
+        })
+        .await
+    }
+
+    fn is_strangers_machine(&self) -> bool {
+        self.with(|cloud| cloud.market.is_some())
+    }
+
+    fn address_moves(&self) -> bool {
+        self.with(|cloud| cloud.market.is_some())
+    }
+
+    fn boots_with(&self) -> Boot {
+        if self.with(|cloud| cloud.market.is_some()) {
+            Boot::Shell
+        } else {
+            Boot::CloudConfig
+        }
+    }
+
+    fn inside(&self) -> Option<Inside> {
+        if self.is_linked() {
+            return Some(crate::link::INSIDE);
+        }
+        self.with(|cloud| cloud.market.map(|_| CALLS))
+    }
+
+    async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
+        self.call(Operation::ProveEnd, |cloud, _| {
+            if cloud.is_linked {
+                !cloud.disks_stay && cloud.look(id).is_some()
+            } else {
+                cloud.can_call(id)
+            }
+        })
+        .await
+    }
+
+    async fn lasts_until(&self, id: &str, end: Timestamp, most: Usd) -> Result<(), Failure> {
+        let lasts = |cloud: &mut Cloud, _| cloud.lasts(id, end, most);
+        self.call(Operation::LastsUntil, lasts).await?
+    }
+
+    async fn note_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
+        self.call(Operation::NoteEnd, |cloud, _| {
+            if cloud.market.is_some() {
+                cloud.note_end(id, end);
+            }
         })
         .await
     }
@@ -214,7 +279,31 @@ impl Provider for Fake {
         parts: &[String],
         _since: Timestamp,
     ) -> Result<bool, Failure> {
+        if self.with(|cloud| cloud.quiet.iter().any(|one| one == id)) {
+            std::future::pending::<()>().await;
+        }
         self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, parts))
             .await
+    }
+
+    fn tool(&self, region: Option<&str>) -> Option<Tool> {
+        let region = region.unwrap_or("its-own");
+        Some(Tool {
+            program: "fake-cloud",
+            before: vec!["--in".to_owned(), region.to_owned()],
+            variables: "FAKE_CLOUD_",
+            kept: &["FAKE_CLOUD_CONFIG"],
+            set: &[("FAKE_CLOUD_ASKS", "no")],
+            install: "nowhere",
+        })
+    }
+
+    fn does(&self, words: &[OsString]) -> Does {
+        match words.first().and_then(|word| word.to_str()) {
+            Some("rent") => Does::Starts,
+            Some("list") => Does::StartsNothing,
+            Some("--in") => Does::ChoosesAnother,
+            _ => Does::CannotTell,
+        }
     }
 }

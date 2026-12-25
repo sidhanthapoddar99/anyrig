@@ -1,7 +1,7 @@
 //! Records that cannot be read. Each may hide a server or a cost, so no sum and no cap may look whole
 //! beside one.
 
-use anyrig_caps::may_count;
+use anyrig_caps::Hidden;
 use anyrig_store::Damaged;
 use anyrig_types::cause::{Cause, Refusal};
 use jiff::Timestamp;
@@ -20,16 +20,22 @@ pub(crate) fn open_servers(damaged: &[Damaged]) -> impl Iterator<Item = &Damaged
         .filter(|one| one.open && one.may_be_a_server())
 }
 
-/// Each open one, and together those closed ones whose cost is missing since `from`.
-pub(crate) fn problems(damaged: &[Damaged], from: Timestamp) -> Vec<Problem> {
+/// Each open one, and together those past servers whose cost is missing since `from`. What was set aside for a
+/// server is of no use once that is gone, so `is_missed` says whether an open server misses it.
+pub(crate) fn problems(
+    damaged: &[Damaged],
+    is_missed: bool,
+    hidden: &[Hidden<'_>],
+    from: Timestamp,
+) -> Vec<Problem> {
     let mut out: Vec<_> = damaged
         .iter()
-        .filter(|one| one.open)
+        .filter(|one| one.open && (is_missed || one.kind != "reservation"))
         .map(|one| still_open(one).into())
         .collect();
-    let (newer, broken): (Vec<_>, Vec<_>) = damaged
+    let (newer, broken): (Vec<_>, Vec<_>) = hidden
         .iter()
-        .filter(|one| !one.open && may_count(one, from))
+        .filter(|one| one.is_unknown(from))
         .partition(|one| one.is_newer);
     out.extend(unknown_costs(&newer).map(Problem::from));
     out.extend(unknown_costs(&broken).map(Problem::from));
@@ -63,7 +69,7 @@ fn still_open(one: &Damaged) -> Refusal {
 }
 
 /// One problem for all of them, because an older anyrig may not be able to read any past record.
-fn unknown_costs(records: &[&Damaged]) -> Option<Refusal> {
+fn unknown_costs(records: &[&Hidden<'_>]) -> Option<Refusal> {
     let first = records.first()?;
     let what = match records.len() {
         1 => "A record of a past server cannot be read, so what it cost is not known".to_owned(),
@@ -77,11 +83,11 @@ fn unknown_costs(records: &[&Damaged]) -> Option<Refusal> {
     }
     let ids: Vec<_> = records
         .iter()
-        .filter_map(|one| one.provider_id.as_deref())
+        .filter_map(|one| one.provider_id)
         .take(NAMED)
         .collect();
     let which = if ids.is_empty() {
-        first.id.clone()
+        first.id.to_owned()
     } else {
         ids.join(", ")
     };
@@ -89,8 +95,13 @@ fn unknown_costs(records: &[&Damaged]) -> Option<Refusal> {
         Cause::RecordDamaged,
         message,
         format!(
-            "Look for {which} in the provider's own bill. The caps cannot say what is left until the month \
-             it ended in is over"
+            "Look for {which} in the provider's own bill, and write down what it did cost: anyrig cost{} \
+             <dollars>. Until then the caps cannot say what is left, for as long as its time counts",
+            if records.len() == 1 {
+                format!(" {}", first.id)
+            } else {
+                " <ID>".to_owned()
+            }
         ),
     ))
 }

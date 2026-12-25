@@ -9,7 +9,12 @@ pub(crate) mod programs;
 pub(crate) mod sign_in;
 mod through;
 
-use std::{env, path::PathBuf, time::Duration};
+use std::{
+    env,
+    path::PathBuf,
+    sync::{MutexGuard, PoisonError},
+    time::Duration,
+};
 
 use anyrig_base::clock::Clock;
 use anyrig_http::Client;
@@ -35,13 +40,28 @@ struct Token {
     since: Timestamp,
     /// Google's own ID of the account, once it was asked for. It never changes, unlike a mail address.
     owner: Option<String>,
+    /// Google has said that it came through the person's own client and has every right.
+    is_certain: bool,
+}
+
+/// What a login is wanted for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// Whatever can wait until Google has said through which client the login came.
+    Work,
+    /// An end, and the looks that one needs.
+    End,
 }
 
 pub(crate) struct Login {
     pub(crate) profile: String,
     pub(crate) client_file: Option<PathBuf>,
     pub(crate) programs: Programs,
-    token: Mutex<Option<Token>>,
+    token: std::sync::Mutex<Option<Token>>,
+    /// Held while somebody asks for a new token, so that several at once ask only once. An end has its own, because
+    /// it never waits for somebody who waits for more than it needs.
+    asks_for_work: Mutex<()>,
+    asks_for_an_end: Mutex<()>,
     pub(crate) project: OnceCell<String>,
     /// The person's home folder, once it was looked up.
     pub(crate) home: Option<PathBuf>,
@@ -53,7 +73,9 @@ impl Login {
             profile,
             client_file,
             programs,
-            token: Mutex::new(None),
+            token: std::sync::Mutex::new(None),
+            asks_for_work: Mutex::new(()),
+            asks_for_an_end: Mutex::new(()),
             project: OnceCell::new(),
             home: env::home_dir().filter(|home| home.is_absolute()),
         }
@@ -97,21 +119,32 @@ impl Login {
         &self,
         client: &Client,
         clock: &dyn Clock,
+        purpose: Purpose,
         old: Option<&str>,
     ) -> Result<String, Failure> {
-        let mut kept = self.token.lock().await;
-        let now = clock.now();
-        let is_good = |token: &&Token| {
-            now.duration_since(token.since).abs() < FRESH && old != Some(token.text.as_str())
-        };
-        if let Some(token) = kept.as_ref().filter(is_good) {
-            return Ok(token.text.clone());
+        if let Some(text) = self.good(clock.now(), purpose, old) {
+            return Ok(text);
         }
-        // Whatever was known belongs to the old token. Somebody may have signed in as another person.
-        *kept = None;
+        let _asks = match purpose {
+            Purpose::Work => self.asks_for_work.lock().await,
+            Purpose::End => self.asks_for_an_end.lock().await,
+        };
+        let now = clock.now();
+        if let Some(text) = self.good(now, purpose, old) {
+            return Ok(text);
+        }
         let (own, text) = self.ask().await?;
-        self.came_through(&own, client, clock, &text).await?;
-        *kept = Some(Token {
+        let looked = self
+            .came_through(&own, client, clock, &text, purpose)
+            .await
+            .inspect_err(|why| {
+                // After a clear no nothing from before counts. Somebody may have signed in as another person.
+                if why.kind != FailureKind::Unreachable {
+                    *self.kept() = None;
+                }
+            });
+        *self.kept() = Some(Token {
+            is_certain: looked?,
             text: text.clone(),
             since: now,
             owner: None,
@@ -119,16 +152,28 @@ impl Login {
         Ok(text)
     }
 
+    fn kept(&self) -> MutexGuard<'_, Option<Token>> {
+        self.token.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The token that is there already, when it is good for this.
+    fn good(&self, now: Timestamp, purpose: Purpose, old: Option<&str>) -> Option<String> {
+        let kept = self.kept();
+        let token = kept.as_ref()?;
+        let is_good = now.duration_since(token.since).abs() < FRESH
+            && old != Some(token.text.as_str())
+            && (token.is_certain || purpose == Purpose::End);
+        is_good.then(|| token.text.clone())
+    }
+
     /// Whose token this is, when somebody has asked that for it already.
-    pub(crate) async fn owner(&self) -> Option<String> {
-        let kept = self.token.lock().await;
-        kept.as_ref().and_then(|token| token.owner.clone())
+    pub(crate) fn owner(&self) -> Option<String> {
+        self.kept().as_ref().and_then(|token| token.owner.clone())
     }
 
     /// Keeps whose token it is, as long as it is still that token.
-    pub(crate) async fn belongs_to(&self, text: &str, owner: String) {
-        let mut kept = self.token.lock().await;
-        if let Some(token) = kept.as_mut().filter(|token| token.text == text) {
+    pub(crate) fn belongs_to(&self, text: &str, owner: String) {
+        if let Some(token) = self.kept().as_mut().filter(|token| token.text == text) {
             token.owner = Some(owner);
         }
     }

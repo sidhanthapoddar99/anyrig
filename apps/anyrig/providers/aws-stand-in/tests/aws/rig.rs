@@ -6,7 +6,7 @@ use anyrig_aws::Aws;
 use anyrig_aws_stand_in::{StandIn, aws};
 use anyrig_base::{clock::Clock, random};
 use anyrig_fake::{Fake, REGION, TYPE};
-use anyrig_provider_contract::{Keys, Machine, Order, Provider};
+use anyrig_provider_contract::{Keys, Label, Machine, Order, Provider};
 use anyrig_types::server::Capacity;
 use jiff::SignedDuration;
 
@@ -65,6 +65,16 @@ impl Rig {
 
     pub(crate) async fn start(&self) -> Machine {
         self.aws.start(&self.order()).await.expect("started")
+    }
+
+    /// For something that is kept without a server.
+    pub(crate) fn label(&self) -> Label {
+        Label {
+            tag: random::record_id(self.fake.now()).expect("an ID"),
+            name: "tools & caches".to_owned(),
+            project: None,
+            until: None,
+        }
     }
 
     /// How often AWS was asked for this.

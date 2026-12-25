@@ -1,9 +1,11 @@
-//! Through which OAuth client a login came, and that nothing goes to Colab before Google has said it.
+//! Through which OAuth client a login came, and that nothing goes to Colab before Google has said it. Only an end does
+//! not wait for that.
 
 use std::fs;
 
 use anyrig_google_colab_stand_in::{CLIENT_SECRET, Fault};
-use anyrig_provider_contract::{Failure, FailureKind};
+use anyrig_provider_contract::{Failure, FailureKind, link::Part};
+use anyrig_types::money::Usd;
 use jiff::SignedDuration;
 
 use crate::rig::Rig;
@@ -70,6 +72,106 @@ async fn a_login_through_another_client_never_reaches_colab() {
     assert_nothing_went_to_colab(&rig);
 }
 
+/// A session is then no work of this login, so a person has to end it, and is told both ways.
+#[tokio::test]
+async fn an_end_through_another_client_is_refused_with_the_way_out() {
+    let rig = Rig::new();
+    let machine = rig.start("t4").await;
+    rig.stand_in.forget_logins();
+    rig.stand_in.signs_in_through(ANOTHER);
+    let since = rig.hands.now_is();
+    // Before that "there is none" is no answer, and nobody is asked.
+    rig.hands.move_by(SignedDuration::from_mins(6));
+    let (id, colab) = (&machine.id, rig.again());
+    let before = rig.stand_in.asked().len();
+    for why in [
+        colab.account_id().await.expect_err("the account"),
+        colab.look(id).await.expect_err("a look"),
+        colab.end(id, &[]).await.expect_err("an end"),
+        colab.is_gone(id, &[], since).await.expect_err("a look"),
+    ] {
+        assert_eq!(why.kind, FailureKind::NoLogin, "{why}");
+        let fix = why.fix.expect("a fix");
+        assert!(fix.contains("--client-id-file="), "{fix}");
+        let page = "end the session yourself, on https://colab.research.google.com";
+        assert!(fix.contains(page), "{fix}");
+    }
+    let asked = rig.stand_in.asked();
+    let is_harmless = |one: &String| one == "gcloud" || one == "tokeninfo";
+    assert!(asked[before..].iter().all(is_harmless), "{asked:?}");
+    assert_eq!(
+        rig.stand_in.sessions(),
+        std::slice::from_ref(id),
+        "it runs on"
+    );
+}
+
+/// What runs uses units until it ends, so an end and the looks that it needs go on when Google does not say
+/// through which client the login came. All other work waits for that.
+#[tokio::test]
+async fn an_end_does_not_depend_on_the_answer_about_the_client() {
+    let not_known = Fault::Refuse {
+        status: 400,
+        word: "",
+        reason: None,
+        message: "Invalid Value",
+    };
+    for fault in [
+        Fault::Lost,
+        Fault::Silent,
+        Fault::Garbage("<html>"),
+        Fault::Garbage("{}"),
+        not_known,
+    ] {
+        let rig = Rig::new();
+        let order = rig.order("t4");
+        let id = rig.colab.start(&order).await.expect("started").id;
+        let later = rig.hands.now_is() + SignedDuration::from_hours(3);
+        rig.hands.move_by(SignedDuration::from_mins(6));
+        for _ in 0..40 {
+            rig.stand_in.fail("tokeninfo", fault.clone());
+        }
+        let before = rig.stand_in.count("tokeninfo");
+        let colab = rig.again();
+        let said = colab.account_id().await;
+        assert_eq!(said, rig.colab.account_id().await, "{fault:?}");
+        let there = colab.look(&id).await.expect("a look");
+        assert!(there.is_some(), "{fault:?}");
+        let found = colab.find(&order.tag, "colab").await.expect("a look");
+        assert_eq!(found.len(), 1, "{fault:?}");
+        assert_eq!(rig.stand_in.count("tokeninfo"), before + 1, "{fault:?}");
+
+        // A silent one is asked four times by each of these, so there they stand for the others.
+        if fault != Fault::Silent {
+            let link = colab.link(&id).await.expect("known").expect("a link");
+            let mut refused = vec![
+                colab
+                    .lasts_until(&id, later, Usd::ZERO)
+                    .await
+                    .expect_err("a later end"),
+                link.code("pass", &mut |_| {}).await.expect_err("a run"),
+                link.put("/content/x", Part::Whole, b"x")
+                    .await
+                    .expect_err("a push"),
+                link.read("/content/x", 0..1).await.expect_err("a pull"),
+            ];
+            refused.push(colab.start(&rig.order("cpu")).await.expect_err("a start"));
+            for why in refused {
+                assert!(why.message.contains("login"), "{fault:?}: {why}");
+                assert!(!why.may_have_happened(), "{fault:?}: {why}");
+            }
+        }
+
+        let since = rig.hands.now_is();
+        colab.end(&id, &[]).await.expect("ended");
+        rig.hands.move_by(SignedDuration::from_mins(6));
+        let is_gone = colab.is_gone(&id, &[], since).await;
+        assert_eq!(is_gone, Ok(true), "{fault:?}");
+        assert!(rig.stand_in.sessions().is_empty(), "{fault:?}");
+        assert_eq!(rig.stand_in.count("runtimes.create"), 1, "{fault:?}");
+    }
+}
+
 /// Somebody signs in anew while anyrig runs. The token from before is good until it is old.
 #[tokio::test]
 async fn a_new_token_of_another_client_is_noticed() {
@@ -116,7 +218,7 @@ async fn without_an_answer_nothing_goes_to_colab() {
     ] {
         let rig = Rig::new();
         rig.stand_in.fail("tokeninfo", fault.clone());
-        rig.colab.account_id().await.expect("the second one came");
+        rig.colab.offers("colab").await.expect("the second came");
         let rig = Rig::new();
         for _ in 0..4 {
             rig.stand_in.fail("tokeninfo", fault.clone());
@@ -140,7 +242,7 @@ async fn a_token_that_google_does_not_know_is_not_used() {
         message: "Invalid Value",
     };
     rig.stand_in.fail("tokeninfo", no);
-    let why = rig.colab.account_id().await.expect_err("refused");
+    let why = rig.colab.offers("colab").await.expect_err("refused");
     assert_eq!(why.kind, FailureKind::LoginExpired);
     assert_nothing_went_to_colab(&rig);
 }

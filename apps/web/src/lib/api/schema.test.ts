@@ -8,6 +8,7 @@ import extendQuoteSchema from "../../../../anyrig/schemas/extend-quote.json";
 import liveSchema from "../../../../anyrig/schemas/live.json";
 import offersSchema from "../../../../anyrig/schemas/offers.json";
 import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
+import samplesSchema from "../../../../anyrig/schemas/samples.json";
 import snapshotSchema from "../../../../anyrig/schemas/snapshot.json";
 import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
 import typesSchema from "../../../../anyrig/schemas/types.json";
@@ -15,7 +16,8 @@ import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
 import { checked, held, holding, listing, offered, specs } from "./looks";
 import { menu } from "./menu";
-import { project, snapshot } from "./snapshot";
+import { figures, gap, sample, sampled, summary } from "./samples";
+import { project, snapshot, together } from "./snapshot";
 
 const $defs = snapshotSchema.$defs as object as Record<string, { properties?: object }>;
 const { shape } = snapshot;
@@ -23,7 +25,11 @@ const { shape } = snapshot;
 test.each([
   ["Snapshot", shape],
   ["Computer", shape.computer.shape],
+  ["ServiceView", shape.service.shape],
+  ["WorkView", shape.service.shape.work.element.shape],
   ["ServerView", shape.servers.element.shape],
+  ["Group", together.shape],
+  ["GroupView", shape.groups.element.shape],
   ["RunView", shape.runs.element.shape],
   ["CopyView", shape.copies.element.shape],
   ["Spending", shape.spending.shape],
@@ -69,6 +75,12 @@ test.each([
   ["Held", everythingSchema, held.shape],
   ["EndQuote", endQuoteSchema, endQuote.shape],
   ["EndRow", endQuoteSchema, endRow.shape],
+  ["RunSamples", samplesSchema, sampled.shape],
+  ["SampleView", samplesSchema, sample.shape],
+  ["Gap", samplesSchema, gap.shape],
+  ["Summary", samplesSchema, summary.shape],
+  ["Amount", samplesSchema, figures.shape],
+  ["Percent", samplesSchema, figures.shape],
 ])("reads every value of %s", (name, schema, read) => {
   expect(values(schema, name)).not.toEqual([]);
   expect(Object.keys(read).toSorted()).toEqual(values(schema, name));

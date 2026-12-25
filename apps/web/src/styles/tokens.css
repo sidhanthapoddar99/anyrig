@@ -47,6 +47,8 @@
   --chart-lift: #1b64be;
   --chart-track: #d5e6fa;
   --chart-grid: #e2e2e2;
+  /* Over a time that nobody saw. */
+  --chart-unseen: repeating-linear-gradient(135deg, var(--fg-3) 0 1px, transparent 1px 6px);
 
   /* ─────────── Sizes ─────────── */
   --radius: 0.5rem;

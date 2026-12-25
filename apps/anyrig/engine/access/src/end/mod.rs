@@ -2,9 +2,11 @@
 //! before ssh answers, and from then on it is read and moved over ssh. The server's half is `end.sh`. A
 //! machine without ssh has a small program of its own for this, see `link/end.rs`.
 //!
-//! Only what systemd itself says about the timer counts as a proof, and never what was sent there.
+//! Only what systemd itself says about the timer counts as a proof, and never what was sent there. A container
+//! has no systemd, and what holds there stands in `container.rs`.
 
 mod boot;
+mod container;
 mod look;
 
 use anyrig_base::clock::Clock;
@@ -12,6 +14,7 @@ use anyrig_types::cause::{Cause, Refusal};
 use jiff::Timestamp;
 
 pub use boot::boot;
+pub use container::container_boot;
 use look::Look;
 
 use crate::{Access, Way};

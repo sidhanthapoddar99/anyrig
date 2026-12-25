@@ -106,7 +106,7 @@ impl Extended {
             old_end: longer.old_end,
             new_end: proved.unwrap_or(server.reserved_end),
             price_per_hour: server.price_per_hour,
-            price: units::price(server.price_per_hour, server.own_price.as_ref()),
+            price: units::price(server.price_per_hour, server.own_price.as_deref()),
             adds: longer.adds,
             most_it_can_cost: longer.most,
             caps: longer.rooms.into_iter().map(CapLeft::from).collect(),

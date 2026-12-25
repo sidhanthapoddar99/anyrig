@@ -362,6 +362,37 @@
         "pull"
       ]
     },
+    "Group": {
+      "description": "The servers that one request started together, and the place of this one among them.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. There may be fewer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The ID of its first server, so that two groups with one name are never taken for one.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "description": "From 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "number",
+        "asked"
+      ]
+    },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
@@ -552,6 +583,10 @@
         "id": {
           "$ref": "#/$defs/RecordId"
         },
+        "is_sampled": {
+          "description": "Whether there are samples of what its server did meanwhile.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -592,7 +627,8 @@
         "server",
         "name",
         "command",
-        "started_at"
+        "started_at",
+        "is_sampled"
       ]
     },
     "ServerState": {
@@ -671,6 +707,17 @@
             "null"
           ]
         },
+        "group": {
+          "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Group"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "has_ssh": {
           "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
           "type": "boolean"
@@ -680,6 +727,10 @@
         },
         "is_end_unknown": {
           "description": "It was found gone, and nobody here ended it or saw it go. `gone_at` is then the latest that it can have been, and\nbefore its end it means that something else ended it.",
+          "type": "boolean"
+        },
+        "is_of_a_job": {
+          "description": "Whether a job started it, and ends it once its work is done.",
           "type": "boolean"
         },
         "labels": {
@@ -704,6 +755,13 @@
         },
         "name": {
           "type": "string"
+        },
+        "not_running_since": {
+          "description": "Since when its provider does not show that it runs, although it can end itself only while it does. Its disk\nmay bill on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "open": {
           "description": "True until the provider says that it is gone. It may still bill.",
@@ -807,7 +865,8 @@
         "is_end_unknown",
         "has_ssh",
         "requester",
-        "mine"
+        "mine",
+        "is_of_a_job"
       ]
     },
     "Usd": {

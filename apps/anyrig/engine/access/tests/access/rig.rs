@@ -181,8 +181,20 @@ impl Rig {
         let wanted = Wanted {
             command: &command,
             folder: folder.map(str::as_ref),
+            samples: false,
         };
         self.host().run(&wanted, ends, asked).await
+    }
+
+    /// The same, with samples of the server.
+    pub(crate) async fn run_sampled(&self, words: &[&str], asked: &Asked) -> Result<Ran, Refusal> {
+        let command: Vec<OsString> = words.iter().map(OsString::from).collect();
+        let wanted = Wanted {
+            command: &command,
+            folder: None,
+            samples: true,
+        };
+        self.host().run(&wanted, Ends::default(), asked).await
     }
 
     /// Runs it, and gives its code with what it printed.
@@ -273,13 +285,17 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             capacity: Capacity::OnDemand,
             price_per_hour: PRICE,
             own_price: None,
+            after_end_per_hour: None,
             reserved_end: end,
             proved_end: Some(end),
             started_at: machine.started_at,
             gone_at: None,
             is_end_unknown: false,
             is_linked: crate::IS_LINKED,
+            not_running_since: None,
             request: None,
+            group: None,
+            job: None,
         }),
     };
     (record, login)

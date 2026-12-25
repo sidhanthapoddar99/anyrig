@@ -119,18 +119,6 @@ impl Use {
         ALL.iter().find(|one| one.name == name)
     }
 
-    /// The higher use of the machine that was asked for and the one that came. One that nobody can name is taken for
-    /// the dearest of all.
-    pub(crate) fn higher(asked: &Self, came: Option<&str>) -> u64 {
-        let came = came
-            .and_then(Self::named)
-            .map(|one| one.thousandths_per_hour);
-        let dearest = ALL.iter().map(|one| one.thousandths_per_hour).max();
-        asked
-            .thousandths_per_hour
-            .max(came.or(dearest).unwrap_or(u64::MAX))
-    }
-
     pub(crate) fn units_per_hour(&self) -> Amount {
         units(self.thousandths_per_hour)
     }

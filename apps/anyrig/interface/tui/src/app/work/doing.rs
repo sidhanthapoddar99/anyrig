@@ -12,7 +12,10 @@ use super::{
     boxes::{Ending, Longer, Stage, Sure},
     row_of,
 };
-use crate::app::{App, edit::Dialog, keys::Act, msg::Effect};
+use crate::{
+    app::{App, edit::Dialog, keys::Act, msg::Effect},
+    pages::groups,
+};
 
 /// The page of the form.
 const FORM: (&str, &str) = ("servers", "start");
@@ -65,7 +68,8 @@ impl App {
         self.server().is_some() && self.level().is_some_and(|level| level.item.is_none())
     }
 
-    /// The servers that were picked, or else the one that is selected. An opened one is meant alone.
+    /// The servers that were picked, or else the one that is selected, or those of the group that is. An opened one
+    /// is meant alone.
     pub(super) fn wanted_ends(&self) -> Vec<RecordId> {
         let is_list = self.level().is_some_and(|level| level.item.is_none());
         let is_shown = self
@@ -77,10 +81,23 @@ impl App {
             let ids = self.desk.picked.iter();
             return ids.filter_map(|id| id.parse().ok()).collect();
         }
+        if let Some(group) = self.group() {
+            return group;
+        }
         self.server()
             .map(|server| server.id.clone())
             .into_iter()
             .collect()
+    }
+
+    /// The servers of the group that is selected or opened, as far as this computer can end them.
+    fn group(&self) -> Option<Vec<RecordId>> {
+        let snapshot = self.snapshot.as_ref()?;
+        let group = groups::find(self.row()?, snapshot)?;
+        let can_end =
+            |server: &&ServerView| server.open && server.mine && group.servers.contains(&server.id);
+        let its = snapshot.servers.iter().filter(can_end);
+        Some(its.map(|server| server.id.clone()).collect())
     }
 
     pub(super) fn job(&self) -> Option<&Job> {

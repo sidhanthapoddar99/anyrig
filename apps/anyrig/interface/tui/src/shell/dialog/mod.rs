@@ -58,7 +58,7 @@ fn place(app: &App) -> Option<(Sheet, Option<List>, Rect)> {
             let (items, list) = work::choose(choose, theme);
             (choose.field.title().to_owned(), items, Some(list))
         }
-        Dialog::Sure(sure) => ("Start this server?".to_owned(), work::sure(sure), None),
+        Dialog::Sure(sure) => (sure.quote.asks.clone(), work::sure(sure), None),
         Dialog::Longer(longer) => {
             let title = format!("Let {} run longer", longer.name);
             (title, work::longer(longer, app.limits(), theme), None)

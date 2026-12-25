@@ -48,8 +48,26 @@ impl Lifecycle<'_> {
                 span(longest),
                 span(time)
             ),
-            "Ask for a shorter time, and start another server for the rest of the work",
+            format!(
+                "Ask for {} at most, and start another server for the rest of the work",
+                span(longest)
+            ),
         ))
+    }
+
+    /// Refuses more servers at a time than the provider lets one account have, whatever runs already. It comes before a
+    /// person agrees to anything, and a group is not made smaller, because nobody asked for one server.
+    pub(crate) fn has_room_for(&self, servers: u32) -> Result<(), Refusal> {
+        match self.provider.limits().at_once {
+            Some(most) if servers > most => Err(self.full(
+                &format!(
+                    "{} at once, and this asks for {servers}",
+                    count(whole(most), "server")
+                ),
+                &format!("Ask for {most} at most. One server can take many commands: anyrig exec"),
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Refuses a start that the provider's limits have no room for. It runs in the change of the database that sets

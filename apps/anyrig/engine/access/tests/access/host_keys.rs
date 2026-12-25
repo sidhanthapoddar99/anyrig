@@ -62,7 +62,7 @@ async fn a_server_that_makes_no_new_key_is_refused() {
     let before = fs::read(&known).expect("read");
     for text in [
         "#!/bin/sh\necho no >&2\nexit 1\n",
-        "#!/bin/sh\necho '* ssh-ed25519 AAAA' >\"$8.pub\"\n",
+        "#!/bin/sh\necho '* ssh-ed25519 AAAA' >\"$9.pub\"\n",
     ] {
         replace(&rig, "ssh-keygen", text);
         let refusal = rig.access().renew_host_key().await.expect_err("refused");

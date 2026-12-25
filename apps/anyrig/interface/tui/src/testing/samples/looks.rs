@@ -12,7 +12,67 @@ use anyrig_types::{
     words::price,
 };
 
+use anyrig_inventory::samples::{Amount, Gap, Percent, RunSamples, SampleView, Summary};
+use jiff::SignedDuration;
+
 use super::{at, record, usd};
+
+/// The samples of the run that broke off: two minutes with a gap in the middle, on a server with a GPU or without.
+pub(crate) fn samples(has_gpu: bool) -> RunSamples {
+    let from = at(-3090);
+    let after = |second: u32| from + SignedDuration::from_secs(second.into());
+    let sample = |second: u32| {
+        // It climbs, and falls back to nothing at each full half minute.
+        let share = f64::from(second % 30) * 3.0;
+        let amount = u64::from(second % 30) * 400_000_000;
+        SampleView {
+            at: after(second),
+            second,
+            seen_seconds: 1,
+            cpu_percent: share,
+            memory_bytes: 2_000_000_000 + amount,
+            disk_read_bytes_per_second: 0,
+            disk_written_bytes_per_second: amount / 100,
+            received_bytes_per_second: amount / 9,
+            sent_bytes_per_second: 1200,
+            gpu_percent: has_gpu.then_some(100.0 - share),
+            gpu_memory_bytes: has_gpu.then_some(7_000_000_000),
+        }
+    };
+    let share = |average, highest| Percent { average, highest };
+    let amount = |average, highest| Amount { average, highest };
+    RunSamples {
+        run: record(104),
+        server: record(8),
+        server_name: Some("ci-linux".to_owned()),
+        command: vec!["fastgate".to_owned(), "gate".to_owned()],
+        started_at: from,
+        ended_at: Some(at(-2925)),
+        from,
+        step_seconds: 1,
+        cores: Some(8),
+        memory_total_bytes: 32_000_000_000,
+        gpus: has_gpu.then_some(1),
+        gpu_memory_total_bytes: has_gpu.then_some(24_000_000_000),
+        summary: Some(Summary {
+            cpu_percent: share(43.5, 87.0),
+            memory_bytes: amount(7_800_000_000, 13_600_000_000),
+            disk_read_bytes_per_second: amount(0, 0),
+            disk_written_bytes_per_second: amount(58_000_000, 116_000_000),
+            received_bytes_per_second: amount(644_000_000, 1_288_888_888),
+            sent_bytes_per_second: amount(1200, 1200),
+            gpu_percent: has_gpu.then(|| share(56.5, 100.0)),
+            gpu_memory_bytes: has_gpu.then(|| amount(7_000_000_000, 7_000_000_000)),
+        }),
+        samples: (1..=50).chain(71..=120).map(sample).collect(),
+        gaps: vec![Gap {
+            from: after(50),
+            to: after(70),
+            after_second: 50,
+            seconds: 20,
+        }],
+    }
+}
 
 fn offered(name: &str, hour: &str, specs: Specs) -> Offered {
     let price_per_hour = usd(hour);
@@ -74,6 +134,7 @@ pub(crate) fn types() -> Listing {
                 types: 812,
                 as_of: Some(at(-190)),
                 age: Some("3h 10m".to_owned()),
+                old: None,
                 problem: None,
             },
             Asked {
@@ -83,6 +144,7 @@ pub(crate) fn types() -> Listing {
                 types: 0,
                 as_of: None,
                 age: None,
+                old: None,
                 problem: Some(expired()),
             },
         ],
@@ -144,6 +206,7 @@ pub(crate) fn everything() -> Vec<Holding> {
         provider: "aws".to_owned(),
         regions: vec!["us-east-1".to_owned()],
         unseen: Vec::new(),
+        old: None,
         things: vec![
             held("i-0sample01", Some("loom-bench"), Whose::Ours, Kind::Server),
             held(

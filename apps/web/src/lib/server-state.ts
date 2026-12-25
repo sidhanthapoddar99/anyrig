@@ -62,12 +62,19 @@ export function serverSays(server: Server, now: number): ServerSays {
           means: `${had} The provider has not said that it is gone, so it may still cost money.`,
         };
       }
-      return server.state === "proved"
-        ? { label: "Running", tone: "good", means: null }
-        : {
-            label: "End not proved",
-            tone: "warn",
-            means: "It has not proved yet that it can end by itself. If it cannot, anyrig ends it.",
-          };
+      if (server.state === "pending") {
+        return {
+          label: "End not proved",
+          tone: "warn",
+          means: "It has not proved yet that it can end by itself. If it cannot, anyrig ends it.",
+        };
+      }
+      return server.not_running_since
+        ? {
+            label: "Not running",
+            tone: "bad",
+            means: "Its provider does not show that it runs, and it can end itself only while it does. Its disk may cost money.",
+          }
+        : { label: "Running", tone: "good", means: null };
   }
 }

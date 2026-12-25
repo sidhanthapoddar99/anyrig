@@ -63,7 +63,7 @@ pub(crate) fn open(
     let title = (providers.title)(provider).to_owned();
     let provider = match account {
         Some(account) => providers.of(account, home)?,
-        None => (providers.open)(provider, USUAL, None, home.root())?,
+        None => (providers.open)(provider, USUAL, None, home)?,
     };
     Ok((title, provider))
 }

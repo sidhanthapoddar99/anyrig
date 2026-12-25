@@ -66,6 +66,13 @@
             "null"
           ]
         },
+        "old": {
+          "description": "Why it is an old one, when the provider was asked and gave no new one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "problem": {
           "anyOf": [
             {

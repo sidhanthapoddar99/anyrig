@@ -4,7 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{money::Usd, units::OwnPrice};
+use crate::{id::RecordId, money::Usd, units::OwnPrice};
 
 /// How long a server may take for a step, such as shutting down after its end. Every step gives up sooner,
 /// so a server that takes longer has nobody at work on it.
@@ -58,6 +58,24 @@ pub struct RequestKey {
     pub time: SignedDuration,
 }
 
+/// The servers that one request started together, and the place of this one among them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Group {
+    /// The ID of its first server, so that two groups with one name are never taken for one.
+    pub id: RecordId,
+    pub name: String,
+    /// From 1.
+    pub number: u32,
+    /// How many were asked for. There may be fewer.
+    pub asked: u32,
+}
+
+impl Group {
+    /// The label that every server of a group carries, with the group's name. Whoever gives a label of that name
+    /// keeps their own value.
+    pub const LABEL: &str = "group";
+}
+
 /// The server part of a record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Server {
@@ -74,7 +92,11 @@ pub struct Server {
     /// The same hour in the unit that the account really pays with. Nothing where that is dollars, or where the
     /// provider did not say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub own_price: Option<OwnPrice>,
+    pub own_price: Option<Box<OwnPrice>>,
+    /// What bills on in an hour after its own end, such as a disk, until anyrig deletes it. Nothing when nothing
+    /// does or when nobody knows it. Then the whole time counts at the full price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_end_per_hour: Option<Usd>,
     /// The latest end that money is reserved for.
     #[schemars(with = "String")]
     pub reserved_end: Timestamp,
@@ -93,6 +115,18 @@ pub struct Server {
     /// No ssh reaches it. anyrig works on it over its provider's own connection, and a program on it ends it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_linked: bool,
+    /// Since when its provider does not show that it runs, although it can end itself only while it does. Its disk
+    /// may bill on. Nothing for every other server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
+    pub not_running_since: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<RequestKey>,
+    /// Nothing for a server that was asked for alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Group>,
+    /// The job that ends this server once its work is done. The lock with this name is held while the job is
+    /// at work, so a free one says that its program died and that nobody ends the server any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<RecordId>,
 }

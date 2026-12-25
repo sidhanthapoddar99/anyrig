@@ -9,6 +9,7 @@ const snapshot = {
   servers: [],
   open_servers: 0,
   runs: [],
+  groups: [],
   copies: [],
   spending: {
     zone: "UTC",
@@ -28,6 +29,7 @@ const snapshot = {
   own_servers: [],
   settings: { file: "/config.toml", fields: [], in_force: [] },
   problems: [],
+  service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
 };
 const line = (version: string) => `${JSON.stringify({ schema: 1, ok: true, result: { version, snapshot, jobs: [] } })}\n`;
 const REFUSED = '{"schema":1,"ok":false,"error":{"cause":"home","message":"Others can change it","fix":"chmod 700"}}\n';

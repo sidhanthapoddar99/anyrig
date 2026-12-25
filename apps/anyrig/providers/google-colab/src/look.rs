@@ -44,12 +44,13 @@ impl Caller {
 
 /// Refuses an ID that anyrig did not choose. Such a session belongs to the browser or to another program.
 pub(crate) fn known(id: &str) -> Result<(), Failure> {
-    if record(id).is_some() {
-        return Ok(());
-    }
+    record(id).map(drop).ok_or_else(|| unknown(id))
+}
+
+pub(crate) fn unknown(id: &str) -> Failure {
     let why = format!("{id:?} is no session of Google Colab that anyrig started");
-    Err(Failure::new(FailureKind::Unsupported, why)
-        .with_fix("Look at it on https://colab.research.google.com"))
+    Failure::new(FailureKind::Unsupported, why)
+        .with_fix("Look at it on https://colab.research.google.com")
 }
 
 impl Colab {
@@ -84,7 +85,7 @@ impl Colab {
     }
 
     pub(crate) async fn look_for(&self, id: &str) -> Result<Option<Machine>, Failure> {
-        let found = self.caller.runtime(id).await?;
+        let found = self.ending.runtime(id).await?;
         found.map(|runtime| self.machine(&runtime)).transpose()
     }
 

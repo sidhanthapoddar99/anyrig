@@ -49,7 +49,7 @@ export function Start({ page }: PageProps) {
       <Jobs />
       <Confirm
         open={asked !== null}
-        title="Start this server?"
+        title={asked?.asks ?? ""}
         yes="Start it"
         onYes={() => {
           if (asked) begin(asked);
@@ -71,8 +71,8 @@ const Everything = ({ quote }: { quote: StartQuote }) => (
         <span className="text-fg-1 wrap-anywhere">{unbroken(value)}</span>
       </span>
     ))}
-    {quote.same_name && <span className="mt-2 block text-warn">{quote.same_name}</span>}
-    <span className="mt-2 block text-fg-1">It costs money from now until it ends.</span>
+    {quote.note && <span className="mt-2 block text-warn">{quote.note}</span>}
+    <span className="mt-2 block text-fg-1">This costs money from now until the end.</span>
   </>
 );
 

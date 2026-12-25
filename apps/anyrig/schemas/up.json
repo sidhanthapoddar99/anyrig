@@ -293,6 +293,37 @@
         }
       ]
     },
+    "Group": {
+      "description": "The servers that one request started together, and the place of this one among them.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. There may be fewer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The ID of its first server, so that two groups with one name are never taken for one.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "description": "From 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "number",
+        "asked"
+      ]
+    },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
@@ -360,6 +391,17 @@
         },
         "description": {
           "type": "string"
+        },
+        "group": {
+          "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Group"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "has_ssh": {
           "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
@@ -479,7 +521,7 @@
       ]
     },
     "Settled": {
-      "description": "A server that an earlier anyrig had left halfway, and what was done about it before the start.",
+      "description": "A server that did not stand as its record said, and what was done about it before anything else.",
       "type": "object",
       "properties": {
         "id": {
@@ -508,7 +550,7 @@
     "Settling": {
       "oneOf": [
         {
-          "description": "Its start or its end had stopped halfway. It was ended and is gone.",
+          "description": "Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone.",
           "type": "string",
           "const": "ended"
         },
@@ -523,12 +565,22 @@
           "const": "went-early"
         },
         {
-          "description": "It may still cost money. The next start tries again.",
+          "description": "Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is\nleft alone until that end, because files lie on it.",
+          "type": "string",
+          "const": "not-running"
+        },
+        {
+          "description": "It may still cost money. The background service and the next start try again.",
           "type": "string",
           "const": "unsettled"
         },
         {
-          "description": "It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.",
+          "description": "Its provider said nothing about it, so its record stays as it is.",
+          "type": "string",
+          "const": "no-answer"
+        },
+        {
+          "description": "It is gone and costs nothing. Its key could not be deleted here, and that is tried again.",
           "type": "string",
           "const": "key-left"
         }

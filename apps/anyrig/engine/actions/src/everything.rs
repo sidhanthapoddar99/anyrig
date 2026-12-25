@@ -19,8 +19,9 @@ use serde::Serialize;
 
 use crate::{
     Providers,
-    ask::{Ask, at_once},
+    ask::{Ask, at_once, within},
     run,
+    share::{Heard, Question, ask_once},
 };
 
 /// How long one region of an account may take. All of them are asked at the same time.
@@ -39,6 +40,8 @@ pub struct Holding {
     pub things: Vec<Held>,
     /// Why there may be more: what the first region without an answer said.
     pub problem: Option<Refusal>,
+    /// Why this is an old answer, and how old.
+    pub old: Option<String>,
 }
 
 impl Holding {
@@ -69,7 +72,7 @@ pub struct Held {
     pub state: String,
     #[schemars(with = "Option<String>")]
     pub started_at: Option<Timestamp>,
-    /// The end that its start planned, as its tag says. An extension does not change it.
+    /// The end that its start planned, as its tag says. An extension does not always change it.
     #[schemars(with = "Option<String>")]
     pub planned_end: Option<Timestamp>,
 }
@@ -264,9 +267,17 @@ pub fn list(
         regions.iter().map(move |region| {
             let whom = format!("{title} for account {name} in {region}");
             let (home, region, account) = (home.clone(), region.clone(), (*account).clone());
-            let ask: Ask<Vec<Seen>> = Box::new(move || {
-                let provider = providers.of(&account, &home)?;
-                run(async { Ok(provider.everything(&region).await?) })
+            let ask: Ask<Heard<Vec<Seen>>> = Box::new(move || {
+                let question = Question {
+                    list: "everything",
+                    provider: &account.provider,
+                    profile: &account.profile,
+                    region: &region,
+                };
+                ask_once(&home, question, || {
+                    let provider = providers.of(&account, &home)?;
+                    run(within(limit, provider.everything(&region)))
+                })
             });
             (whom, ask)
         })
@@ -281,11 +292,12 @@ pub fn list(
                 format!("Set accounts.{name}.region in config.toml"),
             )
         });
+        let (mut old, mut heard) = (None, Vec::new());
         for (region, answer) in asked.into_iter().zip(&mut answers) {
             match answer {
                 Ok(its) => {
-                    seen.extend(its.into_iter().map(|one| (region.clone(), one)));
-                    regions.push(region);
+                    regions.push(region.clone());
+                    heard.push((region, its));
                 }
                 Err(why) => {
                     problem.get_or_insert(why);
@@ -293,13 +305,29 @@ pub fn list(
                 }
             }
         }
-        let held = |(region, seen): (String, Seen)| {
+        // An old answer comes last, so what a new one says of the same thing counts.
+        heard.sort_by_key(|(_, its)| its.old.is_some());
+        for (region, its) in heard {
+            old = old.or(its.old);
+            for one in its.answer {
+                // A provider whose things have no region gives all of them for each one.
+                let is_same =
+                    |(_, known): &(String, Seen)| (known.thing, &known.id) == (one.thing, &one.id);
+                if !seen.iter().any(is_same) {
+                    seen.push((region.clone(), one));
+                }
+            }
+        }
+        let held = |(region_asked, seen): (String, Seen)| {
             let (whose, server) = known.whose(&account.provider, &seen);
             // Ours goes by the name that the person gave it. The provider only has its ID as a name.
             let is_server = whose == Whose::Ours && seen.thing == Thing::Server;
-            let ours = known.records.sound.iter();
-            let ours = ours.filter(|record| is_server && Some(&record.id) == server.as_ref());
-            let ours = ours.map(|record| record.name.clone()).next();
+            let mut ours = known.records.sound.iter();
+            let ours = ours.find(|record| is_server && Some(&record.id) == server.as_ref());
+            // The record knows where it was started, and the question may have been about another region.
+            let region = ours.and_then(Record::server);
+            let region = region.map_or(region_asked, |server| server.region.clone());
+            let ours = ours.map(|record| record.name.clone());
             // Anybody on the account can write a name or a tag.
             let word = |word: Option<String>| word.map(|word| plain(&word));
             Held {
@@ -334,6 +362,7 @@ pub fn list(
             unseen,
             things,
             problem,
+            old,
         }
     };
     Ok(accounts.into_iter().map(holding).collect())

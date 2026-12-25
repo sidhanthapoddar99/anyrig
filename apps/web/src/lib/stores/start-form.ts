@@ -21,6 +21,8 @@ const draft = z.object({
     server_type: text,
     region: text,
     capacity: z.enum(Object.keys(CAPACITIES) as (keyof typeof CAPACITIES)[]).catch("on-demand"),
+    count: text,
+    at_least: text,
     time: text,
     name: text,
     project: text,

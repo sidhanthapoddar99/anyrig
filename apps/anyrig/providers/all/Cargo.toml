@@ -36,6 +36,12 @@ anyrig-google-colab = { workspace = true, optional = true }
 anyrig-google-colab-stand-in = { workspace = true, optional = true }
 anyrig-own-servers = { workspace = true, optional = true }
 anyrig-fake = { workspace = true, optional = true }
+async-trait.workspace = true
+jiff.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

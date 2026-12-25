@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Commands › ci-linux
+│ 1     │ Commands   Copies   Background jobs ◇   Pipelines ◇
+│       │ ╭ Command ──────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ Result          ? not known                                       │
+│▌3     │ │ Command         fastgate gate                                     │
+│ 4     │ │ Server          ci-linux                                          │
+│       │ │ Started         Wed 23 Dec 2026, 10:35                            │
+│       │ │ Ended           Wed 23 Dec 2026, 13:20                            │
+│ 5     │ │ Took            2h 45m                                            │
+│ 6     │ │ Folder there    ~/ci-linux                                        │
+│       │ │ Project         loom                                              │
+│       │ │ Output          /home/me/.anyrig/runs/rec_01m3250v00d1m6gt38d1m6g │
+│ 7     │ │                 t38/stdout                                        │
+│ 8   ↑ │ │ Errors          /home/me/.anyrig/runs/rec_01m3250v00d1m6gt38d1m6g │
+│ 9     │ │                 t38/stderr                                        │
+│       │ │ Record          rec_01m3250v00d1m6gt38d1m6gt38                    │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 0     │ ╭ What its server did ──────────────────────────────────────────────╮
+│ H  ▲1 │ │ Samples         100 samples, one a second                         │
+│ ?     │ │ Nobody saw      20s, in 1 gap. The charts show ░ there            │
+╰───────╯  ↓ 49 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

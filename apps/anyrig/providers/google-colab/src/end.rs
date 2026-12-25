@@ -103,14 +103,14 @@ impl Caller {
 impl Colab {
     pub(crate) async fn end_session(&self, id: &str) -> Result<(), Failure> {
         known(id)?;
-        if !is_in(&self.caller.said.shown, id) {
+        if !is_in(&self.ending.said.shown, id) {
             // Only of a session that Google has shown does "there is none" prove the end. Whatever comes of this
             // question, the end is asked for, because a session that runs uses units.
-            let _ = self.caller.runtime(id).await;
+            let _ = self.ending.runtime(id).await;
         }
-        self.caller.delete(id).await?;
-        if is_in(&self.caller.said.shown, id) {
-            add(&self.caller.said.ended, id);
+        self.ending.delete(id).await?;
+        if is_in(&self.ending.said.shown, id) {
+            add(&self.ending.said.ended, id);
         }
         Ok(())
     }
@@ -121,7 +121,7 @@ impl Colab {
     pub(crate) async fn end_and_see(&self, id: &str) -> bool {
         let mut asked = 0;
         for _ in 0..LOOKS {
-            let is_ended = is_in(&self.caller.said.ended, id);
+            let is_ended = is_in(&self.ending.said.ended, id);
             if !is_ended && asked < ASKS {
                 asked += 1;
                 if let Err(failure) = self.end_session(id).await
@@ -133,14 +133,14 @@ impl Colab {
                     return false;
                 }
             }
-            if is_in(&self.caller.said.ended, id) {
-                match self.caller.anywhere(id).await {
+            if is_in(&self.ending.said.ended, id) {
+                match self.ending.anywhere(id).await {
                     Ok(None) => return true,
                     Err(refused) if refused.what == What::Block => return false,
                     _ => {}
                 }
             }
-            self.caller.clock.sleep(BETWEEN).await;
+            self.ending.clock.sleep(BETWEEN).await;
         }
         false
     }
@@ -149,8 +149,8 @@ impl Colab {
     /// the session and agreed to end it.
     pub(crate) async fn is_over(&self, id: &str, since: Timestamp) -> Result<bool, Failure> {
         known(id)?;
-        let has_note = self.caller.notes.start(id)?.is_some();
-        let may_come = if is_in(&self.caller.said.ended, id) {
+        let has_note = self.ending.notes.start(id)?.is_some();
+        let may_come = if is_in(&self.ending.said.ended, id) {
             false
         } else if has_note {
             self.may_come(id, since).await?
@@ -158,11 +158,11 @@ impl Colab {
             // Its start was finished, so its request is over.
             self.is_recent(since)
         };
-        if may_come || self.caller.anywhere(id).await?.is_some() {
+        if may_come || self.ending.anywhere(id).await?.is_some() {
             return Ok(false);
         }
         if has_note {
-            self.caller.notes.forget_start(id)?;
+            self.ending.notes.forget_start(id)?;
         }
         Ok(true)
     }

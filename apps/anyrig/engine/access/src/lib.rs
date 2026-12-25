@@ -23,6 +23,7 @@ mod keys;
 mod link;
 mod marks;
 mod run;
+mod samples;
 mod script;
 mod session;
 mod shell;
@@ -38,9 +39,10 @@ use jiff::SignedDuration;
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
-pub use end::boot;
+pub use end::{boot, container_boot};
 pub use host::{Host, Reach};
-pub use run::{Ends, Ran, Wanted};
+pub use run::{Ends, NotRun, Ran, Wanted};
+pub use samples::Sampling;
 pub use tools::check as check_tools;
 
 /// How long each step may take.

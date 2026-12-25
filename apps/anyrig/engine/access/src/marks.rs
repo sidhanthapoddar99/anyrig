@@ -5,7 +5,7 @@
 //! see the secret, so nothing that it prints can be taken for a mark.
 
 /// Longer than any mark is behind its secret.
-const LONGEST: usize = 32;
+const LONGEST: usize = 512;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Part {
@@ -116,12 +116,8 @@ mod tests {
 
     #[test]
     fn what_only_begins_like_a_mark_is_text() {
-        for all in [
-            &b"\0abc "[..],
-            b"\0abc this is longer than any mark could be\0",
-            b"abc at 7\0",
-            b"\0",
-        ] {
+        let long = [b"\0abc ", &[b'x'; LONGEST][..], b"\0"].concat();
+        for all in [&b"\0abc "[..], &long, b"abc at 7\0", b"\0"] {
             for size in 1..all.len() + 1 {
                 assert_eq!(read(all, size), (all.to_vec(), Vec::new()), "{size}");
             }

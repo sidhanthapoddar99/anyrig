@@ -1,25 +1,25 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Start a server  Which machine, at what price, until when?
-│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups ◇   Fleets ◇   Kept ready ◇     1 ›
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Fleets ◇   Kept ready ◇       1 ›
 │                      │ ╭ The server ────────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │▌Account           main, your default                                                       │
 │▌Servers         ●6 2 │ │ Type              you choose                                                               │
 │ Runs               3 │ │ Region            us-east-1, the only one in loom                                          │
 │ Storage            4 │ │ How it is paid    ‹ on demand ›                                                            │
-│                      │ │ Time              4 hours, your default                                                    │
-│ Money                │ │ Name              made up from the type                                                    │
-│ Spending           5 │ │ Project           loom, from the project file                                              │
-│ Catalog            6 │ │ Labels            team=red, from the project file                                          │
-│                      │ │ What for          none                                                                     │
-│ Connect              │ │ Most to pay       only your caps                                                           │
-│ Accounts           7 │ │                                                                                            │
-│ Nodes            ↑ 8 │ │ Project file    /home/sample/code/loom/anyrig.toml: only aws, only us-east-1, at most      │
-│ Integrations       9 │ │                 $5.00 in 24 hours, an end within 4 hours                                   │
-│                      │ │                                                                                            │
-│ anyrig               │ │ Start it                                                               choose a type first │
-│ Settings           0 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Health          ▲1 H │
-│ Help               ? │
+│                      │ │ How many          one                                                                      │
+│ Money                │ │ At least          all of them                                                              │
+│ Spending           5 │ │ Time              4 hours, your default                                                    │
+│ Catalog            6 │ │ Name              made up from the type                                                    │
+│                      │ │ Project           loom, from the project file                                              │
+│ Connect              │ │ Labels            team=red, from the project file                                          │
+│ Accounts           7 │ │ What for          none                                                                     │
+│ Nodes            ↑ 8 │ │ Most to pay       only your caps                                                           │
+│ Integrations       9 │ │                                                                                            │
+│                      │ │ Project file    /home/sample/code/loom/anyrig.toml: only aws, only us-east-1, at most      │
+│ anyrig               │ │                 $5.00 in 24 hours, an end within 4 hours                                   │
+│ Settings           0 │ │                                                                                            │
+│ Health          ▲1 H │ │ Start it                                                               choose a type first │
+│ Help               ? │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │                      │
 │                      │
 │                      │

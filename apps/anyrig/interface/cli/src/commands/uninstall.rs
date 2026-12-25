@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    commands::update,
+    commands::{service, update},
     output::{Answer, Output},
 };
 
@@ -38,6 +38,8 @@ pub(crate) fn run(purge: bool, output: Output) -> Result<(), Refusal> {
     };
     if let Some(home) = &home {
         nothing_runs(home)?;
+        // It would write into a home that is deleted, and go on without a program.
+        service::stop(home, output)?;
     }
     let program = anyrig_update::remove(&update::program()?).map_err(update::refusal)?;
     let kept = match home {

@@ -43,6 +43,7 @@ pub(crate) fn start() -> Quote {
         most: usd("0.72"),
         project: None,
         end: None,
+        asks: "Start this server?".to_owned(),
         note: None,
     }
 }
@@ -62,6 +63,7 @@ pub(crate) fn longer() -> Quote {
         most: usd("8.22"),
         project: None,
         end: Some(now()),
+        asks: String::new(),
         note: None,
     }
 }

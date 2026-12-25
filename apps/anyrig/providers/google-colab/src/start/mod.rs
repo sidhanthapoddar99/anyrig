@@ -9,7 +9,6 @@ pub(crate) mod notes;
 use anyrig_base::lock::Lock;
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::server::Capacity;
-use jiff::Timestamp;
 
 use crate::{
     Colab,
@@ -18,9 +17,8 @@ use crate::{
     start::card::Fit,
     start::guard::{is_all_listed, is_free, is_not_blocked, lives_until, may_ask},
     start::notes::Started,
-    units::offers::{Choice, card_of, choices, in_colab, name_of, not_offered, others},
-    units::used,
-    units::uses::{Use, units},
+    units::offers::{Choice, card_of, choices, in_colab, not_offered, others},
+    units::uses::Use,
 };
 
 /// What is certain before Google is asked for a session.
@@ -57,7 +55,7 @@ impl Colab {
             .create(&ready.id, &request, &ready.choice.spec, asked_at)
             .await
         {
-            Ok(runtime) => self.right_one(&ready, runtime, asked_at).await,
+            Ok(runtime) => self.right_one(&ready, runtime).await,
             // Its note stays, because the session can still show up.
             Err(refused) if refused.failure.may_have_happened() => Err(refused.failure),
             Err(refused) => {
@@ -137,12 +135,7 @@ impl Colab {
     }
 
     /// Hands over the session when it is what was asked for. Another machine has another price, so it is ended.
-    async fn right_one(
-        &self,
-        ready: &Ready,
-        runtime: Runtime,
-        asked_at: Timestamp,
-    ) -> Result<Machine, Failure> {
+    async fn right_one(&self, ready: &Ready, runtime: Runtime) -> Result<Machine, Failure> {
         let spec = match &runtime.spec {
             Some(spec) => Some(spec.clone()),
             // An answer about a start can say less than one about the session itself.
@@ -174,14 +167,8 @@ impl Colab {
             failure: Failure::new(FailureKind::NoCapacity, why),
             what: What::NotNow,
         };
-        let came = spec.as_ref().and_then(name_of);
-        let per_hour = Use::higher(ready.asked, came.as_deref());
-        let used = used(per_hour, asked_at, self.caller.clock.now());
-        Err(Failure {
-            // It ran for a while, and what it used is gone from the balance.
-            spent: units(used).in_dollars(),
-            ..self.said_no(ready, refused).await
-        })
+        // It ran for a while, and what it used is gone from the balance.
+        Err(self.said_no(ready, refused).await.after_it_ran())
     }
 
     /// The refusal of a start, once it is written down where it says something about the account.

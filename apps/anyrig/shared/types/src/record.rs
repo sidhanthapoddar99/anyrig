@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     id::{NodeId, RecordId},
     money::Usd,
+    sample::Sampled,
     server::{Account, LATE, Server, ServerState},
 };
 
@@ -48,6 +49,7 @@ pub enum Body {
     Run(Run),
     Copy(Copy),
     Reservation(Reservation),
+    Statement(Statement),
 }
 
 /// One command run on a server.
@@ -63,6 +65,9 @@ pub struct Run {
     pub ended_at: Option<Timestamp>,
     /// Its own code. Nothing while it runs, and nothing when nobody saw how it ended.
     pub exit_code: Option<i32>,
+    /// What the samples of its server are, when some were asked for and came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampled: Option<Sampled>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -112,6 +117,36 @@ pub struct Reservation {
     pub spent: Option<Usd>,
 }
 
+/// What a past server did cost, as a person read it at its provider, because anyrig's own record of that is
+/// lost or cannot be read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Statement {
+    /// The record whose cost this is. Its ID may be damaged too, so it is any text.
+    pub of: String,
+    /// The latest moment that the server can have cost something.
+    #[schemars(with = "String")]
+    pub until: Timestamp,
+    /// Everything that was said, oldest first.
+    pub said: Vec<Said>,
+}
+
+/// One amount that a person said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Said {
+    pub amount: Usd,
+    /// Who said it, by their name on the computer.
+    pub by: String,
+    #[schemars(with = "String")]
+    pub at: Timestamp,
+}
+
+impl Statement {
+    /// The highest one counts, so that no later one ever lowers a cost.
+    pub fn amount(&self) -> Option<Usd> {
+        self.said.iter().map(|one| one.amount).max()
+    }
+}
+
 impl Record {
     /// The word in the database's `kind` column.
     pub const fn kind(&self) -> &'static str {
@@ -120,6 +155,7 @@ impl Record {
             Body::Run(_) => "run",
             Body::Copy(_) => "copy",
             Body::Reservation(_) => "reservation",
+            Body::Statement(_) => "statement",
         }
     }
 
@@ -130,6 +166,7 @@ impl Record {
             Body::Run(run) => run.ended_at.is_none(),
             Body::Copy(copy) => copy.ended_at.is_none(),
             Body::Reservation(reservation) => reservation.spent.is_none(),
+            Body::Statement(_) => false,
         }
     }
 

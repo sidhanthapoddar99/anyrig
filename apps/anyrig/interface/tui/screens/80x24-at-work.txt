@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Running › Starting render-7
-│ 1     │ Running   Past   Start a server   On the accounts   Groups ◇      3 ›
+│ 1     │ Running   Past   Start a server   On the accounts   Groups        3 ›
 │       │ ╭ Starting render-7 ────────────────────────────────────────────────╮
 │▌2  ●6 │ │ ◐ at work                                                         │
 │ 3     │ │                                                                   │

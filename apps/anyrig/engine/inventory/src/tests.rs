@@ -10,9 +10,11 @@ use serde_json::json;
 use super::*;
 
 mod damaged;
+mod groups;
 mod limits;
 mod lost;
 mod problems;
+mod samples;
 
 /// Half past midnight on the 2nd in Kolkata, and still the 1st in UTC.
 const NOW: &str = "2026-12-01T19:00:00Z";
@@ -48,6 +50,11 @@ impl Rig {
                 tried: true,
             }],
             newer: |_| None,
+            // It runs when a test says so.
+            service: |home| ServiceView {
+                runs: home.service_state().exists(),
+                ..ServiceView::default()
+            },
         };
         let clock = Still(at(NOW));
         let zone = TimeZone::get("Asia/Kolkata").expect("a zone");
@@ -102,13 +109,17 @@ impl Rig {
                 capacity: Capacity::OnDemand,
                 price_per_hour: usd("2"),
                 own_price: None,
+                after_end_per_hour: None,
                 reserved_end: at(end),
                 proved_end: Some(at(end)),
                 started_at: Some(at(started)),
                 gone_at: gone.map(|(time, _)| at(time)),
                 is_end_unknown: false,
                 is_linked: false,
+                not_running_since: None,
                 request: None,
+                group: None,
+                job: None,
             }),
         );
         self.write(
@@ -137,13 +148,17 @@ impl Rig {
                 capacity: Capacity::OnDemand,
                 price_per_hour: usd("2"),
                 own_price: None,
+                after_end_per_hour: None,
                 reserved_end: at("2026-12-01T22:00:00Z"),
                 proved_end: None,
                 started_at: started.map(at),
                 gone_at: (state == ServerState::Gone).then(|| at(changed)),
                 is_end_unknown: false,
                 is_linked: false,
+                not_running_since: None,
                 request: None,
+                group: None,
+                job: None,
             }),
         );
         self.write(
@@ -314,6 +329,23 @@ fn what_ends_soonest_is_on_top_and_past_ones_follow() {
 }
 
 #[test]
+fn a_person_with_open_servers_hears_when_nobody_watches_them() {
+    let rig = Rig::new(CONFIG);
+    let note = || rig.read().service.note;
+    let from = "2026-12-01T18:00:00Z";
+    let past = "2026-12-01T19:00:00Z";
+    rig.server("past", from, past, Some((past, "2")));
+    assert_eq!(note(), None, "there is nothing to watch");
+    let id = rig.server("build", from, "2026-12-01T22:00:00Z", None);
+    let says = note().expect("a note");
+    assert!(says.contains("anyrig service start"), "{says}");
+    rig.damage(&id, "body = 'x'");
+    assert!(note().is_some(), "it is still open");
+    files::write_private(&rig.inventory.home().service_state(), b"{}").expect("written");
+    assert_eq!(note(), None);
+}
+
+#[test]
 fn a_run_names_its_server() {
     let rig = Rig::new("");
     let server = rig.server(
@@ -331,6 +363,7 @@ fn a_run_names_its_server() {
             ended_at: None,
             folder: None,
             exit_code: None,
+            sampled: None,
         }),
     );
     let runs = rig.read().runs;

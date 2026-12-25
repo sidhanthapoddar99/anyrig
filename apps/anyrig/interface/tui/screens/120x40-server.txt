@@ -1,25 +1,26 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Running › old-crawler
-│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups ◇   Fleets ◇   Kept ready ◇     1 ›
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Fleets ◇   Kept ready ◇       1 ›
 │                      │ ╭ State ─────────────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ ▲ past its end                                                                             │
 │▌Servers         ●6 2 │ │ Its end has passed, and the provider has not said that it is gone. It may still cost       │
 │ Runs               3 │ │ money.                                                                                     │
 │ Storage            4 │ │                                                                                            │
-│                      │ │ ▲ old-crawler is past its end, and nothing says that it is gone. It may still cost money   │
-│ Money                │ │ To fix it: Look for i-012b3c4d in the provider's own console, and end it there             │
-│ Spending           5 │ │                                                                                            │
-│ Catalog            6 │ │ Started         Fri 25 Dec 2026, 05:45                                                     │
-│                      │ │ Ends by itself  Fri 25 Dec 2026, 13:34                                                     │
-│ Connect              │ │ Time left       none, it passed 31m ago                                                    │
-│ Accounts           7 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Nodes            ↑ 8 │ ╭ Money ─────────────────────────────────────────────────────────────────────────────────────╮
-│ Integrations       9 │ │ Cost so far      $13.69                                                                    │
-│                      │ │ Final cost       not known yet, because the provider has not confirmed that it stopped     │
-│ anyrig               │ │ Price            $1.64224/h                                                                │
-│ Settings           0 │ │ Money set aside  $0.00, for the time until Fri 25 Dec 2026, 13:34                          │
-│ Health          ▲1 H │ │ Capacity         on demand                                                                 │
-│ Help               ? │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│                      │ │ ▲ old-crawler should have ended 8h 20m ago, and anyrig cannot confirm that it has stopped. │
+│ Money                │ │ It may still cost money                                                                    │
+│ Spending           5 │ │ To fix it: Look for i-012b3c4d in the provider's own console, and end it there             │
+│ Catalog            6 │ │                                                                                            │
+│                      │ │ Started         Fri 25 Dec 2026, 05:45                                                     │
+│ Connect              │ │ Ends by itself  Fri 25 Dec 2026, 13:34                                                     │
+│ Accounts           7 │ │ Time left       none, it passed 31m ago                                                    │
+│ Nodes            ↑ 8 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Integrations       9 │ ╭ Money ─────────────────────────────────────────────────────────────────────────────────────╮
+│                      │ │ Cost so far      $13.69                                                                    │
+│ anyrig               │ │ Final cost       not known yet, because the provider has not confirmed that it stopped     │
+│ Settings           0 │ │ Price            $1.64224/h                                                                │
+│ Health          ▲1 H │ │ Money set aside  $0.00, for the time until Fri 25 Dec 2026, 13:34                          │
+│ Help               ? │ │ Capacity         on demand                                                                 │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │                      │ ╭ Machine ───────────────────────────────────────────────────────────────────────────────────╮
 │                      │ │ Type            c7a.8xlarge                                                                │
 │                      │ │ Provider        aws                                                                        │
@@ -27,14 +28,13 @@
 │                      │ │ Account         main                                                                       │
 │                      │ │ Profile         sample-main                                                                │
 │                      │ │ Account ID      111122223333                                                               │
-│                      │ │ Provider's ID   i-012b3c4d                                                                 │
-│ 24 hours $18.10 left │ │ Project         atlas                                                                      │
-│ ━━━━━╸╍╍╍╍╍╍──────── │ │ Labels          purpose=sample                                                             │
-│            of $40.00 │ │ Asked for by    this computer                                                              │
-│ Month       ≥ $61.14 │ │ Record          rec_01m3250v00040g2081040g2081                                             │
-│ ━━━╸╍─────────────── │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│     spent of $400.00 │ ╭ Its commands ──────────────────────────────────────────────────────────────────────────────╮
-│ Now       $4.95032/h │ │ RESULT       COMMAND        TOOK      STARTED                                              │
-╰──────────────────────╯  ↓ 6 lines below
+│ 24 hours $18.10 left │ │ Provider's ID   i-012b3c4d                                                                 │
+│ ━━━━━╸╍╍╍╍╍╍──────── │ │ Project         atlas                                                                      │
+│            of $40.00 │ │ Labels          purpose=sample                                                             │
+│ Month       ≥ $61.14 │ │ Asked for by    this computer                                                              │
+│ ━━━╸╍─────────────── │ │ Record          rec_01m3250v00040g2081040g2081                                             │
+│     spent of $400.00 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Now       $4.95032/h │ ╭ Its commands ──────────────────────────────────────────────────────────────────────────────╮
+╰──────────────────────╯  ↓ 7 lines below
 
  x end   ↑↓ move   Tab next page   Esc back   ← menu   PgUp PgDn a screen   0-9 H section   ? help   q quit

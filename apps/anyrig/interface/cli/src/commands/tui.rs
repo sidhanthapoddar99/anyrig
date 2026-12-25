@@ -11,6 +11,7 @@ use crate::{commands::PROVIDERS, output::Output};
 
 pub(crate) fn run(page: &str, output: Output) -> Result<(), Refusal> {
     let inventory = super::inventory()?;
+    super::watch(inventory.home());
     let (tell, changed) = channel();
     let jobs = Jobs::new(
         PROVIDERS,

@@ -1,5 +1,5 @@
 # What more than one of the calls needs: the program that ends the machine, found and started.
-import base64, json, os, select, subprocess, sys, threading, time
+import base64, json, os, select, signal, subprocess, sys, threading, time
 
 
 # Each program that calls itself the end of a machine, with its words and whether it can run.

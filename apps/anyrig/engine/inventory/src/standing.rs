@@ -13,6 +13,8 @@ pub const NO_SSH: &str = "none. anyrig exec, push and pull work, and a shell doe
 pub enum Standing {
     /// Its end passed, and nobody says that it is gone.
     PastItsEnd,
+    /// Its provider does not show that it runs, so its own end would not come.
+    NotRunning,
     /// Asked for, and the provider has not answered.
     Asked,
     /// It is there, and its end is not proved.
@@ -27,11 +29,12 @@ pub enum Standing {
 }
 
 impl Standing {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Running,
         Self::Starting,
         Self::Asked,
         Self::Ending,
+        Self::NotRunning,
         Self::PastItsEnd,
         Self::Gone,
         Self::GoneUnseen,
@@ -54,6 +57,7 @@ impl Standing {
             _ if past => Self::PastItsEnd,
             ServerState::Wanted => Self::Asked,
             ServerState::Pending => Self::Starting,
+            ServerState::Proved if server.not_running_since.is_some() => Self::NotRunning,
             ServerState::Proved => Self::Running,
         }
     }
@@ -62,6 +66,7 @@ impl Standing {
     pub const fn word(self) -> &'static str {
         match self {
             Self::PastItsEnd => "▲ past its end",
+            Self::NotRunning => "▲ not running",
             Self::Asked => "◌ asked for",
             Self::Starting => "◐ no end proved",
             Self::Ending => "◑ ending",
@@ -76,6 +81,10 @@ impl Standing {
         match self {
             Self::PastItsEnd => {
                 "Its end has passed, and the provider has not said that it is gone. It may still cost money."
+            }
+            Self::NotRunning => {
+                "Its provider does not show that it runs, and it can end itself only while it does. Its disk may \
+                 cost money."
             }
             Self::Asked => {
                 "The provider was asked for it, and what it answered is not known. It may run and cost money."

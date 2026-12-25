@@ -55,6 +55,7 @@ anyrig-types = { path = "shared/types" }
 anyrig-update = { path = "engine/update" }
 anyrig-usage = { path = "engine/usage" }
 anyrig-vast-ai = { path = "providers/vast-ai" }
+anyrig-watch = { path = "engine/watch" }
 
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
@@ -85,7 +86,7 @@ signal-hook = "0.3.18"   # not 0.4, because crossterm uses this one and the prog
 tar = { version = "0.4.47", default-features = false }   # without `xattr`, which no copy uses
 tempfile = "3.27.0"
 thiserror = "2.0.24"
-tokio = { version = "1.55.0", features = ["macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }   # the WebSocket of a Colab session, over the connection of `anyrig-http`, so it needs no TLS of its own
 toml = "1.2.3"

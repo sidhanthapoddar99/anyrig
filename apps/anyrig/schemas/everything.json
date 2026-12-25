@@ -259,7 +259,7 @@
           ]
         },
         "planned_end": {
-          "description": "The end that its start planned, as its tag says. An extension does not change it.",
+          "description": "The end that its start planned, as its tag says. An extension does not always change it.",
           "type": [
             "string",
             "null"
@@ -325,6 +325,13 @@
         "account": {
           "description": "The account's name in the config.",
           "type": "string"
+        },
+        "old": {
+          "description": "Why this is an old answer, and how old.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "problem": {
           "description": "Why there may be more: what the first region without an answer said.",

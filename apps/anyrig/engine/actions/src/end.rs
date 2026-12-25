@@ -1,8 +1,8 @@
 //! Ending servers: what a person has to type first, all of the ends side by side, and what came of them.
 
-use std::{future::poll_fn, pin::Pin, task::Poll};
+use std::{pin::pin, time::Duration};
 
-use anyrig_base::home::Home;
+use anyrig_base::{home::Home, together::together};
 use anyrig_config::Config;
 use anyrig_lifecycle::Ended;
 use anyrig_store::Store;
@@ -13,9 +13,10 @@ use anyrig_types::{
 };
 use schemars::JsonSchema;
 use serde::Serialize;
+use tokio::time::timeout;
 
 use crate::{
-    Engine, Providers,
+    Engine, Providers, Settled,
     find::{self, Server},
 };
 
@@ -188,9 +189,40 @@ pub fn rows(servers: &[Server], engine: &Engine) -> Vec<[String; 5]> {
     open.map(row).collect()
 }
 
+/// How much longer than the ends the look at the other servers may take.
+const AFTER_THE_ENDS: Duration = Duration::from_secs(5);
+
 /// Ends them all at once, because each one costs money until it is asked to end. `heard` learns of each
 /// result as it comes, with the server's place in the list.
+///
+/// The other servers are compared with their records meanwhile, and not before: a provider that says nothing about
+/// one of them must not hold up an end. What was found out about them comes back too.
 pub async fn all(
+    engine: &Engine,
+    servers: &[Server],
+    heard: &dyn Fn(usize, &Result<Ended, Refusal>),
+) -> (Vec<Result<Ended, Refusal>>, Vec<Settled>) {
+    let ids: Vec<_> = servers.iter().map(|server| server.id.clone()).collect();
+    let look = engine.settle(&ids);
+    let ends = each(engine, servers, heard);
+    let (mut look, mut ends) = (pin!(look), pin!(ends));
+    let (mut settled, mut is_looked) = (Ok(Vec::new()), false);
+    let ends = loop {
+        tokio::select! {
+            ends = &mut ends => break ends,
+            found = &mut look, if !is_looked => (settled, is_looked) = (found, true),
+        }
+    };
+    if !is_looked && let Ok(found) = timeout(AFTER_THE_ENDS, look).await {
+        settled = found;
+    }
+    // What is left open after this has somebody who goes on with it.
+    engine.watch();
+    // The person asked for the ends, and those are done, whatever the records of the others look like.
+    (ends, settled.unwrap_or_default())
+}
+
+async fn each(
     engine: &Engine,
     servers: &[Server],
     heard: &dyn Fn(usize, &Result<Ended, Refusal>),
@@ -315,36 +347,4 @@ pub fn cut_off(ids: &[RecordId]) -> Refusal {
         ),
         format!("Ask again: anyrig down {first}"),
     )
-}
-
-/// Runs them side by side, and gives each result in its place.
-async fn together<F: Future>(work: Vec<F>) -> Vec<F::Output> {
-    let mut work: Vec<_> = work.into_iter().map(Box::pin).map(Doing::Work).collect();
-    poll_fn(|cx| {
-        let mut is_done = true;
-        for one in &mut work {
-            if let Doing::Work(future) = one {
-                match Pin::as_mut(future).poll(cx) {
-                    Poll::Ready(result) => *one = Doing::Done(result),
-                    Poll::Pending => is_done = false,
-                }
-            }
-        }
-        if is_done {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
-    })
-    .await;
-    let done = work.into_iter().filter_map(|one| match one {
-        Doing::Done(result) => Some(result),
-        Doing::Work(_) => None,
-    });
-    done.collect()
-}
-
-enum Doing<F: Future> {
-    Work(Pin<Box<F>>),
-    Done(F::Output),
 }

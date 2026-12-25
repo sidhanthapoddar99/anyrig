@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Groups › nightly
+│ 1     │ ‹ 2  Start a server   On the accounts   Groups   Fleets ◇         2 ›
+│       │ ╭ Together ─────────────────────────────────────────────────────────╮
+│▌2  ●6 │ │ Servers         2 open, and 4 were asked for                      │
+│ 3     │ │ The first ends  Fri 25 Dec 2026, 16:29                            │
+│ 4     │ │ Cost so far     $4.17                                             │
+│       │ │ Most            $6.20 until their ends                            │
+│       │ │ Price           $1.2204/h                                         │
+│ 5     │ │ Label           group=nightly                                     │
+│ 6     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Its servers ─────────────────────────────────── 5 columns hidden ─╮
+│       │ │ STATE             NAME           TIME LEFT    COST     PER HOUR   │
+│ 7     │ │▌● running         loom-bench        2h 24m   $2.63   $1.64224/h   │
+│ 8   ↑ │ │ ◐ no end proved   tile-render   not proved   $0.01    $0.4278/h   │
+│ 9     │ │ ○ gone            fuzz-night             —   $3.26   $1.64224/h   │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter open   x end   ↑↓ move   Tab next page   Esc back   ? help   q quit

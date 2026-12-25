@@ -4,7 +4,7 @@ use std::fs;
 
 use anyrig_base::clock::Clock;
 use anyrig_lifecycle::{Ended, Outcome};
-use anyrig_types::{cause::Cause, server::ServerState};
+use anyrig_types::{cause::Cause, money::Usd, server::ServerState};
 use jiff::SignedDuration;
 use tokio::time::{Duration, Instant, sleep};
 
@@ -57,6 +57,21 @@ async fn a_session_is_started_worked_on_extended_and_ended() {
     assert_eq!(rig.creates(), 1);
     let why = rig.exec(&id, &["true"]).await.expect_err("it is gone");
     assert_eq!(why.cause, Cause::NotFound, "{why:?}");
+}
+
+/// A unit can be worth less to a person than its list price. The provider knows only that one, and a start that holds
+/// the two against each other would never go through.
+#[tokio::test]
+async fn a_start_goes_by_the_persons_own_rate() {
+    let mut rig = Rig::new();
+    let id = rig.start("t4").await;
+    let listed = rig.server(&id).price_per_hour;
+    rig.life().end(&id).await.expect("ended");
+    rig.config.rates.colab_unit = Usd::parse("0.01");
+    let id = rig.start("t4").await;
+    assert!(rig.server(&id).price_per_hour < listed);
+    rig.life().end(&id).await.expect("ended");
+    rig.assert_settled();
 }
 
 /// Waits until the program inside has ended its session. Nobody here asks for that.

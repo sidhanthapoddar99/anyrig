@@ -10,12 +10,7 @@ use anyrig_provider_contract::{
     Machine,
     link::{Identity, Mark},
 };
-use anyrig_types::{
-    cause::{Cause, Refusal},
-    record::Record,
-    server::LATE,
-};
-use jiff::Timestamp;
+use anyrig_types::{cause::Refusal, record::Record, server::LATE};
 
 use crate::{Lifecycle, not_a_server, own_end::Made};
 
@@ -57,33 +52,18 @@ impl Lifecycle<'_> {
         Access::way_to(self.home, made.id, self.limits, self.clock, whom).await
     }
 
-    /// When the machine ends itself. That the program there would do it proves nothing before the provider says
-    /// that such an end takes everything with it that bills.
-    pub(crate) async fn end_over_link(&self, made: Made<'_>) -> Result<Timestamp, Refusal> {
-        if !self.provider.ends_from_inside(made.provider_id).await? {
-            return Err(Refusal::new(
-                Cause::EndNotProved,
-                format!(
-                    "{} does not show that server {} is gone once it ends itself from inside",
-                    self.provider.name(),
-                    made.provider_id
-                ),
-                "Try again. If it stays, report it",
-            ));
-        }
-        self.way_to(made).await?.own_end(self.clock).await
-    }
-
     /// Takes the word off the machine that its start is not finished.
     pub(crate) async fn mark_over_link(
         &self,
         record: &Record,
         machine: &Machine,
     ) -> Result<(), Refusal> {
+        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
         let made = Made {
             id: &record.id,
             provider_id: &machine.id,
             parts: &machine.parts,
+            price: server.price_per_hour,
         };
         let mark = Mark {
             pending: false,

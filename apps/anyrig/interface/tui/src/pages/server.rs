@@ -17,16 +17,17 @@ use crate::{
 
 pub(super) const fn role(standing: Standing) -> Role {
     match standing {
-        Standing::PastItsEnd => Role::Bad,
-        Standing::Asked | Standing::Starting | Standing::Ending => Role::Warn,
+        Standing::PastItsEnd | Standing::NotRunning => Role::Bad,
+        // What it did may not be finished, so it is no server like the others that are gone.
+        Standing::Asked | Standing::Starting | Standing::Ending | Standing::GoneEarly => Role::Warn,
         Standing::Running => Role::Good,
-        Standing::Gone | Standing::GoneUnseen | Standing::GoneEarly => Role::Dim,
+        Standing::Gone | Standing::GoneUnseen => Role::Dim,
     }
 }
 
 /// The most urgent first.
 pub(super) const fn order(standing: Standing) -> i128 {
-    5 - standing as i128
+    6 - standing as i128
 }
 
 pub(super) const fn capacity(capacity: Capacity) -> &'static str {

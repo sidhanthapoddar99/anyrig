@@ -6,7 +6,11 @@ mod before;
 mod colab;
 mod computer;
 mod copies;
+mod cost;
+mod ends;
 mod faces;
+mod groups;
+mod jobs;
 mod life;
 mod lost;
 mod own_ssh;
@@ -15,9 +19,17 @@ mod own_ssh;
 mod pty;
 mod question;
 mod refusals;
+#[cfg(target_os = "linux")]
+mod samples;
 mod served;
+mod service;
 mod shell;
 mod stopped;
+#[cfg(target_os = "linux")]
+mod strangers;
+mod tool;
+mod uninstall;
+mod web;
 mod work;
 
 use std::{
@@ -25,7 +37,6 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
     os::unix::fs::PermissionsExt,
-    path::Path,
     process::{Child, ChildStdout, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -33,7 +44,7 @@ use std::{
 };
 
 use anyrig_types::cause::Cause;
-use computer::{Computer, copy, text, write_config};
+use computer::{Computer, replace, text, write_config};
 use serde_json::{Value, json};
 
 const VERSION: &str = include_str!("../../../../VERSION").trim_ascii();
@@ -210,58 +221,6 @@ fn a_pin_is_kept_only_when_the_version_exists() {
     // There is nothing to update to here, and it is unpinned all the same.
     computer.refused(&["update", "--unpin"], Cause::Update);
     computer.refused(&["update"], Cause::Update);
-}
-
-#[test]
-fn an_uninstall_keeps_the_home_and_refuses_while_a_server_runs() {
-    let computer = Computer::new();
-    let id = computer.open_server();
-    for words in [&["uninstall"][..], &["uninstall", "--purge"]] {
-        let error = computer.refused(words, Cause::ServersRunning);
-        assert!(error["message"].as_str().expect("text").contains(&id));
-    }
-    assert!(computer.program.exists());
-    computer.database(|database| {
-        database
-            .execute("UPDATE records SET open = 0", [])
-            .expect("closed");
-    });
-    let program = fs::canonicalize(&computer.program).expect("it is there");
-    let gone = computer.result(&["uninstall"]);
-    assert_eq!(gone, json!({"program": program, "kept": [computer.home()]}));
-    assert!(!computer.program.exists());
-    assert!(computer.home().join("anyrig.db").exists());
-}
-
-#[test]
-fn an_uninstall_finds_a_server_by_its_proof_when_the_database_is_gone() {
-    let computer = Computer::new();
-    let id = computer.open_server();
-    let proof = computer.home().join("servers").join(format!("{id}.json"));
-    fs::write(&proof, "{}").expect("written");
-    for name in ["anyrig.db", "anyrig.db-wal", "anyrig.db-shm"] {
-        let _ = fs::remove_file(computer.home().join(name));
-    }
-    for words in [&["uninstall"][..], &["uninstall", "--purge"]] {
-        let error = computer.refused(words, Cause::ServersRunning);
-        assert!(error["message"].as_str().expect("text").contains(&id));
-        assert!(computer.program.exists() && proof.exists());
-    }
-}
-
-#[test]
-fn a_purge_takes_the_home_too_and_a_missing_home_is_not_made() {
-    let computer = Computer::new();
-    computer.result(&["status"]);
-    assert_eq!(
-        computer.result(&["uninstall", "--purge"])["kept"],
-        json!([])
-    );
-    assert!(!computer.home().exists());
-
-    let computer = Computer::new();
-    computer.result(&["uninstall"]);
-    assert!(!computer.home().exists());
 }
 
 /// A running service, stopped at the end of the test whatever happens.
@@ -490,11 +449,4 @@ fn a_restart_keeps_the_open_page_and_never_lets_go_of_the_port() {
             .any(|name| name.to_string_lossy().contains("sign-in")),
         "{names:?}"
     );
-}
-
-/// What an update does: a new file takes the program's name.
-fn replace(program: &Path) {
-    let new = program.with_file_name("new");
-    copy(program, &new);
-    fs::rename(new, program).expect("replaced");
 }

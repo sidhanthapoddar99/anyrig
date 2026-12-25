@@ -3,6 +3,7 @@
 
 mod accounts;
 mod catalog;
+pub(crate) mod groups;
 mod help;
 mod holdings;
 pub(crate) mod jobs;
@@ -12,8 +13,10 @@ mod planned;
 mod problems;
 mod project;
 mod runs;
+mod samples;
 mod server;
 mod servers;
+mod service;
 pub(crate) mod settings;
 pub(crate) mod spending;
 pub(crate) mod start;
@@ -42,6 +45,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) desk: &'a Desk,
     /// The ID of the selected row.
     pub(crate) selected: Option<&'a str>,
+    /// The ID of the opened row, when the page is about one.
+    pub(crate) opened: Option<&'a str>,
     pub(crate) find: &'a str,
     pub(crate) sort: Option<(usize, bool)>,
 }
@@ -107,6 +112,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("servers", "past") => servers::past(cx),
         ("servers", "start") => start::start(cx),
         ("servers", "all") => holdings::everything(cx),
+        ("servers", "groups") => groups::groups(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
@@ -118,6 +124,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("settings", "in-force") => settings::in_force(cx),
         ("settings", "project") => project::project(cx),
         ("settings", page) => settings::fields(page, cx),
+        ("health", "service") => service::service(cx),
         ("health", _) => problems::problems(cx),
         _ => overview::overview(cx),
     }
@@ -126,6 +133,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
 /// Everything about the row with this ID, when there is more to say than the row does.
 pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
     server::details(id, cx)
+        .or_else(|| groups::details(id, cx))
         .or_else(|| jobs::details(id, cx))
         .or_else(|| runs::run_details(id, cx))
         .or_else(|| runs::copy_details(id, cx))
@@ -167,6 +175,13 @@ fn asked<T>(look: &Look<T>, now: &str, cx: &Cx<'_>) -> Vec<Item> {
         ));
     }
     items
+}
+
+/// Says that a list is an old one, and why, when it is.
+fn old(account: &str, why: Option<&str>) -> Option<Item> {
+    let account = anyrig_types::words::clean(account);
+    let words = why.map(|why| format!("▲ The list of {account} is an old one. {why}"));
+    words.map(|words| Item::Words(words, Role::Warn))
 }
 
 /// The error in the config file, when there is one. Caps and accounts are then not known, which is not the

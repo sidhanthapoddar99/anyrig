@@ -41,13 +41,13 @@ fn whole(record: &Record) -> Option<u64> {
     let server = record.server()?;
     let from = server.started_at.unwrap_or(record.created_at);
     let time = server.reserved_end.duration_since(from).max(LEAST);
-    server.own_price.as_ref()?.for_time(time)
+    server.own_price.as_deref()?.for_time(time)
 }
 
 impl Money<'_> {
     /// What it used from `from` on. Nothing when that cannot be told.
     pub fn units_since(&self, from: Timestamp) -> Option<u64> {
-        let own = self.server.own_price.as_ref()?;
+        let own = self.server.own_price.as_deref()?;
         let cost = self.cost?;
         if self.server.started_at.is_none() {
             // Nothing runs yet, or nothing ever did. What is set aside for it counts whole meanwhile.
@@ -97,7 +97,8 @@ impl Book<'_> {
                 || self
                     .damaged
                     .iter()
-                    .any(|one| crate::may_count(one, self.month)),
+                    .any(|one| one.open && one.may_be_a_server())
+                || self.hidden.iter().any(|one| one.may_count(self.month)),
         };
         for one in its() {
             let Some(own) = &one.server.own_price else {
@@ -124,7 +125,9 @@ impl Book<'_> {
         }
         let key = format!("accounts.{name}.units");
         let row = self.units_of(name, cap);
-        let own = record.server().and_then(|server| server.own_price.as_ref());
+        let own = record
+            .server()
+            .and_then(|server| server.own_price.as_deref());
         let Some((own, all)) = own.zip(whole(record)) else {
             return Err(Refusal::new(
                 Cause::CannotTell,

@@ -74,6 +74,7 @@ dependencies = [
  "anyrig-jobs",
  "anyrig-lifecycle",
  "anyrig-money",
+ "anyrig-provider-contract",
  "anyrig-providers",
  "anyrig-service",
  "anyrig-storage",
@@ -82,6 +83,7 @@ dependencies = [
  "anyrig-types",
  "anyrig-update",
  "anyrig-usage",
+ "anyrig-watch",
  "clap",
  "jiff",
  "rusqlite",
@@ -132,6 +134,7 @@ dependencies = [
  "jiff",
  "schemars",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
@@ -147,10 +150,8 @@ dependencies = [
  "async-trait",
  "base64",
  "jiff",
- "ring",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "tokio",
 ]
@@ -160,22 +161,18 @@ name = "anyrig-aws"
 version = "0.0.0"
 dependencies = [
  "anyrig-base",
+ "anyrig-http",
  "anyrig-provider-contract",
  "anyrig-types",
  "async-trait",
  "base64",
- "http-body-util",
- "hyper",
- "hyper-util",
  "jiff",
  "ring",
  "roxmltree",
- "rustls-native-certs",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
- "tokio-rustls",
 ]
 
 [[package]]
@@ -185,6 +182,7 @@ dependencies = [
  "anyrig-aws",
  "anyrig-base",
  "anyrig-fake",
+ "anyrig-http",
  "anyrig-provider-contract",
  "anyrig-types",
  "async-trait",
@@ -207,6 +205,7 @@ dependencies = [
  "base64",
  "jiff",
  "ring",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",
@@ -319,7 +318,6 @@ dependencies = [
  "async-trait",
  "base64",
  "jiff",
- "ring",
  "serde",
  "serde_json",
  "sha2",
@@ -517,6 +515,10 @@ dependencies = [
  "anyrig-provider-contract",
  "anyrig-types",
  "anyrig-vast-ai",
+ "async-trait",
+ "jiff",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -645,12 +647,23 @@ dependencies = [
  "anyrig-provider-contract",
  "anyrig-types",
  "async-trait",
- "base64",
  "jiff",
- "ring",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-watch"
+version = "0.0.0"
+dependencies = [
+ "anyrig-actions",
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-types",
+ "jiff",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "tokio",
 ]

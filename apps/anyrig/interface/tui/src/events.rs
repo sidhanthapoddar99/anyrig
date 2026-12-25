@@ -53,7 +53,7 @@ pub(crate) fn run(
         return Err(Refusal::new(
             Cause::Usage,
             "The terminal UI needs a terminal",
-            "Run it without a pipe, or use anyrig status or anyrig serve",
+            "Run it without a pipe, or use anyrig status or anyrig web",
         ));
     }
     let failed = |e: io::Error| {
@@ -91,7 +91,10 @@ fn turn(
         };
         let now = Timestamp::now();
         // Every message meets the time it came at.
-        app.take(Msg::Tick(now));
+        let asked = app.take(Msg::Tick(now));
+        if carry_out(asked, app, screen, links)? {
+            return Ok(());
+        }
         let mails = first.into_iter().chain(inbox.try_iter()).collect();
         if deal_with(mails, app, screen, links)? {
             return Ok(());
@@ -117,7 +120,10 @@ fn deal_with(
             Mail::Said(msg) => msg,
             Mail::Numbers => match links.numbers() {
                 Some(read) => {
-                    app.take(Msg::Zone(TimeZone::system()));
+                    let asked = app.take(Msg::Zone(TimeZone::system()));
+                    if carry_out(asked, app, screen, links)? {
+                        return Ok(true);
+                    }
                     Msg::Read(read)
                 }
                 None => continue,
@@ -134,18 +140,33 @@ fn deal_with(
             Mail::End => return Ok(true),
             Mail::Failed(why) => return Err(io::Error::other(why)),
         };
-        for effect in app.take(msg) {
-            match effect {
-                Effect::Quit => return Ok(true),
-                Effect::Pause => {
-                    screen.pause()?;
-                    screen.draw(app)?;
-                }
-                Effect::Mouse(on) => screen.mouse(on)?,
-                Effect::Read => links.read_now(),
-                Effect::Change { key, value } => links.change(key, value),
-                Effect::Ask { number, ask } => links.ask(number, *ask),
+        let asked = app.take(msg);
+        if carry_out(asked, app, screen, links)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Does what a message asked for. One that is dropped is never asked for again, because the app waits for it.
+/// True when the program has to end.
+fn carry_out(
+    effects: Vec<Effect>,
+    app: &App,
+    screen: &mut impl Screen,
+    links: &mut Links,
+) -> io::Result<bool> {
+    for effect in effects {
+        match effect {
+            Effect::Quit => return Ok(true),
+            Effect::Pause => {
+                screen.pause()?;
+                screen.draw(app)?;
             }
+            Effect::Mouse(on) => screen.mouse(on)?,
+            Effect::Read => links.read_now(),
+            Effect::Change { key, value } => links.change(key, value),
+            Effect::Ask { number, ask } => links.ask(number, *ask),
         }
     }
     Ok(false)

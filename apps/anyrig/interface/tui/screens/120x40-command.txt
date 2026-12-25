@@ -14,9 +14,9 @@
 │ Connect              │ │ Errors          /home/me/.anyrig/runs/rec_01m3250v00cnjpasb5cnjpasb5/stderr                │
 │ Accounts           7 │ │ Record          rec_01m3250v00cnjpasb5cnjpasb5                                             │
 │ Nodes            ↑ 8 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Integrations       9 │
-│                      │
-│ anyrig               │
+│ Integrations       9 │ ╭ What its server did ───────────────────────────────────────────────────────────────────────╮
+│                      │ │ Reading its samples.                                                                       │
+│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Settings           0 │
 │ Health          ▲1 H │
 │ Help               ? │

@@ -108,6 +108,8 @@ pub struct Limits {
     pub at_once: Option<u32>,
     pub starts_an_hour: Option<u32>,
     pub starts_a_day: Option<u32>,
+    /// How long one server may run in all, however often its end moves. How far ahead of now an end may lie is for
+    /// [`crate::Ends`] to say.
     pub longest: Option<SignedDuration>,
 }
 

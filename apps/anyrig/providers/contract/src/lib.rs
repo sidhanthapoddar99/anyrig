@@ -7,8 +7,9 @@ mod failure;
 pub mod link;
 mod market;
 mod storage;
+mod tool;
 
-use std::{fmt, time::Duration};
+use std::{ffi::OsString, fmt, time::Duration};
 
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity, specs::Specs};
 use async_trait::async_trait;
@@ -22,6 +23,7 @@ pub use storage::{
     Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
     RegistryLogin, Way,
 };
+pub use tool::{Does, Tool};
 
 /// How a server of this provider ends when nobody does anything more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,15 +62,43 @@ pub struct Inside {
 }
 
 /// Which ends a provider can hold, so that a wrong one is refused before a person agrees to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ends {
+    /// How far ahead the end of a new server lies at least. How late the end of one that runs can still be moved
+    /// is for [`Provider::moves_before`] to say.
     pub shortest: SignedDuration,
-    /// `None` when there is no limit of the provider's own.
+    /// How far ahead the end of a new server lies at most. `None` when there is no limit of the provider's own.
     pub longest: Option<SignedDuration>,
-    /// The provider keeps an end only to this step, and takes the earlier one.
-    pub step: SignedDuration,
-    /// How long it may take until everything of a server is gone.
+    /// The same for a later end of a server that runs.
+    pub longest_moved: Option<SignedDuration>,
+    pub step: Step,
+    /// How long it may take until everything of a server is gone, once anyrig has asked for its end.
     pub takes: SignedDuration,
+}
+
+impl Ends {
+    /// Every end, to the second.
+    pub const ANY: Self = Self {
+        shortest: SignedDuration::ZERO,
+        longest: None,
+        longest_moved: None,
+        step: Step::OfTheClock(SignedDuration::from_secs(1)),
+        takes: SignedDuration::from_mins(5),
+    };
+}
+
+/// The moments at which a provider can end a server. Of two it takes the earlier one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Step {
+    /// Every so often on the clock in UTC, such as at each full minute.
+    OfTheClock(SignedDuration),
+    /// Whole steps from the moment that the server begins, which only the provider knows.
+    FromItsBegin {
+        every: SignedDuration,
+        /// The most that passes between the question and that moment. The end moves with it, so money is set
+        /// aside for this time too.
+        begins_within: SignedDuration,
+    },
 }
 
 /// A look from inside whether the provider is about to take the server away.
@@ -162,6 +192,8 @@ pub struct More {
     pub until: Option<Timestamp>,
     /// What the provider says of a stranger's machine, such as `verified, data center`.
     pub host: Option<String>,
+    /// How many servers can come of it, where it is no type but one certain machine.
+    pub most_servers: Option<u32>,
 }
 
 /// What to start.
@@ -180,8 +212,8 @@ pub struct Order {
     /// When the server must have ended by itself.
     pub end: Timestamp,
     pub keys: Keys,
-    /// What the server does at its first boot, as a cloud-config of cloud-init: it takes the keys, and with
-    /// [`OwnEnd::ByTimerInside`] it sets its timer first. It goes to the server as it is. Everybody on the
+    /// What the server does at its first boot, in the form of [`Provider::boots_with`]: it takes the keys, and
+    /// when its end sits inside it sets that one first. It goes to the server as it is. Everybody on the
     /// server may be able to read it later, so it holds no secret beyond [`Keys::host`], which the server
     /// replaces after the first connection.
     pub boot: String,
@@ -267,7 +299,7 @@ pub struct Seen {
     /// The provider's own word, such as `running` or `stopped`.
     pub state: String,
     pub started_at: Option<Timestamp>,
-    /// The end that its start planned. An extension does not change it.
+    /// The end that its start planned. An extension does not always change it.
     pub planned_end: Option<Timestamp>,
     pub bytes: Option<u64>,
     pub price_per_hour: Option<Usd>,
@@ -333,6 +365,11 @@ pub trait Provider: Send + Sync {
     /// Where ssh answers on this server. `None` while it has no address yet.
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure>;
 
+    /// Whether a server that runs can get another address. Then it is asked for again before each new connection.
+    fn address_moves(&self) -> bool {
+        false
+    }
+
     /// With [`OwnEnd::ByProvider`]: reads back when the provider will end the server. `None` when no end is
     /// set. It never repeats what anyrig asked for.
     async fn prove_end(&self, _id: &str) -> Result<Option<Timestamp>, Failure> {
@@ -343,17 +380,6 @@ pub trait Provider: Send + Sync {
     /// to say.
     async fn move_end(&self, _id: &str, _end: Timestamp) -> Result<(), Failure> {
         Err(self.cannot("move a server's end"))
-    }
-
-    /// Whether the account can pay for a server that runs since `since` until this later end, and may let it run so
-    /// long. It is asked before an end is moved. A provider without a limit of its own always says yes.
-    async fn may_extend(
-        &self,
-        _id: &str,
-        _since: Timestamp,
-        _end: Timestamp,
-    ) -> Result<(), Failure> {
-        Ok(())
     }
 
     /// With [`OwnEnd::ByTimerInside`]: true only when the provider shows that a server which turns itself off
@@ -373,17 +399,36 @@ pub trait Provider: Send + Sync {
         Err(self.cannot("end a server from inside"))
     }
 
+    /// Refuses when the server cannot last until this end, as far as the provider can tell: its host is let only
+    /// until before, the account may not let a server run so long, or its money does not reach. Then its own end
+    /// would never come, because a server that was only stopped has no timer any more and may still bill for
+    /// its disk. It is asked before an end is moved. A provider without a limit of its own always says yes.
+    ///
+    /// It also refuses when an hour costs more than `most`, which is what was agreed to, where only the provider
+    /// knows the price of a server. The answer to a start may not have said it.
+    async fn lasts_until(&self, _id: &str, _end: Timestamp, _most: Usd) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    /// Writes down at the provider that the server may run until this later end. It comes before an end inside the
+    /// server is moved, so what stands there is never too early. Only a provider that adds up what all servers of
+    /// the account will cost has a use for it.
+    async fn note_end(&self, _id: &str, _end: Timestamp) -> Result<(), Failure> {
+        Ok(())
+    }
+
     fn boots_with(&self) -> Boot {
         Boot::CloudConfig
     }
 
     fn ends(&self) -> Ends {
-        Ends {
-            shortest: SignedDuration::ZERO,
-            longest: None,
-            step: SignedDuration::from_secs(1),
-            takes: SignedDuration::from_mins(5),
-        }
+        Ends::ANY
+    }
+
+    /// How long before a server's end that end can still be moved. Closer to it the provider would take the
+    /// change too late, so it is refused before a person agrees to it.
+    fn moves_before(&self) -> SignedDuration {
+        SignedDuration::ZERO
     }
 
     /// How long a price list may be kept.
@@ -426,6 +471,17 @@ pub trait Provider: Send + Sync {
     /// the server was started, or asked for: where a new server can take a while to show, "there is none"
     /// says nothing soon after that.
     async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure>;
+
+    /// The provider's own command line with this login, in this region or in the login's own one. `None` where
+    /// there is no such program.
+    fn tool(&self, _region: Option<&str>) -> Option<Tool> {
+        None
+    }
+
+    /// What these words for that program do.
+    fn does(&self, _words: &[OsString]) -> Does {
+        Does::CannotTell
+    }
 
     /// What the account has left and what it cost. `None` where the provider tells neither.
     fn billing(&self) -> Option<&dyn Billing> {

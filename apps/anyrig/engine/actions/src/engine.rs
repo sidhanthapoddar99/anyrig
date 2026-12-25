@@ -1,16 +1,11 @@
 //! What work on a server needs: the home's records, the config, the clock and the provider.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{path::Path, time::Duration};
 
 use anyrig_access::{Host, LIMITS, Reach};
-use anyrig_base::{
-    clock::Clock,
-    home::Home,
-    node::Node,
-    proof::{Found, Proof},
-};
+use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{Account, CLOCKS, Config};
-use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered};
+use anyrig_lifecycle::{Lifecycle, PATIENCE};
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
 use anyrig_types::{
@@ -20,15 +15,13 @@ use anyrig_types::{
     words::{Times, span},
 };
 use jiff::{Timestamp, tz::TimeZone};
-use schemars::JsonSchema;
-use serde::Serialize;
 
-/// Opens a provider by its name and the name of a login there, for the home at this path. The third is the file of the
-/// person's own OAuth client, where the config names one.
-pub type Open = fn(&str, &str, Option<&Path>, &Path) -> Result<Box<dyn Provider>, Refusal>;
+/// Opens a provider by its name, with this login and for this home. The third is the file of the person's own OAuth
+/// client, where the config names one.
+pub type Opener = fn(&str, &str, Option<&Path>, &Home) -> Result<Box<dyn Provider>, Refusal>;
 
-/// The providers of this program and the clock that goes with them. The program hands them in, because the
-/// engine names none.
+/// The providers of this program, the clock that goes with them and the service that watches their servers. The
+/// program hands them in, because the engine names no provider and starts no program.
 #[derive(Clone, Copy, Debug)]
 pub struct Providers {
     /// The names that an account in config.toml may use.
@@ -40,22 +33,22 @@ pub struct Providers {
     /// Whether a person has started and ended a server there with anyrig, on a real account.
     pub is_tried: fn(&str) -> bool,
     /// Opens the one with this name and this login, for the home in this folder.
-    pub open: Open,
+    pub open: Opener,
     /// The rights that a login needs there and no more, as that provider takes them.
     pub policy: fn(&str) -> Option<&'static str>,
     pub clock: fn(&Path) -> Box<dyn Clock>,
+    /// How long one of them may take to say how a server stands.
+    pub answer: Duration,
+    /// Makes sure that the background service of this home runs. A failure is no error, because no end depends
+    /// on that service.
+    pub wake: fn(&Home),
 }
 
 impl Providers {
     /// Opens the provider of this account.
     pub fn of(&self, account: &Account, home: &Home) -> Result<Box<dyn Provider>, Refusal> {
         let client = account.client();
-        (self.open)(
-            &account.provider,
-            &account.profile,
-            client.as_deref(),
-            home.root(),
-        )
+        (self.open)(&account.provider, &account.profile, client.as_deref(), home)
     }
 }
 
@@ -64,33 +57,9 @@ pub struct Engine {
     pub store: Store,
     pub node: NodeId,
     pub config: Config,
-    providers: Providers,
-    zone: TimeZone,
+    pub(crate) providers: Providers,
+    pub(crate) zone: TimeZone,
     clock: Box<dyn Clock>,
-}
-
-/// A server that an earlier anyrig had left halfway, and what was done about it before the start.
-#[derive(Clone, Debug, Serialize, JsonSchema)]
-pub struct Settled {
-    pub id: String,
-    pub outcome: Settling,
-    /// Why it could not be settled.
-    pub problem: Option<Refusal>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum Settling {
-    /// Its start or its end had stopped halfway. It was ended and is gone.
-    Ended,
-    /// It had ended by itself, and its record is closed now.
-    HadEnded,
-    /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
-    WentEarly,
-    /// It may still cost money. The next start tries again.
-    Unsettled,
-    /// It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.
-    KeyLeft,
 }
 
 impl Engine {
@@ -136,13 +105,17 @@ impl Engine {
         }
     }
 
+    pub(crate) fn title<'n>(&self, provider: &'n str) -> &'n str {
+        (self.providers.title)(provider)
+    }
+
     /// Opens the provider that a record names. How to reach its login says the config of now, as far as the account
     /// is still there.
     pub fn provider(&self, name: &str, profile: &str) -> Result<Box<dyn Provider>, Refusal> {
         if let Some((_, account)) = self.config.account_of(name, profile) {
             return self.providers.of(account, &self.home);
         }
-        (self.providers.open)(name, profile, None, self.home.root())
+        (self.providers.open)(name, profile, None, &self.home)
     }
 
     pub fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
@@ -162,6 +135,7 @@ impl Engine {
 
     /// The server with this record, to work on.
     pub fn host<'a>(&'a self, record: &'a Record) -> Host<'a> {
+        self.watch();
         Host {
             home: &self.home,
             store: &self.store,
@@ -170,6 +144,21 @@ impl Engine {
             record,
             limits: LIMITS,
             reach: Reach::of(|| self.provider(&record.account.provider, &record.account.profile)),
+        }
+    }
+
+    /// Asks the provider where ssh answers on this server now, before work on it, when its machines can get another
+    /// address. Without an answer the one from before stays, because it may still be right.
+    pub fn find_again(&self, record: &Record) {
+        let account = &record.account;
+        let Ok(provider) = self.provider(&account.provider, &account.profile) else {
+            return;
+        };
+        let id = record
+            .server()
+            .and_then(|server| server.provider_id.as_ref());
+        if let Some(id) = id.filter(|_| provider.address_moves()) {
+            let _ = run(self.life(&*provider).find_again(&record.id, id));
         }
     }
 
@@ -183,67 +172,6 @@ impl Engine {
             times: self.times(),
             now: self.now(),
         }
-    }
-
-    /// Cleans up what a program that stopped halfway has left, at every provider this version can use and with
-    /// every login that a server was started with. It gives back what a person should know of.
-    pub async fn settle(&self) -> Result<Vec<Settled>, Refusal> {
-        let mut settled: Vec<Settled> = Vec::new();
-        for name in self.providers.names {
-            if !(self.providers.is_built)(name) {
-                continue;
-            }
-            for profile in self.profiles(name)? {
-                let provider = self.provider(name, &profile)?;
-                settled.extend(self.settle_one(&*provider).await?);
-            }
-        }
-        // Every one of them names what nobody can read, and once is enough.
-        let mut seen = BTreeSet::new();
-        settled.retain(|one| seen.insert(one.id.clone()));
-        Ok(settled)
-    }
-
-    /// The logins that the open servers of a provider were started with. Without any there is still one, for
-    /// what nobody can read.
-    fn profiles(&self, provider: &str) -> Result<BTreeSet<String>, Refusal> {
-        let mut profiles = BTreeSet::new();
-        for record in self.store.list(true)?.sound {
-            if record.server().is_some() && record.account.provider == provider {
-                profiles.insert(record.account.profile);
-            }
-        }
-        for id in self.home.proofs()? {
-            if let Found::Whole(proof) = Proof::read(&self.home, &id)?
-                && proof.provider == provider
-            {
-                profiles.insert(proof.profile);
-            }
-        }
-        if profiles.is_empty() {
-            profiles.insert(String::new());
-        }
-        Ok(profiles)
-    }
-
-    async fn settle_one(&self, provider: &dyn Provider) -> Result<Vec<Settled>, Refusal> {
-        let settled = |one: Recovered| {
-            let (outcome, problem) = match one.outcome {
-                Outcome::Fine | Outcome::Busy => return None,
-                Outcome::Ended => (Settling::Ended, None),
-                Outcome::HadEnded => (Settling::HadEnded, None),
-                Outcome::WentEarly => (Settling::WentEarly, None),
-                Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
-                Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
-            };
-            Some(Settled {
-                id: one.id,
-                outcome,
-                problem,
-            })
-        };
-        let all = self.life(provider).recover().await?;
-        Ok(all.into_iter().filter_map(settled).collect())
     }
 }
 
@@ -276,30 +204,5 @@ impl View {
     /// Such as "2h 00m".
     pub(crate) fn left(&self, end: Timestamp) -> String {
         span(end.duration_since(self.now))
-    }
-}
-
-impl Settled {
-    /// One line for a person.
-    pub fn text(&self) -> String {
-        let id = &self.id;
-        match (&self.problem, self.outcome) {
-            (Some(why), Settling::KeyLeft) => {
-                format!("{}. {}", why.message.trim_end_matches('.'), why.fix)
-            }
-            (Some(why), _) => format!(
-                "server {id} was left halfway, and it may still cost money. {}. To fix it: {}",
-                why.message.trim_end_matches('.'),
-                why.fix
-            ),
-            (None, Settling::HadEnded) => format!("server {id} had ended by itself"),
-            (None, Settling::WentEarly) => format!(
-                "server {id} was gone before its planned end, and no anyrig here had ended it. What it was doing may \
-                 not be finished"
-            ),
-            (None, _) => {
-                format!("server {id} was left halfway by an earlier anyrig, and is ended now")
-            }
-        }
     }
 }

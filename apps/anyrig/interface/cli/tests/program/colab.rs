@@ -1,5 +1,7 @@
 //! Google Colab through the real program, as a stand-in on this computer answers for it.
 
+mod jobs;
+
 use std::{fs, thread, time::Duration};
 
 use anyrig_google_colab_stand_in::{Fault, Login, SharedClock, StandIn};

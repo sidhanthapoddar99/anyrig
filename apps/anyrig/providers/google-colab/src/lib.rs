@@ -27,13 +27,14 @@ use std::{
 use anyrig_base::clock::Clock;
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
-    Abilities, Address, Billing, Ends, Failure, Inside, Machine, Offer, Order, OwnEnd, Provider,
-    Seen, WhyGone,
+    Abilities, Address, Billing, Failure, Inside, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    WhyGone,
     link::{Blocked, Identity, Limits, Link, SignIn},
 };
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    money::Usd,
 };
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
@@ -41,9 +42,9 @@ use jiff::{SignedDuration, Timestamp};
 pub use login::programs::Programs;
 
 use doors::Entrances;
-use end::{INSIDE, Said};
+use end::INSIDE;
 use google::call::Caller;
-use login::Login;
+use login::{Login, Purpose};
 use start::guard::{LIMITS, can_live};
 use start::notes::Notes;
 use units::offers::{Tier, in_colab};
@@ -71,6 +72,9 @@ pub struct Settings {
 
 pub struct Colab {
     caller: Arc<Caller>,
+    /// The same for an end and for the looks that one needs. What only those ask goes this way, because what runs uses
+    /// units until it ends.
+    ending: Caller,
     entrances: Arc<Entrances>,
     place: Place,
     /// The plan of the account, once Google has said it.
@@ -92,13 +96,19 @@ pub fn open(settings: Settings) -> Result<Box<dyn Provider>, Refusal> {
 impl Colab {
     pub fn new(settings: Settings) -> Self {
         let caller = Arc::new(Caller {
-            client: Client::new(settings.place),
-            login: Login::new(settings.profile, settings.client_file, settings.programs),
-            clock: settings.clock,
-            notes: Notes::new(&settings.home),
-            said: Said::default(),
+            client: Arc::new(Client::new(settings.place)),
+            login: Arc::new(Login::new(
+                settings.profile,
+                settings.client_file,
+                settings.programs,
+            )),
+            clock: Arc::from(settings.clock),
+            notes: Arc::new(Notes::new(&settings.home)),
+            said: Arc::default(),
+            purpose: Purpose::Work,
         });
         Self {
+            ending: caller.for_an_end(),
             entrances: Arc::new(Entrances::new(caller.clone())),
             caller,
             place: settings.place,
@@ -144,7 +154,9 @@ impl Provider for Colab {
     }
 
     async fn account_id(&self) -> Result<String, Failure> {
-        Ok(self.caller.owner().await?)
+        // An end asks this first. A start asks for itself, and then a login that nobody can tell anything about is no
+        // login.
+        Ok(self.ending.owner().await?)
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
@@ -199,22 +211,15 @@ impl Provider for Colab {
         Ok(self.caller.runtime(id).await?.is_some())
     }
 
-    fn ends(&self) -> Ends {
-        Ends {
-            shortest: SignedDuration::ZERO,
-            longest: Some(self.longest()),
-            step: SignedDuration::from_secs(1),
-            takes: SignedDuration::from_mins(5),
-        }
-    }
-
     fn offers_stay(&self) -> SignedDuration {
         // Google changes what an account may ask for without a word.
         SignedDuration::from_hours(1)
     }
 
-    async fn may_extend(&self, id: &str, since: Timestamp, end: Timestamp) -> Result<(), Failure> {
-        self.may_go_on(id, since, end).await
+    /// What an hour costs in dollars goes by the person's own rate, which nobody knows here. In units it stands in this
+    /// program for each machine, so it cannot rise after the start.
+    async fn lasts_until(&self, id: &str, end: Timestamp, _most: Usd) -> Result<(), Failure> {
+        self.may_go_on(id, end).await
     }
 
     async fn why_gone(&self, _id: &str) -> Result<WhyGone, Failure> {

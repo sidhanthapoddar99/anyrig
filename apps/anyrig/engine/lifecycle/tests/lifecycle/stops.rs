@@ -40,8 +40,8 @@ async fn told_before_anything_was_written_it_starts_nothing() {
         .expect_err("stopped");
     assert_eq!(refusal.cause, Cause::Stopped);
     assert_eq!(
-        (stop.server(), rig.records(), rig.fake.starts()),
-        (None, Vec::new(), 0)
+        (stop.servers(), rig.records(), rig.fake.starts()),
+        (&[][..], Vec::new(), 0)
     );
 }
 
@@ -66,7 +66,7 @@ fn told_while_it_waits_for_another_start_it_leaves_that_one_alone() {
         let refusal = wait_for(patient.start_until(&keyed(), &stop)).expect_err("stopped");
         assert_eq!(refusal.cause, Cause::Stopped);
     });
-    assert_eq!(stop.server(), None);
+    assert_eq!(stop.servers(), []);
     assert!(first.go(), "the first start goes on to its end");
     let id = rig.only_server();
     assert_eq!(

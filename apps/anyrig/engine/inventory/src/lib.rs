@@ -2,9 +2,12 @@
 //! of anyrig. It asks no provider and changes no record.
 
 mod damaged;
+mod groups;
 mod limits;
 mod lost;
+pub mod measure;
 mod problems;
+pub mod samples;
 mod spending;
 pub mod standing;
 pub mod view;
@@ -12,7 +15,7 @@ pub mod view;
 use std::{collections::BTreeMap, path::PathBuf};
 
 use anyrig_base::{clock::Clock, home::Home, node::Node, proof::Proof};
-use anyrig_caps::{Book, Cost, Money, sum};
+use anyrig_caps::{Book, Cost, Money, Stated, sum};
 use anyrig_config::{Config, FIELDS, Place};
 use anyrig_store::{Damaged, Store};
 use anyrig_types::{
@@ -30,9 +33,13 @@ use crate::{
     spending::{Calendar, add_up},
     view::{
         AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
-        ServerView, SettingView, Settings, Snapshot, Spending,
+        ServerView, ServiceView, SettingView, Settings, Snapshot, Spending,
     },
 };
+
+/// Said where servers are open and no service watches them. No end depends on it, so it is no problem.
+const NOT_WATCHED: &str = "The background service does not run, so nobody watches while no terminal is open. Each \
+     server still ends by itself. Start it: anyrig service start";
 
 /// What the program knows and a home does not.
 #[derive(Clone, Debug)]
@@ -41,6 +48,8 @@ pub struct Program {
     pub providers: Vec<ProviderView>,
     /// Gives the newer release that the last look found.
     pub newer: fn(&Home) -> Option<String>,
+    /// Says how the background service stands.
+    pub service: fn(&Home) -> ServiceView,
 }
 
 /// Reads one home. It opens the files anew each time, so it holds nothing between two looks.
@@ -127,9 +136,14 @@ impl Inventory {
         problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
         let zone = (self.zone)();
         let calendar = Calendar::at(now, zone.clone())?;
-        problems.extend(damaged::problems(&records.damaged, calendar.oldest));
-
         let book = Book::open(&records, &lost.ids, &config, now, &zone)?;
+        let is_missed = |one: &Money<'_>| one.record.is_open() && one.reservation.is_none();
+        problems.extend(damaged::problems(
+            &records.damaged,
+            book.servers.iter().any(is_missed),
+            &book.hidden,
+            calendar.oldest,
+        ));
         let mut costs: Vec<_> = book
             .servers
             .iter()
@@ -144,8 +158,18 @@ impl Inventory {
             .map(|(server, _)| (server.id.clone(), server.name.clone()))
             .collect();
         let damaged = &records.damaged;
-        let spending = add_up(&costs, &calendar, damaged)?;
+        let stated: Vec<_> = book.stated().collect();
+        let spending = add_up(&costs, &stated, &calendar, &book.hidden)?;
         let is_lost = !lost.ids.is_empty();
+        let servers: Vec<_> = costs.iter().map(|(server, _)| server).collect();
+        let groups = groups::among(&servers)?;
+        let open_servers = costs.iter().filter(|(server, _)| server.open).count()
+            + damaged::open_servers(damaged).count()
+            + lost.ids.len();
+        let mut service = (self.program.service)(&self.home);
+        if open_servers > 0 && !service.runs {
+            service.note = Some(NOT_WATCHED.to_owned());
+        }
         Ok(Snapshot {
             read_at: now,
             computer: Computer {
@@ -160,22 +184,26 @@ impl Inventory {
                 newer: (self.program.newer)(&self.home),
                 home: self.home.root().display().to_string(),
             },
+            groups,
             runs: runs(&records.sound, &names, &self.home),
             copies: copies(&records.sound, &names),
             spending: Spending {
-                at_least: spending.at_least || is_lost,
-                open_at_least: spending.open_at_least || is_lost,
+                at_least: spending.at_least
+                    || is_lost
+                    || damaged::open_servers(damaged).next().is_some(),
+                open_at_least: spending.open_at_least
+                    || is_lost
+                    || damaged::open_servers(damaged).next().is_some(),
                 ..spending
             },
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
             providers: self.program.providers.clone(),
-            accounts: accounts(&config, &costs, &calendar, damaged, &lost.proofs)?,
+            accounts: accounts(&config, &costs, &stated, &calendar, damaged, &lost.proofs)?,
             own_servers: own_servers(&config),
             settings: self.settings(&config),
             project: config.project,
-            open_servers: costs.iter().filter(|(server, _)| server.open).count()
-                + damaged::open_servers(damaged).count()
-                + lost.ids.len(),
+            open_servers,
+            service,
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
         })
@@ -236,8 +264,8 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         open: record.is_open(),
         provider_id: server.provider_id.clone(),
         price_per_hour: server.price_per_hour,
-        own_price: server.own_price.clone(),
-        price: units::price(server.price_per_hour, server.own_price.as_ref()),
+        own_price: server.own_price.as_deref().cloned(),
+        price: units::price(server.price_per_hour, server.own_price.as_deref()),
         created_at: record.created_at,
         started_at: server.started_at,
         proved_end: server.proved_end,
@@ -245,15 +273,18 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         gone_at: server.gone_at,
         is_end_unknown: server.is_end_unknown,
         has_ssh: !server.is_linked,
+        not_running_since: server.not_running_since,
         cost_so_far: money.cost.map(|cost| cost.amount),
         cost: money.cost.map(|cost| {
             let used = money.units_since(Timestamp::MIN);
-            units::spent(cost.amount, server.own_price.as_ref(), used)
+            units::spent(cost.amount, server.own_price.as_deref(), used)
         }),
         most_it_can_cost: money.reservation.map(|its| its.amount),
         still_reserved: money.still_reserved,
         requester: record.requester.clone(),
         mine: record.requester == *this,
+        group: server.group.clone(),
+        is_of_a_job: server.job.is_some(),
     }
 }
 
@@ -275,6 +306,7 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> 
                 exit_code: run.exit_code,
                 stdout: kept(home.stdout(&record.id)),
                 stderr: kept(home.stderr(&record.id)),
+                is_sampled: run.sampled.is_some(),
             }),
             _ => None,
         })
@@ -311,6 +343,7 @@ fn copies(records: &[Record], names: &BTreeMap<RecordId, String>) -> Vec<CopyVie
 fn accounts(
     config: &Config,
     costs: &[(ServerView, Option<Cost>)],
+    stated: &[Stated<'_>],
     calendar: &Calendar,
     damaged: &[Damaged],
     lost: &[Proof],
@@ -324,9 +357,14 @@ fn accounts(
                     .iter()
                     .filter(|(server, _)| server.account.as_ref() == Some(name))
             };
+            let said = || {
+                let its = |one: &&Stated<'_>| one.account == Some(name.as_str());
+                stated.iter().filter(its).map(|one| &one.cost)
+            };
             let since = |from| {
                 sum(its()
                     .filter_map(|(_, cost)| cost.as_ref())
+                    .chain(said())
                     .map(|cost| cost.between(from, calendar.end)))
             };
             Ok(AccountView {

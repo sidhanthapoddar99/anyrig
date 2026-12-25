@@ -63,6 +63,8 @@
   --color-chart-track: var(--chart-track);
   --color-chart-grid: var(--chart-grid);
 
+  --background-image-unseen: var(--chart-unseen);
+
   --radius-md: var(--radius);
   --radius-card: var(--radius-card);
 

@@ -66,10 +66,10 @@ test("every address that is written in the source leads to a page", () => {
 
 test("each screen before the page says what to do", () => {
   expect(draw(<Loading />)).toContain("Loading");
-  expect(draw(<SignedOut why={null} />)).toContain("anyrig serve");
+  expect(draw(<SignedOut why={null} />)).toContain("anyrig web");
   const used = new ServiceError("not-allowed", "This link was used already, or it is an old one", "");
   expect(draw(<SignedOut why={used} />)).toContain("This link was used already");
-  expect(draw(<Stopped error={new ServiceError("no-answer", "", "")} />)).toContain("anyrig serve");
+  expect(draw(<Stopped error={new ServiceError("no-answer", "", "")} />)).toContain("anyrig web");
   const notKept = new ServiceError("not-kept", "The browser refused", "Allow this page to store data");
   expect(draw(<SignedOut why={notKept} />)).toContain("Allow this page to store data");
   const newer = draw(<Stopped error={new ServiceError("newer-schema", "It is newer", "Reload the page")} />);

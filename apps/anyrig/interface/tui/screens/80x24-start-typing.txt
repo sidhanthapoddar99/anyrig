@@ -1,16 +1,16 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Start a server  Which machine, at what price, until when?
-│ 1     │ Running   Past   Start a server   On the accounts   Groups ◇      3 ›
-│       │ ╭ The server ───────────────────────────────────────────────────────╮
-│▌2  ●6 │ │ Account           main, your default                              │
-│ 3     │ │ Type              t3.small                                        │
-│ 4     │ │ Region            us-east-1, the account's region                 │
-│       │ │ How it is paid    ‹ on demand ›                                   │
-│       │ │ Time              2h                                              │
-│ 5     │ │▌Name              render-7▏                                       │
-│ 6     │ │ Project           none                                            │
-│       │ │ Labels            none                                            │
-│       │  ↓ 5 lines below
+│ 1     │ Running   Past   Start a server   On the accounts   Groups        3 ›
+│       │ │ Account           main, your default                              │
+│▌2  ●6 │ │ Type              t3.small                                        │
+│ 3     │ │ Region            us-east-1, the account's region                 │
+│ 4     │ │ How it is paid    ‹ on demand ›                                   │
+│       │ │ How many          one                                             │
+│       │ │ At least          all of them                                     │
+│ 5     │ │ Time              2h                                              │
+│ 6     │ │▌Name              render-7▏                                       │
+│       │ │ Project           none                                            │
+│       │  ↓ 6 lines below · ↑ 1 above
 │ 7     │ ╭ What it costs ────────────────────────────────────────────────────╮
 │ 8   ↑ │ │ Price             $0.36/h                                         │
 │ 9     │ │ Ends by itself    Fri 25 Dec 2026, 16:05, in 2h 00m               │

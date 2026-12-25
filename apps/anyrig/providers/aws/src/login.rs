@@ -7,11 +7,12 @@ mod sso;
 use std::{env, path::PathBuf};
 
 use anyrig_base::clock::Clock;
+use anyrig_http::Client;
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::{Mutex, OnceCell};
 
-use crate::{http::Client, refused::Refused, sign::Keys};
+use crate::{refused::Refused, sign::Keys};
 use files::Source;
 
 /// Keys that run out sooner than this are replaced first, so that none runs out on the way.
@@ -99,6 +100,16 @@ impl Login {
 
     /// Keys that are good for a while.
     pub(crate) async fn keys(&self, client: &Client, clock: &dyn Clock) -> Result<Keys, Refused> {
+        Ok(self.keys_until(client, clock).await?.0)
+    }
+
+    /// The same, with the moment they run out. A signed address ends with the keys that made it, whatever it
+    /// says of itself.
+    pub(crate) async fn keys_until(
+        &self,
+        client: &Client,
+        clock: &dyn Clock,
+    ) -> Result<(Keys, Option<Timestamp>), Refused> {
         let source = async || {
             let logins = self.logins.clone().map_or_else(Logins::of_this_user, Ok)?;
             files::read(&logins, &self.profile)
@@ -109,7 +120,7 @@ impl Login {
         if let Some(held) = &*held
             && held.until.is_none_or(|until| until > soon)
         {
-            return Ok(held.keys.clone());
+            return Ok((held.keys.clone(), held.until));
         }
         let (keys, until) = match source {
             Source::Keys(keys) => (keys.clone(), None),
@@ -122,7 +133,7 @@ impl Login {
             keys: keys.clone(),
             until,
         });
-        Ok(keys)
+        Ok((keys, until))
     }
 
     /// What helps when AWS does not take these keys.

@@ -7,6 +7,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use anyrig_access::{
@@ -17,7 +18,7 @@ use anyrig_config::Config;
 use anyrig_google_colab::{Colab, Programs, Settings};
 use anyrig_google_colab_stand_in::{SharedClock, StandIn};
 use anyrig_http::Place;
-use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Request, Started};
+use anyrig_lifecycle::{Lifecycle, Look, Outcome, PATIENCE, Request, Started};
 use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
@@ -39,7 +40,7 @@ pub(crate) struct Rig {
     pub(crate) clock: SharedClock,
     pub(crate) colab: Colab,
     node: NodeId,
-    config: Config,
+    pub(crate) config: Config,
     zone: TimeZone,
     /// The folder around the home, which the stand-in has too.
     folder: PathBuf,
@@ -120,7 +121,11 @@ impl Rig {
     }
 
     pub(crate) async fn recover(&self) -> Vec<Outcome> {
-        let recovered = self.life().recover().await.expect("recovery runs");
+        let look = Look {
+            answer: Duration::from_secs(30),
+            without: &[],
+        };
+        let recovered = self.life().recover(look).await.expect("recovery runs");
         recovered.into_iter().map(|one| one.outcome).collect()
     }
 
@@ -211,6 +216,7 @@ impl Rig {
             let wanted = Wanted {
                 command: &command,
                 folder: None,
+                samples: false,
             };
             host.run(&wanted, Ends::default(), &Asked::default()).await
         });
@@ -285,5 +291,6 @@ pub(crate) fn request(server_type: &str) -> Request {
         time: SignedDuration::from_hours(HOURS),
         max_usd: None,
         key: None,
+        job: None,
     }
 }

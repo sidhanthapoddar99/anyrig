@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Overview  What runs, what does it cost, and what need…
+│▌Overview           1 │ ──────────────────╮ ╭ Last 24 hours ─────────────────╮
+│ Work                 │                   │ │ $0.00                          │
+│ Servers         ●6 2 │                   │ │ cap not known                  │
+│ Runs               3 │ ──────────────────╯ ╰────────────────────────────────╯
+│ Storage            4 │ ──────────────────╮ ╭ Needs attention ───────────────╮
+│                      │                   │ │ ▲ 2 problems                   │
+│ Money                │                   │ │ press H to see more            │
+│ Spending           5 │ ──────────────────╯ ╰────────────────────────────────╯
+│ Catalog            6 │ ────────────────────────────────── 5 columns hidden ─╮
+│                      │     NAME          TIME LEFT       COST    PER HOUR   │
+│ Connect              │     old-crawler        none     $13.69  $1.64224/h   │
+│ Accounts           7 │     data-pack          none      $1.72   $0.4278/h   │
+│ Nodes            ↑ 8 │     atlas-train      9m 00s      $2.61     $0.38/h   │
+│ Integrations       9 │     loom-bench       2h 24m      $2.63  $1.64224/h   │
+│                      │     tile-render  not proved      $0.01   $0.4278/h   │
+│ anyrig               │     ci-linux     not proved  not known     $0.38/h   │
+│ Settings           0 │ ─────────────────────────────────────────────────────╯
+│ Health          ▲2 H │   ───────────────────────────────────────────────────╮
+│ Help               ? │   service does not run, so nobody watches while no   │
+╰──────────────────────╯
+
+ ↑↓ sections   Enter into the page   0-9 H section   ? help   q quit

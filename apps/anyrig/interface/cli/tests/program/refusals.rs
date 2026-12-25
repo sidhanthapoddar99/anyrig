@@ -186,7 +186,11 @@ fn what_the_provider_refuses_keeps_its_cause_and_leaves_nothing() {
         (Operation::Start, Trouble::NoTimer, Cause::EndNotProved),
     ] {
         let computer = Computer::ready();
-        computer.cloud().make_trouble(operation, trouble);
+        match trouble {
+            // It is asked again and again, so once would not be enough.
+            Trouble::TooManyRequests => computer.cloud().be_crowded(1),
+            _ => computer.cloud().make_trouble(operation, trouble),
+        }
         let (code, answer) = computer.json(&UP);
         assert_eq!(answer["error"]["cause"], cause.name(), "{trouble:?}");
         assert_eq!(code, i32::from(cause.exit_code()));

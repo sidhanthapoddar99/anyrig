@@ -6,7 +6,10 @@ use anyrig_base::{clock::Clock, random};
 use anyrig_config::Config;
 use anyrig_provider_contract::Provider;
 
+use anyrig_fake::{Market, NAME};
+
 use super::*;
+use crate::Providers;
 use crate::{
     accounts::{self, Checked, State as Ready},
     everything::{Held, Kind, Whose},
@@ -28,7 +31,7 @@ fn cloud(profile: &str, home: &Path) -> Fake {
 }
 
 const BOTH: Providers = Providers {
-    open: |_, profile, _, home| Ok(Box::new(cloud(profile, home))),
+    open: |_, profile, _, home| Ok(Box::new(cloud(profile, home.root()))),
     ..PROVIDERS
 };
 
@@ -271,6 +274,53 @@ fn a_region_that_fails_hides_nothing_in_another_one() {
     let why = all[0].problem.as_ref().expect("there may be more");
     assert_eq!(why.cause, Cause::WrongRegion);
     assert_eq!(all[0].not_seen(), "nowhere-2 of work");
+}
+
+/// Such a provider gives all that it has for each region that it is asked about.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_thing_that_every_region_names_is_listed_once_where_it_was_started() {
+    let rig = Rig::new(DAY);
+    rig.fake.be_a_market(Market {
+        has_no_regions: true,
+        ..Market::default()
+    });
+    let ours = rig.started("demo");
+    let theirs = rig.fake.start_by_hand("theirs");
+    let config = std::fs::read_to_string(rig.home.config()).expect("read");
+    // The one with the server's own region is asked too, and comes behind this one.
+    let moved = config.replace("nowhere-1", "anywhere");
+    files::write_private(&rig.home.config(), moved.as_bytes()).expect("written");
+    let listed = || {
+        let mut all = rig.jobs.everything().expect("a list");
+        let one = all.remove(0);
+        assert_eq!((one.regions.len(), one.things.len()), (2, 2), "{one:?}");
+        let mut things = one.things.into_iter();
+        let its = things.find(|its| its.server.as_ref() == Some(&ours));
+        let its = its.expect("ours");
+        assert_eq!(its.region, "nowhere-1");
+        (one.old.is_some(), its.state)
+    };
+    assert_eq!(listed(), (false, "running".to_owned()));
+
+    // One of the two answers is an old one now, and what the new one says counts.
+    let of_ours = |one: &anyrig_fake::Held| one.id != theirs;
+    let there = rig.fake.held().into_iter().find(of_ours).expect("ours");
+    rig.fake.pause(&there.id, true);
+    for file in std::fs::read_dir(rig.home.answer("any").with_file_name("")).expect("read") {
+        let file = file.expect("a file").path();
+        let bytes = std::fs::read(&file).expect("read");
+        let mut kept: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON");
+        for at in ["/at", "/good/0"] {
+            if let Some(at) = kept.pointer_mut(at) {
+                *at = (at.as_u64().expect("a time") - 60_000).into();
+            }
+        }
+        std::fs::write(&file, kept.to_string()).expect("written");
+    }
+    rig.fake
+        .make_trouble(Operation::Everything, Trouble::TooManyRequests);
+    assert_eq!(listed(), (true, "stopped".to_owned()));
 }
 
 #[test]

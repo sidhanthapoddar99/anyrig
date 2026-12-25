@@ -309,3 +309,23 @@ fn a_file_that_is_no_database_is_refused() {
         Cause::Database
     );
 }
+
+/// The yes for one folder is none for another one, and none for another provider.
+#[test]
+fn a_yes_holds_for_one_folder_and_one_provider() {
+    let (_dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    let may = |folder: &str, provider: &str| {
+        store
+            .may_go_to_strangers(folder, provider)
+            .expect("an answer")
+    };
+    assert!(!may("/work/web", "one"));
+    for _ in 0..2 {
+        store
+            .let_go_to_strangers("/work/web", "one", Timestamp::now())
+            .expect("kept");
+    }
+    assert!(may("/work/web", "one"));
+    assert!(!may("/work/web", "two") && !may("/work", "one") && !may("/work/web/x", "one"));
+}

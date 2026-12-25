@@ -2,7 +2,6 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use anyrig_config::{CLOCKS, Config};
 use anyrig_inventory::view::{CopyView, Problem, RunView, ServerView, Snapshot};
 use anyrig_types::{
     cause::Refusal,
@@ -10,7 +9,7 @@ use anyrig_types::{
     record::{CopyOutcome, Direction},
     words::{Times, bytes, cost, span},
 };
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -50,12 +49,7 @@ pub(crate) struct Past {
 pub(crate) fn run(history: &History, output: Output) -> Result<(), Refusal> {
     let filter = history.filter.checked()?;
     let inventory = super::inventory()?;
-    // An error in it is one of the problems, and the times are then written the usual way.
-    let config = Config::read(&inventory.home().config(), anyrig_providers::NAMES);
-    let times = Times {
-        zone: TimeZone::system(),
-        twelve_hours: config.is_ok_and(|config| config.tui.clock == CLOCKS[1]),
-    };
+    let times = super::times(inventory.home());
     let Snapshot {
         read_at,
         mut servers,

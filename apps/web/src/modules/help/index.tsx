@@ -17,6 +17,7 @@ const STATES: [string, Tone, string][] = [
   ["Asked for", "info", "The provider was asked for it, and it is not known yet whether it exists."],
   ["End not proved", "warn", "It exists, and has not proved yet that it can end by itself."],
   ["Running", "good", "It is in use, and it ends by itself."],
+  ["Not running", "bad", "Its provider does not show that it runs, and it can end itself only while it does. Its disk may cost money."],
   ["Ending", "warn", "It is being ended. It may still cost money until the provider says that it is gone."],
   ["Past its end", "bad", "It had to be gone by now, and the provider has not said so."],
   ["Gone", "plain", "The provider says that it is gone."],
@@ -24,7 +25,8 @@ const STATES: [string, Tone, string][] = [
 
 const COMMANDS: [string, string][] = [
   ["anyrig", "Opens the same pages in the terminal"],
-  ["anyrig serve", "Opens this page, and prints a link to sign in"],
+  ["anyrig web", "Opens this page, signed in"],
+  ["anyrig service", "Says whether the background service runs, and what it does"],
   ["anyrig status", "Says whether each account can start a server, and what is missing"],
   ["anyrig types", "Lists the machines you can rent, cheapest first"],
   ["anyrig up", "Shows the price, asks, and starts a server that ends by itself"],
@@ -34,6 +36,8 @@ const COMMANDS: [string, string][] = [
   ["anyrig down", "Ends a server now"],
   ["anyrig history", "Lists what ran before"],
   ["anyrig config show", "Lists every setting and where it comes from"],
+  ["anyrig cost", "Says what a past server did cost, when its record is damaged"],
+  ["anyrig cli", "Runs the provider's own command line with your account and region"],
   ["anyrig update", "Brings anyrig to the newest release"],
 ];
 

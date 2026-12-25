@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Background service  Is anyrig watching while no terminal is open?
+│ 1     │ Problems   Background service   Records check ◇   Backups ◇
+│       │ ╭ Background service ───────────────────────────────────────────────╮
+│ 2  ●6 │ │ ▲ It has not run here yet. It starts by itself with the first     │
+│ 3     │ │ server                                                            │
+│ 4     │ │ The background service does not run, so nobody watches while no   │
+│       │ │ terminal is open. Each server still ends by itself. Start it:     │
+│       │ │ anyrig service start                                              │
+│ 5     │ │                                                                   │
+│ 6     │ │ What it did     /home/sample/.anyrig/service/log                  │
+│       │ │ Start it        anyrig service start                              │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 7     │ ╭ What it works on ─────────────────────────────────────────────────╮
+│ 8   ↑ │ │ WORK       LAST DONE       NEXT       RESULT                      │
+│ 9     │ │ It has done nothing here yet.                                     │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│ 0     │
+│▌H  ▲2 │
+│ ?     │
+╰───────╯
+
+ Tab next page   / find   s sort   Esc back   ← menu   ? help   q quit

@@ -7,19 +7,24 @@ use anyrig_types::{
     units::{OwnPrice, Rate},
 };
 
-/// The offers of this region. Where the account pays in units and the person has said what one is worth to
-/// them, the dollars of an hour go by that rate. Every list, every quote and every start asks here, so that no
-/// screen shows another price than the one that a start sets aside.
+/// The offers of this region, at what they cost this person.
 pub async fn offers(
     provider: &dyn Provider,
     region: &str,
     config: &Config,
 ) -> Result<Vec<Offer>, Failure> {
     let mut offers = provider.offers(region).await?;
-    for offer in &mut offers {
+    at_own_rates(&mut offers, config);
+    Ok(offers)
+}
+
+/// Where the account pays in units and the person has said what one is worth to them, the dollars of an hour go by
+/// that rate. Every list, every quote and every start comes through here, so that no screen shows another price than
+/// the one that a start sets aside.
+pub fn at_own_rates(offers: &mut [Offer], config: &Config) {
+    for offer in offers {
         at_own_rate(offer, config);
     }
-    Ok(offers)
 }
 
 fn at_own_rate(offer: &mut Offer, config: &Config) {

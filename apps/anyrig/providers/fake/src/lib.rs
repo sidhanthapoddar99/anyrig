@@ -7,8 +7,10 @@
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
 mod cloud;
+mod container;
 mod doors;
 mod inside;
+mod limits;
 mod link;
 mod linked;
 mod provider;
@@ -24,7 +26,9 @@ use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
+pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
+pub use limits::Limits;
 pub use linked::{Machines, UNIT, UNITS};
 pub use trouble::{Operation, Trouble};
 
@@ -42,6 +46,8 @@ const FILE: &str = "fake-cloud.json";
 #[derive(Clone, Debug)]
 pub struct Fake {
     file: PathBuf,
+    /// The login that it was opened with, and nothing for a test that looks from outside.
+    profile: Option<String>,
 }
 
 /// What a test sees when it looks at the cloud from outside.
@@ -83,12 +89,21 @@ impl Fake {
     pub fn at(folder: &Path) -> Self {
         let fake = Self {
             file: folder.join(FILE),
+            profile: None,
         };
         let _lock = fake.lock();
         if !fake.file.exists() {
             fake.save(&Cloud::new());
         }
         fake
+    }
+
+    /// The same cloud, for a program that opens it with this login. Every login sees every server, and only the
+    /// records say whose it is.
+    #[must_use]
+    pub fn with_login(mut self, profile: &str) -> Self {
+        self.profile = Some(profile.to_owned());
+        self
     }
 
     fn lock(&self) -> Lock {
@@ -113,8 +128,9 @@ impl Fake {
             .expect("the fake cloud can be read")
             .expect("it exists");
         let mut cloud: Cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
-        // A machine can have ended itself since the last call.
+        // What went on inside the machines since the last call. One can have ended itself.
         cloud.look_at_machines(&self.machines());
+        cloud.settle();
         let result = act(&mut cloud);
         cloud.look_at_machines(&self.machines());
         cloud.settle();
@@ -135,6 +151,26 @@ impl Fake {
     /// off.
     pub fn end_by_timers_inside(&self) {
         self.with(|cloud| cloud.has_timers_inside = true);
+    }
+
+    /// From now on it rents the machines of strangers as containers, each of which ends itself by a call from inside.
+    pub fn be_a_market(&self, market: Market) {
+        self.with(|cloud| cloud.market = Some(market));
+    }
+
+    /// The server only stands still from now on, and its disk bills on. Or it runs again.
+    pub fn pause(&self, id: &str, is_stopped: bool) {
+        self.with(|cloud| cloud.pause(id, is_stopped));
+    }
+
+    /// It takes no call from inside this server any more, or takes them again.
+    pub fn refuse_calls(&self, id: &str, refuses: bool) {
+        self.with(|cloud| cloud.door_inside(id).inside().refuse_calls(refuses));
+    }
+
+    /// How often this server has asked for its own end.
+    pub fn times_asked(&self, id: &str) -> usize {
+        self.with(|cloud| cloud.door_inside(id).inside().times_asked())
     }
 
     /// From now on the IDs of new servers and disks begin like this, and seventeen digits follow.
@@ -242,6 +278,16 @@ impl Fake {
         self.with(|cloud| cloud.disks_stay = true);
     }
 
+    /// From now on its offers say what a disk that stays costs in an hour.
+    pub fn tell_what_stays(&self) {
+        self.with(|cloud| cloud.tells_after_end = true);
+    }
+
+    /// From now on it holds only such ends, as some real clouds do, and refuses every other one.
+    pub fn hold_only(&self, limits: Limits) {
+        self.with(|cloud| cloud.limits = Some(limits));
+    }
+
     /// From now on it rents more than the one type, and the cheapest of them says nothing about itself.
     pub fn rent_more_types(&self) {
         self.with(|cloud| cloud.rents_more = true);
@@ -287,6 +333,36 @@ impl Fake {
         self.with(|cloud| cloud.bill(Some(project)))
     }
 
+    /// From now on it says "too many requests" to every call of this number: 2 is every second one, 1 is each
+    /// one, and 0 is none.
+    pub fn be_crowded(&self, every: usize) {
+        self.count();
+        self.with(|cloud| cloud.crowd = every);
+    }
+
+    /// From now on it counts what it is asked.
+    pub fn count(&self) {
+        self.with(|cloud| cloud.calls = Some(cloud.calls.take().unwrap_or_default()));
+    }
+
+    /// From now on it says nothing about whether this server is gone, or says it again.
+    pub fn keep_quiet_about(&self, id: &str, is_quiet: bool) {
+        self.with(|cloud| {
+            cloud.quiet.retain(|one| one != id);
+            if is_quiet {
+                cloud.quiet.push(id.to_owned());
+            }
+        });
+    }
+
+    /// How often it was asked this since then.
+    pub fn calls(&self, on: Operation) -> usize {
+        self.with(|cloud| {
+            let calls = cloud.calls.as_ref();
+            calls.and_then(|calls| calls.get(&on)).copied().unwrap_or(0)
+        })
+    }
+
     /// How often anyrig asked for a start.
     pub fn starts(&self) -> usize {
         self.with(|cloud| cloud.starts)
@@ -295,8 +371,16 @@ impl Fake {
 
 #[async_trait]
 impl Clock for Fake {
+    /// Once the folder of the cloud is gone, the computer's own time. It only reads, because the folder may go at
+    /// any moment.
     fn now(&self) -> Timestamp {
-        self.with(|cloud| cloud.now)
+        let lock = Lock::wait(&self.file.with_extension("lock"));
+        let bytes = lock.and_then(|_lock| files::read_private(&self.file));
+        let cloud = bytes.ok().flatten().map(|bytes| {
+            let cloud: Cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+            cloud.now
+        });
+        cloud.unwrap_or_else(Timestamp::now)
     }
 
     async fn sleep(&self, time: SignedDuration) {

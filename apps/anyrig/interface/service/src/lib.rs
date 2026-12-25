@@ -3,7 +3,6 @@
 
 mod actions;
 mod live;
-mod overdue;
 mod page;
 mod sign_in;
 
@@ -16,15 +15,16 @@ use std::{
 
 use anyrig_actions::{Providers, jobs::Jobs};
 use anyrig_config::Place;
-use anyrig_inventory::{Inventory, view::Snapshot};
+use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_pages::{PHASES, SECTIONS, Section};
 use anyrig_types::{
     answer::{Envelope, Version},
     cause::{Cause, Refusal},
+    id::RecordId,
 };
 use axum::{
     Json, Router,
-    extract::{Request, State, rejection::JsonRejection},
+    extract::{Path, Request, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -48,7 +48,6 @@ pub struct App {
     version: Version,
     inventory: Inventory,
     sign_in: Arc<SignIn>,
-    providers: Providers,
     jobs: Jobs,
     pulse: Pulse,
     /// True once the service stops, so that no open page holds it up.
@@ -67,7 +66,6 @@ impl App {
         let beat = pulse.clone();
         Self {
             version,
-            providers,
             jobs: Jobs::new(providers, inventory.home().clone(), place, move || {
                 beat.beat()
             }),
@@ -81,6 +79,20 @@ impl App {
     /// What the pages asked for. Whoever stops the service has to wait for it.
     pub fn jobs(&self) -> Jobs {
         self.jobs.clone()
+    }
+
+    /// Who looks at it, for whoever closes a page that nobody looks at.
+    pub fn audience(&self) -> Audience {
+        Audience(self.pulse.clone())
+    }
+}
+
+/// The pages that are open in some browser.
+pub struct Audience(Pulse);
+
+impl Audience {
+    pub fn is_there(&self) -> bool {
+        self.0.pages() > 0
     }
 }
 
@@ -118,8 +130,17 @@ struct Change {
 }
 
 /// Takes the port, on this computer's own address only. Port 0 takes any free one.
-pub fn listen(port: u16) -> io::Result<TcpListener> {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+pub fn listen(port: u16) -> Result<TcpListener, Refusal> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|e| {
+        let what = match e.kind() {
+            io::ErrorKind::AddrInUse => {
+                format!("Port {port} is taken. Another program answers there already")
+            }
+            _ => format!("Port {port} cannot be used: {e}"),
+        };
+        let fix = "Give another one with --port, or leave --port out for any free one";
+        Refusal::new(Cause::Usage, what, fix)
+    })
 }
 
 /// Answers until `stop` is done, and then finishes the answers it has begun, however long the other side
@@ -135,7 +156,6 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let app = Arc::new(app);
     let watching = tokio::spawn(live::watch_the_home(app.clone()));
-    let looking = tokio::spawn(overdue::watch_the_ends(app.clone()));
     let stopped = app.clone();
     let served = axum::serve(listener, router(app))
         .with_graceful_shutdown(async move {
@@ -144,7 +164,6 @@ pub async fn run(
         })
         .await;
     watching.abort();
-    looking.abort();
     served
 }
 
@@ -157,6 +176,7 @@ fn router(app: Arc<App>) -> Router {
         ));
     let signed_in = Router::new()
         .route("/api/snapshot", get(snapshot))
+        .route("/api/runs/{id}/samples", get(samples))
         .route("/api/live", get(live::live))
         .merge(actions)
         .layer(middleware::from_fn_with_state(app.clone(), signed_in));
@@ -211,6 +231,21 @@ async fn enter(State(app): State<Arc<App>>, body: Result<Json<Enter>, JsonReject
 
 async fn snapshot(State(app): State<Arc<App>>) -> Response {
     answer(read(app, Inventory::read).await)
+}
+
+/// `GET /api/runs/{id}/samples`: what the server did while this command ran on it.
+async fn samples(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let run = id.parse::<RecordId>().map_err(|_| {
+        Refusal::new(
+            Cause::Usage,
+            "This is not the ID of a run",
+            "Open the run from the list of runs",
+        )
+    });
+    answer(match run {
+        Ok(run) => read(app, move |all| all.samples(Some(&run), Some(DRAWN))).await,
+        Err(refusal) => Err(refusal),
+    })
 }
 
 /// Answers with everything as it stands after the change, so the page needs no second question.

@@ -41,6 +41,8 @@ pub(crate) enum Event {
     Moving,
     /// The command ended with this code.
     Code(u8),
+    /// What the server itself does while the command runs.
+    Reading(String),
     /// One of the two streams has ended.
     Closed(Closed),
 }
@@ -377,6 +379,7 @@ impl Event {
             Some(("code", code)) => number(code)
                 .and_then(|code| u8::try_from(code).ok())
                 .map(Self::Code),
+            Some(("h" | "s" | "g" | "e", _)) => Some(Self::Reading(word.to_owned())),
             None if word == "no-folder" => Some(Self::NoFolder),
             None if word == "moving" => Some(Self::Moving),
             _ => None,

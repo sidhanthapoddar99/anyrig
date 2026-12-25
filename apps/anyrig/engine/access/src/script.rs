@@ -12,6 +12,8 @@ use anyrig_types::{
     id::RecordId,
 };
 
+use crate::samples::there;
+
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.
 const LONGEST: usize = 120 * 1024;
 /// The variable by which everything that a command started is found again.
@@ -32,12 +34,14 @@ const WAIT: &str = "m \"at $$\"; read -r go && [ \"$go\" = go ] || exit 1\n";
 /// - It says so and ends while a push moves files. The `busy` folders are where that would show.
 /// - It ends with the command's code too, for when nobody reads its marks any more.
 /// - `exec` finds the program itself and no word of the shell, such as `test`, `exit` or `kill`.
+/// - With samples it also looks at the server until the command ends.
 pub(crate) fn run(
     secret: &str,
     run: &RecordId,
     command: &[OsString],
     folder: Option<&OsStr>,
     busy: &[String],
+    has_samples: bool,
 ) -> Result<String, Refusal> {
     let mut script = Vec::new();
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
@@ -53,17 +57,8 @@ pub(crate) fn run(
         script.extend(place(folder));
         script.extend_from_slice(b" || { m no-folder; exit 1; }\n");
     }
-    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
-    add(WAIT);
-    add(&format!("printf '\\000{secret} out\\000'\n"));
-    add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
-    for word in command {
-        script.push(b' ');
-        script.extend(quoted(word.as_bytes()));
-    }
-    script
-        .extend_from_slice(b"; exec \"$@\") 2>&3 3>&-\nc=$?; trap '' PIPE; m \"code $c\"; exit $c");
-    let words = remote(&script);
+    script.extend_from_slice(WAIT.as_bytes());
+    let words = remote(&add_run(script, secret, run, command, has_samples));
     if words.len() <= LONGEST {
         return Ok(words);
     }
@@ -72,6 +67,46 @@ pub(crate) fn run(
         "The command is too long to be sent to the server in one piece",
         "Put it into a file on the server, and run that",
     ))
+}
+
+/// Adds the part that runs the command.
+fn add_run(
+    mut script: Vec<u8>,
+    secret: &str,
+    run: &RecordId,
+    command: &[OsString],
+    has_samples: bool,
+) -> Vec<u8> {
+    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add(&format!("printf '\\000{secret} out\\000'\n"));
+    let (begin, end) = match has_samples {
+        true => (there::BEGIN, there::END),
+        false => ("", ""),
+    };
+    add(begin);
+    add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
+    for word in command {
+        script.push(b' ');
+        script.extend(quoted(word.as_bytes()));
+    }
+    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add("; exec \"$@\") 2>&3 3>&-\nc=$?; ");
+    add(end);
+    add("trap '' PIPE; m \"code $c\"; exit $c");
+    script
+}
+
+/// The script without the way to a server, and without a word to wait for.
+#[cfg(test)]
+pub(crate) fn plain(
+    secret: &str,
+    run: &RecordId,
+    command: &[OsString],
+    has_samples: bool,
+) -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+    let head = head(secret).into_bytes();
+    OsString::from_vec(add_run(head, secret, run, command, has_samples))
 }
 
 /// The script for a step of anyrig's own. It speaks with the same marks as a command, and it begins at most
@@ -123,8 +158,8 @@ pub(crate) const ALL_GONE: &str = "gone";
 /// Ends a command with everything it started, and prints what is left of it.
 ///
 /// What belongs to it is what is in its session, and what carries its variable, because a program can leave
-/// the session. The script itself stays, because it still has to say how the command ended. It interrupts
-/// them first, as Ctrl+C does in a terminal. What goes on after `wait` is told to end, and what goes on after
+/// the session. The script itself stays, because it still has to say how the command ended, and what takes the
+/// samples is none of the command's and ends with it. It interrupts them first, as Ctrl+C does in a terminal. What goes on after `wait` is told to end, and what goes on after
 /// that is killed. What was started with `sudo` belongs to root, so `sudo` is asked for that one, and only when
 /// it needs no password. A server without `/proc`, such as a Mac, only knows the group.
 pub(crate) fn stop(process: u32, run: &RecordId, wait: Duration) -> String {
@@ -144,8 +179,8 @@ left() {{
       {{ read -r s <"$f"; }} 2>/dev/null || continue
       set -- ${{s##*") "}}
       case $1 in Z|X) continue;; esac
-      if [ "$4" = "$p" ]; then echo "$i"; continue; fi
-      case $e in *"/proc/$i/environ "*) echo "$i";; esac
+      case $4$e in "$p "*|*"/proc/$i/environ "*) ;; *) continue;; esac
+      grep -qsF {}= "/proc/$i/environ" || echo "$i"
     done
   else
     a=$(ps -A -o pid= -o pgid= -o stat=) || {{ echo unknown; return; }}
@@ -167,7 +202,8 @@ for t in INT:{seconds} TERM:{seconds} KILL:0 KILL:0 KILL:0 KILL:0 KILL:1; do
   break
 done
 l=$(left)
-echo ${{l:-{ALL_GONE}}}"#
+echo ${{l:-{ALL_GONE}}}"#,
+        there::VARIABLE
     )
 }
 
@@ -237,7 +273,14 @@ mod tests {
         process::{Command, Stdio},
     };
 
+    use anyrig_base::random;
+
     use super::*;
+
+    /// No other test on this computer has the same one, because some look for all that belongs to it.
+    fn a_run() -> RecordId {
+        RecordId::from_parts(1, random::bytes().expect("random bytes"))
+    }
 
     /// Every byte that a word can hold, in every shell that is here.
     #[test]
@@ -264,8 +307,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let file = dir.path().join("made");
         let command = [OsString::from("touch"), file.clone().into()];
-        let id = RecordId::from_parts(1, [1; 10]);
-        let line = run("abc", &id, &command, None, &[]).expect("a script");
+        let id = a_run();
+        let line = run("abc", &id, &command, None, &[], false).expect("a script");
         for (input, runs) in [(&b""[..], false), (b"g", false), (b"\n", false), (GO, true)] {
             let said = dir.path().join("input");
             fs::write(&said, input).expect("written");
@@ -289,7 +332,7 @@ mod tests {
     #[test]
     fn what_cannot_be_ended_is_named() {
         // One of its own, because the same test may run in another checkout and would find this program.
-        let id = RecordId::from_parts(u64::from(std::process::id()), [1; 10]);
+        let id = a_run();
         let mut sleep = Command::new("sleep");
         let sleep = sleep.arg("100").env(VARIABLE, id.as_str()).spawn();
         let mut sleep = sleep.expect("it starts");
@@ -302,9 +345,12 @@ mod tests {
             String::from_utf8(output.expect("sh starts").stdout).expect("text")
         };
         let left = ask("kill() { return 1; }; sudo() { return 1; }; ");
-        assert_eq!(left, format!("{}\n", sleep.id()));
-        assert_eq!(ask(""), format!("{ALL_GONE}\n"));
+        let after = ask("");
+        // Whatever the script did, nothing of this test goes on.
+        let _ = sleep.kill();
         sleep.wait().expect("it ended");
+        assert_eq!(left, format!("{}\n", sleep.id()));
+        assert_eq!(after, format!("{ALL_GONE}\n"));
     }
 
     #[test]
@@ -322,10 +368,10 @@ mod tests {
 
     #[test]
     fn a_command_that_no_request_can_carry_is_refused() {
-        let id = RecordId::from_parts(1, [1; 10]);
+        let id = a_run();
         let long = |count: usize| [OsString::from("a".repeat(count))];
-        run("5ec", &id, &long(100_000), None, &[]).expect("it fits");
-        let refusal = run("5ec", &id, &long(130_000), None, &[]).expect_err("too long");
+        run("5ec", &id, &long(100_000), None, &[], true).expect("it fits");
+        let refusal = run("5ec", &id, &long(130_000), None, &[], false).expect_err("too long");
         assert_eq!(refusal.cause, Cause::Usage);
     }
 }

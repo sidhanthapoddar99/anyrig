@@ -13,7 +13,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, civil::date};
 
 use crate::{
-    Fake,
+    DISK_PRICE, Fake,
     cloud::Cloud,
     link::{self, FakeLink, Machine, is_the_timer},
 };
@@ -61,7 +61,7 @@ impl Fake {
 
     /// What an account may have at once and start in an hour and in a day, and how many hours a machine may run.
     pub fn limit(&self, at_once: u32, an_hour: u32, a_day: u32, hours: u32) {
-        self.with(|cloud| cloud.limits = [at_once, an_hour, a_day, hours].map(Some));
+        self.with(|cloud| cloud.allows = [at_once, an_hour, a_day, hours].map(Some));
     }
 
     /// Every connection to a machine breaks, and none is made any more until [`Fake::mend_links`].
@@ -130,7 +130,7 @@ impl Fake {
     }
 
     pub(crate) fn its_limits(&self) -> Limits {
-        let [at_once, starts_an_hour, starts_a_day, hours] = self.with(|cloud| cloud.limits);
+        let [at_once, starts_an_hour, starts_a_day, hours] = self.with(|cloud| cloud.allows);
         Limits {
             at_once,
             starts_an_hour,
@@ -166,23 +166,28 @@ impl Fake {
 }
 
 impl Cloud {
-    /// The price in units beside the one in dollars, which is `micros` for an hour.
+    /// What it says of an offer beside its price, which is `micros` for an hour.
     pub(crate) fn more(&self, micros: u64) -> More {
-        if !self.is_linked {
-            return More::default();
+        More {
+            own_price: self.is_linked.then(|| self.in_units(micros)),
+            after_end_per_hour: self.tells_after_end.then_some(DISK_PRICE),
+            most_servers: self
+                .market
+                .and_then(|market| market.sells_once.then_some(1)),
+            ..More::default()
         }
+    }
+
+    fn in_units(&self, micros: u64) -> Amount {
         let worth = Worth {
             each: UNIT,
             from: "the fake's price list".to_owned(),
             as_of: Some(date(2026, 1, 1)),
         };
-        More {
-            own_price: Some(Amount::Units {
-                name: UNITS.to_owned(),
-                thousandths: micros * 1000 / UNIT.micros(),
-                worth: (!self.hides_worth).then_some(worth),
-            }),
-            ..More::default()
+        Amount::Units {
+            name: UNITS.to_owned(),
+            thousandths: micros * 1000 / UNIT.micros(),
+            worth: (!self.hides_worth).then_some(worth),
         }
     }
 

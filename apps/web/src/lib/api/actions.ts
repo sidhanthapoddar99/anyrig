@@ -9,11 +9,14 @@ import { maybe, project as projectFile, usd } from "./snapshot";
 export const startQuote = z.object({
   /** The price, the end and what is left of each cap. */
   facts: z.array(fact),
-  /** Everything about it, for the question whether to start it. */
+  /** The question whether to start it. */
+  asks: z.string(),
+  /** Everything about it, for that question. */
   all: z.array(fact),
   /** The most it can cost. The start is refused when it could be more by then. */
   most: usd,
-  same_name: maybe(z.string()),
+  /** What to know besides, such as that there is no room for all. */
+  note: maybe(z.string()),
   /** The project file that was in force. The start is refused when it is another one by then. */
   project: maybe(projectFile),
 });

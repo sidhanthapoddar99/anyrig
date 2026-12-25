@@ -5,7 +5,10 @@ use anyrig_actions::{
     need::{Need, SHORT},
     types::{Listing, Offered},
 };
-use anyrig_types::{server::Capacity, words::clean};
+use anyrig_types::{
+    server::Capacity,
+    words::{clean, count},
+};
 
 use super::{Cx, Details, View, asked};
 use crate::{
@@ -45,20 +48,22 @@ pub(super) fn types(cx: &Cx<'_>) -> View {
 
 /// How old each list is, and which account has none.
 fn accounts(listing: &Listing) -> impl Iterator<Item = Item> {
-    listing.asked.iter().map(|one| {
+    listing.asked.iter().flat_map(|one| {
         let account = clean(&one.account);
         if let Some(why) = &one.problem {
             let words = format!("▲ {account} has no list. {}. {}", why.message, why.fix);
-            return Item::Words(words, Role::Bad);
+            return vec![Item::Words(words, Role::Bad)];
         }
         let region = one.region.as_deref().unwrap_or("no region");
         let age = one.age.as_deref().unwrap_or("not known");
         let words = format!(
-            "{account}: {} types in {}, the list is {age} old",
-            one.types,
+            "{account}: {} in {}, the list is {age} old",
+            count(one.types, "type"),
             clean(region)
         );
-        Item::Words(words, Role::Dim)
+        let mut items = vec![Item::Words(words, Role::Dim)];
+        items.extend(super::old(&one.account, one.old.as_deref()));
+        items
     })
 }
 

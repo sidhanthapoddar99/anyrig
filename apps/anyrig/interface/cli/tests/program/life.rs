@@ -44,7 +44,7 @@ fn left(usd: u64) -> Value {
 }
 
 #[test]
-fn a_whole_life() {
+pub(crate) fn a_whole_life() {
     let computer = Computer::ready();
     let words = "up --type t3.small --for 2h --name demo --description trial --project weave \
                  --label run=7 --label kind=ci";
@@ -196,8 +196,33 @@ fn a_dry_run_writes_nothing_and_asks_only_for_prices() {
     assert_eq!(code, i32::from(Cause::Unreachable.exit_code()));
 }
 
+/// The records are compared with the provider before an extension too, and what has changed is said.
 #[test]
-fn the_same_key_gives_the_same_server_back() {
+fn an_extension_looks_first_how_the_other_servers_stand() {
+    let computer = Computer::ready();
+    let one = computer.up("one", &[]);
+    let cloud = computer.cloud();
+    cloud.end_in_console(&cloud.left()[0].id);
+    assert_eq!(computer.result(&["ps"])["open_servers"], 1, "nobody knows");
+    computer.up("two", &[]);
+    assert_eq!(computer.result(&["ps"])["open_servers"], 1, "a start looks");
+    let three = computer.up("three", &[]);
+    let its = cloud.left().into_iter();
+    let mut its = its.filter(|its| its.tag.as_ref().is_some_and(|tag| tag.as_str() == three));
+    cloud.end_in_console(&its.next().expect("it runs").id);
+    let longer = computer.run(&["extend", "two", "--for", "1h", "--yes"]);
+    assert!(longer.status.success());
+    let said = text(&longer.stderr);
+    assert!(
+        said.contains(&format!("server {three} was gone before its planned end")),
+        "{said}"
+    );
+    assert!(!said.contains(&one), "{said}");
+    assert_eq!(computer.result(&["ps"])["open_servers"], 1);
+}
+
+#[test]
+pub(crate) fn the_same_key_gives_the_same_server_back() {
     let computer = Computer::ready();
     let words = [
         "up", "--type", "t3.small", "--key", "run-7", "--label", "run=7",
@@ -240,7 +265,7 @@ fn the_same_key_gives_the_same_server_back() {
 }
 
 #[test]
-fn two_programs_never_share_the_same_room() {
+pub(crate) fn two_programs_never_share_the_same_room() {
     let computer = Computer::ready();
     crate::write_config(
         &computer,

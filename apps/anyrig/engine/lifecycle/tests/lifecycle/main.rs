@@ -1,9 +1,14 @@
 //! The lifecycle on the fake provider, which loses answers and is killed at every step.
 
 mod caps;
+#[cfg(target_os = "linux")]
+mod containers;
 mod crashes;
+mod ends;
 mod failures;
+mod groups;
 mod keys;
+mod looks;
 mod own_server;
 mod plans;
 mod project;

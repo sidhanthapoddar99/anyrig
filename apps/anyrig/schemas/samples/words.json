@@ -65,6 +65,16 @@
       "title": "How it is paid"
     },
     {
+      "field": "count",
+      "help": "How many servers of this kind, for one price and with one label. Empty starts one.",
+      "title": "How many"
+    },
+    {
+      "field": "at_least",
+      "help": "How many of them will do. With fewer, none is started and none is kept. Empty needs all.",
+      "title": "At least"
+    },
+    {
       "field": "time",
       "help": "How long until it ends by itself, such as 2h, 90m or 1h30m.",
       "title": "Time"
@@ -110,6 +120,187 @@
       "region": "us-east-1"
     },
     "says": "only aws and vast, only us-east-1, at most $5.00 in 24 hours, an end within 4 hours"
+  },
+  "samples": {
+    "charts": [
+      {
+        "figures": [
+          "4.2 %",
+          "97 %"
+        ],
+        "is": "cpu",
+        "limit": "of 8 cores",
+        "most": 100.0,
+        "title": "CPU",
+        "top": "100 %"
+      },
+      {
+        "figures": [
+          "1.5 GB",
+          "12.0 GB"
+        ],
+        "is": "memory",
+        "limit": "of 32.0 GB",
+        "most": 32000000000.0,
+        "title": "Memory",
+        "top": "32.0 GB"
+      },
+      {
+        "figures": [
+          "0 B/s",
+          "0 B/s"
+        ],
+        "is": "disk-read",
+        "limit": "",
+        "most": null,
+        "title": "Read from disk",
+        "top": "1.0 kB/s"
+      },
+      {
+        "figures": [
+          "1.5 MB/s",
+          "12.0 MB/s"
+        ],
+        "is": "disk-written",
+        "limit": "",
+        "most": null,
+        "title": "Written to disk",
+        "top": "20.0 MB/s"
+      },
+      {
+        "figures": [
+          "214.2 MB/s",
+          "1.7 GB/s"
+        ],
+        "is": "received",
+        "limit": "",
+        "most": null,
+        "title": "Received",
+        "top": "2.0 GB/s"
+      },
+      {
+        "figures": [
+          "12 B/s",
+          "12 B/s"
+        ],
+        "is": "sent",
+        "limit": "",
+        "most": null,
+        "title": "Sent",
+        "top": "1.0 kB/s"
+      },
+      {
+        "figures": [
+          "10 %",
+          "100 %"
+        ],
+        "is": "gpu",
+        "limit": "of 1 GPU",
+        "most": 100.0,
+        "title": "GPU",
+        "top": "100 %"
+      },
+      {
+        "figures": [
+          "999 B",
+          "1.0 kB"
+        ],
+        "is": "gpu-memory",
+        "limit": "of 24.0 GB",
+        "most": 24000000000.0,
+        "title": "GPU memory",
+        "top": "24.0 GB"
+      }
+    ],
+    "length": 8,
+    "rhythm": "2 samples, one a second",
+    "run": {
+      "command": [
+        "make"
+      ],
+      "cores": 8,
+      "ended_at": "2026-12-25T14:00:09Z",
+      "from": "2026-12-25T14:00:00Z",
+      "gaps": [
+        {
+          "after_second": 1,
+          "from": "2026-12-25T14:00:01Z",
+          "seconds": 6,
+          "to": "2026-12-25T14:00:07Z"
+        }
+      ],
+      "gpu_memory_total_bytes": 24000000000,
+      "gpus": 1,
+      "memory_total_bytes": 32000000000,
+      "run": "rec_0000000001040g2081040g2081",
+      "samples": [
+        {
+          "at": "2026-12-25T14:00:01Z",
+          "cpu_percent": 3.0,
+          "disk_read_bytes_per_second": 0,
+          "disk_written_bytes_per_second": 2000000,
+          "gpu_memory_bytes": 2000000000,
+          "gpu_percent": 3.0,
+          "memory_bytes": 2000000000,
+          "received_bytes_per_second": 285714285,
+          "second": 1,
+          "seen_seconds": 1,
+          "sent_bytes_per_second": 12
+        },
+        {
+          "at": "2026-12-25T14:00:08Z",
+          "cpu_percent": 97.4,
+          "disk_read_bytes_per_second": 0,
+          "disk_written_bytes_per_second": 12000000,
+          "gpu_memory_bytes": 12000000000,
+          "gpu_percent": 97.4,
+          "memory_bytes": 12000000000,
+          "received_bytes_per_second": 1714285714,
+          "second": 8,
+          "seen_seconds": 1,
+          "sent_bytes_per_second": 12
+        }
+      ],
+      "server": "rec_0000000001081040g2081040g2",
+      "server_name": "loom-bench",
+      "started_at": "2026-12-25T14:00:00Z",
+      "step_seconds": 1,
+      "summary": {
+        "cpu_percent": {
+          "average": 4.2,
+          "highest": 97.4
+        },
+        "disk_read_bytes_per_second": {
+          "average": 0,
+          "highest": 0
+        },
+        "disk_written_bytes_per_second": {
+          "average": 1500000,
+          "highest": 12000000
+        },
+        "gpu_memory_bytes": {
+          "average": 999,
+          "highest": 1000
+        },
+        "gpu_percent": {
+          "average": 9.96,
+          "highest": 100.0
+        },
+        "memory_bytes": {
+          "average": 1500000000,
+          "highest": 12000000000
+        },
+        "received_bytes_per_second": {
+          "average": 214285714,
+          "highest": 1714285714
+        },
+        "sent_bytes_per_second": {
+          "average": 12,
+          "highest": 12
+        }
+      }
+    },
+    "unseen": "6s, in 1 gap"
   },
   "states": [
     {

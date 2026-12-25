@@ -2,6 +2,7 @@
 
 use anyrig_base::steps;
 use anyrig_caps::{Room, cost_of};
+use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -34,7 +35,7 @@ impl Lifecycle<'_> {
     /// Says what a later end would take, and refuses what [`Lifecycle::extend`] would refuse without asking
     /// the provider. It writes nothing.
     pub fn quote_extension(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
-        let (record, _) = self.in_use(id, end)?;
+        let (record, _, end) = self.in_use(id, end)?;
         let proofs = self.home.proofs()?;
         self.longer(record, end, proofs, &self.store.list(false)?)
     }
@@ -42,27 +43,24 @@ impl Lifecycle<'_> {
     /// Gives a running server a later end. The money for the longer time is reserved first, and the record's
     /// proved end changes only when the server was read back to hold the new one.
     pub async fn extend(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
-        let _lock = self.lock(id.as_str())?;
-        let (record, provider_id) = self.in_use(id, end)?;
+        let _lock = self.lock(id.as_str()).await?;
+        let (record, provider_id, end) = self.in_use(id, end)?;
         self.same_account(&record.account.account_id).await?;
         self.still_ours(&record).await?;
-        // Some providers take a server away when the account runs dry or when it has run too long, whatever its own
-        // end says. So this comes before anything is reserved or moved.
-        let since = record.server().and_then(|server| server.started_at);
-        self.provider
-            .may_extend(&provider_id, since.unwrap_or(record.created_at), end)
-            .await?;
-        let mut longer = self.reserve_until(record, end)?;
-        let old_end = longer.old_end;
-        steps::reached("extend.reserved");
-        // Even a lost answer is settled by reading the end back.
-        let server = server_mut(&mut longer.record)?;
-        let parts = server.parts.clone();
+        let server = record.server().ok_or_else(|| not_a_server(id))?;
+        let (parts, price) = (server.parts.clone(), server.price_per_hour);
         let made = Made {
             id,
             provider_id: &provider_id,
             parts: &parts,
+            price,
         };
+        // Before any money is set aside, because a server that cannot last so long keeps its old end.
+        self.lasts_until(made, end).await?;
+        let mut longer = self.reserve_until(record, end)?;
+        let old_end = longer.old_end;
+        steps::reached("extend.reserved");
+        // Even a lost answer is settled by reading the end back.
         let moved = self.move_end(made, end).await;
         steps::reached("extend.moved");
         let proved = self.settled_end(made).await;
@@ -157,8 +155,13 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// The record of a server that is in use here and can get this later end, and the provider's ID of it.
-    fn in_use(&self, id: &RecordId, end: Timestamp) -> Result<(Record, String), Refusal> {
+    /// The record of a server that is in use here and can get a later end, the provider's ID of it, and that end as
+    /// the provider keeps it.
+    fn in_use(
+        &self,
+        id: &RecordId,
+        asked: Timestamp,
+    ) -> Result<(Record, String, Timestamp), Refusal> {
         let record = match self.store.get(id)? {
             Some(Row::Sound(record)) if record.owner == *self.node => *record,
             Some(Row::Sound(record)) => return Err(another_computers(id, record.owner.as_str())),
@@ -194,15 +197,9 @@ impl Lifecycle<'_> {
                 "Start another server for the rest of the work",
             ));
         }
-        if end <= proved {
-            return Err(Refusal::new(
-                Cause::Usage,
-                "It already runs that long",
-                "Give a later end",
-            ));
-        }
+        let end = self.later_end(proved, asked)?;
         let provider_id = provider_id.clone();
-        Ok((record, provider_id))
+        Ok((record, provider_id, end))
     }
 
     /// Refuses unless the proof of this record names a server that runs now.
@@ -219,6 +216,11 @@ impl Lifecycle<'_> {
         };
         if runs {
             return Ok(());
+        }
+        if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
+            && let Some(made) = &proof.made
+        {
+            return Err(self.not_running(id, &made.id));
         }
         Err(Refusal::new(
             Cause::NotFound,
