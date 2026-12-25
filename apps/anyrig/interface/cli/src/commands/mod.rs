@@ -1,6 +1,8 @@
 //! One file for each command.
 
 pub(crate) mod config;
+pub(crate) mod cost;
+pub(crate) mod credits;
 pub(crate) mod down;
 pub(crate) mod everything;
 pub(crate) mod exec;
@@ -10,6 +12,7 @@ pub(crate) mod last;
 pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
+pub(crate) mod report;
 pub(crate) mod serve;
 pub(crate) mod ssh;
 pub(crate) mod status;
@@ -56,6 +59,7 @@ fn inventory() -> Result<Inventory, Refusal> {
         version: VERSION.to_owned(),
         providers,
         newer,
+        notices: anyrig_money::notices,
     };
     let clock = anyrig_providers::clock(home.root());
     let inventory = Inventory::new(home, program, clock, None::<TimeZone>);

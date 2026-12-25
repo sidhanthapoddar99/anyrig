@@ -6,6 +6,7 @@ mod catalog;
 mod help;
 mod holdings;
 pub(crate) mod jobs;
+mod money;
 mod node;
 mod overview;
 mod planned;
@@ -111,6 +112,10 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
         ("spending", "limits") => spending::limits(cx),
+        ("spending", "bill") => money::bill::bill(cx),
+        ("spending", "credits") => money::credits::credits(cx),
+        ("spending", "still-billing") => money::still::still(cx),
+        ("spending", "reports") => money::report::report(cx),
         ("catalog", _) => catalog::types(cx),
         ("accounts", "cloud") => accounts::cloud(cx),
         ("accounts", "own-servers") => accounts::own_servers(cx),
@@ -132,6 +137,9 @@ pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         .or_else(|| accounts::details(id, cx))
         .or_else(|| catalog::details(id, cx))
         .or_else(|| holdings::details(id, cx))
+        .or_else(|| money::bill::details(id, cx))
+        .or_else(|| money::credits::details(id, cx))
+        .or_else(|| money::still::details(id, cx))
 }
 
 /// What went wrong, and what to do about it.

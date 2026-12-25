@@ -48,6 +48,7 @@ impl Rig {
                 tried: true,
             }],
             newer: |_| None,
+            notices: |_, _, _, _, _| Ok(Vec::new()),
         };
         let clock = Still(at(NOW));
         let zone = TimeZone::get("Asia/Kolkata").expect("a zone");
@@ -101,6 +102,7 @@ impl Rig {
                 server_type: "c7a.4xlarge".to_owned(),
                 capacity: Capacity::OnDemand,
                 price_per_hour: usd("2"),
+                own_price: None,
                 reserved_end: at(end),
                 proved_end: Some(at(end)),
                 started_at: Some(at(started)),
@@ -133,6 +135,7 @@ impl Rig {
                 server_type: "c7a.4xlarge".to_owned(),
                 capacity: Capacity::OnDemand,
                 price_per_hour: usd("2"),
+                own_price: None,
                 reserved_end: at("2026-12-01T22:00:00Z"),
                 proved_end: None,
                 started_at: started.map(at),

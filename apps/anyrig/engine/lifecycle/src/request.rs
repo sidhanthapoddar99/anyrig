@@ -9,10 +9,15 @@ use anyrig_types::{
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
     server::{Account, Capacity, RequestKey, Server, ServerState},
+    units::OwnPrice,
 };
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, key, not_a_server, reservation_mut, reservation_of};
+use crate::{
+    Lifecycle, key, not_a_server,
+    offers::{offers, own_price},
+    reservation_mut, reservation_of,
+};
 
 /// The shortest time a server is rented for. Its start costs minutes in which it does no work, and it counts
 /// as an hour against the caps in any case, so work that follows should find it still there.
@@ -54,11 +59,11 @@ impl Lifecycle<'_> {
     /// Says what a start would do and refuses what a start would refuse. It writes nothing, and asks the
     /// provider only for its prices. All of it can be different a moment later, so the start asks again.
     pub async fn quote(&self, request: &Request) -> Result<Quote, Refusal> {
-        let price = self.price(request).await?;
+        let (price, own_price) = self.price(request).await?;
         let proofs = self.home.proofs()?;
         let records = self.store.list(false)?;
         // Which account the login opens is for the start to find out.
-        let mut record = self.plan(request, String::new(), price)?;
+        let mut record = self.plan(request, String::new(), price, own_price)?;
         if let Some(first) = key::holder(&records, &record) {
             record
                 .account
@@ -86,8 +91,12 @@ impl Lifecycle<'_> {
         })
     }
 
-    /// What the provider wants for an hour of what is asked for. Refuses a request that no server fits.
-    pub(crate) async fn price(&self, request: &Request) -> Result<Usd, Refusal> {
+    /// What the provider wants for an hour of what is asked for, and the same in the account's own unit where it
+    /// has one. Refuses a request that no server fits.
+    pub(crate) async fn price(
+        &self,
+        request: &Request,
+    ) -> Result<(Usd, Option<OwnPrice>), Refusal> {
         if let Some(key) = &request.key {
             key::check(key)?;
         }
@@ -119,13 +128,13 @@ impl Lifecycle<'_> {
             ));
         }
         anyrig_access::check_tools()?;
-        let offers = self.provider.offers(&request.region).await?;
+        let offers = offers(self.provider, &request.region, self.config).await?;
         offers
             .into_iter()
             .find(|offer| {
                 offer.server_type == request.server_type && offer.capacity == request.capacity
             })
-            .map(|offer| offer.price_per_hour)
+            .map(|offer| (offer.price_per_hour, own_price(&offer)))
             .ok_or_else(|| {
                 Refusal::new(
                     Cause::WrongRegion,
@@ -144,6 +153,7 @@ impl Lifecycle<'_> {
         request: &Request,
         account_id: String,
         price_per_hour: Usd,
+        own_price: Option<OwnPrice>,
     ) -> Result<Record, Refusal> {
         let now = self.clock.now();
         let end = now
@@ -173,6 +183,7 @@ impl Lifecycle<'_> {
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
                 price_per_hour,
+                own_price,
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,

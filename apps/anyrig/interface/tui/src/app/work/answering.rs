@@ -63,6 +63,7 @@ impl App {
                 }];
             }
             (Act::Keep, Dialog::Leave) => return vec![Effect::Quit],
+            (Act::Keep, Dialog::Pay(_)) => return self.pays(),
             // From the question back to the time.
             (Act::Leave, Dialog::Longer(mut longer)) if longer.stage == Stage::Asking => {
                 longer.stage = Stage::Open;

@@ -2,7 +2,10 @@
 
 use anyrig_actions::{jobs::Job, need::SHORT};
 use anyrig_inventory::view::Limit;
-use anyrig_types::words::clean;
+use anyrig_types::{
+    money::Usd,
+    words::{clean, cost},
+};
 use ratatui::text::{Line, Span};
 
 use super::{List, WIDTH};
@@ -207,6 +210,14 @@ pub(super) fn stop(title: &str) -> Vec<Item> {
             Role::Text,
         ),
     ]
+}
+
+pub(super) fn pay(price: Usd) -> Vec<Item> {
+    let words = format!(
+        "The providers charge about {} for this question.",
+        cost(price)
+    );
+    vec![Item::Words(words, Role::Text)]
 }
 
 pub(super) fn leave(jobs: &[Job]) -> Vec<Item> {

@@ -12,13 +12,14 @@ use anyrig_actions::{
     everything::{Holding, Whose},
     extend::Extended,
     form::{Field, paid},
-    jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
+    jobs::{EndQuote, ExtendQuote, Job, Saved, StartQuote, State, StepState},
     need::SHORT,
     start::Rented,
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
 use anyrig_inventory::view::{Snapshot, Span};
+use anyrig_money::{Bills, CreditChanged, Credits, Report, StillBilling};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
@@ -36,6 +37,7 @@ use crate::commands::{
     ps::Listed,
     pull::Fetched,
     push::Sent,
+    report::Exported,
     serve::Serving,
     status::{Ready, Rights},
     uninstall::Uninstalled,
@@ -45,7 +47,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 34] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -60,6 +62,13 @@ fn the_schema_files_match_the_answers() {
         ("types", schema_for!(Envelope<Listing>)),
         ("accounts", schema_for!(Envelope<Vec<Checked>>)),
         ("everything", schema_for!(Envelope<Vec<Holding>>)),
+        ("cost", schema_for!(Envelope<Report>)),
+        ("bill", schema_for!(Envelope<Bills>)),
+        ("still-billing", schema_for!(Envelope<StillBilling>)),
+        ("credits", schema_for!(Envelope<Credits>)),
+        ("credit-changed", schema_for!(Envelope<CreditChanged>)),
+        ("report-file", schema_for!(Envelope<Exported>)),
+        ("report-saved", schema_for!(Envelope<Saved>)),
         ("config-show", schema_for!(Envelope<Settings>)),
         ("serve", schema_for!(Envelope<Serving>)),
         ("update", schema_for!(Envelope<Updated>)),

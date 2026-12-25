@@ -6,7 +6,7 @@ use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_inventory::{
     standing::Standing,
-    view::{Problem, ServerView, Snapshot},
+    view::{Notice, Problem, ServerView, Snapshot},
 };
 use anyrig_types::{
     cause::Refusal,
@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::{
     commands::{PROVIDERS, everything},
     filter::Filter,
-    output::{Answer, Output, problems},
+    output::{Answer, Output, notices, problems},
     table::table,
 };
 
@@ -44,6 +44,8 @@ pub(crate) struct Listed {
     pub(crate) open_servers: usize,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
+    /// What a person should know in time, such as a credit that expires.
+    pub(crate) notices: Vec<Notice>,
     /// With `--all`, what each account holds as its provider says, whoever started it.
     pub(crate) everything: Option<Vec<Holding>>,
     /// How many can be read and do not fit what was asked for.
@@ -58,6 +60,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         mut servers,
         open_servers,
         problems,
+        notices,
         ..
     } = super::inventory()?.read()?;
     servers.retain(|server| server.open);
@@ -75,6 +78,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         servers,
         open_servers,
         problems,
+        notices,
     })
 }
 
@@ -124,7 +128,7 @@ impl Answer for Listed {
         if let Some(all) = &self.everything {
             text += &everything::text(all, self.read_at);
         }
-        text + &problems(&self.problems)
+        text + &notices(&self.notices) + &problems(&self.problems)
     }
 }
 

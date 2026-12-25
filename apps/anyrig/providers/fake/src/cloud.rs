@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{DISK_PRICE, Held, Operation, Trouble, doors::Door, trouble::lost_answer, types};
 
+mod bill;
 mod others;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,6 +85,19 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    /// What is left of the one credit, and its last moment.
+    #[serde(default)]
+    pub(crate) credit: Usd,
+    #[serde(default)]
+    pub(crate) credit_expires: Option<Timestamp>,
+    /// The units that are left, in thousandths, when it is paid in units.
+    #[serde(default)]
+    pub(crate) units: Option<u64>,
+    #[serde(default)]
+    pub(crate) bill_questions: usize,
+    /// Kept snapshots, each with its size.
+    #[serde(default)]
+    snapshots: Vec<(String, u64)>,
 }
 
 impl Cloud {
@@ -104,6 +118,11 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            credit: Usd::from_micros(100_000_000),
+            credit_expires: Some("2026-03-01T00:00:00Z".parse().expect("a time")),
+            units: None,
+            bill_questions: 0,
+            snapshots: Vec::new(),
         }
     }
 
@@ -221,6 +240,11 @@ impl Cloud {
             self.troubles.remove(next);
             trouble.refusal().unwrap_or_else(lost_answer)
         })
+    }
+
+    /// The type of each server of the open account that runs.
+    pub(crate) fn running_types(&self) -> Vec<String> {
+        self.visible().map(|s| s.server_type.clone()).collect()
     }
 
     fn free_door(&self) -> Option<Door> {

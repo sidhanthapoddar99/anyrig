@@ -4,6 +4,7 @@ use anyrig_provider_contract::{Seen, Thing};
 use anyrig_types::id::RecordId;
 
 use super::{Cloud, Server};
+use crate::DISK_PRICE;
 
 impl Cloud {
     /// Whoever copies all tags of a server copies the pending mark with them.
@@ -54,7 +55,13 @@ impl Cloud {
         id
     }
 
-    /// The servers that run, and the disks that no server holds.
+    pub(crate) fn keep_snapshot(&mut self, bytes: u64) -> String {
+        let id = self.new_id("snapshot");
+        self.snapshots.push((id.clone(), bytes));
+        id
+    }
+
+    /// The servers that run, the disks that no server holds, and the snapshots.
     pub(crate) fn everything(&self) -> Vec<Seen> {
         let servers = self.visible().map(|server| Seen {
             thing: Thing::Server,
@@ -91,9 +98,23 @@ impl Cloud {
                 started_at: its.map(|its| its.started_at),
                 planned_end: its.and_then(|its| its.planned_end),
                 bytes: None,
-                price_per_hour: None,
+                price_per_hour: Some(DISK_PRICE),
             }
         });
-        servers.chain(disks).collect()
+        let snapshots = self.snapshots.iter().map(|(id, bytes)| Seen {
+            thing: Thing::Snapshot,
+            id: id.clone(),
+            tag: None,
+            pending: false,
+            name: None,
+            project: None,
+            server_type: None,
+            state: "kept".to_owned(),
+            started_at: None,
+            planned_end: None,
+            bytes: Some(*bytes),
+            price_per_hour: None,
+        });
+        servers.chain(disks).chain(snapshots).collect()
     }
 }

@@ -4,7 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::money::Usd;
+use crate::{money::Usd, units::OwnPrice};
 
 /// How long a server may take for a step, such as shutting down after its end. Every step gives up sooner,
 /// so a server that takes longer has nobody at work on it.
@@ -71,6 +71,10 @@ pub struct Server {
     pub server_type: String,
     pub capacity: Capacity,
     pub price_per_hour: Usd,
+    /// The same hour in the unit that the account really pays with. Nothing where that is dollars, or where the
+    /// provider did not say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_price: Option<OwnPrice>,
     /// The latest end that money is reserved for.
     #[schemars(with = "String")]
     pub reserved_end: Timestamp,

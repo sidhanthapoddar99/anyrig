@@ -15,6 +15,8 @@ import { FirstSteps } from "./components/first-steps";
 import { Numbers } from "./components/numbers";
 
 const FEW = 5;
+/** The rest stand on the pages that they are about. */
+const FEW_NOTICES = 3;
 
 /** Work that failed, and whether something of it may still cost money. */
 const Failed = ({ job }: { job: Job }) => (
@@ -34,7 +36,7 @@ const More = ({ to }: { to: string }) => (
 
 /** What runs, what it costs and what needs a person. A new computer sees the first steps instead. */
 export function Overview({ page }: PageProps) {
-  const { servers, open_servers, runs, spending, problems, computer } = useSnapshot();
+  const { servers, open_servers, runs, spending, problems, notices, computer } = useSnapshot();
   const failed = useJobs().filter((job) => job.state === "failed");
   const needsNobody = problems.length === 0 && failed.length === 0;
   const open = servers.filter((server) => server.open);
@@ -52,6 +54,13 @@ export function Overview({ page }: PageProps) {
           ))}
         </Part>
       )}
+      {notices.slice(0, FEW_NOTICES).map(({ says, page: address }) => (
+        <Callout key={says} tone="warn" title={says}>
+          <PageLink to={`/${address}`} className="text-fg-1 underline underline-offset-2">
+            See more
+          </PageLink>
+        </Callout>
+      ))}
       {computer.newer && (
         <Callout tone="info" title={`anyrig ${computer.newer} is out. This is ${computer.version}.`}>
           Update with: anyrig update

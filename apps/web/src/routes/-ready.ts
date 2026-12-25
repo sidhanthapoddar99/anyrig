@@ -1,9 +1,11 @@
 // The pages that work, by their address in the menu. A test holds this list to the menu's own.
 import type { ComponentType } from "react";
 import type { PageProps } from "@/lib/page-props";
+import { Bill } from "@/modules/bill";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
+import { CreditsPage } from "@/modules/credits";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
 import { Limits } from "@/modules/limits";
@@ -12,10 +14,12 @@ import { Overview } from "@/modules/overview";
 import { OwnServers } from "@/modules/own-servers";
 import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
+import { Reports } from "@/modules/reports";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
+import { StillBilling } from "@/modules/still-billing";
 import { ThisComputer } from "@/modules/this-computer";
 import { Types } from "@/modules/types";
 
@@ -29,6 +33,10 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "runs/copies": CopiesPage,
   "spending/cost": Cost,
   "spending/limits": Limits,
+  "spending/still-billing": StillBilling,
+  "spending/bill": Bill,
+  "spending/credits": CreditsPage,
+  "spending/reports": Reports,
   "catalog/types": Types,
   "accounts/cloud": CloudAccounts,
   "accounts/own-servers": OwnServers,

@@ -20,7 +20,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     record::{Body, Record},
 };
-use jiff::tz::TimeZone;
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 
 use crate::{
@@ -28,8 +28,8 @@ use crate::{
     problems::stuck,
     spending::{Calendar, add_up},
     view::{
-        AccountView, Computer, CopyView, Limit, OwnServerView, Problem, ProviderView, RunView,
-        ServerView, SettingView, Settings, Snapshot, Spending,
+        AccountView, Computer, CopyView, Limit, Notice, OwnServerView, Problem, ProviderView,
+        RunView, ServerView, SettingView, Settings, Snapshot, Spending, UnitsLimit,
     },
 };
 
@@ -40,7 +40,13 @@ pub struct Program {
     pub providers: Vec<ProviderView>,
     /// Gives the newer release that the last look found.
     pub newer: fn(&Home) -> Option<String>,
+    /// Gives what a person should know in time about the money of their accounts. It asks nobody.
+    pub notices: Notices,
 }
+
+/// It gets the home's database, the config, and every server's money at this moment in this zone.
+pub type Notices =
+    fn(&Store, &Config, &Book<'_>, Timestamp, &TimeZone) -> Result<Vec<Notice>, Refusal>;
 
 /// Reads one home. It opens the files anew each time, so it holds nothing between two looks.
 pub struct Inventory {
@@ -91,7 +97,8 @@ impl Inventory {
         let now = self.clock.now();
         let node = Node::load(&self.home)?;
         let proofs = self.home.proofs()?;
-        let records = Store::open(&self.home)?.list(false)?;
+        let store = Store::open(&self.home)?;
+        let records = store.list(false)?;
         let mut lost = Lost::among(proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
         let mut config =
@@ -129,6 +136,12 @@ impl Inventory {
         problems.extend(damaged::problems(&records.damaged, calendar.oldest));
 
         let book = Book::open(&records, &lost.ids, &config, now, &zone)?;
+        // A note about a credit that cannot be read hides no server.
+        let notices = (self.program.notices)(&store, &config, &book, now, &zone);
+        let notices = notices.unwrap_or_else(|why| {
+            problems.push(why.into());
+            Vec::new()
+        });
         let mut costs: Vec<_> = book
             .servers
             .iter()
@@ -167,6 +180,11 @@ impl Inventory {
                 ..spending
             },
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
+            units: book
+                .units_taken()
+                .into_iter()
+                .map(UnitsLimit::from)
+                .collect(),
             providers: self.program.providers.clone(),
             accounts: accounts(&config, &costs, &calendar, damaged, &lost.proofs)?,
             own_servers: own_servers(&config),
@@ -177,6 +195,7 @@ impl Inventory {
                 + lost.ids.len(),
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
+            notices,
         })
     }
 

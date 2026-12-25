@@ -153,3 +153,32 @@ fn an_amount_that_json_cannot_hold_is_refused_with_its_line() {
     let most = parse("[caps]\nday = 9007199254\n").expect("the most");
     assert!(most.caps.day.is_some_and(|day| day.micros() < 1 << 53));
 }
+
+#[test]
+fn a_rate_and_a_cap_in_units_are_read_from_the_persons_own_file() {
+    let text = format!(
+        "{GOOD}\n[rates]\ncolab-unit = \"0.05\"\n[credits]\nwarn_days = 7\n[accounts.lab]\n\
+         provider = \"aws\"\nprofile = \"lab\"\nunits = 400\n"
+    );
+    let config = parse(&text).expect("a good file");
+    assert_eq!(config.rates.of("compute units"), Usd::parse("0.05"));
+    // The rate of one unit says nothing about another one.
+    assert_eq!(config.rates.of("AKT"), None);
+    assert_eq!(config.credits.warn_days, 7);
+    assert_eq!(config.accounts["lab"].units, Some(400));
+    let nothing = parse("").expect("an empty file");
+    assert_eq!(nothing.rates.of("compute units"), None);
+    assert_eq!(nothing.credits.warn_days, 30);
+}
+
+#[test]
+fn a_unit_that_is_worth_nothing_opens_no_cap() {
+    for (text, key) in [
+        ("[rates]\ncolab-unit = 0\n", "rates.colab-unit"),
+        ("[credits]\nwarn_days = 0\n", "credits.warn_days"),
+    ] {
+        let refusal = parse(text).expect_err(text);
+        assert_eq!(refusal.cause, Cause::Config);
+        assert!(refusal.message.contains(key), "{}", refusal.message);
+    }
+}

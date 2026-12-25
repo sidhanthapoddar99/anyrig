@@ -195,6 +195,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             server_type: TYPE.to_owned(),
             capacity: Capacity::OnDemand,
             price_per_hour: PRICE,
+            own_price: None,
             reserved_end: end,
             proved_end: Some(end),
             started_at: Some(machine.started_at),

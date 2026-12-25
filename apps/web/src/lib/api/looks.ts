@@ -76,6 +76,9 @@ export const held = z.object({
   started_at: maybe(time),
   /** The end that its start planned. An extension does not change it. */
   planned_end: maybe(time),
+  bytes: maybe(z.number()),
+  /** As the provider says it. Null is not known, and never free. */
+  price_per_hour: maybe(usd),
 });
 export type Held = z.infer<typeof held>;
 

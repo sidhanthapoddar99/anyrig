@@ -6,6 +6,7 @@
 
 mod edit;
 mod fields;
+mod money;
 mod place;
 mod project;
 mod secret;
@@ -21,6 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
+pub use money::{Credits, OWN_RATE, Rates};
 pub use project::{Place, Project};
 
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
@@ -33,6 +35,8 @@ const MOST_HOURS: u32 = 24;
 pub struct Config {
     pub defaults: Defaults,
     pub caps: Caps,
+    pub rates: Rates,
+    pub credits: Credits,
     pub update: Update,
     pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
@@ -132,6 +136,10 @@ pub struct Account {
     pub day: Option<Usd>,
     #[serde(default, deserialize_with = "dollars")]
     pub month: Option<Usd>,
+    /// The most units in a month, where the account pays in units and not in dollars, such as compute units. It
+    /// counts beside the dollars and never in place of them.
+    #[serde(default)]
+    pub units: Option<u32>,
 }
 
 /// One of the person's own servers. anyrig never starts or ends it.
@@ -159,7 +167,7 @@ pub struct Setting {
 }
 
 /// The names of the values that hold money, in every table of the file.
-const MONEY: [&str; 3] = ["day", "month", "usd_per_hour"];
+const MONEY: [&str; 4] = ["day", "month", "usd_per_hour", "colab-unit"];
 
 /// The largest amount, in dollars. Every answer holds money as a number of millionths, and a reader of JSON
 /// counts exactly only up to 2^53. Above that a screen would show another amount, or none.
@@ -332,6 +340,14 @@ impl Config {
                 );
                 return wrong(key, format!("is {hours}"), fix);
             }
+        }
+        if let Some(what) = self.credits.wrong() {
+            let fix = "Use 1 to 365. A credit is spoken of so many days before it expires";
+            return wrong("credits.warn_days", what, fix.to_owned());
+        }
+        if let Some(what) = self.rates.wrong() {
+            let fix = "Give what one unit is worth to you, such as 0.05, or leave it out for the list price";
+            return wrong("rates.colab-unit", what, fix.to_owned());
         }
         if self.defaults.hours > self.caps.hours {
             let what = format!(

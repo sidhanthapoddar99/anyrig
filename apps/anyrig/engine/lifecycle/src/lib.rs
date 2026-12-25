@@ -17,6 +17,7 @@
 mod end;
 mod extend;
 mod key;
+mod offers;
 mod own_end;
 mod proof;
 mod reach;
@@ -44,6 +45,7 @@ use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 pub use end::Ended;
 pub use extend::Longer;
+pub use offers::offers;
 pub use reach::Progress;
 pub use recover::{Outcome, Recovered};
 pub use request::{Quote, Request, SHORTEST};

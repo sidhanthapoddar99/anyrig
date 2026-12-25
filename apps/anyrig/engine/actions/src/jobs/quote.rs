@@ -2,6 +2,7 @@
 //! Nothing here changes anything.
 
 use anyrig_config::Project;
+use anyrig_lifecycle::offers;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -134,7 +135,7 @@ impl Jobs {
         let provider = (self.0.providers.open)(&login.provider, &login.profile, self.0.home.root());
         let provider = provider.map_err(Wrong::told)?;
         let offers = run(async {
-            let offers = provider.offers(&request.region).await;
+            let offers = offers(&*provider, &request.region, &config).await;
             offers.map_err(|failure| Wrong::told(failure.into()))
         })?;
         let its = offers.into_iter();

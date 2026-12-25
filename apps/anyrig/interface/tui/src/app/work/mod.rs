@@ -14,10 +14,11 @@ use anyrig_actions::{
     accounts::Checked,
     everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    jobs::{Asking, EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
+use anyrig_money::{Bills, Credits, Report, StillBilling};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use jiff::Timestamp;
 
@@ -59,6 +60,11 @@ pub(crate) enum Ask {
     Types,
     Accounts,
     Everything,
+    /// The bills. Only a yes of the person sends one that costs money.
+    Bills(Asking),
+    Credits(Asking),
+    StillBilling,
+    Reports,
 }
 
 /// What it says to that.
@@ -73,6 +79,10 @@ pub(crate) enum Answer {
     Types(Result<Listing, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
+    Bills(Result<Bills, Refusal>),
+    Credits(Result<Credits, Refusal>),
+    StillBilling(Result<StillBilling, Refusal>),
+    Reports(Result<Vec<Report>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

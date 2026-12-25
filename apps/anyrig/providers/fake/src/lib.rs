@@ -6,6 +6,7 @@
 //!
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
+mod billing;
 mod cloud;
 mod doors;
 mod inside;
@@ -21,6 +22,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
+pub use billing::{UNIT, UNIT_WORTH};
 use cloud::Cloud;
 pub use doors::{Doors, PROMPT};
 pub use trouble::{Operation, Trouble};
@@ -33,6 +35,13 @@ pub const TYPE: &str = "t3.small";
 pub const PRICE: Usd = Usd::from_micros(360_000);
 /// What a disk alone costs for an hour, once its server has ended and left it.
 pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
+
+/// What its bill has for the traffic of each server with a tag, whatever it sent.
+pub const TRAFFIC: Usd = Usd::from_micros(45_000);
+/// What a credit pays of each month's bill.
+pub const BILL_CREDIT: Usd = Usd::from_micros(200_000);
+/// What one question about the bill costs.
+pub const PRICE_OF_ASKING: Usd = Usd::from_micros(20_000);
 
 const FILE: &str = "fake-cloud.json";
 

@@ -3,7 +3,7 @@
 use anyrig_actions::accounts::{Checked, LIMIT, check, unasked};
 use anyrig_base::home::Home;
 use anyrig_config::{Config, Project};
-use anyrig_inventory::view::{Problem, ProviderView};
+use anyrig_inventory::view::{Notice, Problem, ProviderView};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::NodeId,
@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::{
     commands::PROVIDERS,
-    output::{Answer, Output, problems},
+    output::{Answer, Output, notices, problems},
     table::table,
 };
 
@@ -46,6 +46,8 @@ pub(crate) struct Ready {
     pub(crate) project: Option<Project>,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
+    /// What a person should know in time, such as a credit that expires.
+    pub(crate) notices: Vec<Notice>,
 }
 
 /// The rights that a login needs at a provider, and no more.
@@ -84,6 +86,7 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
         providers: now.providers,
         project: now.project,
         problems: now.problems,
+        notices: now.notices,
     })
 }
 
@@ -130,7 +133,7 @@ impl Answer for Ready {
         text += "\n";
         text += &self.accounts();
         text += &self.trials();
-        text + &problems(&self.problems)
+        text + &notices(&self.notices) + &problems(&self.problems)
     }
 }
 

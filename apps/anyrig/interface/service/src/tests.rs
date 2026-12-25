@@ -49,6 +49,7 @@ impl Rig {
                 tried: true,
             }],
             newer: |_| None,
+            notices: |_, _, _, _, _| Ok(Vec::new()),
         };
         let fake = Fake::at(home.root());
         let folder = dir.path().join("work");

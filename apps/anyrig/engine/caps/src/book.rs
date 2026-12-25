@@ -13,7 +13,7 @@ use anyrig_types::{
 };
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{cost::Cost, month_start};
+use crate::{cost::Cost, may_count, month_start};
 
 /// What one server costs, and what is set aside for it.
 #[derive(Clone, Copy, Debug)]
@@ -107,6 +107,23 @@ impl<'a> Book<'a> {
             now,
             month: month_start(now, zone)?,
         })
+    }
+
+    /// Whether a server that cost something since `from` may be missing here, because its record cannot be read or
+    /// is lost. It may be one of any account.
+    pub fn may_miss_a_server(&self, from: Timestamp) -> bool {
+        !self.lost.is_empty() || self.damaged.iter().any(|one| may_count(one, from))
+    }
+
+    /// Whether this computer started the server with this ID and cannot read its record.
+    pub fn is_unread(&self, id: &RecordId) -> bool {
+        self.lost.contains(id) || self.damaged.iter().any(|one| one.id == id.as_str())
+    }
+
+    /// The same by the provider's own ID, where the row still says it.
+    pub fn is_unread_at_provider(&self, provider_id: &str) -> bool {
+        let mut damaged = self.damaged.iter();
+        damaged.any(|one| one.provider_id.as_deref() == Some(provider_id))
     }
 
     pub fn server(&self, id: &RecordId) -> Option<&Money<'a>> {

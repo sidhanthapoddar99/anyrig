@@ -273,6 +273,24 @@ fn a_region_that_fails_hides_nothing_in_another_one() {
     assert_eq!(all[0].not_seen(), "nowhere-2 of work");
 }
 
+/// What a server leaves behind bills on, also where none is open any more.
+#[test]
+fn still_billing_looks_where_a_server_ever_was_and_says_where() {
+    let rig = Rig::new(DAY);
+    let id = rig.started("demo");
+    rig.jobs.end("e", &[id], "demo").expect("it begins");
+    assert_eq!(rig.result("e").state, State::Done);
+    let snapshot = rig.fake.keep_snapshot(5_000_000_000);
+    let config = std::fs::read_to_string(rig.home.config()).expect("read");
+    let moved = config.replace("nowhere-1", "nowhere-2");
+    files::write_private(&rig.home.config(), moved.as_bytes()).expect("written");
+    let still = rig.jobs.still_billing().expect("an answer");
+    assert_eq!(still.looked_in, ["nowhere-1 of work"]);
+    assert_eq!(still.not_seen, ["nowhere-2 of work"]);
+    assert!(still.at_least);
+    assert!(still.things.iter().any(|one| one.id == snapshot));
+}
+
 #[test]
 fn a_disk_that_nobody_holds_is_listed_with_the_server_it_belonged_to() {
     let rig = Rig::new(DAY);

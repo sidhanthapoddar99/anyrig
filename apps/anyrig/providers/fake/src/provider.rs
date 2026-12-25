@@ -1,7 +1,8 @@
 //! The fake cloud behind the interface that every provider fills in.
 
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Billing, Failure, FailureKind, Machine, More, Offer, Order, OwnEnd,
+    Provider, Seen,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -9,6 +10,7 @@ use jiff::Timestamp;
 
 use crate::{
     Fake, NAME, REGION, TYPE,
+    billing::{in_units, units},
     cloud::Cloud,
     trouble::{Operation, Trouble, lost_answer},
     types,
@@ -16,7 +18,7 @@ use crate::{
 
 impl Fake {
     /// Runs one call, with whatever trouble waits for it.
-    async fn call<T>(
+    pub(crate) async fn call<T>(
         &self,
         on: Operation,
         act: impl FnOnce(&mut Cloud, Option<Trouble>) -> T + Send,
@@ -78,7 +80,12 @@ impl Provider for Fake {
                 price_per_hour: Usd::from_micros(kind.price.micros() * times),
                 specs: kind.specs,
                 as_of: cloud.now,
-                more: anyrig_provider_contract::More::default(),
+                more: More {
+                    own_price: cloud
+                        .units
+                        .map(|_| units(in_units(kind.price) * times, cloud.now)),
+                    ..More::default()
+                },
             };
             types::all(cloud.rents_more)
                 .into_iter()
@@ -167,5 +174,9 @@ impl Provider for Fake {
     ) -> Result<bool, Failure> {
         self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, parts))
             .await
+    }
+
+    fn billing(&self) -> Option<&dyn Billing> {
+        Some(self)
     }
 }

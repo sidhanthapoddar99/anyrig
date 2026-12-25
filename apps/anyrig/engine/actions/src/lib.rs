@@ -19,6 +19,7 @@ pub mod find;
 pub mod form;
 pub mod given;
 pub mod jobs;
+pub mod money;
 pub mod need;
 pub mod project;
 pub mod start;

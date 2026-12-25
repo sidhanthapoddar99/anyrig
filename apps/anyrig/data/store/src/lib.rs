@@ -2,6 +2,7 @@
 //! UI and the command line can use it at the same time.
 
 mod migrate;
+pub mod money;
 mod rows;
 
 use std::{fs::OpenOptions, io, os::unix::fs::OpenOptionsExt, path::Path, time::Duration};

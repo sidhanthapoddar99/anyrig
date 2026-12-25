@@ -49,9 +49,9 @@ impl Lifecycle<'_> {
     pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
         let began = Instant::now();
         loop {
-            let price = self.price(request).await?;
+            let (price, own_price) = self.price(request).await?;
             let account_id = self.provider.account_id().await?;
-            let record = self.plan(request, account_id, price)?;
+            let record = self.plan(request, account_id, price, own_price)?;
             let path = self.home.lock(record.id.as_str());
             let lock = self.lock(record.id.as_str())?;
             let first = if stop.is_asked() {

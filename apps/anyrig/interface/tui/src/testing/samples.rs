@@ -84,6 +84,7 @@ pub(crate) fn empty() -> Snapshot {
             open_at_least: false,
         },
         limits: vec![cap(Span::Day), cap(Span::Month)],
+        units: Vec::new(),
         providers: vec![
             provider("aws", "AWS", true),
             provider("google-cloud", "Google Cloud", false),
@@ -93,6 +94,7 @@ pub(crate) fn empty() -> Snapshot {
         own_servers: Vec::new(),
         settings: settings(&[]),
         problems: Vec::new(),
+        notices: Vec::new(),
     }
 }
 

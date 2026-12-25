@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyrig_base::random;
+use anyrig_caps::most_units;
 use anyrig_config::{Account, Config};
 use anyrig_lifecycle::{Lifecycle, Progress, Quote, Request, Started, Stop};
 use anyrig_types::{
@@ -11,6 +12,7 @@ use anyrig_types::{
     money::Usd,
     record::{Body, Record},
     server::Capacity,
+    units::{OwnPrice, number},
     words::{clean, cost, price},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -66,6 +68,8 @@ pub struct Rented {
     pub server_type: String,
     pub capacity: Capacity,
     pub price_per_hour: Usd,
+    /// The same in what the account really pays with, such as compute units.
+    pub own_price: Option<OwnPrice>,
     /// When it ends by itself, as the server or its provider was read back to hold. Nothing for a plan.
     #[schemars(with = "Option<String>")]
     pub proved_end: Option<Timestamp>,
@@ -74,6 +78,8 @@ pub struct Rented {
     pub reserved_end: Timestamp,
     /// The most it can cost until that end. Nothing when it cannot be told.
     pub most_it_can_cost: Option<Usd>,
+    /// The most it can use of the account's own unit until then, such as `14.4 compute units`.
+    pub most_units: Option<String>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
     /// The other open servers with the same name, so that only an ID tells them apart.
@@ -283,6 +289,7 @@ impl Rented {
     }
 
     fn of(record: Record, account: String, engine: &Engine) -> Result<Self, Refusal> {
+        let units = most_units(&record);
         let Body::Server(server) = record.body else {
             let what = format!("Record {} is no server", record.id);
             return Err(Refusal::internal(what));
@@ -304,6 +311,10 @@ impl Rented {
             server_type: server.server_type,
             capacity: server.capacity,
             price_per_hour: server.price_per_hour,
+            most_units: units
+                .zip(server.own_price.as_ref())
+                .map(|(units, own)| format!("{} {}", number(units), own.unit)),
+            own_price: server.own_price,
             proved_end: server.proved_end,
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
@@ -362,13 +373,25 @@ impl Rented {
     /// the same caps, so a form can keep their places free.
     pub(crate) fn numbers(&self, say: Say) -> Vec<Line> {
         let most = self.most_it_can_cost;
-        let mut lines = vec![
-            ("Price", price(self.price_per_hour)),
-            ("Ends by itself", self.view.when(self.reserved_end)),
-            (
-                "Most it can cost",
-                most.map_or_else(|| "not known".to_owned(), cost),
+        let own = self.own_price.as_ref();
+        let price = match own {
+            Some(own) => format!(
+                "{}, paid as {} {}",
+                price(self.price_per_hour),
+                number(own.thousandths_per_hour),
+                own.unit
             ),
+            None => price(self.price_per_hour),
+        };
+        let most = match (most.map(cost), &self.most_units) {
+            (Some(most), Some(units)) => format!("{most}, or {units}"),
+            (Some(most), None) => most,
+            (None, _) => "not known".to_owned(),
+        };
+        let mut lines = vec![
+            ("Price", price),
+            ("Ends by itself", self.view.when(self.reserved_end)),
+            ("Most it can cost", most),
         ];
         lines.extend(caps(&self.caps, say));
         lines

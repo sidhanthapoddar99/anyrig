@@ -15,6 +15,7 @@ mod room;
 mod steps;
 mod stops;
 mod storm;
+mod units;
 
 /// The cloud of these tests: the fake as it is, which ends each server itself.
 mod cloud {

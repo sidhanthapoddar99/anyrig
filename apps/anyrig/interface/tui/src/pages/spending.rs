@@ -1,7 +1,7 @@
 //! What it cost, and how much of each cap is taken.
 
-use anyrig_inventory::view::{Limit, Share, Span};
-use anyrig_types::words;
+use anyrig_inventory::view::{Limit, Share, Span, UnitsLimit};
+use anyrig_types::words::{self, clean};
 use ratatui::text::{Line, Span as Words};
 
 use super::{Cx, View, config_error, config_warning, sum};
@@ -135,14 +135,54 @@ pub(super) fn limits(cx: &Cx<'_>) -> View {
         }
         blocks.push(whose(&both, cx.theme));
     }
+    blocks.extend(cx.snapshot.units.iter().map(units));
     let words = [
         "A day is the last 24 hours, so a new day gives no new money at midnight. A month begins on the first.",
         "Set aside is what the open servers can still cost until they end. A new server has to fit into what is left.",
-        "Change the caps for all accounts under Settings, Defaults and caps. Change those of one account in the file: day and month in its table.",
+        "Change the caps for all accounts under Settings, Defaults and caps. Change those of one account in the file: day, month and units in its table.",
     ];
     let words = words.map(|line| Item::Point(line.to_owned()));
     blocks.push(Block::Boxed(Boxed::new("How caps count", words.into())));
     View::of(blocks)
+}
+
+/// The cap in an account's own unit. It stands beside the caps in dollars and never replaces them.
+fn units(limit: &UnitsLimit) -> Block {
+    let unit = clean(limit.unit.as_deref().unwrap_or("units"));
+    let least = if limit.at_least { "at least " } else { "" };
+    let mut items = vec![
+        Item::Fact(
+            "Cap",
+            limit.cap.as_ref().map_or_else(
+                || "no cap".to_owned(),
+                |cap| format!("{cap} {unit} a month"),
+            ),
+            Role::Text,
+        ),
+        Item::Fact("Used", format!("{least}{}", limit.used), Role::Text),
+        Item::Fact(
+            "Set aside",
+            format!("{least}{}", limit.reserved),
+            Role::Text,
+        ),
+    ];
+    if limit.cap.is_some() {
+        items.push(match limit.left.as_deref() {
+            Some("0") => Item::Fact(
+                "Left",
+                "nothing, so no server can start".to_owned(),
+                Role::Bad,
+            ),
+            Some(left) => Item::Fact("Left", left.to_owned(), Role::Text),
+            None => Item::Fact(
+                "Left",
+                "cannot be told, because a server hides what it used".to_owned(),
+                Role::Warn,
+            ),
+        });
+    }
+    let title = format!("Account {}, in {unit}", clean(&limit.account));
+    Block::Boxed(Boxed::new(title, items))
 }
 
 /// The caps of one account, or of all together.

@@ -51,6 +51,8 @@ const home = (more: Partial<Snapshot> = {}) =>
     settings: { file: "/config.toml", fields: [], in_force: [] },
     project: null,
     problems: [],
+    notices: [],
+    units: [],
     ...more,
   }) as unknown as Snapshot;
 
@@ -110,6 +112,8 @@ const thing = (more: Partial<Held>): Held => ({
   server_type: "t3.a",
   state: "running",
   started_at: null,
+  bytes: null,
+  price_per_hour: null,
   planned_end: null,
   ...more,
 });

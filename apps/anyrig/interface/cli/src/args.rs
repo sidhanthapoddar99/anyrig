@@ -6,8 +6,8 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    cost::Cost, credits::Credits, down::Down, exec::Exec, extend::Extend, history::History, ps::Ps,
+    pull::Pull, push::Push, report::Report, ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -52,6 +52,12 @@ pub(crate) enum Command {
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
+    /// Show what was spent, what the providers bill, and what costs money although no server runs
+    Cost(Cost),
+    /// Show what credit each account has left and when it expires, or type one in
+    Credits(Credits),
+    /// Show where the time and the money went, or write it to a file
+    Report(Report),
     /// Look at the settings
     Config {
         #[command(subcommand)]
