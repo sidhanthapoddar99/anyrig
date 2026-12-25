@@ -18,7 +18,10 @@ pub enum OwnEnd {
     Never,
     /// The provider ends it at a time given with the start.
     ByProvider,
-    /// A timer inside the server ends it. Whoever has admin rights there can switch it off.
+    /// A timer inside the server turns it off, and the provider ends a server that turns itself off. Whoever
+    /// has admin rights there can switch the timer off. The engine sets, reads and moves it over ssh, the same
+    /// way at every provider. The provider hands [`Order::boot`] over and answers
+    /// [`Provider::ends_when_off`].
     ByTimerInside,
 }
 
@@ -74,7 +77,7 @@ pub struct Offer {
 }
 
 /// What to start.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Order {
     /// The record's ID, set as a tag on everything that is made, so a server can be found again when the
     /// answer to its start was lost.
@@ -86,6 +89,26 @@ pub struct Order {
     /// When the server must have ended by itself.
     pub end: Timestamp,
     pub keys: Keys,
+    /// What the server does at its first boot, as a cloud-config of cloud-init: it takes the keys, and with
+    /// [`OwnEnd::ByTimerInside`] it sets its timer first. It goes to the server as it is. Everybody on the
+    /// server may be able to read it later, so it holds no secret beyond [`Keys::host`], which the server
+    /// replaces after the first connection.
+    pub boot: String,
+}
+
+impl fmt::Debug for Order {
+    /// Without `boot`, because the host key stands in it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Order")
+            .field("tag", &self.tag)
+            .field("name", &self.name)
+            .field("server_type", &self.server_type)
+            .field("region", &self.region)
+            .field("capacity", &self.capacity)
+            .field("end", &self.end)
+            .field("keys", &self.keys)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A server as the provider describes it.
@@ -112,6 +135,12 @@ pub trait Provider: Send + Sync {
     /// The name in the config, such as `aws`.
     fn name(&self) -> &'static str;
 
+    /// The name of the login that it uses, in the provider's own config. `None` where there is only one.
+    /// Recovery leaves the servers of every other login alone, because this one cannot see them.
+    fn profile(&self) -> Option<&str> {
+        None
+    }
+
     fn abilities(&self) -> Abilities;
 
     /// The provider's own ID of the account that the login opens right now.
@@ -124,9 +153,15 @@ pub trait Provider: Send + Sync {
     /// server may exist after an error.
     async fn start(&self, order: &Order) -> Result<Machine, Failure>;
 
-    /// Every running server with this tag. A tag is a text that others can copy, so a match alone never
-    /// proves whose server it is.
-    async fn find(&self, tag: &RecordId) -> Result<Vec<Machine>, Failure>;
+    /// Whether this login may start such a server and has everything for it, as far as the provider can tell
+    /// without starting one.
+    async fn may_start(&self, _order: &Order) -> Result<(), Failure> {
+        Err(self.cannot("try a start without starting a server"))
+    }
+
+    /// Every running server with this tag in this region. A tag is a text that others can copy, so a match
+    /// alone never proves whose server it is.
+    async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure>;
 
     /// The server with exactly this ID, while it runs.
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure>;
@@ -134,12 +169,23 @@ pub trait Provider: Send + Sync {
     /// Where ssh answers on this server. `None` while it has no address yet.
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure>;
 
-    /// Reads back, from the server or its provider, when it will end by itself. `None` when no end is
+    /// With [`OwnEnd::ByProvider`]: reads back when the provider will end the server. `None` when no end is
     /// set. It never repeats what anyrig asked for.
-    async fn prove_end(&self, id: &str) -> Result<Option<Timestamp>, Failure>;
+    async fn prove_end(&self, _id: &str) -> Result<Option<Timestamp>, Failure> {
+        Err(self.cannot("say when a server ends"))
+    }
 
-    /// Asks for another end. Whether it was set is for [`Provider::prove_end`] to say.
-    async fn move_end(&self, id: &str, end: Timestamp) -> Result<(), Failure>;
+    /// With [`OwnEnd::ByProvider`]: asks for another end. Whether it was set is for [`Provider::prove_end`]
+    /// to say.
+    async fn move_end(&self, _id: &str, _end: Timestamp) -> Result<(), Failure> {
+        Err(self.cannot("move a server's end"))
+    }
+
+    /// With [`OwnEnd::ByTimerInside`]: true only when the provider shows that a server which turns itself off
+    /// is ended for good, and that every one of these parts goes with it.
+    async fn ends_when_off(&self, _id: &str, _parts: &[String]) -> Result<bool, Failure> {
+        Err(self.cannot("end a server that turns itself off"))
+    }
 
     /// Takes the pending mark off, once every proof has passed.
     async fn mark_proved(&self, id: &str) -> Result<(), Failure>;
@@ -148,6 +194,16 @@ pub trait Provider: Send + Sync {
     /// provider has accepted that. Ending what is already gone succeeds.
     async fn end(&self, id: &str, parts: &[String]) -> Result<(), Failure>;
 
-    /// True only when the provider says that this ID and every one of these parts are gone.
-    async fn is_gone(&self, id: &str, parts: &[String]) -> Result<bool, Failure>;
+    /// True only when the provider says that this ID and every one of these parts are gone. `since` is when
+    /// the server was started, or asked for: where a new server can take a while to show, "there is none"
+    /// says nothing soon after that.
+    async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure>;
+
+    /// The refusal of a call that this provider's [`Abilities`] rule out.
+    fn cannot(&self, what: &str) -> Failure {
+        Failure::new(
+            FailureKind::Unsupported,
+            format!("{} cannot {what}", self.name()),
+        )
+    }
 }

@@ -25,6 +25,8 @@ cognitive_complexity = "deny"
 [workspace.dependencies]
 anyrig-access = { path = "engine/access" }
 anyrig-actions = { path = "engine/actions" }
+anyrig-aws = { path = "providers/aws" }
+anyrig-aws-stand-in = { path = "providers/aws-stand-in" }
 anyrig-base = { path = "shared/base" }
 anyrig-caps = { path = "engine/caps" }
 anyrig-config = { path = "data/config" }
@@ -42,16 +44,23 @@ anyrig-update = { path = "engine/update" }
 
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
 crossterm = "0.29.0"   # the version that ratatui uses, so that both know the same modes of the terminal
 ed25519-dalek = "3.0.0"
 futures-core = "0.3.34"   # only for the stream of the service's live answer, and axum brings it anyway
 getrandom = "0.4.4"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 jiff = { version = "1.1.1", features = ["serde"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
+ring = "0.17.14"   # signs the requests to AWS, and is what rustls encrypts with here
+roxmltree = "0.21.3"
 rusqlite = { version = "0.44.0", features = ["backup", "bundled"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 rustix = { version = "1.1.7", features = ["event", "fs", "process", "pty", "stdio", "system", "termios"] }
+rustls-native-certs = "0.8.5"
 schemars = "1.2.3"
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -62,6 +71,7 @@ tar = { version = "0.4.47", default-features = false }   # without `xattr`, whic
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 toml = "1.2.3"
 toml_edit = "0.25.22"
 tower = { version = "0.5.3", features = ["util"] }

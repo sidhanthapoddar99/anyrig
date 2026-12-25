@@ -8,18 +8,21 @@
 
 mod cloud;
 mod doors;
+mod inside;
 mod provider;
+mod trouble;
 
 use std::path::{Path, PathBuf};
 
 use anyrig_base::{clock::Clock, files, lock::Lock};
+use anyrig_provider_contract::{Address, Failure};
 use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
-pub use cloud::{Operation, Trouble};
 pub use doors::{Doors, PROMPT};
+pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
 pub const REGION: &str = "nowhere-1";
@@ -46,6 +49,22 @@ pub struct Left {
     pub end: Option<Timestamp>,
 }
 
+/// A server as somebody has to describe it who answers for this cloud in the words of a real one.
+#[derive(Clone, Debug)]
+pub struct Held {
+    pub id: String,
+    pub tag: Option<RecordId>,
+    pub pending: bool,
+    pub name: String,
+    /// Its own disk first, when it still exists, and then those that somebody attached later.
+    pub disks: Vec<String>,
+    pub started_at: Timestamp,
+    pub gone_at: Option<Timestamp>,
+    /// Its end was accepted and is not over.
+    pub is_ending: bool,
+    pub address: Option<Address>,
+}
+
 impl Fake {
     /// Whether a cloud was made in the folder `folder`.
     pub fn is_at(folder: &Path) -> bool {
@@ -68,7 +87,12 @@ impl Fake {
         Lock::wait(&self.file.with_extension("lock")).expect("the fake cloud's lock")
     }
 
+    fn doors(&self) -> PathBuf {
+        self.file.with_file_name("fake-doors")
+    }
+
     fn save(&self, cloud: &Cloud) {
+        Doors::tell_time(&self.doors(), cloud.now.as_second());
         let text = serde_json::to_vec_pretty(cloud).expect("the fake cloud is JSON");
         files::write_private(&self.file, &text).expect("the fake cloud can be written");
     }
@@ -89,10 +113,56 @@ impl Fake {
     /// Answers ssh for this cloud's servers, for as long as the result lives. Up to `most` of them can run at
     /// once. Without this no server ever gets an address, so no start succeeds.
     pub fn answer_ssh(&self, most: usize) -> Doors {
-        let folder = self.file.with_file_name("fake-doors");
-        let doors = Doors::open(&folder, most);
+        let doors = Doors::open(&self.doors(), most);
         self.with(|cloud| cloud.doors = doors.all());
         doors
+    }
+
+    /// From now on it ends no server by itself. Each one has a timer inside, and it only ends what turns itself
+    /// off.
+    pub fn end_by_timers_inside(&self) {
+        self.with(|cloud| cloud.has_timers_inside = true);
+    }
+
+    /// From now on the IDs of new servers and disks begin like this, and seventeen digits follow.
+    pub fn name_ids(&self, server: &str, disk: &str) {
+        self.with(|cloud| cloud.ids = Some((server.to_owned(), disk.to_owned())));
+    }
+
+    /// Every server of the open account that can be seen now, also those that are gone.
+    pub fn held(&self) -> Vec<Held> {
+        self.with(|cloud| cloud.held())
+    }
+
+    /// Whether its servers leave their disks when they end by themselves.
+    pub fn disks_stay(&self) -> bool {
+        self.with(|cloud| cloud.disks_stay)
+    }
+
+    /// The failure that waits for the next call of `on`, when it is one of those that `which` names.
+    pub fn next_failure(&self, on: Operation, which: fn(Trouble) -> bool) -> Option<Failure> {
+        self.with(|cloud| cloud.next_failure(on, which))
+    }
+
+    /// Somebody turns the server off and on again.
+    pub fn reboot(&self, id: &str) {
+        self.with(|cloud| cloud.reboot(id));
+    }
+
+    /// The next time that somebody gives this server a later end, that is refused and changes nothing.
+    pub fn refuse_next_move(&self, id: &str) {
+        self.with(|cloud| cloud.refuse_next_move(id));
+    }
+
+    /// The next script that sets or moves the end in this server stops for good after this many calls, as when
+    /// the power goes.
+    pub fn cut_next_script(&self, id: &str, calls: u32) {
+        self.with(|cloud| cloud.cut_next_script(id, calls));
+    }
+
+    /// The server's own clock is off by this much from now on.
+    pub fn set_clock_off(&self, id: &str, by: SignedDuration) {
+        self.with(|cloud| cloud.set_clock_off(id, by));
     }
 
     /// From now on it cannot give a server its keys with the start.

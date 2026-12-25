@@ -5,6 +5,8 @@ html {
   color: var(--fg-1);
   font-family: var(--font-family-base);
   font-size: 100%;
+  /* The font pulls a dot under a 7 before it, and $7.12 then reads as $712. Digits of one width are not moved. */
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

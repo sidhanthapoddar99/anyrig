@@ -1,0 +1,46 @@
+#!/bin/sh
+# A systemd that knows as much as a timer needs. `loaded` holds the units as it read them last, and `active`
+# those that it started.
+root='@SERVER@/root'
+files=$root/etc/systemd/system
+now=
+[ "$1" = --no-block ] && shift
+what=$1
+shift
+[ "$1" = --now ] && now=yes && shift
+[ "$1" = -ff ] && shift
+unit=$1
+
+load() {
+  [ -e "$root/loaded/$1" ] || cp "$files/$1" "$root/loaded/$1" 2>/dev/null
+}
+
+case $what in
+  daemon-reload)
+    rm -f "$root"/loaded/*
+    for file in "$files"/*.*; do
+      if [ -f "$file" ]; then cp "$file" "$root/loaded/"; fi
+    done
+    ;;
+  enable) [ -e "$files/$unit" ] && ln -sf "$files/$unit" "$files/timers.target.wants/$unit" ;;
+  start) load "$unit" && : >"$root/active/$unit" ;;
+  disable)
+    rm -f "$files/timers.target.wants/$unit"
+    [ -z "$now" ] || rm -f "$root/active/$unit"
+    ;;
+  show)
+    ask() {
+      busctl get-property . "/$(printf '%s' "$unit" | sed 's/-/_2d/g; s/\./_2e/g')" . "$1" |
+        sed 's/^[a-z]* //; s/^"//; s/"$//'
+    }
+    for name in LoadState UnitFileState ActiveState SubState Unit; do
+      printf '%s=%s\n' "$name" "$(ask "$name")"
+    done
+    printf 'FragmentPath=%s\n' "$files/$unit"
+    case $(ask NeedDaemonReload) in false) printf 'NeedDaemonReload=no\n' ;; *) printf 'NeedDaemonReload=yes\n' ;; esac
+    sed -n 's/^OnCalendar=\(.*\)/TimersCalendar={ OnCalendar=\1 ; next_elapse=soon }/p' "$root/loaded/$unit"
+    ;;
+  poweroff) : >"$root/off" ;;
+  reload) [ "$unit" = ssh ] ;;
+  *) echo "this systemctl does not know $what" >&2 && exit 1 ;;
+esac

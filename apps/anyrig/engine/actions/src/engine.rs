@@ -1,11 +1,16 @@
 //! What work on a server needs: the home's records, the config, the clock and the provider.
 
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use anyrig_access::{Host, LIMITS};
-use anyrig_base::{clock::Clock, home::Home, node::Node};
+use anyrig_base::{
+    clock::Clock,
+    home::Home,
+    node::Node,
+    proof::{Found, Proof},
+};
 use anyrig_config::{CLOCKS, Config};
-use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE};
+use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered};
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
 use anyrig_types::{
@@ -19,7 +24,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Opens a provider by its name, for the home at this path.
-pub type Open = fn(&str, &Path) -> Result<Box<dyn Provider>, Refusal>;
+pub type Open = fn(&str, &str, &Path) -> Result<Box<dyn Provider>, Refusal>;
 
 /// The providers of this program and the clock that goes with them. The program hands them in, because the
 /// engine names none.
@@ -29,7 +34,7 @@ pub struct Providers {
     pub names: &'static [&'static str],
     /// Whether this version can use the one with this name.
     pub is_built: fn(&str) -> bool,
-    /// Opens the one with this name, for the home in this folder.
+    /// Opens the one with this name and this login, for the home in this folder.
     pub open: Open,
     pub clock: fn(&Path) -> Box<dyn Clock>,
 }
@@ -109,8 +114,8 @@ impl Engine {
         }
     }
 
-    pub fn provider(&self, name: &str) -> Result<Box<dyn Provider>, Refusal> {
-        (self.providers.open)(name, self.home.root())
+    pub fn provider(&self, name: &str, profile: &str) -> Result<Box<dyn Provider>, Refusal> {
+        (self.providers.open)(name, profile, self.home.root())
     }
 
     pub fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
@@ -152,34 +157,64 @@ impl Engine {
         }
     }
 
-    /// Cleans up what a program that stopped halfway has left, at every provider this version can use. It
-    /// gives back what a person should know of. Each looks only at its own servers, and at every record and
-    /// proof that nobody can read, so those come once from each.
+    /// Cleans up what a program that stopped halfway has left, at every provider this version can use and with
+    /// every login that a server was started with. It gives back what a person should know of.
     pub async fn settle(&self) -> Result<Vec<Settled>, Refusal> {
         let mut settled: Vec<Settled> = Vec::new();
         for name in self.providers.names {
             if !(self.providers.is_built)(name) {
                 continue;
             }
-            let provider = self.provider(name)?;
-            for one in self.life(&*provider).recover().await? {
-                let (outcome, problem) = match one.outcome {
-                    Outcome::Fine | Outcome::Busy => continue,
-                    Outcome::Ended => (Settling::Ended, None),
-                    Outcome::HadEnded => (Settling::HadEnded, None),
-                    Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
-                    Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
-                };
-                if settled.iter().all(|before| before.id != one.id) {
-                    settled.push(Settled {
-                        id: one.id,
-                        outcome,
-                        problem,
-                    });
-                }
+            for profile in self.profiles(name)? {
+                let provider = self.provider(name, &profile)?;
+                settled.extend(self.settle_one(&*provider).await?);
             }
         }
+        // Every one of them names what nobody can read, and once is enough.
+        let mut seen = BTreeSet::new();
+        settled.retain(|one| seen.insert(one.id.clone()));
         Ok(settled)
+    }
+
+    /// The logins that the open servers of a provider were started with. Without any there is still one, for
+    /// what nobody can read.
+    fn profiles(&self, provider: &str) -> Result<BTreeSet<String>, Refusal> {
+        let mut profiles = BTreeSet::new();
+        for record in self.store.list(true)?.sound {
+            if record.server().is_some() && record.account.provider == provider {
+                profiles.insert(record.account.profile);
+            }
+        }
+        for id in self.home.proofs()? {
+            if let Found::Whole(proof) = Proof::read(&self.home, &id)?
+                && proof.provider == provider
+            {
+                profiles.insert(proof.profile);
+            }
+        }
+        if profiles.is_empty() {
+            profiles.insert(String::new());
+        }
+        Ok(profiles)
+    }
+
+    async fn settle_one(&self, provider: &dyn Provider) -> Result<Vec<Settled>, Refusal> {
+        let settled = |one: Recovered| {
+            let (outcome, problem) = match one.outcome {
+                Outcome::Fine | Outcome::Busy => return None,
+                Outcome::Ended => (Settling::Ended, None),
+                Outcome::HadEnded => (Settling::HadEnded, None),
+                Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
+                Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
+            };
+            Some(Settled {
+                id: one.id,
+                outcome,
+                problem,
+            })
+        };
+        let all = self.life(provider).recover().await?;
+        Ok(all.into_iter().filter_map(settled).collect())
     }
 }
 

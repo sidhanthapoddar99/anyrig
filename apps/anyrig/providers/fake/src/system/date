@@ -1,0 +1,5 @@
+#!/bin/sh
+# The clock of a server in the fake cloud, in seconds.
+server='@SERVER@'
+off=$(cat "$server/root/clock-off" 2>/dev/null)
+now=$(cat "$server/../now") && echo $((now + ${off:-0}))

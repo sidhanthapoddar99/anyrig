@@ -196,7 +196,7 @@ pub async fn all(
     heard: &dyn Fn(usize, &Result<Ended, Refusal>),
 ) -> Vec<Result<Ended, Refusal>> {
     let ends = servers.iter().enumerate().map(|(at, server)| async move {
-        let ended = match engine.provider(&server.provider) {
+        let ended = match engine.provider(&server.provider, &server.profile) {
             Ok(provider) => engine.life(&*provider).end(&server.id).await,
             Err(why) => Err(why),
         };

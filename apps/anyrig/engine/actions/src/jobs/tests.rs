@@ -25,7 +25,7 @@ use crate::{
 const PROVIDERS: Providers = Providers {
     names: &[NAME],
     is_built: |_| true,
-    open: |_, home| Ok(Box::new(Fake::at(home))),
+    open: |_, _, home| Ok(Box::new(Fake::at(home))),
     clock: |home| Box::new(Fake::at(home)),
 };
 

@@ -20,6 +20,7 @@ tokio.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 anyrig-base = { workspace = true, features = ["step-points"] }
+anyrig-aws-stand-in.workspace = true
 anyrig-fake.workspace = true
 anyrig-inventory.workspace = true
 rusqlite.workspace = true

@@ -12,7 +12,7 @@ use crate::{Access, tools};
 const KEY: &str = "key";
 /// It is here only until the server has it.
 const HOST_KEY: &str = "host-key";
-const KNOWN_HOSTS: &str = "known-hosts";
+pub(crate) const KNOWN_HOSTS: &str = "known-hosts";
 pub(crate) const CONFIG: &str = "ssh-config";
 pub(crate) const SOCKET: &str = "socket";
 /// The name of the server in its own config.

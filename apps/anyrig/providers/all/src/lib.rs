@@ -23,6 +23,10 @@ pub const NAMES: &[&str] = &[
     anyrig_fake::NAME,
 ];
 
+/// How long one request is asked again while a provider says that there are too many.
+#[cfg(feature = "aws")]
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// What people call a provider.
 pub fn title(name: &str) -> &str {
     match name {
@@ -42,8 +46,17 @@ pub fn is_built(name: &str) -> bool {
     if name == anyrig_fake::NAME {
         return true;
     }
+    cfg!(feature = "aws") && name == "aws"
+}
+
+/// The rights that a login needs at a provider, as that provider takes them, and no more than those.
+pub fn policy(name: &str) -> Option<&'static str> {
+    #[cfg(feature = "aws")]
+    if name == anyrig_aws::NAME {
+        return Some(anyrig_aws::POLICY);
+    }
     let _ = name;
-    false
+    None
 }
 
 /// The clock that the whole program goes by. It is the computer's own. Only a home with a fake cloud has
@@ -57,13 +70,24 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
     Box::new(SystemClock)
 }
 
-/// Opens the provider `name`. `home` is where the fake one keeps its cloud; a real one keeps nothing
-/// there.
-#[cfg_attr(not(feature = "fake"), allow(unused_variables))]
-pub fn open(name: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
+/// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps nothing
+/// but its public price list, and the fake one keeps its cloud there.
+#[cfg_attr(not(feature = "aws"), allow(unused_variables))]
+pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
         return Ok(Box::new(anyrig_fake::Fake::at(home)));
+    }
+    #[cfg(feature = "aws")]
+    if name == anyrig_aws::NAME {
+        return Ok(Box::new(anyrig_aws::Aws::new(anyrig_aws::Settings {
+            profile: profile.to_owned(),
+            logins: None,
+            place: anyrig_aws::Place::Aws,
+            prices: home.join("prices"),
+            clock: clock(home),
+            patience: PATIENCE,
+        })));
     }
     Err(Refusal::new(
         Cause::Unsupported,
@@ -73,4 +97,34 @@ pub fn open(name: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
         ),
         "Update anyrig when a version with it is out: anyrig update",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A release has no provider before it was proved on a real account.
+    #[cfg(not(feature = "aws"))]
+    #[test]
+    fn without_the_feature_there_is_no_aws() {
+        assert!(!is_built("aws"));
+        assert_eq!(policy("aws"), None);
+        let home = Path::new("/nonexistent");
+        let refusal = open("aws", "work", home).err().expect("refused");
+        assert_eq!(refusal.cause, Cause::Unsupported);
+        assert_eq!(
+            refusal.message,
+            "Amazon Web Services is not built into anyrig yet, so nothing can be started there"
+        );
+    }
+
+    /// Opening it reads no login and asks nobody.
+    #[cfg(feature = "aws")]
+    #[test]
+    fn with_the_feature_aws_can_be_opened() {
+        assert!(is_built("aws") && policy("aws").is_some());
+        let aws = open("aws", "work", Path::new("/nonexistent"));
+        let aws = aws.as_ref().map(|aws| (aws.name(), aws.profile()));
+        assert_eq!(aws.map_err(|why| &why.message), Ok(("aws", Some("work"))));
+    }
 }

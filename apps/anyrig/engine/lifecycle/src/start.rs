@@ -4,17 +4,19 @@ use std::time::Instant;
 
 use anyrig_base::{files, proof::Proof, random, steps};
 use anyrig_caps::Room;
-use anyrig_provider_contract::{Keys, Machine, Order};
+use anyrig_provider_contract::{Keys, Machine, Order, OwnEnd};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
     record::{Body, Record, Reservation},
     server::ServerState,
+    words::span,
 };
 
 use crate::{
     Lifecycle, PAUSE, Progress, Request, Stop, key, not_a_server,
+    own_end::Made,
     proof::fits,
     request::{most, within},
     server_mut,
@@ -197,6 +199,12 @@ impl Lifecycle<'_> {
             region: server.region.clone(),
             capacity: server.capacity,
             end: server.reserved_end,
+            boot: anyrig_access::boot(
+                &tag,
+                &keys,
+                (self.provider.abilities().own_end == OwnEnd::ByTimerInside)
+                    .then_some(server.reserved_end),
+            ),
             keys,
         };
         let failure = match self.provider.start(&order).await {
@@ -209,7 +217,7 @@ impl Lifecycle<'_> {
         }
         for _ in 0..SEARCHES {
             // More than one match means that somebody copied the tag, and then none of them is certain.
-            if let Ok(found) = self.provider.find(&tag).await
+            if let Ok(found) = self.provider.find(&tag, &order.region).await
                 && let [machine] = found.as_slice()
                 && fits(proof, machine)
             {
@@ -236,15 +244,27 @@ impl Lifecycle<'_> {
 
     /// Reads the server's own end back. Only an end that is no later than the money reaches counts.
     async fn prove(&self, record: &mut Record, machine: &Machine) -> Result<(), Refusal> {
-        let proved = self.provider.prove_end(&machine.id).await?;
+        let proved = self
+            .own_end(Made {
+                id: &record.id,
+                provider_id: &machine.id,
+                parts: &machine.parts,
+            })
+            .await?;
         let reserved = server_mut(record)?.reserved_end;
         let Some(end) = proved.filter(|end| *end <= reserved) else {
-            let found = proved.map_or_else(|| "none".to_owned(), |end| end.to_string());
+            let found = proved.map_or_else(
+                || "it has no end of its own".to_owned(),
+                |end| {
+                    format!(
+                        "its own end comes {} later",
+                        span(end.duration_since(reserved))
+                    )
+                },
+            );
             return Err(Refusal::new(
                 Cause::EndNotProved,
-                format!(
-                    "The server should end by itself at {reserved}, and its own end is {found}"
-                ),
+                format!("The server does not end by itself when it should: {found}"),
                 "Try again. If it stays, report it",
             ));
         };

@@ -10,12 +10,15 @@ These bind every agent on every change.
 
 ### Money and safety
 
-- Never start, extend or end anything on a real cloud account without Sid's yes for that run, because it spends real money. Tests use the fake provider only.
+- Never start, extend or end anything on a real cloud account without Sid's yes for that run, because it spends real money. Tests use the fake provider and the stand-in for AWS on 127.0.0.1, and never read a login of this computer.
 - Every test sets `ANYRIG_HOME` to a temporary folder, because the real `~/.anyrig` holds a person's servers and keys. `ctl dev` uses `data/dev-home/` for the same reason.
 - A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds.
 - When the code cannot be sure of an answer, it returns an error or "cannot tell", because a wrong answer that looks right hides a running server.
 - Only a server that has its proof in the home's `servers/` folder is ever ended or changed, and only while the provider shows what the proof says, because a tag or a name can be copied. The proof is written before the provider is asked, and removed once the provider says that exactly this server is gone. The server's key in the home's `keys/` folder lives exactly as long, because without it nobody gets into a server that still runs.
 - A start gives a server back only when ssh works on it with the host key that anyrig gave it, and when it has proved its end. Otherwise the server is ended again, because one that nobody can reach only costs money.
+- Where a provider cannot end a server by itself, `engine/access/src/end/` does it with one timer inside the server, for one absolute time. Only the engine writes, reads and moves it, and the provider hands its boot script over unread, because every such provider needs the same proof. At no moment is the server without an end: the new timer is checked before the old one goes.
+- The boot script holds no secret but the server's first host key, because the account and every program on the server can read it. The engine replaces that key over the first connection.
+- A provider's "I do not know this server" is no proof that it is gone while its start is recent, because AWS says so of servers that run. `is_gone` gets the moment of the start for that.
 - Never edit `~/.ssh/config`. Never send a `.env` file to a server.
 
 ### Code
@@ -28,6 +31,10 @@ These bind every agent on every change.
 - What counts against a cap is added up only in `engine/caps/`, for the screens and for a start alike, because a screen must never show room that a start does not find. Whoever sets money aside asks the caps inside the same change of the database that writes it down, because two starts would otherwise find the same room.
 - A page that is not built yet stands in `interface/pages/` as planned, and both screens draw it from that description, with no invented number.
 - The engine names no provider. What a provider cannot do is stated through the contract, so no rule needs a special case.
+- `providers/aws/` writes and signs its own requests, because the official SDK makes the program five times as large and its first build twenty times as slow.
+- The feature `aws`, off by default, builds that provider in. It stays off until a run on a real account has proved it. The tests turn on its feature `only-here`, with which it reaches no address but 127.0.0.1 and takes a login only from files that are named. A release build with `only-here` does not compile.
+- `providers/aws/policy.json` holds the rights that a login needs. A test fails when a call needs one more or one less.
+- Only tests use `providers/aws-stand-in/`. It answers as AWS documents it, and the engine's own tests run over it a second time.
 - Only tests use `providers/fake/`. It never ships in a release. `cargo test` builds the program with it and with the step points, through the dev-dependencies of `interface/cli/`; `cargo build` never does. A home with a fake cloud in it runs on that cloud's clock, because the fake decides by it whether a server has ended.
 - A command that costs money or ends a server shows first what it would do, with the numbers of `engine/caps/`, and only `y` goes on. `--yes` and `--json` go on without a question, because a program has nobody to answer. Without a terminal and without either it refuses, because no answer is no yes.
 - Only `engine/access/` calls `ssh`, always with the config that it writes for that one server, because the person's own `~/.ssh` may send a connection elsewhere. It is the system's own program, because an ssh library would be one more thing to keep safe.
@@ -81,7 +88,7 @@ These bind every agent on every change.
 
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
 - `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
-- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `fake/` is for tests.
+- `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `aws/` is Amazon Web Services; `fake/` and `aws-stand-in/` are for tests.
 - `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
 - `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. The parts of a start, an extension and an end that several modules need are in `components/act/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
@@ -104,7 +111,7 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 - Sizes are those of the Claude console: a header of 48 px, a sidebar of 256 px, rows of 36 px, buttons and inputs of 28 px, pages of 968 px and settings of 768 px. Black and white carry the look. Colour is only for a state, always beside a word, and there is one colour for charts.
 - Type sizes: `text-sm` for content, `text-xs` for meta, `text-title` for a page's name, `text-heading` for a part of it, `text-number` for the number in a card. The last three bring their own weight, so no component sets one but to take it away from a table's head.
 - `public/theme.js` sets the theme before the first paint. It is a file of its own, because the service allows no script inside the HTML. It allows no code made at run time either, so look at a new library once on the real service: the dev server sends no such policy.
-- An amount, a time, a date or a size never breaks over two lines, because half a price reads as another price. `lib/time.ts` and `lib/size.ts` join their parts with spaces that do not break, and a column of numbers never breaks inside a word.
+- An amount, a time, a date or a size never breaks over two lines, because half a price reads as another price. All digits have one width, because the font hides the dot of $7.12 otherwise. `lib/time.ts` and `lib/size.ts` join their parts with spaces that do not break, and a column of numbers never breaks inside a word.
 - A list goes by its own width, not by the window's, because the menu takes a part of the window. It says what it needs, and with less room its rows are stacked by the `stacked:` variant of `globals.css`. With `beside:` the facts of a stacked row stand side by side while there is room.
 - An address of a page goes through `components/page-link.tsx`, because the menu comes from the service and no type knows it. A test looks up every address in the source.
 - What config.toml holds is not known while it cannot be read. A page then says "not known" and never "none".

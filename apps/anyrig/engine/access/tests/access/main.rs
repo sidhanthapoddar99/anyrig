@@ -3,6 +3,8 @@
 
 mod connections;
 mod copies;
+mod ends;
+mod host_keys;
 mod refusals;
 mod rig;
 mod runs;

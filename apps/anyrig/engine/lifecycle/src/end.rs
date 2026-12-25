@@ -16,7 +16,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Lifecycle, PAUSE, TRIES, not_a_server,
+    Lifecycle, PAUSE, TRIES, asked_at, not_a_server,
     proof::{fits, not_certain},
     reservation_mut, reservation_of, server_mut,
 };
@@ -72,7 +72,8 @@ impl Lifecycle<'_> {
             server.started_at = Some(made.started_at);
         })?;
         steps::reached("end.recorded");
-        self.end_and_wait(&made.id, &made.parts).await?;
+        self.end_and_wait(&proof.server, &made.id, &made.parts)
+            .await?;
         steps::reached("end.gone");
         let gone_at = if still_runs {
             self.clock.now()
@@ -88,12 +89,17 @@ impl Lifecycle<'_> {
         let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
         let (id, parts) = (server.provider_id.clone(), server.parts.clone());
         if let Some(id) = &id {
-            if self.provider.is_gone(id, &parts).await? {
+            if self.is_gone(&record.id, id, &parts).await? {
                 let gone_at = self.latest_end(record)?;
                 self.close(record, gone_at, None).await?;
                 return Ok(Ended::Before);
             }
-        } else if self.provider.find(&record.id).await?.is_empty() {
+        } else if self
+            .provider
+            .find(&record.id, &server.region)
+            .await?
+            .is_empty()
+        {
             // Its start stopped before it wrote the proof, and most likely before it asked the provider.
             if self.clock.now() <= server.reserved_end {
                 return Err(not_seen(&record.id));
@@ -127,8 +133,8 @@ impl Lifecycle<'_> {
             self.same_account(&damaged.account.account_id).await?;
             // Nothing says which disks it had, so where they can bill on, nobody can tell that all is gone.
             let is_gone = match provider_id {
-                Some(id) if !self.provider.abilities().bills_after_own_end => {
-                    self.provider.is_gone(id, &[]).await?
+                Some(provider_id) if !self.provider.abilities().bills_after_own_end => {
+                    self.is_gone(id, provider_id, &[]).await?
                 }
                 _ => false,
             };
@@ -169,7 +175,8 @@ impl Lifecycle<'_> {
             return Ok(Ended::Before);
         };
         let still_runs = self.still_runs(proof, &made).await?;
-        self.end_and_wait(&made.id, &made.parts).await?;
+        self.end_and_wait(&proof.server, &made.id, &made.parts)
+            .await?;
         Ok(ended(still_runs))
     }
 
@@ -179,7 +186,12 @@ impl Lifecycle<'_> {
         if let Some(made) = &proof.made {
             return Ok(Some(made.clone()));
         }
-        match self.provider.find(&proof.server).await?.as_slice() {
+        match self
+            .provider
+            .find(&proof.server, &proof.region)
+            .await?
+            .as_slice()
+        {
             [machine] if fits(proof, machine) => self.claim(proof, machine).map(Some),
             // It may still show up, but never past the end it was asked for with.
             [] if self.clock.now() > proof.asked_end => Ok(None),
@@ -197,7 +209,23 @@ impl Lifecycle<'_> {
         }
     }
 
-    async fn end_and_wait(&self, provider_id: &str, parts: &[String]) -> Result<(), Refusal> {
+    /// Whether the provider says that this server and its parts are gone.
+    pub(crate) async fn is_gone(
+        &self,
+        id: &RecordId,
+        provider_id: &str,
+        parts: &[String],
+    ) -> Result<bool, Refusal> {
+        let since = asked_at(id);
+        Ok(self.provider.is_gone(provider_id, parts, since).await?)
+    }
+
+    async fn end_and_wait(
+        &self,
+        id: &RecordId,
+        provider_id: &str,
+        parts: &[String],
+    ) -> Result<(), Refusal> {
         for attempt in 0..TRIES {
             // Asked again each time: a lost answer and a deletion that hangs look the same from here.
             let asked = self.provider.end(provider_id, parts).await;
@@ -208,7 +236,7 @@ impl Lifecycle<'_> {
                 Err(failure) if !failure.may_have_happened() => return Err(failure.into()),
                 _ => {}
             }
-            if self.provider.is_gone(provider_id, parts).await? {
+            if self.is_gone(id, provider_id, parts).await? {
                 return Ok(());
             }
             self.clock.sleep(PAUSE).await;
@@ -216,7 +244,8 @@ impl Lifecycle<'_> {
         Err(Refusal::new(
             Cause::CannotTell,
             format!(
-                "The provider has not finished ending {provider_id}, so it may still cost money"
+                "The provider has not finished ending {}, so it may still cost money",
+                [&[provider_id.to_owned()], parts].concat().join(" with ")
             ),
             "Try again in a few minutes",
         ))

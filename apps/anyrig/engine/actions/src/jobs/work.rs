@@ -42,8 +42,8 @@ pub(super) fn start(
 ) -> Result<Finished, Failed> {
     handle.at(0);
     let home = handle.shared.home.clone();
-    let provider = &config.accounts[account].provider;
-    let provider = (handle.shared.providers.open)(provider, home.root());
+    let login = &config.accounts[account];
+    let provider = (handle.shared.providers.open)(&login.provider, &login.profile, home.root());
     let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
     let engine = Engine::open(handle.shared.providers, home, config);
     let engine = engine.map_err(|why| nothing(why.into()))?;
@@ -115,8 +115,13 @@ fn nothing(wrong: Wrong) -> Failed {
 /// server too, such as one whose program was killed.
 fn left_of_a_start(engine: &Engine, handle: &Handle) -> Left {
     let Some(id) = handle.stop.server() else {
-        let open = engine.store.list(true).map(|records| records.sound);
-        let with_key = open.unwrap_or_default().into_iter().filter(|record| {
+        let Ok(open) = engine.store.list(true) else {
+            return Left::nothing(
+                "anyrig cannot read its records, so nobody can tell whether an earlier start with this form \
+                 left a server. Look at the list of servers",
+            );
+        };
+        let with_key = open.sound.into_iter().filter(|record| {
             let request = record.server().and_then(|server| server.request.as_ref());
             record.requester == engine.node && request.is_some_and(|its| its.key == handle.key)
         });
@@ -170,7 +175,7 @@ pub(super) fn extend(
     let engine = opened.map_err(|why| still_runs(name, id, None, why))?;
     let work = || {
         let server = crate::find::one(&engine, id.as_str())?;
-        let provider = engine.provider(&server.provider)?;
+        let provider = engine.provider(&server.provider, &server.profile)?;
         let life = engine.life(&*provider);
         is_as_seen(life.quote_extension(id, until)?.most, seen)?;
         let longer = run(life.extend(id, until))?;

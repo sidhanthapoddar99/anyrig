@@ -18,11 +18,13 @@ pub enum FailureKind {
     LoginExpired,
     NotAllowed,
     WrongRegion,
+    /// The account lacks something that a person has to set up there first.
+    NotSetUp,
     Unsupported,
 }
 
 impl FailureKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::NoAnswer,
         Self::Unreachable,
         Self::RateLimited,
@@ -32,6 +34,7 @@ impl FailureKind {
         Self::LoginExpired,
         Self::NotAllowed,
         Self::WrongRegion,
+        Self::NotSetUp,
         Self::Unsupported,
     ];
 
@@ -64,6 +67,7 @@ impl FailureKind {
                 "Give the account that right at the provider",
             ),
             Self::WrongRegion => (Cause::WrongRegion, "Choose a region that has that type"),
+            Self::NotSetUp => (Cause::NotSetUp, "Set it up at the provider, then try again"),
             Self::Unsupported => (Cause::Unsupported, "Use a provider that can do that"),
         }
     }
@@ -74,6 +78,8 @@ pub struct Failure {
     pub kind: FailureKind,
     /// The provider's name and what it said, without any login.
     pub message: String,
+    /// What to do about it, when the provider knows better than the kind does, such as the exact command.
+    pub fix: Option<String>,
 }
 
 impl Failure {
@@ -81,6 +87,15 @@ impl Failure {
         Self {
             kind,
             message: message.into(),
+            fix: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_fix(self, fix: impl Into<String>) -> Self {
+        Self {
+            fix: Some(fix.into()),
+            ..self
         }
     }
 
@@ -102,6 +117,7 @@ impl std::error::Error for Failure {}
 impl From<Failure> for Refusal {
     fn from(failure: Failure) -> Self {
         let (cause, fix) = failure.kind.cause_and_fix();
+        let fix = failure.fix.unwrap_or_else(|| fix.to_owned());
         Self::new(cause, failure.message, fix)
     }
 }

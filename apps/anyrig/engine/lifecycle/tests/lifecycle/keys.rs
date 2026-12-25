@@ -260,8 +260,8 @@ async fn a_server_that_ends_or_should_have_ended_is_not_given_back() {
     rig.life().end(&id).await.expect("ended");
 
     // It is gone, and its disk still bills.
-    rig.fake.let_disks_stay();
     let id = rig.start(&keyed("one")).await;
+    rig.fake.let_disks_stay();
     rig.fake.pass_time(SignedDuration::from_hours(HOURS - 1));
     rig.fake
         .end_in_console(&rig.server(&id).provider_id.expect("an ID"));

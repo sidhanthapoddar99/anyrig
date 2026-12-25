@@ -65,6 +65,8 @@ async fn a_server_without_its_timer_is_ended_at_once() {
     rig.fake.make_trouble(Operation::Start, Trouble::NoTimer);
     let refusal = rig.life().start(&request()).await.expect_err("no proof");
     assert_eq!(refusal.cause, Cause::EndNotProved);
+    // A person reads it, so a time in it is in words.
+    assert!(!refusal.message.contains("2026-"), "{refusal:?}");
     rig.assert_settled();
 }
 
@@ -216,8 +218,8 @@ async fn an_extend_that_is_refused_keeps_the_old_end() {
     let rig = Rig::new();
     let id = rig.start(&request()).await;
     let old = rig.server(&id).proved_end;
-    rig.fake
-        .make_trouble(Operation::MoveEnd, Trouble::NotAllowed);
+    let provider_id = rig.server(&id).provider_id.expect("an ID");
+    rig.fake.refuse_next_move(&provider_id);
     let refusal = rig
         .life()
         .extend(&id, rig.end_time(HOURS + 2))
@@ -225,7 +227,7 @@ async fn an_extend_that_is_refused_keeps_the_old_end() {
         .expect_err("refused");
     assert_eq!(refusal.cause, Cause::EndNotProved);
     assert_eq!(rig.server(&id).proved_end, old);
-    // A lost answer is another case: the server was asked, and it says what it holds.
+    // A lost answer is another case: the end was moved, and the server or its provider says so.
     rig.fake
         .make_trouble(Operation::MoveEnd, Trouble::LostAnswer);
     rig.life()
@@ -289,8 +291,8 @@ async fn a_damaged_record_stops_every_start_and_no_end() {
 #[tokio::test]
 async fn a_disk_that_stays_after_the_own_end_is_deleted_and_counted() {
     let rig = Rig::new();
-    rig.fake.let_disks_stay();
     let id = rig.start(&request()).await;
+    rig.fake.let_disks_stay();
     rig.fake.pass_time(SignedDuration::from_hours(HOURS + 30));
     assert_eq!(rig.fake.left(), [], "the server ended by itself");
     assert_eq!(

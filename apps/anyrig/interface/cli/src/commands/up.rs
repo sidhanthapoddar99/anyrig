@@ -76,9 +76,9 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
     let config = Config::read(&home.config(), PROVIDERS.names)?;
     let request = up.wanted().request(&config);
     let (account, request) = request.map_err(|wrong| wrong.refusal)?;
-    let provider = &config.accounts[&account].provider;
+    let login = &config.accounts[&account];
     // Before the first record, so that a provider that is not built yet leaves nothing behind.
-    let provider = (PROVIDERS.open)(provider, home.root())?;
+    let provider = (PROVIDERS.open)(&login.provider, &login.profile, home.root())?;
     let consent = match up.dry_run {
         true => None,
         false => Some(Consent::of(up.yes, output)?),

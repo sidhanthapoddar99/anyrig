@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nobody is root here without sudo, also where the test itself runs as root.
+[ "$*" = -u ] && echo 1000 && exit 0
+exec /usr/bin/id "$@"

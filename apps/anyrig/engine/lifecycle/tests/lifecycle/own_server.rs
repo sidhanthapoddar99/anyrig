@@ -49,7 +49,7 @@ impl Provider for OwnServer {
         cannot()
     }
 
-    async fn find(&self, _tag: &RecordId) -> Result<Vec<Machine>, Failure> {
+    async fn find(&self, _tag: &RecordId, _region: &str) -> Result<Vec<Machine>, Failure> {
         Ok(Vec::new())
     }
 
@@ -77,7 +77,12 @@ impl Provider for OwnServer {
         cannot()
     }
 
-    async fn is_gone(&self, _id: &str, _disks: &[String]) -> Result<bool, Failure> {
+    async fn is_gone(
+        &self,
+        _id: &str,
+        _disks: &[String],
+        _since: Timestamp,
+    ) -> Result<bool, Failure> {
         cannot()
     }
 }

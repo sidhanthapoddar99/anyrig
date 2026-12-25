@@ -13,7 +13,8 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Lifecycle, end::another_computers, not_a_server, reservation_mut, reservation_of, server_mut,
+    Lifecycle, end::another_computers, not_a_server, own_end::Made, reservation_mut,
+    reservation_of, server_mut,
 };
 
 /// A server with a later end, and what that takes.
@@ -48,9 +49,16 @@ impl Lifecycle<'_> {
         let mut longer = self.reserve_until(record, end)?;
         steps::reached("extend.reserved");
         // Even a lost answer is settled by reading the end back.
-        let moved = self.provider.move_end(&provider_id, end).await;
+        let server = server_mut(&mut longer.record)?;
+        let parts = server.parts.clone();
+        let made = Made {
+            id,
+            provider_id: &provider_id,
+            parts: &parts,
+        };
+        let moved = self.move_end(made, end).await;
         steps::reached("extend.moved");
-        let proved = self.provider.prove_end(&provider_id).await?;
+        let proved = self.settled_end(made).await?;
         // A provider may round the end down. Later than the money reaches is never accepted.
         let old_end = longer.old_end;
         let is_later = |proved: &Timestamp| *proved <= end && *proved > old_end;

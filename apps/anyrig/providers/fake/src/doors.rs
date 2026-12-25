@@ -18,17 +18,19 @@ use std::{
 };
 
 use anyrig_base::files;
-use anyrig_provider_contract::{Address, Keys};
+use anyrig_provider_contract::Address;
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     process::{Pid, Signal, kill_process, kill_process_group},
 };
 use serde::{Deserialize, Serialize};
 
-use crate::Trouble;
+use crate::{
+    Trouble,
+    inside::{Inside, NOW},
+};
 
 const SSHD: &str = "/usr/sbin/sshd";
-const HOST_KEY: &str = "host-key";
 const LOGINS: &str = "authorized-keys";
 const CONFIG: &str = "sshd-config";
 /// It is there for a server that takes a connection and says nothing.
@@ -89,21 +91,26 @@ impl Door {
         }
     }
 
-    /// The server is there now, with the keys that it was started with.
-    pub(crate) fn open(&self, keys: &Keys, trouble: Option<Trouble>) {
+    pub(crate) fn inside(&self) -> Inside<'_> {
+        Inside(&self.folder)
+    }
+
+    /// The server boots with what came with its start, and is there now.
+    pub(crate) fn open(&self, boot: &str, trouble: Option<Trouble>) {
         self.shut();
         files::private_folder(&self.folder).expect("a folder for the door");
         let write = |name: &str, text: &str| {
             files::write_private(&self.folder.join(name), text.as_bytes()).expect("written");
         };
-        write(LOGINS, &format!("{}\n", keys.login));
+        let inside = self.inside();
+        let login = inside.boot(boot, trouble);
+        write(LOGINS, &format!("{login}\n"));
         if trouble == Some(Trouble::AnotherHostKey) {
+            let _ = fs::remove_file(inside.host_key());
             let mut keygen = Command::new("ssh-keygen");
             keygen.args(["-q", "-t", "ed25519", "-N", "", "-f"]);
-            let made = keygen.arg(self.folder.join(HOST_KEY)).status();
+            let made = keygen.arg(inside.host_key()).status();
             assert!(made.expect("ssh-keygen starts").success());
-        } else {
-            write(HOST_KEY, &keys.host);
         }
         if trouble == Some(Trouble::Silent) {
             write(SILENT, "");
@@ -121,7 +128,7 @@ impl Door {
         write(
             CONFIG,
             &format!(
-                "HostKey \"{folder}/{HOST_KEY}\"
+                "HostKey \"{}\"
 AuthorizedKeysFile \"{folder}/{LOGINS}\"
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -132,9 +139,11 @@ PermitUserRC no
 PermitUserEnvironment no
 PrintMotd no
 PrintLastLog no
-SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\" \"PATH={folder}/{PROGRAMS}:/usr/local/bin:/usr/bin:/bin\"
+SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\" \"PATH={folder}/{PROGRAMS}:{}\" \"DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent\"
 ",
-                all.display()
+                inside.host_key().display(),
+                all.display(),
+                inside.path()
             ),
         );
     }
@@ -179,6 +188,14 @@ impl Doors {
         }
     }
 
+    /// The time in the cloud, for the clocks of the servers.
+    pub(crate) fn tell_time(folder: &Path, second: i64) {
+        if folder.is_dir() {
+            files::write_private(&folder.join(NOW), second.to_string().as_bytes())
+                .expect("written");
+        }
+    }
+
     pub(crate) fn all(&self) -> Vec<Door> {
         self.doors.clone()
     }
@@ -191,6 +208,11 @@ impl Doors {
     /// A program in here is found behind the first door before the system's own.
     pub fn programs(&self) -> PathBuf {
         self.doors[0].folder.join(PROGRAMS)
+    }
+
+    /// The files of the server behind the first door, as root there sees them.
+    pub fn root(&self) -> PathBuf {
+        self.doors[0].folder.join("root")
     }
 
     /// How many connections were made so far.

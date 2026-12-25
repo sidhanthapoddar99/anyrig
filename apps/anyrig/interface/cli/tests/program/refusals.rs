@@ -116,7 +116,12 @@ fn a_config_that_does_not_reach_is_named() {
 #[test]
 fn a_provider_that_is_not_built_yet_is_refused_first() {
     let computer = Computer::ready();
-    write_config(&computer, &CONFIG.replace("fake", "aws"));
+    let (name, called) = if cfg!(feature = "aws") {
+        ("google-cloud", "Google Cloud")
+    } else {
+        ("aws", "Amazon Web Services")
+    };
+    write_config(&computer, &CONFIG.replace("fake", name));
     for name in ["anyrig.db", "anyrig.db-wal", "anyrig.db-shm"] {
         let _ = std::fs::remove_file(computer.home().join(name));
     }
@@ -127,7 +132,7 @@ fn a_provider_that_is_not_built_yet_is_refused_first() {
     ] {
         let error = computer.refused(words, Cause::Unsupported);
         let message = error["message"].as_str().expect("text");
-        assert!(message.contains("Amazon Web Services is not built into anyrig yet"));
+        assert!(message.contains(&format!("{called} is not built into anyrig yet")));
         assert!(!computer.home().join("anyrig.db").exists());
     }
 }

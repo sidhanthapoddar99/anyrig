@@ -44,7 +44,7 @@ pub(crate) fn run(extend: &Extend, output: Output) -> Result<(), Refusal> {
     let engine = Engine::open(PROVIDERS, home, config)?;
     let server = find::one(&engine, &extend.server)?;
     let end = later(&engine, &server, extend.time)?;
-    let provider = engine.provider(&server.provider)?;
+    let provider = engine.provider(&server.provider, &server.profile)?;
     let life = engine.life(&*provider);
     let plan = Extended::planned(life.quote_extension(&server.id, end)?, &engine)?;
     let Some(consent) = consent else {

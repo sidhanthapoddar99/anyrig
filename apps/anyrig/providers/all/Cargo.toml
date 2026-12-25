@@ -7,11 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+# Amazon Web Services. It is off until one real run on an account has proved it, and a program without it says
+# that it is not built in yet.
+aws = ["dep:anyrig-aws"]
 # The provider for tests. Only dev-dependencies turn it on, so no release can start a server that is
-# not real, or show one.
-fake = ["dep:anyrig-fake"]
+# not real, or show one. With it AWS is a stand-in on this computer or nothing, so no test can reach a real
+# account.
+fake = ["dep:anyrig-fake", "anyrig-aws?/only-here"]
 
 [dependencies]
+anyrig-aws = { workspace = true, optional = true }
 anyrig-base.workspace = true
 anyrig-provider-contract.workspace = true
 anyrig-types.workspace = true

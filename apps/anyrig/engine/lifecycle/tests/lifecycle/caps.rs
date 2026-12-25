@@ -156,7 +156,7 @@ async fn no_start_and_no_extension_ends_later_than_the_longest_hours() {
     assert_eq!(refusal.cause, Cause::CapReached);
     assert_eq!(
         refusal.message,
-        "Its end would be 2026-01-01T06:00:01Z, and caps.hours allows at most 6 hours from now"
+        "It would end in 6h 01m, and caps.hours allows at most 6 hours from now"
     );
     assert!(refusal.fix.contains("raise caps.hours"), "{refusal:?}");
     let id = rig.start(&for_hours(6)).await;
@@ -273,8 +273,8 @@ async fn a_server_that_is_not_confirmed_gone_still_counts() {
     rig.assert_settled();
 
     let rig = Rig::with_caps(FOR_ONE, "");
-    rig.fake.let_disks_stay();
     rig.life().start(&request()).await.expect("started");
+    rig.fake.let_disks_stay();
     rig.fake.pass_time(SignedDuration::from_hours(HOURS + 1));
     assert_eq!(rig.fake.left(), [], "it ended by itself and left its disk");
     assert_eq!(refused(&rig, &for_hours(1)).await.cause, Cause::CapReached);
