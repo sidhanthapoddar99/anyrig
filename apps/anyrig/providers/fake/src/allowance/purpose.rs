@@ -17,6 +17,7 @@ impl Operation {
             // An end asks first which account the login opens.
             Self::Account
             | Self::Find
+            | Self::MayStillCome
             | Self::Look
             | Self::Address
             | Self::ProveEnd
@@ -25,7 +26,9 @@ impl Operation {
             | Self::NoteEnd
             | Self::MarkProved
             | Self::End
-            | Self::IsGone => Purpose::End,
+            | Self::IsGone
+            | Self::Link
+            | Self::LinkRead => Purpose::End,
         }
     }
 
@@ -49,6 +52,9 @@ impl Operation {
             Self::IsGone => "is-gone",
             Self::Quotas => "quotas",
             Self::Reservations => "reservations",
+            Self::Link => "link",
+            Self::LinkRead => "link-read",
+            Self::MayStillCome => "may-still-come",
         }
     }
 }

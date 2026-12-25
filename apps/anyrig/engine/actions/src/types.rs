@@ -6,13 +6,15 @@ use std::time::Duration;
 
 use anyrig_base::home::Home;
 use anyrig_config::{Account, Config};
-use anyrig_provider_contract::Offer;
+use anyrig_lifecycle::at_own_rates;
+use anyrig_provider_contract::{Amount, Offer};
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
     server::Capacity,
     specs::Specs,
-    words::{price, span},
+    units::{self, OwnPrice, Rate},
+    words::span,
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -106,7 +108,25 @@ impl Offered {
             server_type: offer.server_type,
             capacity: offer.capacity,
             price_per_hour: offer.price_per_hour,
-            price: price(offer.price_per_hour),
+            price: match &offer.more.own_price {
+                Some(Amount::Units {
+                    name,
+                    thousandths,
+                    worth,
+                }) => {
+                    let own = OwnPrice {
+                        unit: name.clone(),
+                        thousandths_per_hour: *thousandths,
+                        rate: worth.as_ref().map(|worth| Rate {
+                            each: worth.each,
+                            from: worth.from.clone(),
+                            as_of: worth.as_of,
+                        }),
+                    };
+                    units::price(offer.price_per_hour, Some(&own))
+                }
+                _ => units::price(offer.price_per_hour, None),
+            },
             has: Has {
                 cpus: offer.specs.cpus_text(),
                 memory: offer.specs.memory_text(),
@@ -176,6 +196,7 @@ pub fn list(
             (providers.title)(&account.provider)
         );
         let (home, account, name) = (home.clone(), (*account).clone(), (*name).clone());
+        let config = config.clone();
         let ask: Ask<Heard<Vec<Offer>>> = Box::new(move || {
             let region = region.ok_or_else(|| {
                 Refusal::new(
@@ -184,7 +205,7 @@ pub fn list(
                     format!("Give one with --region, or set accounts.{name}.region in config.toml"),
                 )
             })?;
-            offers(providers, &home, &account, &region, limit)
+            offers(providers, (&home, &config), &account, &region, limit)
         });
         (whom, ask)
     });
@@ -215,10 +236,11 @@ pub fn list(
     Ok(Listing { types, asked })
 }
 
-/// The list of one account in one region, for looking at. A start asks the provider itself.
+/// The list of one account in one region, for looking at. A start asks the provider itself. What is kept for the
+/// next one who asks are the provider's own words, and each reads them with the rates of the config of now.
 pub(crate) fn offers(
     providers: Providers,
-    home: &Home,
+    (home, config): (&Home, &Config),
     account: &Account,
     region: &str,
     limit: Duration,
@@ -229,10 +251,12 @@ pub(crate) fn offers(
         profile: &account.profile,
         region,
     };
-    ask_once(home, question, || {
-        let provider = (providers.open)(&account.provider, &account.profile, home)?;
+    let mut heard = ask_once(home, question, || {
+        let provider = providers.of(account, home)?;
         run(within(limit, provider.offers(region)))
-    })
+    })?;
+    at_own_rates(&mut heard.answer, config);
+    Ok(heard)
 }
 
 pub(crate) fn no_account(config: &Config, name: &str) -> Refusal {

@@ -1,9 +1,10 @@
 //! How a person and a program reach a server, rented or their own: its keys, the one open connection, a shell,
 //! and a command with what it prints.
 //!
-//! All of it goes through the system's own `ssh`. For each server it gets a config of anyrig's own, with one
-//! key and one known host, and it never looks at the person's own ssh settings. So nothing there can send a
-//! connection elsewhere, and nothing here changes them.
+//! Where the provider's servers answer ssh, all of it goes through the system's own `ssh`. For each server it
+//! gets a config of anyrig's own, with one key and one known host, and it never looks at the person's own ssh
+//! settings. So nothing there can send a connection elsewhere, and nothing here changes them. A machine that
+//! no ssh reaches is worked on over the provider's own connection, with the same scripts, see `link/`.
 //!
 //! Three rules hold everywhere here:
 //! - The server's host key is known before the first connection. Another one is refused, and never learned. The
@@ -22,6 +23,7 @@ mod host;
 mod host_key;
 mod keys;
 mod left;
+mod link;
 mod marks;
 mod own;
 mod run;
@@ -45,7 +47,7 @@ pub use copy::{
 };
 pub use end::{boot, container_boot};
 pub use forward::{Forward, Ports};
-pub use host::{Entry, Host};
+pub use host::{Entry, Host, Route};
 pub use left::{Remains, StopRun, leave_run};
 pub use own::{check::Checkup, scan::first_look};
 pub use run::{Ends, NotRun, Ran, Wanted};
@@ -67,6 +69,12 @@ pub struct Limits {
     pub answer: Duration,
     /// For a command that was interrupted, until it is told to end, and then once more until it is killed.
     pub stop: Duration,
+    /// For a script on a machine without ssh, until it is given up while no call to it gets through. A connection of
+    /// ssh is one, and the script goes with it. Here each call is one of its own, and the script waits.
+    pub lost: Duration,
+    /// For one question to a machine without ssh. The first one there can wait for half a minute, because the
+    /// interpreter of a new machine is slow to come.
+    pub question: Duration,
 }
 
 /// The limits for everybody but a test.
@@ -76,6 +84,8 @@ pub const LIMITS: Limits = Limits {
     connect: Duration::from_secs(15),
     answer: Duration::from_secs(5),
     stop: Duration::from_secs(5),
+    lost: Duration::from_mins(2),
+    question: Duration::from_secs(90),
 };
 
 /// The way to one server. It checks nothing about the server itself: that is for [`Host`], or for the start
@@ -87,24 +97,39 @@ pub struct Access {
     /// connection's socket may not be longer than about 100 bytes, and a home can be deeper than that.
     folder: PathBuf,
     limits: Limits,
-    /// The way to it, for one of the person's own servers. A rented one is reached by what its start wrote down.
-    own: Option<Arc<Own>>,
+    way: Way,
+    /// What a machine without ssh showed about its end when the way to it opened.
+    found: Option<link::Found>,
+}
+
+/// How the scripts of anyrig get to a machine and back. There are three kinds of machine, and [`Host`] and
+/// [`Access`] settle here which one it is. Whoever works on one asks nothing about that.
+#[derive(Clone, Debug)]
+pub(crate) enum Way {
+    /// Over ssh to a rented one, by what its start wrote down.
+    Rented,
+    /// Over ssh to one of the person's own, by what config.toml says.
+    Own(Arc<Own>),
+    /// Over the provider's own connection, to a rented one that no ssh reaches.
+    Link(Arc<link::Over>),
 }
 
 impl Access {
+    /// The way over ssh, and the keys for it. Whether that is the way at all is for [`Access::way_to`] to say.
     pub fn new(home: &Home, server: &RecordId, limits: Limits) -> Self {
         Self {
             server: server.clone(),
             folder: home.keys(server),
             limits,
-            own: None,
+            way: Way::Rented,
+            found: None,
         }
     }
 
     /// The way to one of the person's own servers.
     pub fn to_own(home: &Home, own: &Own, limits: Limits) -> Self {
         Self {
-            own: Some(Arc::new(own.clone())),
+            way: Way::Own(Arc::new(own.clone())),
             ..Self::new(home, &own.alias, limits)
         }
     }

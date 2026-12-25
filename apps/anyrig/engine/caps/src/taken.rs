@@ -267,6 +267,7 @@ impl Book<'_> {
             };
             return Err(row.passed(file, (*cap, *left), adds));
         }
+        self.check_units(name, record)?;
         let room = |(row, cap, left): (&Taken, Usd, Usd)| Room {
             account: row.account.clone(),
             project: row.project.clone(),

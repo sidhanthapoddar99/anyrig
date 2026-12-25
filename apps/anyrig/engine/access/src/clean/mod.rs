@@ -176,7 +176,7 @@ impl Host<'_> {
             String::from_utf8_lossy(&script::place(work.as_ref())),
             words.join(" ")
         );
-        let said = self.access().step(&body).await?;
+        let said = self.access().await?.step(&body).await?;
         let text = String::from_utf8_lossy(&said.out).into_owned();
         let parts: Vec<_> = text.split('\0').collect();
         let (runs, pushes) = (self.open_runs()?, self.pushes_that_stand()?);

@@ -36,7 +36,7 @@ impl Host<'_> {
         let work = self.work_folder().unwrap_or_else(|| "~".to_owned());
         let place = script::place(work.as_ref());
         let body = format!("w={}\n{SCRIPT}", String::from_utf8_lossy(&place));
-        let said = self.access().step(&body).await;
+        let said = self.access().await?.step(&body).await;
         let at = self.clock.now();
         let checkup = |reach, checked, problem| Checkup {
             asked: Asked { at, reach },

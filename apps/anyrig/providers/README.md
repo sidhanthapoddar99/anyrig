@@ -5,9 +5,9 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 ## How many calls
 
 - `shared/base/src/manners.rs` is the one way of holding calls back. An adapter asks it before each request that it really sends, also one that it sends again, and tells it when the provider refused one because there were too many. That empties the count and slows every program of the home down.
-- anyrig plans with half of each limit that a provider publishes, because its console and other tools draw from the same one. The numbers stand as `Bucket` in the crate that sends: `aws/src/throttle.rs`, `azure/src/ask/call.rs`, `google-cloud/src/call.rs` and `vast-ai/src/call.rs`. Google and Vast.ai publish none, so theirs are low ones to begin with. Akash has none, and there only a refusal counts.
+- anyrig plans with half of each limit that a provider publishes, because its console and other tools draw from the same one. The numbers stand as `Bucket` in the crate that sends: `aws/src/throttle.rs`, `azure/src/ask/call.rs`, `google-cloud/src/call.rs` and `vast-ai/src/call.rs`. Google and Vast.ai publish none, so theirs are low ones to begin with. Akash has none, and Google names none for Colab, so there only a refusal counts.
 - `all/src/polite.rs` says what each question is for. Whoever only looks waits first, a start waits for some of the room, and what an end needs, or the proof of one, never waits, because a held-up end costs money. Every method of the contract has to be passed on there, because one with a default would be lost without a word. A test holds it to that.
-- The request that starts a server goes out once, whatever the answer is, because only a person asks for a second start. What follows it, up to the proof of its end, counts as an end.
+- The request that starts a server goes out once, whatever the answer is, also when the login was refused, because only a person asks for a second start. What follows it, up to the proof of its end, counts as an end.
 
 ## Quotas and reservations
 
@@ -43,6 +43,13 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 ## Akash
 
 - `akash/` talks only to the Console of Akash, which holds the wallet and signs, so no key of a wallet is on this computer. The Console's "there is none" never means gone, because it says so too of what the key may not see. A start that fails there is closed again inside the crate, because nothing above it knows a deployment without a lease. No bill of it is ever called final, because the Console lists a deployment that closed a moment ago neither as open nor as closed. The feature `akash` stays off until a run on a real account has proved it.
+
+## Google Colab
+
+- One session at a time and few starts in an hour (`limits()`), because Google blocks accounts that ask for more. These rules and the pause after a refusal stand in its crate and only ever refuse. No count of calls makes them looser.
+- Each new Google login is checked at `tokeninfo`: it has to come from the person's own OAuth client. Without that answer nothing starts, is extended or runs, but an end goes on. An end is refused only when the answer names another client, because the session is then not this login's work.
+- Commands, their limits, `stop`, `push` and `pull` go over the session's own link. A shell and `forward` need ssh and are refused, and so is `clean`, because a session goes with all its folders.
+- Only a person lifts a sign of a block, with `anyrig unblock` at a terminal, because more requests make a block worse.
 
 ## The fake
 

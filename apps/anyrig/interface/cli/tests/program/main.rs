@@ -3,6 +3,8 @@
 
 mod allowed;
 mod before;
+#[cfg(feature = "google-colab")]
+mod colab;
 mod computer;
 mod copies;
 mod cost;

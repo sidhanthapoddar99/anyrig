@@ -30,7 +30,7 @@ use crate::{
 
 pub(super) const START_STEPS: [&str; 3] = [
     "Ask the provider for the server",
-    "Wait until ssh works on it",
+    "Wait until it answers",
     "Let the server prove that it ends by itself",
 ];
 pub(super) const EXTEND_STEPS: [&str; 1] =
@@ -54,7 +54,7 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
     handle.at(0);
     let home = handle.shared.home.clone();
     let login = &config.accounts[&account];
-    let provider = (handle.shared.providers.open)(&login.provider, &login.profile, &home);
+    let provider = handle.shared.providers.of(login, &home);
     let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
     let engine = Engine::open(handle.shared.providers, home, config);
     let engine = engine.map_err(|why| nothing(why.into()))?;

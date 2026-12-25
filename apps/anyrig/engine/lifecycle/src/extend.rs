@@ -58,15 +58,19 @@ impl Lifecycle<'_> {
         // Before any money is set aside, because a server that cannot last so long keeps its old end.
         self.lasts_until(made, end).await?;
         let mut longer = self.reserve_until(record, end)?;
+        let old_end = longer.old_end;
         steps::reached("extend.reserved");
         // Even a lost answer is settled by reading the end back.
         let moved = self.move_end(made, end).await;
         steps::reached("extend.moved");
-        let proved = self.settled_end(made).await?;
+        let proved = self.settled_end(made).await;
+        if self.is_linked() && !matches!(&proved, Ok(Some(now)) if *now > old_end && *now <= end) {
+            let why = moved.and(proved.map(drop)).err();
+            return Err(self.move_back(&mut longer.record, made, old_end, why).await);
+        }
         // A provider may round the end down. Later than the money reaches is never accepted.
-        let old_end = longer.old_end;
         let is_later = |proved: &Timestamp| *proved <= end && *proved > old_end;
-        let Some(proved) = proved.filter(is_later) else {
+        let Some(proved) = proved?.filter(is_later) else {
             let why = moved.err().map_or_else(
                 || "it did not take the new end".to_owned(),
                 |failure| failure.message,
@@ -82,6 +86,73 @@ impl Lifecycle<'_> {
         })?;
         steps::reached("extend.proved");
         Ok(longer)
+    }
+
+    /// A later end was not proved, so the old one is written back and read again. Until a read proves it, the machine
+    /// may go by either, and the later of the two stays in the record and in every cap.
+    async fn move_back(
+        &self,
+        record: &mut Record,
+        made: Made<'_>,
+        old_end: Timestamp,
+        why: Option<Refusal>,
+    ) -> Refusal {
+        let id = made.id;
+        let why = why.map_or_else(
+            || "it did not take the new end".to_owned(),
+            |why| why.message,
+        );
+        // Even a lost answer is settled by reading the end back.
+        let _ = self.move_end(made, old_end).await;
+        steps::reached("extend.moved-back");
+        let is_back = match self.settled_end(made).await {
+            // Whole seconds, and never later than it was.
+            Ok(Some(now)) if now <= old_end => self.settle_reservation(record, now),
+            Ok(_) => Err(not_a_server(id)),
+            Err(why) => Err(why),
+        };
+        let (message, fix) = if is_back.is_ok() {
+            (
+                format!("Server {id} was not extended: {why}"),
+                "It still ends at its old time. Try again".to_owned(),
+            )
+        } else {
+            (
+                format!(
+                    "Server {id} was not extended, and it does not say which end it goes by now: {why}"
+                ),
+                format!(
+                    "It ends at its old time or at the new one, and the caps count the later one until it says \
+                     so. The next command that starts something looks again. To be sure: anyrig down {id}"
+                ),
+            )
+        };
+        Refusal::new(Cause::EndNotProved, message, fix)
+    }
+
+    /// Writes down the end that the server has just proved, and gives back what was set aside beyond it.
+    pub(crate) fn settle_reservation(
+        &self,
+        record: &mut Record,
+        end: Timestamp,
+    ) -> Result<(), Refusal> {
+        let (now, asked_at) = (self.clock.now(), record.created_at);
+        let server = server_mut(record)?;
+        let amount = cost_of(server.price_per_hour, asked_at, end)?;
+        server.reserved_end = end;
+        server.proved_end = Some(end);
+        record.changed_at = now;
+        self.store.write(|write| {
+            let its = reservation_of(write.list(true)?.sound, &record.id);
+            if let Some(mut reservation) = its {
+                if let Some(body) = reservation_mut(&mut reservation) {
+                    body.amount = body.amount.min(amount);
+                }
+                reservation.changed_at = now;
+                write.put(&reservation)?;
+            }
+            write.put(record)
+        })
     }
 
     /// The record of a server that is in use here and can get a later end, the provider's ID of it, and that end as
@@ -190,6 +261,7 @@ impl Lifecycle<'_> {
         let old_end = server.proved_end.unwrap_or(server.reserved_end);
         server.reserved_end = server.reserved_end.max(end);
         let from = server.started_at.unwrap_or(now);
+        self.check_longest(from, end)?;
         let most = cost_of(server.price_per_hour, from, server.reserved_end)?;
         record.changed_at = now;
         let mut adds = Usd::ZERO;

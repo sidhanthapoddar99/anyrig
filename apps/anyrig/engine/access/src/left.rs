@@ -1,6 +1,8 @@
 //! What is left of a command whose end nobody here has seen, and ending it. Nothing ends an own server, so such
 //! a command could otherwise go on for ever.
 
+use std::time::Duration;
+
 use anyrig_base::{home::Home, lock::Lock, steps};
 use anyrig_store::{Row, Store};
 use anyrig_types::{
@@ -11,7 +13,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
-    Access, Host,
+    Access, Host, Way,
     run::close,
     script::{self, ALL_GONE, GROUP_GONE, RESTARTED, UNKNOWN, What},
     tools,
@@ -46,18 +48,17 @@ impl Access {
         run: &RecordId,
         what: What,
     ) -> Remains {
-        let mut command = self.ssh();
-        Self::remote(&mut command, &script::stop(process, born, run, what));
+        let script = script::stop(process, born, run, what);
         // The script counts in whole seconds, and takes a few more when it has to kill.
         let ending = match what {
             What::Look => self.limits.stop,
             What::Wait(most) => most,
             What::End(wait) => wait * 2,
         };
-        let most = self.limits.connect + ending + std::time::Duration::from_secs(5);
+        let most = self.limits.connect + ending + Duration::from_secs(5);
         let not_known = |why: &str| Remains::NotKnown(why.to_owned());
-        match tools::run(command, most).await {
-            Ok(done) if done.is_good => match done.out.trim() {
+        match self.aside(&script, most).await {
+            Some(said) => match said.trim() {
                 ALL_GONE => Remains::Nothing,
                 RESTARTED => Remains::Restarted,
                 GROUP_GONE => not_known(
@@ -76,8 +77,20 @@ impl Access {
                 }
                 _ => not_known("the server's answer makes no sense"),
             },
-            _ => not_known("the server gave no answer"),
+            None => not_known("the server gave no answer"),
         }
+    }
+
+    /// Runs a short script beside what runs there already, and gives what it printed. Nothing when it did not come
+    /// to its end in this time.
+    async fn aside(&self, script: &str, most: Duration) -> Option<String> {
+        if let Way::Link(over) = &self.way {
+            return self.linked_aside(over, script, most).await.ok();
+        }
+        let mut command = self.ssh();
+        Self::remote(&mut command, script);
+        let done = tools::run(command, most).await.ok()?;
+        done.is_good.then_some(done.out)
     }
 }
 
@@ -108,7 +121,7 @@ impl Host<'_> {
                 ),
             ));
         };
-        let access = self.access();
+        let access = self.access().await?;
         access.connect().await?;
         steps::reached("own.run.asked");
         let ask = async |what| {

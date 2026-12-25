@@ -66,6 +66,11 @@ impl Access {
         })
     }
 
+    /// Whether it is written down here where ssh answers on the server.
+    pub(crate) fn is_pointed(&self) -> bool {
+        self.folder.join(CONFIG).exists()
+    }
+
     /// Writes down where ssh answers on the server.
     pub fn point_at(&self, address: &Address) -> Result<(), Refusal> {
         let text = config(self.server.as_str(), address)?;

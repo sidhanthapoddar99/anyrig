@@ -47,7 +47,7 @@ impl Host<'_> {
         let work = self
             .work_folder()
             .ok_or_else(|| Refusal::internal("an own server has no work folder"))?;
-        let access = self.access();
+        let access = self.access().await?;
         // The same turn that a push takes. Only pushes of this computer go into this folder.
         let (turn, _): (Lock, bool) = access.turn(&folder.path).await?;
         steps::reached("own.clean.turn");
@@ -88,7 +88,7 @@ impl Host<'_> {
     async fn settle_clean(&self, folder: &Folder, turn: &Lock) -> Result<Cleaned, Refusal> {
         let (parent, name) = folder.path.rsplit_once('/').unwrap_or_default();
         let beside = format!("{parent}/.{name}.anyrig");
-        let access = self.access();
+        let access = self.access().await?;
         access
             .settle_moving(&folder.path, &beside, Some(turn))
             .await?;

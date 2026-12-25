@@ -1,6 +1,6 @@
 //! Ending a command that was left running on a server, by the ID of its run.
 
-use anyrig_access::{Remains, StopRun, leave_run};
+use anyrig_access::{Host, Remains, StopRun, leave_run};
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -67,10 +67,8 @@ pub fn close(engine: &Engine, id: &RecordId) -> Result<Record, Refusal> {
 }
 
 /// Ends it with everything that it started, and says what is left. A process is never ended by its number alone.
-pub async fn stop(engine: &Engine, stopping: &Stopping) -> Result<StopRun, Refusal> {
-    let host = engine.host(&stopping.server);
-    let stopped = host.stop_run(&stopping.run.id).await?;
-    let id = &stopping.run.id;
+pub async fn stop(host: &Host<'_>, id: &RecordId) -> Result<StopRun, Refusal> {
+    let stopped = host.stop_run(id).await?;
     match &stopped.remains {
         Remains::Nothing | Remains::Restarted => Ok(stopped),
         Remains::These(left) => Err(Refusal::new(
@@ -78,7 +76,7 @@ pub async fn stop(engine: &Engine, stopping: &Stopping) -> Result<StopRun, Refus
             format!("Not all of run {id} could be ended. These processes are left: {left}"),
             format!(
                 "Look at them: anyrig exec {} -- ps -fp {}",
-                stopping.server.id,
+                host.record.id,
                 left.replace(' ', ",")
             ),
         )),
@@ -88,7 +86,7 @@ pub async fn stop(engine: &Engine, stopping: &Stopping) -> Result<StopRun, Refus
             format!(
                 "Look at it: anyrig exec {} -- ps -ef. When nothing of it is there, close it: anyrig stop {id} \
                  --close",
-                stopping.server.id
+                host.record.id
             ),
         )),
     }

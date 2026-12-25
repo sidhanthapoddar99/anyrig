@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_base::lock::Lock;
+use anyrig_base::{files, lock::Lock};
 use anyrig_types::{
     cause::{Cause, Refusal},
     record::{Copy, CopyOutcome, Record},
@@ -16,7 +16,7 @@ use anyrig_types::{
 };
 
 use super::place::{self, NoFolder};
-use crate::{Access, Host};
+use crate::{Access, Host, Way};
 
 /// How long to wait before looking again at a step that somebody else has to finish.
 const AGAIN: Duration = Duration::from_millis(200);
@@ -84,7 +84,7 @@ impl Host<'_> {
         copy: &Copy,
         turn: Option<&Lock>,
     ) -> Result<bool, Refusal> {
-        let access = self.access();
+        let access = self.access().await?;
         let is_whole = loop {
             let said = access
                 .step(&place::has_arrived(&copy.to, &record.id))
@@ -132,7 +132,7 @@ impl Access {
             }
             let own = match turn {
                 Some(_) => None,
-                None => Lock::try_take(&self.turn_lock(folder))?,
+                None => Lock::try_take(&self.turn_lock(folder)?)?,
             };
             if turn.is_some() || own.is_some() {
                 let said = self.step(&place::finish(beside)).await?;
@@ -150,7 +150,7 @@ impl Access {
     /// The turn to change this folder. Only this computer has the server's key, so a lock here is enough. It
     /// also says whether somebody else had it until now.
     pub(crate) async fn turn(&self, folder: &str) -> Result<(Lock, bool), Refusal> {
-        let path = self.turn_lock(folder);
+        let path = self.turn_lock(folder)?;
         if let Some(lock) = Lock::try_take(&path)? {
             return Ok((lock, false));
         }
@@ -162,11 +162,15 @@ impl Access {
     }
 
     /// Two folders may share one by chance, and then they only wait for each other.
-    fn turn_lock(&self, folder: &str) -> PathBuf {
+    fn turn_lock(&self, folder: &str) -> Result<PathBuf, Refusal> {
+        // A machine that no ssh reaches has no keys, so nothing has made its folder yet. It goes with the server.
+        if matches!(self.way, Way::Link(_)) {
+            files::private_folder(&self.folder)?;
+        }
         let number = folder.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
             (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         });
-        self.folder.join(format!("push-{number:016x}.lock"))
+        Ok(self.folder.join(format!("push-{number:016x}.lock")))
     }
 }
 
@@ -226,7 +230,7 @@ pub(crate) fn stuck(folder: &str, said: &str) -> Refusal {
             clean(folder),
             clean(why)
         ),
-        "Look at it with anyrig ssh. The next command or push goes on where it stopped",
+        "Look at it there with anyrig exec. The next command or push goes on where it stopped",
     )
 }
 

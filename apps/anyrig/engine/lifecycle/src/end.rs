@@ -12,14 +12,13 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, CopyOutcome, Record},
-    server::{LATE, ServerState},
+    server::{LATE, Server, ServerState},
 };
 use jiff::Timestamp;
 
 use crate::{
-    Lifecycle, PAUSE, asked_at, not_a_server,
-    proof::{fits, not_certain},
-    reservation_mut, reservation_of, server_mut,
+    Lifecycle, PAUSE, asked_at, not_a_server, proof::not_certain, reservation_mut, reservation_of,
+    server_mut,
 };
 
 /// When a server that is gone now did end.
@@ -66,8 +65,10 @@ impl Lifecycle<'_> {
             return Ok(Ended::Before);
         };
         let is_there = self.is_there(&proof, &made).await?;
+        let went_early = !is_there && self.went_early(server_mut(record)?);
         let now = self.clock.now();
         self.keep(record, |server| {
+            server.is_end_unknown |= went_early;
             if is_there && now.duration_since(server.reserved_end) > LATE {
                 // Its own end did not work, so if this one breaks off, nobody can tell later how long it ran.
                 server.after_end_per_hour = None;
@@ -107,7 +108,12 @@ impl Lifecycle<'_> {
             .is_empty()
         {
             // Its start stopped before it wrote the proof, and most likely before it asked the provider.
-            if self.clock.now() <= server.reserved_end {
+            if self.clock.now() <= server.reserved_end
+                || self
+                    .provider
+                    .may_still_come(&record.id, &server.region)
+                    .await?
+            {
                 return Err(not_seen(&record.id));
             }
             let (spent, gone_at) = (self.reserved(record)?, self.latest_end(record)?);
@@ -198,29 +204,43 @@ impl Lifecycle<'_> {
             .await?
             .as_slice()
         {
-            [machine] if fits(proof, machine) => self.claim(proof, machine).map(Some),
+            [machine] if self.fits(proof, machine) => self.claim(proof, machine).map(Some),
             // It may still show up, but never past the end it was asked for with.
-            [] if self.clock.now() > proof.asked_end => Ok(None),
+            [] if self.clock.now() > proof.asked_end
+                && !self
+                    .provider
+                    .may_still_come(&proof.server, &proof.region)
+                    .await? =>
+            {
+                Ok(None)
+            }
             [] => Err(not_seen(&proof.server)),
             _ => Err(not_certain(proof)),
         }
     }
 
     /// Whether the server of this proof still costs money as a server. Where only a call from inside ends one, a
-    /// server that has stopped is still there, also past its end.
+    /// server that has stopped is still there, also past its end. Without ssh there is nothing that could only stop.
     async fn is_there(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
         if self.still_runs(proof, made).await? {
             return Ok(true);
         }
-        let stays = self.provider.abilities().own_end == OwnEnd::ByCallFromInside;
+        let own_end = self.provider.abilities().own_end;
+        let stays = own_end == OwnEnd::ByCallFromInside && !self.is_linked();
         Ok(stays && !self.is_gone(&proof.server, &made.id, &made.parts).await?)
     }
 
-    /// Whether the server of this proof still runs. Refuses when the one with its ID has another tag.
+    /// Whether the server of this proof still runs. Refuses when the one with its ID has another tag, or says itself
+    /// that it belongs to another record.
     pub(crate) async fn still_runs(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
         match self.provider.look(&made.id).await? {
             None => Ok(false),
-            Some(machine) if machine.tag.as_ref() == Some(&proof.server) => Ok(true),
+            Some(machine)
+                if machine.tag.as_ref() == Some(&proof.server)
+                    && !self.is_anothers(proof, &made.id).await? =>
+            {
+                Ok(true)
+            }
             Some(_) => Err(not_certain(proof)),
         }
     }
@@ -286,8 +306,24 @@ impl Lifecycle<'_> {
     /// Where something bills on after that end, the provider gets a while to carry the end out, because the
     /// server bills in full until then. Without a price for what stays it is this moment, so the cost written
     /// down is too high rather than too low.
+    ///
+    /// What ends a machine without ssh is a program there, and the person's own commands can end that one. So when
+    /// such a machine is found gone after its end, nobody knows when it went. It counts until now, or as long as
+    /// the provider lets any machine run, and the record says that the time is not known.
     pub(crate) fn latest_end(&self, record: &mut Record) -> Result<Timestamp, Refusal> {
-        let (now, server) = (self.clock.now(), server_mut(record)?);
+        let (now, asked_at) = (self.clock.now(), record.created_at);
+        let server = server_mut(record)?;
+        if self.went_early(server) {
+            server.is_end_unknown = true;
+            return Ok(now);
+        }
+        if self.is_linked() && server.started_at.is_some() && now > server.reserved_end {
+            server.is_end_unknown = true;
+            let from = server.started_at.unwrap_or(asked_at);
+            let longest = self.provider.limits().longest;
+            let last = longest.and_then(|longest| from.checked_add(longest).ok());
+            return Ok(last.map_or(now, |last| now.min(last.max(server.reserved_end))));
+        }
         let end = if !self.provider.abilities().bills_after_own_end {
             server.reserved_end
         } else if server.after_end_per_hour.is_some() {
@@ -296,6 +332,13 @@ impl Lifecycle<'_> {
             now
         };
         Ok(end.min(now))
+    }
+
+    /// Whether a server that is gone now went before its planned end, with nobody here asking for that: the provider
+    /// took it back, or somebody ended it elsewhere. It ran until now at the latest.
+    pub(crate) fn went_early(&self, server: &Server) -> bool {
+        server.state == ServerState::Proved
+            && self.clock.now() < server.proved_end.unwrap_or(server.reserved_end)
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked

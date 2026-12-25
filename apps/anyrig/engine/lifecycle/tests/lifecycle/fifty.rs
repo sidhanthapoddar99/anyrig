@@ -148,9 +148,9 @@ fn a_short_answer_ends_nothing_and_closes_nothing() {
     // One that ended is missing, and only the exact question closes its record.
     rig.fake.end_in_console(&provider_id);
     let outcomes = wait_for(rig.recover());
-    let had_ended = |one: &&Outcome| **one == Outcome::HadEnded;
+    let went_early = |one: &&Outcome| **one == Outcome::WentEarly;
     assert_eq!(
-        (outcomes.len(), outcomes.iter().filter(had_ended).count()),
+        (outcomes.len(), outcomes.iter().filter(went_early).count()),
         (3, 1)
     );
     assert!(rig.server(&ids[1]).gone_at.is_some());

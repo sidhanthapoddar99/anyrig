@@ -7,9 +7,9 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     clean::Clean, cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, forward::Forward,
-    history::History, ps::Ps, pull::Pull, push::Push, quotas::Of, run::Run, samples::Samples,
-    server::Server, service::ServiceCommand, ssh::Ssh, status::Status, stop::Stop, types::Types,
-    up::Up,
+    history::History, login::Login, ps::Ps, pull::Pull, push::Push, quotas::Of, run::Run,
+    samples::Samples, server::Server, service::ServiceCommand, ssh::Ssh, status::Status,
+    stop::Stop, types::Types, unblock::Unblock, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -67,6 +67,10 @@ pub(crate) enum Command {
     Cost(Cost),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
+    /// Sign in at a provider, with its own program, in this terminal. anyrig never sees or keeps the login
+    Login(Login),
+    /// Say that you looked at an account which its provider may have blocked, so that anyrig starts something there again
+    Unblock(Unblock),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
     /// Run the provider's own command line with an account of yours. It starts no server unless you force it

@@ -121,7 +121,7 @@ impl Host<'_> {
 
     /// Looks at what is there, once no push is moving files.
     async fn offered(&self, from: &str, last: Option<&str>) -> Result<Offered, Refusal> {
-        let access = self.access();
+        let access = self.access().await?;
         loop {
             let said = access.step(&look(from, last)).await?;
             match offered(&said.out) {
@@ -159,7 +159,7 @@ impl Host<'_> {
         let record = self.plan_copy(Direction::Pull, offered.path.clone(), text.to_owned())?;
         let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
         let secret = secret.concat();
-        let access = self.access();
+        let access = self.access().await?;
         let send = send(offered, &secret);
         let mut session = tokio::select! {
             session = access.begin_step(&send) => session?,

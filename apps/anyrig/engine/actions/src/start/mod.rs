@@ -79,19 +79,23 @@ impl Heard {
     pub fn says(&self, progress: Progress) -> String {
         if self.servers == 1 {
             let says = match progress {
-                Progress::Made => "the server is made. Waiting until ssh works on it",
+                Progress::Made => "the server is made. Waiting until it answers",
                 Progress::Answered => {
-                    "ssh works. Asking the server to prove that it ends by itself"
+                    "it answers. Asking the server to prove that it ends by itself"
                 }
             };
             return says.to_owned();
         }
         let (some, all) = (self.counter(progress).load(Ordering::Relaxed), self.servers);
         match progress {
-            Progress::Made => format!("{some} of {all} servers are made. Waiting until ssh works"),
-            Progress::Answered => format!(
-                "ssh works on {some} of {all} servers. Asking each to prove that it ends by itself"
-            ),
+            Progress::Made => {
+                format!("{some} of {all} servers are made. Waiting until they answer")
+            }
+            Progress::Answered => {
+                format!(
+                    "{some} of {all} servers answer. Asking each to prove that it ends by itself"
+                )
+            }
         }
     }
 

@@ -11,8 +11,9 @@ use anyrig_types::{
 use tokio::process::Command;
 
 use crate::{
-    Access, Limits, Login, Own,
+    Access, Limits, Login, Own, Way,
     keys::{CONFIG, KNOWN_HOSTS, NAME, SOCKET},
+    link::no_answer,
     tools::{self, Done, SSH},
     way::GATE,
 };
@@ -53,7 +54,7 @@ impl Access {
     /// before. The open connection goes the old way, so it is closed first. A change counts for the next command
     /// that way, and not only after five quiet minutes.
     pub(crate) async fn follow_config(&self) -> Result<(), Refusal> {
-        let Some(own) = &self.own else {
+        let Way::Own(own) = &self.way else {
             return Ok(());
         };
         let new = [
@@ -110,8 +111,12 @@ impl Access {
         self.is_open() && self.tell("check").await
     }
 
-    /// Makes sure that a connection is open. The programs do it one after another, so they share one.
+    /// Makes sure that a connection is open. The programs do it one after another, so they share one. A link has
+    /// none that could stay open: each call over it is one of its own.
     pub(crate) async fn connect(&self) -> Result<(), Refusal> {
+        if matches!(self.way, Way::Link(_)) {
+            return Ok(());
+        }
         self.follow_config().await?;
         self.is_known()?;
         let _lock = self.lock().await?;
@@ -158,7 +163,7 @@ impl Access {
     }
 
     async fn open(&self) -> Result<(), Refusal> {
-        if let Some(own) = &self.own {
+        if let Way::Own(own) = &self.way {
             for one in std::iter::once(&**own).chain(own.via.as_deref()) {
                 one.login.is_there(&one.name)?;
             }
@@ -179,7 +184,8 @@ impl Access {
         let Done { err, .. } = done;
         let said = self.said(LOG);
         let said = if said.trim().is_empty() { err } else { said };
-        if let Some(gate) = self.own.as_ref().and_then(|own| own.via.as_deref())
+        if let Way::Own(own) = &self.way
+            && let Some(gate) = own.via.as_deref()
             && let Some(why) = gate_fails(gate, &self.folder, CONFIG, &self.limits).await?
         {
             return Err(why);
@@ -193,12 +199,22 @@ impl Access {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
-    /// The refusal for what `ssh` said.
+    /// The refusal for what `ssh` said. What a link said is another program's word, and has none of these meanings.
     pub(crate) fn why(&self, said: &str) -> Refusal {
-        if let Some(own) = &self.own {
-            return why_own(own, said);
-        }
         let server = &self.server;
+        match &self.way {
+            Way::Rented => {}
+            Way::Own(own) => return why_own(own, said),
+            Way::Link(_) => {
+                let said = clean(said.trim());
+                let said = if said.is_empty() {
+                    "it gave no reason"
+                } else {
+                    &said
+                };
+                return no_answer(server, said);
+            }
+        }
         if is_another_key(said) {
             return Refusal::new(
                 Cause::HostKey,

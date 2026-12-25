@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, env, os::unix::process::CommandExt, process::Command};
 
-use anyrig_access::{Entry, Known, Login, Own};
+use anyrig_access::{Access, Entry, Known, Login, Own, Route};
 use anyrig_base::{clock::Clock, home::Home, node::Node, random};
 use anyrig_fake::{Fake, OwnServers, PRICE, Trouble};
 use anyrig_provider_contract::Address;
@@ -13,9 +13,10 @@ use anyrig_types::{
     server::Account,
 };
 
-use crate::rig::Rig;
+use crate::rig::{Rig, SHORT};
 
 pub(crate) const IS_OWN: bool = true;
+pub(crate) const IS_LINKED: bool = false;
 pub(crate) type Behind = OwnServers;
 /// What config.toml would say of it.
 pub(crate) type More = Entry;
@@ -44,9 +45,17 @@ impl Rig {
         Self::of(dir, home, fake, (record, servers, entry))
     }
 
-    pub(crate) fn entry(&self) -> Option<Entry> {
-        Some(self.more.clone())
+    pub(crate) fn route(&self) -> Route<'_> {
+        Route::own(Ok(self.more.clone()))
     }
+
+    pub(crate) fn access(&self) -> Access {
+        Access::to_own(&self.home, &self.more.way, SHORT)
+    }
+
+    /// New connections always work again over ssh.
+    #[expect(clippy::unused_self, reason = "a link needs it")]
+    pub(crate) const fn mend(&self) {}
 }
 
 /// Begins this program again without the ssh agent of whoever runs the tests. `ssh` would ask it for its keys.

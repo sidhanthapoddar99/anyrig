@@ -5,6 +5,7 @@ use anyrig_caps::Room;
 use anyrig_provider_contract::{Keys, Machine, Order, Wishes};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     record::Record,
     server::ServerState,
@@ -14,7 +15,6 @@ use anyrig_types::{
 use crate::{
     Lifecycle, PAUSE, Progress, Request, Stop, not_a_server,
     own_end::Made,
-    proof::fits,
     server_mut,
     stop::{Halt, nothing_started},
 };
@@ -68,7 +68,7 @@ impl Lifecycle<'_> {
             }
         };
         steps::reached("start.proof-written");
-        let keys = match self.access(&record.id).make_keys().await {
+        let keys = match self.keys(&record.id).await {
             Ok(keys) => keys,
             Err(why) => {
                 self.close_unasked(&mut record).await?;
@@ -96,7 +96,7 @@ impl Lifecycle<'_> {
         }
 
         (self.progress)(Progress::Made);
-        if let Err(why) = self.reach(&record.id, &machine.id, stop).await {
+        if let Err(why) = self.reach(&record, &machine.id, stop).await {
             return Err(if stop.is_asked() {
                 self.end_stopped(&mut record).await
             } else {
@@ -117,16 +117,24 @@ impl Lifecycle<'_> {
         Ok(record)
     }
 
+    /// The keys of a new server. Without ssh nobody logs in there, so there is none, and none that somebody could steal.
+    async fn keys(&self, id: &RecordId) -> Result<Option<Keys>, Refusal> {
+        if self.is_linked() {
+            return Ok(None);
+        }
+        self.access(id).make_keys().await.map(Some)
+    }
+
     /// Asks the provider for the server. When the answer is lost, it looks for the server by its tag.
     async fn ask(
         &self,
         record: &mut Record,
         proof: &Proof,
-        keys: Keys,
+        keys: Option<Keys>,
     ) -> Result<Machine, Refusal> {
         let (tag, project) = (record.id.clone(), record.project.clone());
         let end = server_mut(record)?.reserved_end;
-        let boot = match self.boot_text(&tag, &keys, end) {
+        let boot = match self.boot_text(&tag, keys.as_ref(), end) {
             Ok(boot) => boot,
             Err(why) => {
                 self.close_unasked(record).await?;
@@ -143,10 +151,15 @@ impl Lifecycle<'_> {
             capacity: server.capacity,
             end: server.reserved_end,
             boot,
-            keys,
+            keys: keys.unwrap_or_else(|| Keys {
+                login: String::new(),
+                host: String::new(),
+            }),
             wishes: Wishes {
-                // The money for the whole time is set aside at this price, so nothing dearer may start.
-                most_per_hour: Some(server.price_per_hour),
+                // The money for the whole time is set aside at this price, so nothing dearer may start. Where the
+                // account pays in units the dollars go by a rate that the provider may not know, and what was
+                // agreed to are the units of this type.
+                most_per_hour: server.own_price.is_none().then_some(server.price_per_hour),
                 ..Wishes::default()
             },
         };
@@ -166,7 +179,7 @@ impl Lifecycle<'_> {
             // More than one match means that somebody copied the tag, and then none of them is certain.
             if let Ok(found) = self.provider.find(&tag, &order.region).await
                 && let [machine] = found.as_slice()
-                && fits(proof, machine)
+                && self.fits(proof, machine)
             {
                 return Ok(machine.clone());
             }
@@ -219,6 +232,9 @@ impl Lifecycle<'_> {
                 "Try again. If it stays, report it",
             ));
         };
+        if self.is_linked() {
+            self.mark_over_link(record, machine).await?;
+        }
         self.provider.mark_proved(&machine.id).await?;
         steps::reached("start.marked");
         self.keep(record, |server| {

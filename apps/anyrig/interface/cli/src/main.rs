@@ -96,6 +96,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Samples(samples)) => told(commands::samples::run(&samples, output), output),
         Some(Command::Cost(cost)) => told(commands::cost::run(&cost, output), output),
         Some(Command::Status(status)) => told(commands::status::run(&status, output), output),
+        Some(Command::Login(login)) => told(commands::login::run(&login, output), output),
+        Some(Command::Unblock(unblock)) => told(commands::unblock::run(&unblock, output), output),
         Some(Command::Types(types)) => told(commands::types::run(&types, output), output),
         Some(Command::Quotas(of)) => told(commands::quotas::run(&of, output), output),
         Some(Command::Reserved(of)) => told(commands::reserved::run(&of, output), output),

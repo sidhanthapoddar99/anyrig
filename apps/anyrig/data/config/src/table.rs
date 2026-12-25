@@ -227,4 +227,44 @@ mod tests {
             "{text}"
         );
     }
+
+    /// Both stand in one file, in any order, and neither knows of the other.
+    #[test]
+    fn the_section_of_a_colab_account_stays_as_it_is() {
+        const COLAB: &str = "# my Gemini plan\n[accounts.colab] # one session\nprovider = \"google-colab\"\n\
+                             profile   = 'me@example.org'\n  # never the file of another program\n\
+                             client_file = \"~/colab-client.json\"\nunits = 600 # of 1000\n";
+        const RATE: &str = "\n[rates] # what I pay\ncolab-unit = 0.05\n";
+        const SERVER: &str = "\n[servers.old]\nssh = \"me@old\"\n";
+        let providers = ["google-colab"];
+        let server = OwnServer {
+            ssh: "sid@homelab".to_owned(),
+            ..OwnServer::default()
+        };
+        let bare = COLAB.trim_end();
+        for before in [
+            format!("{COLAB}{RATE}"),
+            format!("{COLAB}{SERVER}{RATE}"),
+            format!("{SERVER}\n{COLAB}"),
+            format!("{RATE}\n{bare}\n").replace('\n', "\r\n"),
+        ] {
+            let (_dir, home) = home(&before);
+            let read = || fs::read_to_string(home.config()).expect("read");
+            let was = Config::read(&home.config(), &providers).expect("right");
+            let config = Config::add_server(&home, &providers, "homelab", &server).expect("added");
+            assert!(read().starts_with(&before), "{}", read());
+            assert_eq!(
+                (&config.accounts, &config.rates),
+                (&was.accounts, &was.rates)
+            );
+            let config = Config::remove_server(&home, &providers, "homelab").expect("removed");
+            assert_eq!(read(), before);
+            assert_eq!(config.accounts.get("colab"), was.accounts.get("colab"));
+        }
+        // The other one goes, and nothing around it.
+        let (_dir, home) = home(&format!("{COLAB}{SERVER}{RATE}"));
+        Config::remove_server(&home, &providers, "old").expect("removed");
+        let text = fs::read_to_string(home.config()).expect("read");
+        assert_eq!(text, format!("{COLAB}{RATE}"));
+    }
 }

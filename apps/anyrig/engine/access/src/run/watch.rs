@@ -25,7 +25,7 @@ pub(super) struct Seen {
     pub(super) is_whole: bool,
     /// What came of ending it, by somebody here or by its limit. Nothing when it ended by itself.
     pub(super) stopped: Option<Stopped>,
-    /// What `ssh` said.
+    /// What carried it said by itself, such as `ssh`.
     pub(super) said: String,
     pub(super) samples: Option<Sampling>,
 }
@@ -73,10 +73,10 @@ pub(super) async fn watch(
     let (process, born) = (session.process, session.born.clone());
     let mut has_no_reader = false;
     let mut stopping: Option<Pin<Box<dyn Future<Output = Stopped> + '_>>> = None;
-    let (mut ssh, mut open_streams) = (None, 2);
+    let (mut carried, mut open_streams) = (None, 2);
     let mut asks = 0;
     let mut most: Option<tokio::time::Instant> = None;
-    while ssh.is_none() || open_streams > 0 || stopping.is_some() {
+    while carried.is_none() || open_streams > 0 || stopping.is_some() {
         let stop = async {
             match &mut stopping {
                 Some(stop) => stop.await,
@@ -105,7 +105,10 @@ pub(super) async fn watch(
                 }
                 _ => {}
             },
-            status = session.child.wait(), if ssh.is_none() => ssh = Some(status.ok()),
+            code = session.carrier.ends(), if carried.is_none() => {
+                seen.is_whole &= !session.carrier.has_lost(code);
+                carried = Some(code);
+            }
             () = asked.reaches(asks + 1) => {
                 asks += 1;
                 if asks == 1 {
@@ -130,11 +133,8 @@ pub(super) async fn watch(
         }
     }
     if has_no_reader && seen.code.is_none() {
-        // The mark with the code had nobody to go to either. `ssh` still ends with the same code, and with
-        // 255 when the connection broke.
-        let code = ssh.flatten().and_then(|status| status.code());
-        let code = code.and_then(|code| u8::try_from(code).ok());
-        seen.code = code.filter(|code| *code != 255);
+        // The mark with the code had nobody to go to either. What carried the script still knows it.
+        seen.code = carried.flatten();
     }
     seen.said = session.said();
     seen.samples = samples.map(Samples::end);

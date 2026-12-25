@@ -142,6 +142,15 @@ impl Provider for Recorder {
     async fn link(&self, _: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {
         self.heard("link")
     }
+    async fn may_still_come(&self, _: &RecordId, _: &str) -> Result<bool, Failure> {
+        self.heard("may_still_come")
+    }
+    async fn blocked(&self) -> Result<Option<link::Blocked>, Failure> {
+        self.heard("blocked")
+    }
+    async fn unblock(&self, _: &link::Blocked) -> Result<(), Failure> {
+        self.heard("unblock")
+    }
     fn market(&self) -> Option<&dyn Market> {
         Some(self)
     }
@@ -230,8 +239,9 @@ async fn every_call_says_what_it_is_made_for() {
     let _ = its.end("", &[]).await;
     let _ = its.is_gone("", &[], now).await;
     let _ = its.link("").await;
+    let _ = its.may_still_come(&tag, "").await;
     let for_ends = std::mem::take(&mut *recorder.0.lock().expect("the list"));
-    assert_eq!(for_ends.len(), 14);
+    assert_eq!(for_ends.len(), 15);
     assert!(
         for_ends.iter().all(|(_, why)| *why == Purpose::End),
         "{for_ends:?}"
@@ -239,11 +249,17 @@ async fn every_call_says_what_it_is_made_for() {
 
     let _ = its.start(&order()).await;
     let _ = its.may_start(&order()).await;
+    let _ = its.blocked().await;
+    let sign = link::Blocked {
+        since: None,
+        why: String::new(),
+        look: String::new(),
+        mark: String::new(),
+    };
+    let _ = its.unblock(&sign).await;
     let changes = std::mem::take(&mut *recorder.0.lock().expect("the list"));
-    assert_eq!(
-        changes,
-        [("start", Purpose::Change), ("may_start", Purpose::Change)]
-    );
+    let wanted = ["start", "may_start", "blocked", "unblock"];
+    assert_eq!(changes, wanted.map(|call| (call, Purpose::Change)));
 
     let _ = its.offers("").await;
     let _ = its.everything("").await;
@@ -276,7 +292,7 @@ async fn every_call_says_what_it_is_made_for() {
         .count();
     assert_eq!(
         calls,
-        14 + 2 + 4,
+        15 + 4 + 4,
         "each call that takes time is sorted above"
     );
 }
@@ -339,10 +355,125 @@ mod with_the_fake {
         let one = polite(&home, Duration::from_secs(20));
         let cloud = Fake::at(home.root());
         cloud.count();
-        cloud.make_trouble(Operation::Start, Trouble::TooManyRequests);
-        let refused = one.start(&order()).await.expect_err("too many");
-        assert_eq!(refused.kind, FailureKind::RateLimited);
-        assert_eq!(cloud.calls(Operation::Start), 1);
-        assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
+        // Whether the provider says that it counts them makes no difference.
+        for (starts, counts_them) in [(1, false), (2, true)] {
+            if counts_them {
+                cloud.limit(1, 4, 10, 12);
+            }
+            cloud.make_trouble(Operation::Start, Trouble::TooManyRequests);
+            let refused = one.start(&order()).await.expect_err("too many");
+            assert_eq!(refused.kind, FailureKind::RateLimited);
+            assert_eq!(cloud.calls(Operation::Start), starts);
+            assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
+        }
+    }
+}
+
+/// The real adapter for Google Colab, in front of its stand-in.
+#[cfg(all(feature = "fake", feature = "google-colab"))]
+mod with_colab {
+    use std::time::Instant;
+
+    use anyrig_base::home::Home;
+    use anyrig_google_colab_stand_in::{Fault, StandIn};
+
+    use super::*;
+
+    struct Rig {
+        home: Home,
+        google: StandIn,
+        polite: Polite,
+        _dir: tempfile::TempDir,
+    }
+
+    /// With patience of its own around the adapter, which it must not use for a start.
+    fn rig() -> Rig {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let google = StandIn::open_shared(home.root());
+        let client = dir.path().join("client.json");
+        StandIn::write_client(&client);
+        let opened = crate::alone("google-colab", "default", Some(&client), &home);
+        let (inner, patience) = opened.expect("opened");
+        assert_eq!(patience, Duration::ZERO, "it makes its calls again itself");
+        let polite = Polite {
+            inner,
+            manners: Manners::of(&home, "google-colab", "default"),
+            patience: Duration::from_secs(20),
+        };
+        Rig {
+            home,
+            google,
+            polite,
+            _dir: dir,
+        }
+    }
+
+    fn a_session(now: Timestamp) -> Order {
+        Order {
+            tag: random::record_id(now).expect("an ID"),
+            server_type: "t4".to_owned(),
+            region: "colab".to_owned(),
+            end: now + SignedDuration::from_hours(1),
+            ..order()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_start_reaches_colab_once() {
+        let rig = rig();
+        let clock = crate::clock(rig.home.root());
+        for (status, word) in [
+            (429, "RESOURCE_EXHAUSTED"),
+            (503, "UNAVAILABLE"),
+            (401, "UNAUTHENTICATED"),
+        ] {
+            let before = rig.google.count("runtimes.create");
+            let refuse = Fault::Refuse {
+                status,
+                word,
+                reason: None,
+                message: "too many",
+            };
+            rig.google.fail("runtimes.create", refuse);
+            let refused = rig.polite.start(&a_session(clock.now())).await;
+            let why = refused.expect_err("refused");
+            assert_eq!(rig.google.count("runtimes.create"), before + 1, "{why}");
+            // The pause after a refused start is over, and so is the time in which a lost one can still come.
+            clock.sleep(SignedDuration::from_hours(1)).await;
+        }
+        assert_eq!(rig.google.sessions(), [] as [String; 0]);
+    }
+
+    /// What runs uses units. So neither the word that there were too many requests nor a Google that does not say
+    /// whose login it is holds up an end or its proof.
+    #[tokio::test]
+    async fn an_end_and_its_proof_wait_for_nobody() {
+        let rig = rig();
+        let clock = crate::clock(rig.home.root());
+        let started = rig.polite.start(&a_session(clock.now())).await;
+        let id = started.expect("started").id;
+        clock.sleep(SignedDuration::from_hours(1)).await;
+        // The token is an old one by now, so a new one is asked about.
+        rig.google.fail("tokeninfo", Fault::Silent);
+        // Each word that comes after the one before is over doubles the time, up to more than a look waits.
+        rig.polite.manners.slow_down();
+        while rig.polite.manners.rest() < AT_MOST {
+            tokio::time::sleep(rig.polite.manners.rest()).await;
+            rig.polite.manners.slow_down();
+        }
+        let (now, began) = (clock.now(), Instant::now());
+        rig.polite.end(&id, &[]).await.expect("ended");
+        let is_gone = rig.polite.is_gone(&id, &[], now).await;
+        assert_eq!(is_gone, Ok(true));
+        assert!(rig.google.sessions().is_empty());
+        // The one question about the login gets five seconds, and nothing else takes any.
+        assert!(began.elapsed() < Duration::from_secs(9), "{began:?}");
+        assert!(
+            !rig.polite.manners.rest().is_zero(),
+            "the word still stands"
+        );
+        let look = rig.polite.everything("colab").await;
+        assert_eq!(look.expect_err("a look").kind, FailureKind::RateLimited);
     }
 }

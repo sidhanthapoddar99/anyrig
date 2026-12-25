@@ -275,7 +275,7 @@ pub fn list(
                     region: &region,
                 };
                 ask_once(&home, question, || {
-                    let provider = (providers.open)(&account.provider, &account.profile, &home)?;
+                    let provider = providers.of(&account, &home)?;
                     run(within(limit, provider.everything(&region)))
                 })
             });

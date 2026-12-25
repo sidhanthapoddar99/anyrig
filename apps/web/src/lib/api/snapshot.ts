@@ -8,6 +8,13 @@ export const usd = z.number().int().nonnegative();
 export const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
 export const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform((value) => value ?? null);
 
+/** An hour in what the account really pays with, and what one of it counted as when the server started. */
+export const ownPrice = z.object({
+  unit: z.string(),
+  thousandths_per_hour: z.number(),
+  rate: maybe(z.object({ each: usd, from: z.string(), as_of: maybe(z.string()) })).optional(),
+});
+
 /** The servers that one request started together, and the place of this one among them. */
 export const together = z.object({ id: z.string(), name: z.string(), number: z.number(), asked: z.number() });
 const gpus = z.object({ count: z.number(), model: maybe(z.string()), memory_mib: maybe(z.number()) });
@@ -37,6 +44,10 @@ const server = z.object({
   open: z.boolean(),
   provider_id: maybe(z.string()),
   price_per_hour: usd,
+  /** Null where the account pays in dollars. */
+  own_price: maybe(ownPrice),
+  /** The price in words. Dollars that come from units never stand anywhere without them. */
+  price: z.string(),
   created_at: time,
   started_at: maybe(time),
   proved_end: maybe(time),
@@ -44,7 +55,13 @@ const server = z.object({
   /** Since when its provider no longer shows that it runs. Only from one that ends itself by a call from inside. */
   not_running_since: maybe(time),
   gone_at: maybe(time),
+  /** Nobody saw it go after its end, so `gone_at` is the latest that it can have been. */
+  is_end_unknown: z.boolean(),
+  /** Without ssh there is no shell on it, and everything else works as always. */
+  has_ssh: z.boolean(),
   cost_so_far: maybe(usd),
+  /** The same in words, with the units that it used. */
+  cost: maybe(z.string()),
   most_it_can_cost: maybe(usd),
   /** What is set aside and not spent yet. Null for a server that is gone, and "not known" for an open one. */
   still_reserved: maybe(usd),

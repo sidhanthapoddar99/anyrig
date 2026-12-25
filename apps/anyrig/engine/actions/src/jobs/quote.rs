@@ -74,9 +74,14 @@ pub struct EndRow {
 
 /// A limit that several servers pass is no matter of their time alone: fewer of them may have room.
 fn told(why: Refusal, size: Option<Size>) -> Wrong {
-    let is_passed = matches!(why.cause, Cause::CapReached | Cause::QuotaFull);
+    let is_too_many = match why.cause {
+        Cause::CapReached => size.is_some(),
+        // One alone finds no place either, and then the number is right.
+        Cause::QuotaFull => size.is_some_and(|size| size.count > 1),
+        _ => false,
+    };
     let mut wrong = Wrong::told(why);
-    if is_passed && size.is_some() {
+    if is_too_many {
         wrong.field = Some(Field::Count);
     }
     wrong
@@ -97,7 +102,7 @@ impl Jobs {
         let wanted = form.wanted(&config)?;
         let ((account, mut request), size) = (wanted.request(&config)?, wanted.size);
         let login = &config.accounts[&account];
-        let provider = (self.0.providers.open)(&login.provider, &login.profile, &self.0.home);
+        let provider = self.0.providers.of(login, &self.0.home);
         let provider = provider.map_err(Wrong::told)?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), config)?;
         run(async {
@@ -148,8 +153,8 @@ impl Jobs {
         };
         let (account, request) = named.wanted(&config)?.request(&config)?;
         let login = &config.accounts[&account];
-        let (providers, home) = (self.0.providers, &self.0.home);
-        let heard = types::offers(providers, home, login, &request.region, types::LIMIT);
+        let (providers, whose) = (self.0.providers, (&self.0.home, &config));
+        let heard = types::offers(providers, whose, login, &request.region, types::LIMIT);
         let Heard { answer, old } = heard.map_err(Wrong::told)?;
         if let Some(why) = old {
             // There is no place here to say how old it is, and a price stands beside each type.

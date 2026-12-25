@@ -91,6 +91,7 @@ impl Lifecycle<'_> {
         request: &Request,
         size: Option<Size>,
     ) -> Result<GroupQuote, Refusal> {
+        self.check_block(&request.profile).await?;
         let offer = self.offer(request, size).await?;
         let proofs = self.home.proofs()?;
         let mut records = self.store.list(false)?;
@@ -152,6 +153,7 @@ impl Lifecycle<'_> {
         stop: &Stop,
     ) -> Result<StartedGroup, Refusal> {
         let began = Instant::now();
+        self.check_block(&request.profile).await?;
         loop {
             let offer = self.offer(request, size).await?;
             let account_id = self.provider.account_id().await?;
@@ -219,6 +221,7 @@ impl Lifecycle<'_> {
             reservations: Vec::new(),
         };
         for record in wanted {
+            self.check_limits(records, record)?;
             let amount = most(record)?;
             let together = sum([fit.most, amount].into_iter())?;
             let full = request.room.as_ref();

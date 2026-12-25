@@ -214,7 +214,7 @@ fn an_extension_looks_first_how_the_other_servers_stand() {
     assert!(longer.status.success());
     let said = text(&longer.stderr);
     assert!(
-        said.contains(&format!("server {three} had ended by itself")),
+        said.contains(&format!("server {three} was gone before its planned end")),
         "{said}"
     );
     assert!(!said.contains(&one), "{said}");

@@ -7,7 +7,10 @@ mod copies;
 mod ends;
 mod gone;
 mod host_keys;
+#[cfg(target_os = "linux")]
+mod limits;
 mod refusals;
+mod rented;
 mod rig;
 mod runs;
 #[cfg(target_os = "linux")]
@@ -15,4 +18,4 @@ mod samples;
 mod server;
 mod stops;
 
-use server::IS_OWN;
+use server::{IS_LINKED, IS_OWN};

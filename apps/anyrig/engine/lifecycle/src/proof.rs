@@ -10,21 +10,9 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::LATE,
 };
 
 use crate::{Lifecycle, not_a_server};
-
-/// Whether a server that was found by its tag alone is the one that was asked for. Somebody can copy the
-/// tag with the pending mark, also when ours is gone already. Such a copy starts at another time. A machine
-/// without a time is therefore never taken for ours by its tag.
-pub(crate) fn fits(proof: &Proof, machine: &Machine) -> bool {
-    machine.tag.as_ref() == Some(&proof.server)
-        && machine.pending
-        && machine
-            .started_at
-            .is_some_and(|at| at.duration_since(proof.asked_at).abs() <= LATE)
-}
 
 impl Lifecycle<'_> {
     /// `None` when there is none, or when what is there cannot be read as one.

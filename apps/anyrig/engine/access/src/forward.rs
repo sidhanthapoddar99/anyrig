@@ -23,6 +23,7 @@ use tokio::{
 use crate::{
     Host,
     keys::NAME,
+    link::no_port,
     tools::{SSH, not_started},
 };
 
@@ -52,8 +53,8 @@ impl Host<'_> {
     /// Opens the forward and gives it back once it listens.
     pub async fn forward(&self, ports: Ports, asked: &Asked) -> Result<Forward, Refusal> {
         let ends_at = self.end()?;
+        let access = self.over_ssh(|id| no_port(id, ports.there)).await?;
         let here = free_port(ports.here)?;
-        let access = self.access();
         // The shared connection first, because it says in clear words why a server cannot be reached.
         access.connect().await?;
         let mut command = access.ssh();

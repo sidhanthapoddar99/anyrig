@@ -12,7 +12,7 @@ use crate::too_large;
 
 /// A server counts for an hour at least, however short it ran. Some providers bill a begun hour whole, and
 /// what is set aside must never be less than what is written down in the end.
-const LEAST: SignedDuration = SignedDuration::from_hours(1);
+pub(crate) const LEAST: SignedDuration = SignedDuration::from_hours(1);
 
 /// What a server of this price costs from `from` to `to`. It is the one sum behind what is set aside for a
 /// server, what it shows while it runs, and what is written down when it is gone.

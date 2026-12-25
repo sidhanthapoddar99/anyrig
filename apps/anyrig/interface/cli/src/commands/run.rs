@@ -233,6 +233,7 @@ fn said(stage: &Stage<'_>, name: &str) -> String {
         Stage::Pulling(from, _) => {
             format!("bringing {} back", clean(&from.to_string_lossy()))
         }
+        Stage::News(news) => (*news).to_owned(),
         Stage::Again(why) => format!("trying again: {}", why.message),
         Stage::Ending => format!("ending {name}"),
     }

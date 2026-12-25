@@ -21,7 +21,7 @@ const PROVIDERS: Providers = Providers {
     title: |_| "Fake",
     is_built: |_| true,
     is_tried: |_| true,
-    open: |_, _, home| Ok(Box::new(Fake::at(home.root()))),
+    open: |_, _, _, home| Ok(Box::new(Fake::at(home.root()))),
     policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
     answer: std::time::Duration::from_secs(5),

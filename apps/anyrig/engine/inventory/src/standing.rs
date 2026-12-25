@@ -11,6 +11,9 @@ use serde::Serialize;
 
 use crate::view::{RunView, ServerView};
 
+/// What a person should know of a server that no ssh reaches.
+pub const NO_SSH: &str = "none. anyrig exec, push and pull work, and a shell does not";
+
 /// Where a server stands, as a person asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
@@ -25,10 +28,14 @@ pub enum Standing {
     Ending,
     Running,
     Gone,
+    /// It is gone, and nobody saw it go after its end.
+    GoneUnseen,
+    /// It was gone before its end, and nobody here had ended it.
+    GoneEarly,
 }
 
 impl Standing {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Running,
         Self::Starting,
         Self::Asked,
@@ -36,11 +43,21 @@ impl Standing {
         Self::NotRunning,
         Self::PastItsEnd,
         Self::Gone,
+        Self::GoneUnseen,
+        Self::GoneEarly,
     ];
 
     pub fn of(server: &ServerView, now: Timestamp) -> Self {
         let past = server.end() <= now;
         match server.state {
+            ServerState::Gone if server.is_end_unknown => {
+                let is_early = server.gone_at.is_some_and(|gone| gone < server.end());
+                if is_early {
+                    Self::GoneEarly
+                } else {
+                    Self::GoneUnseen
+                }
+            }
             ServerState::Gone => Self::Gone,
             ServerState::Ending => Self::Ending,
             _ if past => Self::PastItsEnd,
@@ -61,6 +78,8 @@ impl Standing {
             Self::Ending => "◑ ending",
             Self::Running => "● running",
             Self::Gone => "○ gone",
+            Self::GoneUnseen => "○ ended, time not known",
+            Self::GoneEarly => "○ gone before its end",
         }
     }
 
@@ -84,6 +103,14 @@ impl Standing {
             }
             Self::Running => "It runs, and it proved that it ends by itself.",
             Self::Gone => "The provider says that it is gone.",
+            Self::GoneUnseen => {
+                "The provider says that it is gone. Nobody saw it end at its time, so its cost is the most that it \
+                 can be."
+            }
+            Self::GoneEarly => {
+                "The provider says that it is gone, and it went before its end. Nobody here ended it, so what it did \
+                 may not be finished. Nobody saw when it went, so its cost is the most that it can be."
+            }
         }
     }
 }

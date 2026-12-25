@@ -170,3 +170,41 @@ fn a_command_on_a_new_server_needs_room_for_it_too() {
     assert!(text(&output.stderr).contains("is too small"));
     assert_eq!(cloud.starts(), 0);
 }
+
+/// What the provider lets one account have and what its quotas hold are asked in one place. Both refuse before a
+/// question and before money is set aside, and where one server at a time is allowed no group gets smaller to fit.
+#[test]
+fn a_limit_of_the_account_and_a_quota_refuse_every_kind_of_start() {
+    let computer = Computer::ready();
+    let cloud = computer.cloud();
+    cloud.limit(1, 4, 10, 12);
+    cloud.set_quota(TYPE, 5);
+    computer.a_while_later();
+    let up = ["up", "--type", TYPE, "--name", "demo", "--yes"];
+    let two = [&up[..], &["--count", "2"]].concat();
+    let one_will_do = [&two[..], &["--at-least", "1"]].concat();
+    let too_long = [&up[..], &["--for", "13h"]].concat();
+    cloud.count();
+    computer.refused(&two, Cause::QuotaFull);
+    computer.refused(&one_will_do, Cause::QuotaFull);
+    computer.refused(&too_long, Cause::Unsupported);
+    assert_eq!(cloud.calls(Operation::Quotas), 0, "nobody was asked");
+
+    computer.up("first", &[]);
+    let run = ["run", "--type", TYPE, "--yes", "--", "true"];
+    for words in [&up[..], &one_will_do, &run] {
+        let output = computer.run(words);
+        let full = i32::from(Cause::QuotaFull.exit_code());
+        assert_eq!(output.status.code(), Some(full), "{}", text(&output.stderr));
+    }
+    assert_eq!(cloud.starts(), 1);
+    let servers = computer.result(&["ps"]);
+    assert_eq!(servers["servers"].as_array().map(Vec::len), Some(1));
+
+    // And the other way round: the account may have more, and the quota is full.
+    cloud.limit(3, 9, 9, 12);
+    cloud.set_quota(TYPE, 1);
+    computer.a_while_later();
+    computer.refused(&up, Cause::QuotaFull);
+    assert_eq!(cloud.starts(), 1);
+}

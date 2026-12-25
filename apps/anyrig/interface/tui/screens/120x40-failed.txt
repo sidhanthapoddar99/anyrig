@@ -5,7 +5,7 @@
 │ Work                 │ │ ▲ failed                                                                                   │
 │▌Servers         ●6 2 │ │                                                                                            │
 │ Runs               3 │ │ ✓ Ask the provider for the server                                                          │
-│ Storage            4 │ │ ✗ Wait until ssh works on it                                                               │
+│ Storage            4 │ │ ✗ Wait until it answers                                                                    │
 │                      │ │ ○ Let the server prove that it ends by itself                                              │
 │ Money                │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Spending           5 │ ╭ What came of it ───────────────────────────────────────────────────────────────────────────╮

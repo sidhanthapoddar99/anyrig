@@ -1,4 +1,4 @@
-//! Waiting until ssh works on a server that has just been made.
+//! Waiting until a server that has just been made can be worked on.
 
 use std::time::Instant;
 
@@ -6,12 +6,14 @@ use anyrig_provider_contract::Boot;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    record::Record,
     words::span,
 };
 use jiff::SignedDuration;
 
 use crate::{
     Lifecycle,
+    linked::mark,
     stop::{Halt, nothing_started},
 };
 
@@ -22,9 +24,9 @@ const MORE_FOR_CONTAINER: i32 = 2;
 /// How far a start is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
-    /// The provider has made the server. Now it has to boot and to answer ssh.
+    /// The provider has made the server. Now it has to boot and to answer.
     Made,
-    /// ssh works on it. Now it has to prove its end.
+    /// It can be worked on. Now it has to prove its end.
     Answered,
 }
 
@@ -49,13 +51,21 @@ impl Lifecycle<'_> {
     ///
     /// A server that shows another one is refused at once, and so is one of which the provider says that it
     /// will never run. Everything else may be a server that still boots, so it is tried again until the limit.
+    ///
+    /// Where the provider has no ssh, the first contact over its own connection takes the place of all this. A
+    /// machine that has the mark of another record already is refused at once too.
     pub(crate) async fn reach(
         &self,
-        id: &RecordId,
+        record: &Record,
         provider_id: &str,
         stop: &Halt<'_>,
     ) -> Result<(), Refusal> {
-        let access = self.access(id);
+        let access = self.access(&record.id);
+        let mark = if self.is_linked() {
+            Some(mark(record)?)
+        } else {
+            None
+        };
         let (from, began) = (self.clock.now(), Instant::now());
         let limit = match self.provider.boots_with() {
             Boot::CloudConfig => self.limits.boot,
@@ -63,6 +73,9 @@ impl Lifecycle<'_> {
         };
         loop {
             let tried = async {
+                if let Some(mark) = &mark {
+                    return self.first_contact(mark, provider_id).await;
+                }
                 match self.provider.address(provider_id).await? {
                     None => Err(Refusal::new(
                         Cause::NoConnection,
@@ -80,11 +93,14 @@ impl Lifecycle<'_> {
                 () = stop.comes() => return Err(nothing_started()),
             };
             let why = match tried {
+                Ok(()) if mark.is_some() => return Ok(()),
                 Ok(()) => {
                     access.drop_host_key()?;
                     return access.renew_host_key().await;
                 }
-                Err(why) if [Cause::HostKey, Cause::NoCapacity].contains(&why.cause) => {
+                Err(why)
+                    if [Cause::HostKey, Cause::NotOurs, Cause::NoCapacity].contains(&why.cause) =>
+                {
                     return Err(why);
                 }
                 Err(why) => why,
@@ -96,7 +112,12 @@ impl Lifecycle<'_> {
                 return Err(Refusal::new(
                     Cause::NoConnection,
                     format!(
-                        "ssh did not work on the new server within {}: {}",
+                        "{} on the new server within {}: {}",
+                        if mark.is_some() {
+                            "Nothing ran"
+                        } else {
+                            "ssh did not work"
+                        },
                         span(limit),
                         why.message
                     ),

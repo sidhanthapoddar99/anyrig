@@ -352,6 +352,13 @@ pub trait Provider: Send + Sync {
     /// alone never proves whose server it is.
     async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure>;
 
+    /// Whether a start with this tag can still bring a server that [`Provider::find`] does not show yet, because
+    /// the provider has not finished with it. A record closes only when this says no, so a provider that cannot
+    /// tell fails or says yes, until enough time has passed that none can come any more.
+    async fn may_still_come(&self, _tag: &RecordId, _region: &str) -> Result<bool, Failure> {
+        Ok(false)
+    }
+
     /// The server with exactly this ID, while it runs.
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure>;
 
@@ -393,8 +400,9 @@ pub trait Provider: Send + Sync {
     }
 
     /// Refuses when the server cannot last until this end, as far as the provider can tell: its host is let only
-    /// until before, or the account's money does not reach. Then its own end would never come, because a server
-    /// that was only stopped has no timer any more and may still bill for its disk.
+    /// until before, the account may not let a server run so long, or its money does not reach. Then its own end
+    /// would never come, because a server that was only stopped has no timer any more and may still bill for
+    /// its disk. It is asked before an end is moved. A provider without a limit of its own always says yes.
     ///
     /// It also refuses when an hour costs more than `most`, which is what was agreed to, where only the provider
     /// knows the price of a server. The answer to a start may not have said it.
@@ -512,6 +520,17 @@ pub trait Provider: Send + Sync {
 
     fn sign_in(&self) -> Option<link::SignIn> {
         None
+    }
+
+    /// The sign of a block that stops every start on this account. It asks nothing that could make a block worse.
+    async fn blocked(&self) -> Result<Option<link::Blocked>, Failure> {
+        Ok(None)
+    }
+
+    /// Takes away exactly this sign, for a person who has looked at the account. When another one has come since then,
+    /// both stay and it refuses.
+    async fn unblock(&self, _seen: &link::Blocked) -> Result<(), Failure> {
+        Err(self.cannot("tell of a block"))
     }
 
     /// The refusal of a call that this provider's [`Abilities`] rule out.

@@ -1,5 +1,6 @@
-//! One server with its record: at the fake provider, as a start leaves it, or a person's own one, as adding it does.
-//! Which of the two it is says the module `server` of the program of tests that this belongs to.
+//! One server with its record: at the fake provider, as a start leaves it, with ssh or without, or a person's own
+//! one, as adding it does. Which of the three it is says the module `server` of the program of tests that this
+//! belongs to.
 
 use std::{
     ffi::OsString,
@@ -10,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted};
+use anyrig_access::{Ends, Host, LIMITS, Limits, Ran, Wanted};
 use anyrig_base::{home::Home, stop::Asked};
 use anyrig_fake::Fake;
 use anyrig_store::Store;
@@ -28,6 +29,8 @@ pub(crate) const SHORT: Limits = Limits {
     connect: Duration::from_secs(3),
     answer: Duration::from_secs(1),
     stop: Duration::from_millis(400),
+    lost: Duration::from_millis(1500),
+    question: Duration::from_secs(3),
     ..LIMITS
 };
 
@@ -93,14 +96,7 @@ impl Rig {
             clock: &self.fake,
             record: &self.record,
             limits: self.limits,
-            own: self.entry().map(Ok),
-        }
-    }
-
-    pub(crate) fn access(&self) -> Access {
-        match self.entry() {
-            Some(entry) => Access::to_own(&self.home, &entry.way, SHORT),
-            None => Access::new(&self.home, &self.record.id, SHORT),
+            route: self.route(),
         }
     }
 

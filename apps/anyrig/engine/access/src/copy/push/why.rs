@@ -109,7 +109,7 @@ pub(super) fn in_the_way(entries: &[Entry], to: &str, found: &str) -> Refusal {
                 "Nothing was changed in {to}, because a folder there would have to make room, or is closed: \
                  {names}"
             ),
-            "Look at it with anyrig ssh, and move it away there",
+            "Look at it there with anyrig exec, and move it away",
         );
     }
     Refusal::new(

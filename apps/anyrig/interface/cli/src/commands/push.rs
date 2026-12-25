@@ -123,6 +123,9 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.push(&picked, target, &progress, &asked);
     let pushed = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
+    if let Some(news) = host.news() {
+        output.note(&news);
+    }
     output.answer(&sent.arrived(pushed))
 }
 

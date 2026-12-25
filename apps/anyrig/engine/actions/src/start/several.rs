@@ -108,6 +108,7 @@ impl RentedGroup {
         lines.extend(self.beforehand.lines());
         let after = self.after_end_per_hour;
         lines.extend(after.map(|hour| after_end(hour, &self.together())));
+        lines.extend(self.servers.first().and_then(Rented::good_to_know));
         if let Some(note) = self.note() {
             lines.push(("To know", note));
         }

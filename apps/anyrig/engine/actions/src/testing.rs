@@ -13,7 +13,7 @@ pub(crate) const PROVIDERS: Providers = Providers {
     title: |name| name,
     is_built: |_| true,
     is_tried: |_| false,
-    open: |_, profile, home| Ok(Box::new(Fake::at(home.root()).with_login(profile))),
+    open: |_, profile, _, home| Ok(Box::new(Fake::at(home.root()).with_login(profile))),
     policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
     // Well below the time that a look has once the ends beside it are over, or it is cut off before it can say that

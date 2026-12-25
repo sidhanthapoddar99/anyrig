@@ -149,7 +149,7 @@ impl Kind {
         }
         let login = &config.accounts[&account];
         // Before the first record, so that a provider that is not built yet leaves nothing behind.
-        let provider = (PROVIDERS.open)(&login.provider, &login.profile, &home)?;
+        let provider = PROVIDERS.of(login, &home)?;
         let login_name = login.profile.clone();
         let then = then()?;
         let engine = Engine::open(PROVIDERS, home, config)?;

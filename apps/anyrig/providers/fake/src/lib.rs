@@ -12,6 +12,8 @@ mod container;
 mod doors;
 mod ends;
 mod inside;
+mod link;
+mod linked;
 mod market;
 mod own;
 mod provider;
@@ -30,6 +32,7 @@ use cloud::Cloud;
 pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
 pub use ends::HeldEnds;
+pub use linked::{Machines, UNIT, UNITS};
 pub use own::{Agent, OwnServers, Setup};
 pub use trouble::{Operation, Trouble};
 
@@ -117,6 +120,7 @@ impl Fake {
 
     fn save(&self, cloud: &Cloud) {
         Doors::tell_time(&self.doors(), cloud.now.as_second());
+        link::tell_time(&self.machines(), cloud.now.as_second());
         let text = serde_json::to_vec_pretty(cloud).expect("the fake cloud is JSON");
         files::write_private(&self.file, &text).expect("the fake cloud can be written");
     }
@@ -128,10 +132,13 @@ impl Fake {
             .expect("the fake cloud can be read")
             .expect("it exists");
         let mut cloud: Cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
-        // What went on inside the servers since the last call.
+        // What went on inside the machines since the last call. One can have ended itself.
+        cloud.look_at_machines(&self.machines());
         cloud.settle();
         let result = act(&mut cloud);
+        cloud.look_at_machines(&self.machines());
         cloud.settle();
+        cloud.shut_machines(&self.machines());
         self.save(&cloud);
         result
     }
@@ -224,6 +231,11 @@ impl Fake {
     /// Nothing that was to go wrong does so any more.
     pub fn forget_troubles(&self) {
         self.with(|cloud| cloud.troubles.clear());
+    }
+
+    /// How many troubles still wait for such a call.
+    pub fn waiting(&self, on: Operation) -> usize {
+        self.with(|cloud| cloud.troubles.iter().filter(|(one, _)| *one == on).count())
     }
 
     pub fn pass_time(&self, time: SignedDuration) {

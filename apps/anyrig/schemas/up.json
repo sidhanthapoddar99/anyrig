@@ -394,7 +394,7 @@
           "const": "planned"
         },
         {
-          "description": "It was started, ssh works on it, and it proved that it ends by itself.",
+          "description": "It was started, it can be worked on, and it proved that it ends by itself.",
           "type": "string",
           "const": "started"
         },
@@ -465,6 +465,10 @@
             }
           ]
         },
+        "has_ssh": {
+          "description": "Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.",
+          "type": "boolean"
+        },
         "id": {
           "description": "anyrig's own ID of the server. A plan has none, unless the request key has a server already.",
           "anyOf": [
@@ -498,6 +502,10 @@
         },
         "outcome": {
           "$ref": "#/$defs/Outcome"
+        },
+        "price": {
+          "description": "The price in words, with the units and their rate where the account pays in units.",
+          "type": "string"
         },
         "price_per_hour": {
           "$ref": "#/$defs/Usd"
@@ -565,6 +573,8 @@
         "server_type",
         "capacity",
         "price_per_hour",
+        "price",
+        "has_ssh",
         "reserved_end",
         "caps",
         "beforehand",
@@ -611,6 +621,11 @@
           "description": "It had ended by itself, and its record is closed now.",
           "type": "string",
           "const": "had-ended"
+        },
+        {
+          "description": "It was gone before its planned end, and nobody here had ended it. Its record is closed now.",
+          "type": "string",
+          "const": "went-early"
         },
         {
           "description": "Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is\nleft alone until that end, because files lie on it.",

@@ -15,6 +15,8 @@ const GROUPS: [(&str, &[Example]); 6] = [
         "See if you are ready, and what you can start",
         &[
             ("status", "anyrig status"),
+            ("login", "anyrig login google-colab"),
+            ("unblock", "anyrig unblock google-colab"),
             ("types", "anyrig types --need cpus=8,mem=32G"),
             ("quotas", "anyrig quotas"),
             ("reserved", "anyrig reserved"),

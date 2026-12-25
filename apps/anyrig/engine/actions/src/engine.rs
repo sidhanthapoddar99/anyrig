@@ -2,9 +2,9 @@
 
 use std::{path::Path, time::Duration};
 
-use anyrig_access::{Host, LIMITS};
+use anyrig_access::{Host, LIMITS, Route};
 use anyrig_base::{clock::Clock, home::Home, node::Node};
-use anyrig_config::{CLOCKS, Config};
+use anyrig_config::{Account, CLOCKS, Config};
 use anyrig_lifecycle::{Lifecycle, PATIENCE};
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
@@ -16,8 +16,11 @@ use anyrig_types::{
 };
 use jiff::{Timestamp, tz::TimeZone};
 
-/// Opens a provider by its name, with this login and for this home.
-pub type Opener = fn(&str, &str, &Home) -> Result<Box<dyn Provider>, Refusal>;
+use crate::own;
+
+/// Opens a provider by its name, with this login and for this home. The third is the file of the person's own OAuth
+/// client, where the config names one.
+pub type Opener = fn(&str, &str, Option<&Path>, &Home) -> Result<Box<dyn Provider>, Refusal>;
 
 /// The providers of this program, the clock that goes with them and the service that watches their servers. The
 /// program hands them in, because the engine names no provider and starts no program.
@@ -43,6 +46,14 @@ pub struct Providers {
     pub wake: fn(&Home),
 }
 
+impl Providers {
+    /// Opens the provider of this account.
+    pub fn of(&self, account: &Account, home: &Home) -> Result<Box<dyn Provider>, Refusal> {
+        let client = account.client();
+        (self.open)(&account.provider, &account.profile, client.as_deref(), home)
+    }
+}
+
 pub struct Engine {
     pub home: Home,
     pub store: Store,
@@ -62,7 +73,7 @@ impl Engine {
 
     /// For work on a server that runs already. An error in config.toml must not keep a person away from it.
     pub fn to_look(providers: Providers, home: Home) -> Result<Self, Refusal> {
-        let config = Config::read(&home.config(), providers.names).unwrap_or_default();
+        let config = Config::to_look(&home.config(), providers.names);
         Self::open(providers, home, config)
     }
 
@@ -100,8 +111,13 @@ impl Engine {
         (self.providers.title)(provider)
     }
 
+    /// Opens the provider that a record names. How to reach its login says the config of now, as far as the account
+    /// is still there.
     pub fn provider(&self, name: &str, profile: &str) -> Result<Box<dyn Provider>, Refusal> {
-        (self.providers.open)(name, profile, &self.home)
+        if let Some((_, account)) = self.config.account_of(name, profile) {
+            return self.providers.of(account, &self.home);
+        }
+        (self.providers.open)(name, profile, None, &self.home)
     }
 
     pub fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
@@ -129,15 +145,23 @@ impl Engine {
             clock: &*self.clock,
             record,
             limits: LIMITS,
-            own: record.own_server().map(|_| crate::own::entry(self, record)),
+            route: match record.own_server() {
+                Some(_) => Route::own(own::entry(self, record)),
+                None => {
+                    let account = &record.account;
+                    Route::rented(|| self.provider(&account.provider, &account.profile))
+                }
+            },
         }
     }
 
     /// Asks the provider where ssh answers on this server now, before work on it, when its machines can get another
     /// address. Without an answer the one from before stays, because it may still be right.
-    /// One of the person's own servers has no provider, and its address stands in config.toml.
+    ///
+    /// One of the person's own servers has no provider, and its address stands in config.toml. One without ssh has
+    /// no address that is kept here: its provider is asked for the way each time that something goes there.
     pub fn find_again(&self, record: &Record) {
-        let server = record.server();
+        let server = record.server().filter(|server| !server.is_linked);
         let Some(id) = server.and_then(|server| server.provider_id.as_ref()) else {
             return;
         };

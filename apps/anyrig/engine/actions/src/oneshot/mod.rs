@@ -19,7 +19,9 @@ use std::{
     time::Duration,
 };
 
-use anyrig_access::{Ends, Fetch, NotRun, Picked, Progress, Pulled, Pushed, Ran, Target, Wanted};
+use anyrig_access::{
+    Ends, Fetch, Host, NotRun, Picked, Progress, Pulled, Pushed, Ran, Target, Wanted,
+};
 use anyrig_base::{random, steps, stop::Asked};
 use anyrig_lifecycle::AtWork;
 use anyrig_provider_contract::Provider;
@@ -71,6 +73,8 @@ pub enum Stage<'s> {
     Pushing(&'s Arc<Progress>),
     Running,
     Pulling(&'s OsStr, &'s Arc<Progress>),
+    /// What a person should know of the way to the server.
+    News(&'s str),
     /// Something failed for this reason, and is tried again.
     Again(&'s Refusal),
     Ending,
@@ -261,6 +265,7 @@ impl OneShot<'_> {
             let host = self.engine.host(&record);
             let pushed = host.push(picked, Target::default(), &progress, self.asked);
             got.pushed = Some(pushed.await?);
+            self.tells_news(&host);
         }
         steps::reached("job.pushed");
         (self.hears)(Stage::Running);
@@ -273,6 +278,7 @@ impl OneShot<'_> {
         };
         let host = self.engine.host(&record);
         got.ran = Some(host.run_or_say(&wanted, ends, self.asked).await?);
+        self.tells_news(&host);
         Ok(())
     }
 
@@ -327,7 +333,15 @@ impl OneShot<'_> {
             to: Some(&wish.to),
         };
         let host = self.engine.host(&record);
-        host.pull(fetch, progress, self.asked).await
+        let pulled = host.pull(fetch, progress, self.asked).await?;
+        self.tells_news(&host);
+        Ok(pulled)
+    }
+
+    fn tells_news(&self, host: &Host<'_>) {
+        if let Some(news) = host.news() {
+            (self.hears)(Stage::News(&news));
+        }
     }
 
     /// The record before work on its server, whose address is asked for again where it can change: a command can

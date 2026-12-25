@@ -73,15 +73,23 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
     })
 }
 
+/// Whether nothing is left to do about it.
+const fn is_over(outcome: Settling) -> bool {
+    matches!(
+        outcome,
+        Settling::Ended | Settling::HadEnded | Settling::WentEarly
+    )
+}
+
 impl Looked {
-    /// What was finished, one line each.
+    /// What was finished, one line each. One that went before its end is over too, and a person reads here that it did.
     pub(crate) fn finished(&self) -> Vec<String> {
-        self.of(|outcome| matches!(outcome, Settling::Ended | Settling::HadEnded))
+        self.of(is_over)
     }
 
     /// What could not be settled, one line each.
     pub(crate) fn problems(&self) -> Vec<String> {
-        self.of(|outcome| !matches!(outcome, Settling::Ended | Settling::HadEnded))
+        self.of(|outcome| !is_over(outcome))
     }
 
     fn of(&self, which: fn(Settling) -> bool) -> Vec<String> {

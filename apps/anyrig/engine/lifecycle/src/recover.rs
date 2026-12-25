@@ -18,7 +18,7 @@ use anyrig_types::{
 };
 use tokio::time::timeout;
 
-use crate::{AtWork, Lifecycle, not_a_server, one_look::Seen, own_end::Made};
+use crate::{AtWork, Lifecycle, not_a_server, one_look::Seen, own_end::Made, server_mut};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +33,8 @@ pub enum Outcome {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
+    WentEarly,
     /// Its provider does not show that it runs, so its own end would not come. It is named and left alone until
     /// that end, because the work of a person lies on it.
     NotRunning(Refusal),
@@ -261,14 +263,14 @@ impl Lifecycle<'_> {
             return self.is_gone(&proof.server, &made.id, &made.parts).await;
         }
         let is_late = self.clock.now() > proof.asked_end;
+        let (tag, region) = (&proof.server, &proof.region);
         Ok(is_late
-            && self
-                .provider
-                .find(&proof.server, &proof.region)
-                .await?
-                .is_empty())
+            && self.provider.find(tag, region).await?.is_empty()
+            && !self.provider.may_still_come(tag, region).await?)
     }
 
+    /// Brings one open server in line with what its provider says, which gets this long to answer. One whose end
+    /// passed long ago is ended.
     async fn settle(
         &self,
         id: &RecordId,
@@ -307,9 +309,14 @@ impl Lifecycle<'_> {
                     self.is_gone(id, &provider_id, &parts).await
                 };
                 if self.in_time(answer, is_gone).await? {
+                    let outcome = if self.went_early(server_mut(&mut record)?) {
+                        Outcome::WentEarly
+                    } else {
+                        Outcome::HadEnded
+                    };
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None).await?;
-                    return Ok(Outcome::HadEnded);
+                    return Ok(outcome);
                 }
                 let is_late = self.clock.now().duration_since(reserved) > LATE;
                 if is_late || is_left {
@@ -329,7 +336,9 @@ impl Lifecycle<'_> {
                         return self.finish(&mut record).await.map(|_| Outcome::Ended);
                     }
                 }
+                // One without ssh cannot stand still. It is there, as its provider has just said, or it is gone.
                 if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
+                    && !self.is_linked()
                     && !self.can_call(&mut record, &provider_id, answer).await?
                 {
                     return Ok(Outcome::NotRunning(self.not_running(id, &provider_id)));
@@ -337,7 +346,7 @@ impl Lifecycle<'_> {
                 // A provider keeps an end in steps, and then it is up to one step sooner.
                 let is_moved = proved.is_none_or(|end| reserved.duration_since(end) >= self.step());
                 if is_moved {
-                    // An extend stopped halfway. The server knows which end it holds.
+                    // An extend stopped halfway, or could not say which end holds. The server knows it.
                     let made = Made {
                         id,
                         provider_id: &provider_id,
@@ -352,6 +361,10 @@ impl Lifecycle<'_> {
                         _ => self.in_time(answer, self.settled_end(made)).await?,
                     };
                     let end = end.filter(|end| *end <= reserved);
+                    if let Some(end) = end.filter(|_| self.is_linked()) {
+                        self.settle_reservation(&mut record, end)?;
+                        return Ok(Outcome::Fine);
+                    }
                     self.keep(&mut record, |server| {
                         server.proved_end = end.or(server.proved_end)
                     })?;

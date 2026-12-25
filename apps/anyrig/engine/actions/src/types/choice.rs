@@ -38,7 +38,7 @@ pub struct Choice {
 /// account pays for already. When the request key has a server already, and that one has it too, it is that server's
 /// type, so that a request that comes again is the same request.
 pub async fn cheapest(life: &Lifecycle<'_>, wish: Wish<'_>) -> Result<Choice, Refusal> {
-    let mut offers = life.provider.offers(wish.region).await?;
+    let mut offers = anyrig_lifecycle::offers(life.provider, wish.region, life.config).await?;
     let known = offers.len();
     offers.retain(|offer| {
         offer.capacity == wish.capacity && wish.need.fits(&offer.specs, offer.price_per_hour)

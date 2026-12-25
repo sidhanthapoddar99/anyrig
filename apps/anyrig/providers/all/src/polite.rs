@@ -113,6 +113,8 @@ impl Provider for Polite {
         again!(self, self.inner, Look, offers(region))
     }
 
+    /// It goes out once, whichever provider it is and however patient the rest is. Some count each start that they
+    /// refuse too, and asking on and on is what gets an account blocked.
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
         // It waits a little for the others. A server that somebody asked for is not refused because of them.
         let _ = self.looks_around().await;
@@ -141,6 +143,10 @@ impl Provider for Polite {
 
     async fn find(&self, tag: &RecordId, region: &str) -> Result<Vec<Machine>, Failure> {
         again!(self, self.inner, End, find(tag, region))
+    }
+
+    async fn may_still_come(&self, tag: &RecordId, region: &str) -> Result<bool, Failure> {
+        again!(self, self.inner, End, may_still_come(tag, region))
     }
 
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
@@ -270,6 +276,14 @@ impl Provider for Polite {
 
     fn sign_in(&self) -> Option<link::SignIn> {
         self.inner.sign_in()
+    }
+
+    async fn blocked(&self) -> Result<Option<link::Blocked>, Failure> {
+        again!(self, self.inner, Change, blocked())
+    }
+
+    async fn unblock(&self, seen: &link::Blocked) -> Result<(), Failure> {
+        again!(self, self.inner, Change, unblock(seen))
     }
 
     fn cannot(&self, what: &str) -> Failure {

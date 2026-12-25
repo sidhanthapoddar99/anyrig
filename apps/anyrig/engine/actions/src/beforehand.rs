@@ -1,6 +1,10 @@
 //! What the account says about a start before anybody agrees to it: whether its quotas have room, and whether it has
 //! paid for such a server already.
 //!
+//! Every limit before a start is asked here, for one server, for several and for a command on a new one. First come
+//! those that anyrig's own records answer: a sign of a block, how many servers and starts the provider lets an account
+//! have, how long one may run, and the caps. The quotas come after them, so a start that is refused anyway asks nobody.
+//!
 //! A start that certainly has no room is refused before the provider is asked for the server, with the ways out, and
 //! of several servers no more are started than have room. What could not be found out never stops one. The provider has the last word on both when it is asked.
 
@@ -135,7 +139,10 @@ async fn room(
         };
         let offers = match &mut offers {
             Some(offers) => offers,
-            none => none.insert(life.provider.offers(place.region).await.unwrap_or_default()),
+            none => {
+                let all = anyrig_lifecycle::offers(life.provider, place.region, life.config);
+                none.insert(all.await.unwrap_or_default())
+            }
         };
         // The provider's answer cannot have these.
         let started = asked_for(life, &place, |record, _| record.created_at > told.at)?;

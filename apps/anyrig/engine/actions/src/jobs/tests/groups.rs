@@ -1,5 +1,6 @@
 //! Several servers from one form.
 
+use anyrig_store::Store;
 use anyrig_types::cause::Cause;
 
 use super::{Rig, State, TWO_HOURS, named};
@@ -44,4 +45,31 @@ fn a_form_asks_for_as_many_as_have_room_or_says_that_all_have_none() {
     assert_eq!(rig.fake.starts(), 2);
     let names = done.servers.iter().map(|id| rig.record(id).name);
     assert_eq!(names.collect::<Vec<_>>(), ["demo-1", "demo-2"]);
+}
+
+/// It is said before anybody agrees, and before a cap counts anything for it.
+#[test]
+fn a_provider_that_lets_one_run_at_a_time_gets_no_group() {
+    let rig = Rig::new("caps.day = 10");
+    rig.fake.limit(1, 4, 10, 12);
+    for at_least in ["", "1"] {
+        let wrong = rig.jobs.quote_start(&several("2", at_least));
+        let wrong = wrong.expect_err("never two");
+        assert_eq!(
+            (wrong.field, wrong.refusal.cause),
+            (Some(Field::Count), Cause::QuotaFull)
+        );
+        let key = format!("k{at_least}");
+        let started = rig
+            .jobs
+            .start(&key, &several("2", at_least), TWO_HOURS, None);
+        started.expect("it begins");
+        assert_eq!(rig.result(&key).state, State::Failed);
+    }
+    assert_eq!(rig.fake.starts(), 0);
+    let records = Store::open(&rig.home).expect("a database");
+    let records = records.list(false).expect("read");
+    assert!(records.sound.is_empty(), "no money was set aside");
+    let quote = rig.jobs.quote_start(&several("1", ""));
+    quote.expect("one has its place");
 }

@@ -152,7 +152,7 @@ pub fn open(
     home: Home,
     ids: &[RecordId],
 ) -> Result<(Engine, Option<String>), Refusal> {
-    let config = Config::read(&home.config(), providers.names).unwrap_or_default();
+    let config = Config::to_look(&home.config(), providers.names);
     let (store, note) = match Store::open(&home) {
         Ok(store) => (store, None),
         Err(why) => {

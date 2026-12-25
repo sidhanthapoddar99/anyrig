@@ -10,6 +10,7 @@ use anyrig_provider_contract::{Failure, FailureKind, Keys, Order, Provider};
 use anyrig_types::{
     cause::{Cause, Refusal},
     server::Capacity,
+    words::clean,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -48,6 +49,9 @@ pub struct Checked {
     pub missing: Vec<Refusal>,
     /// How many calls anyrig made with this login, for each limit that the provider publishes.
     pub calls: Vec<Called>,
+    /// The command with which a person signs in there, when the login is missing or has run out and anyrig can
+    /// start that sign-in. No screen starts it, because it needs a terminal of its own.
+    pub sign_in: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -94,6 +98,8 @@ struct Said {
     missing: Vec<Refusal>,
     /// Whether one of them has to be done before a server can start.
     lacks: bool,
+    /// Whether anyrig can start the sign-in that is missing.
+    signs_in: bool,
 }
 
 /// Asks about every account of the config at once, and waits no longer than `limit` for any of them.
@@ -108,7 +114,7 @@ pub fn check(providers: Providers, home: &Home, config: &Config, limit: Duration
             (providers.title)(&account.provider)
         );
         let ask: Ask<Said> = Box::new(move || {
-            let provider = (providers.open)(&account.provider, &account.profile, &home)?;
+            let provider = providers.of(&account, &home)?;
             let clock = (providers.clock)(home.root());
             run(async { Ok(ask(&*provider, &*clock, account.region.as_deref()).await) })
         });
@@ -134,7 +140,17 @@ pub fn check(providers: Providers, home: &Home, config: &Config, limit: Duration
         one.account_id = said.account_id;
         one.may_start = said.may_start;
         one.asked_about = said.asked_about;
-        one.missing.splice(0..0, said.missing);
+        if said.signs_in {
+            one.sign_in = Some(format!("anyrig login {}", clean(&one.account)));
+        }
+        let missing = said.missing.into_iter().map(|mut why| {
+            if let Some(command) = one.sign_in.as_ref().filter(|_| is_login(why.cause)) {
+                why.fix = format!("Sign in, in a terminal: {command}");
+            }
+            why
+        });
+        let missing: Vec<_> = missing.collect();
+        one.missing.splice(0..0, missing);
     }
     // After the question, so that its own calls are in the count.
     let counted = calls::read(home, &*(providers.clock)(home.root()));
@@ -174,6 +190,7 @@ pub fn unasked(providers: Providers, config: &Config) -> Vec<Checked> {
             asked_about: None,
             missing,
             calls: Vec::new(),
+            sign_in: None,
         }
     };
     config.accounts.iter().map(one).collect()
@@ -185,6 +202,9 @@ async fn ask(provider: &dyn Provider, clock: &dyn Clock, region: Option<&str>) -
         Ok(id) => said.account_id = Some(id),
         Err(why) => {
             said.lacks = is_lacking(why.kind);
+            let has_none = matches!(why.kind, FailureKind::NoLogin | FailureKind::LoginExpired);
+            // Nothing while something else has to be done first, and then the provider's own words say what.
+            said.signs_in = has_none && provider.sign_in().is_some();
             said.missing.push(told(why));
             return said;
         }
@@ -239,6 +259,10 @@ async fn ask(provider: &dyn Provider, clock: &dyn Clock, region: Option<&str>) -
         }
     }
     said
+}
+
+const fn is_login(cause: Cause) -> bool {
+    matches!(cause, Cause::NoLogin | Cause::LoginExpired)
 }
 
 /// Whether a person has to do something before a server can start. The others say nothing about the account, or

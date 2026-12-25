@@ -177,7 +177,7 @@ async fn a_replacement_and_a_copy_are_never_extended() {
     let refusal = rig.life().extend(&id, rig.end_time(HOURS + 2)).await;
     assert_eq!(refusal.expect_err("ours is gone").cause, Cause::NotFound);
     assert_eq!(rig.fake.end_of(&other), None, "nor has the replacement");
-    assert_eq!(rig.recover().await, [Outcome::HadEnded]);
+    assert_eq!(rig.recover().await, [Outcome::WentEarly]);
     assert_eq!(rig.fake.disks().len(), 2, "both are still there");
 }
 

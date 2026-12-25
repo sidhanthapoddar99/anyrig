@@ -26,6 +26,7 @@ impl Cloud {
             server_type: old.server_type.clone(),
             project: old.project.clone(),
             planned_end: old.planned_end,
+            is_linked: false,
             is_stopped: false,
         });
         id
@@ -51,6 +52,7 @@ impl Cloud {
             server_type: "db.large".to_owned(),
             project: None,
             planned_end: None,
+            is_linked: false,
             is_stopped: false,
         });
         id

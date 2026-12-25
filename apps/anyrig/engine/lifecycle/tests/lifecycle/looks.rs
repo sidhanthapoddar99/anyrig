@@ -35,7 +35,7 @@ async fn a_provider_that_says_nothing_about_one_server_hides_no_other() {
         panic!("{outcomes:?}");
     };
     assert!(
-        matches!(other, Outcome::Fine | Outcome::HadEnded),
+        matches!(other, Outcome::Fine | Outcome::WentEarly),
         "{outcomes:?}"
     );
     assert_eq!(why.cause, Cause::Unreachable);
@@ -101,7 +101,7 @@ async fn a_look_leaves_the_servers_alone_that_somebody_is_about_to_end() {
         answer: ANSWER,
         without: std::slice::from_ref(&one),
     };
-    assert_eq!(rig.recover_within(look).await, [Outcome::HadEnded]);
+    assert_eq!(rig.recover_within(look).await, [Outcome::WentEarly]);
     assert_eq!(rig.server(&one).state, ServerState::Proved);
     assert_eq!(rig.server(&two).state, ServerState::Gone);
     rig.life().end(&one).await.expect("ended");

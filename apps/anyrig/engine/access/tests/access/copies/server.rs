@@ -81,7 +81,7 @@ async fn a_pull_cut_anywhere_leaves_nothing() {
 #[tokio::test]
 async fn a_connection_that_breaks_leaves_the_last_copy() {
     let copies = Copies::with_a_copy().await;
-    fs::write(copies.here("app/big"), vec![7; 3_000_000]).expect("written");
+    fs::write(copies.here("app/big"), vec![7; 12_000_000]).expect("written");
     // It takes the beginning and then nothing more, so the stream stands still.
     let mark = copies.there("../begun");
     copies.program(
@@ -93,6 +93,7 @@ async fn a_connection_that_breaks_leaves_the_last_copy() {
         copies.rig.doors.cut();
     });
     assert_cause(pushed, Cause::CopyBroken);
+    copies.rig.mend();
     copies.assert_the_last_one_stands("cut");
     assert_eq!(copies.outcomes(), [WHOLE, BROKEN]);
     copies.no_program("tar");
@@ -120,6 +121,7 @@ async fn files_take_their_place_without_a_connection() {
         copies.rig.doors.cut();
         sleep(Duration::from_millis(300)).await;
         write(&go, "");
+        copies.rig.mend();
     });
     pushed.expect("the server has it all");
     copies.assert_the_new_one_stands("without a connection");
@@ -256,7 +258,8 @@ async fn a_file_that_changes_meanwhile_breaks_it_off() {
         ),
     );
     for what in ["shrinks", "same size"] {
-        let picked = picked(9_000_000);
+        // More than the link and the streams between can hold, so that its end is not read yet.
+        let picked = picked(24_000_000);
         for mark in [&begun, &go] {
             let _ = fs::remove_file(mark);
         }
@@ -333,6 +336,17 @@ async fn a_stream_that_the_server_reads_too_late_is_worth_nothing() {
         until("the stream", || begun.exists()).await;
         copies.rig.doors.cut();
     });
+    if crate::IS_LINKED {
+        // The script there does not go with a connection, and all of it had arrived. So nobody says that the copy
+        // broke, and the next command finds it whole.
+        assert_cause(pushed, Cause::ConnectionLost);
+        write(go, "");
+        until("the end of tar", || read.exists()).await;
+        copies.rig.mend();
+        copies.run(None).await.expect("it is asked for");
+        copies.assert_the_new_one_stands("late");
+        return assert_eq!(copies.outcomes(), [WHOLE, WHOLE]);
+    }
     assert_cause(pushed, Cause::CopyBroken);
     write(go, "");
     until("the end of tar", || read.exists()).await;

@@ -18,6 +18,7 @@ mod whose;
 
 pub mod accounts;
 pub mod beforehand;
+pub mod block;
 pub mod calls;
 pub mod cost;
 pub mod end;
@@ -27,6 +28,7 @@ pub mod find;
 pub mod form;
 pub mod given;
 pub mod jobs;
+pub mod login;
 pub mod need;
 pub mod oneshot;
 pub mod own;

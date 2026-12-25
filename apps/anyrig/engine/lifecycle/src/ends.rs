@@ -38,6 +38,7 @@ impl Lifecycle<'_> {
             .checked_add(time)
             .map_err(|_| Refusal::new(Cause::Usage, "That time is too long", "Give fewer hours"))?;
         let end = first(ends.step, now, asked);
+        self.check_longest(now, end)?;
         let ahead = end.duration_since(now);
         if ahead < ends.shortest {
             return Err(Refusal::new(

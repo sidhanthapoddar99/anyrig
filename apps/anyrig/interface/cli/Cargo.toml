@@ -51,6 +51,7 @@ unicode-width.workspace = true
 # alone never turns these on, so the one that people install has neither.
 anyrig-base = { workspace = true, features = ["step-points"] }
 anyrig-fake.workspace = true
+anyrig-google-colab-stand-in.workspace = true
 anyrig-providers = { workspace = true, features = ["fake"] }
 rusqlite.workspace = true
 tempfile.workspace = true

@@ -45,7 +45,7 @@ pub fn raw(
         None => project::region(config, None, account).map_err(|wrong| wrong.refusal)?,
     };
     let title = (providers.title)(&account.provider);
-    let provider = (providers.open)(&account.provider, &account.profile, home)?;
+    let provider = providers.of(account, home)?;
     let tool = provider.tool(region.as_deref()).ok_or_else(|| {
         Refusal::new(
             Cause::Unsupported,

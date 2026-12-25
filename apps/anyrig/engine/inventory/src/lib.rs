@@ -23,6 +23,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::{NodeId, RecordId},
     record::{Body, Record},
+    units,
 };
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
@@ -265,13 +266,21 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         open: record.is_open(),
         provider_id: server.provider_id.clone(),
         price_per_hour: server.price_per_hour,
+        own_price: server.own_price.as_deref().cloned(),
+        price: units::price(server.price_per_hour, server.own_price.as_deref()),
         created_at: record.created_at,
         started_at: server.started_at,
         proved_end: server.proved_end,
         reserved_end: server.reserved_end,
         gone_at: server.gone_at,
+        is_end_unknown: server.is_end_unknown,
+        has_ssh: !server.is_linked,
         not_running_since: server.not_running_since,
         cost_so_far: money.cost.map(|cost| cost.amount),
+        cost: money.cost.map(|cost| {
+            let used = money.units_since(Timestamp::MIN);
+            units::spent(cost.amount, server.own_price.as_deref(), used)
+        }),
         most_it_can_cost: money.reservation.map(|its| its.amount),
         still_reserved: money.still_reserved,
         requester: record.requester.clone(),

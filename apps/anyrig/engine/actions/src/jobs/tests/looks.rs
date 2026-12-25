@@ -31,7 +31,7 @@ fn cloud(profile: &str, home: &Path) -> Fake {
 }
 
 const BOTH: Providers = Providers {
-    open: |_, profile, home| Ok(Box::new(cloud(profile, home.root()))),
+    open: |_, profile, _, home| Ok(Box::new(cloud(profile, home.root()))),
     ..PROVIDERS
 };
 
@@ -129,7 +129,7 @@ fn an_account_of_a_provider_that_is_not_built_is_asked_nothing() {
     let (config, _) = two(&rig);
     let none = Providers {
         is_built: |_| false,
-        open: |_, _, _| panic!("nobody may open it"),
+        open: |_, _, _, _| panic!("nobody may open it"),
         ..PROVIDERS
     };
     let all = accounts::check(none, &rig.home, &config, accounts::LIMIT);

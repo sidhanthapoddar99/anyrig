@@ -36,7 +36,7 @@ async fn run_until_up(
 
 /// How many programs on this computer, which is the server, belong to the run. Only Linux says it.
 #[cfg(target_os = "linux")]
-fn left(run: &RecordId) -> usize {
+pub(crate) fn left(run: &RecordId) -> usize {
     let mark = format!("ANYRIG_RUN={run}");
     let all = fs::read_dir("/proc").expect("Linux").flatten();
     let has = |one: &fs::DirEntry| {
@@ -136,6 +136,7 @@ async fn told_before_it_began_nothing_runs() {
         while rig.doors.taken() == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
+        tokio::time::sleep(Duration::from_millis(50)).await;
         asked.ask();
     };
     let (ran, ()) = tokio::join!(ran, told);

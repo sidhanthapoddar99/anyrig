@@ -347,6 +347,10 @@
           "description": "True when it was only shown what would happen, and nothing was changed.",
           "type": "boolean"
         },
+        "price": {
+          "description": "The price in words, with the units and their rate where the account pays in units.",
+          "type": "string"
+        },
         "price_per_hour": {
           "$ref": "#/$defs/Usd"
         }
@@ -358,6 +362,7 @@
         "old_end",
         "new_end",
         "price_per_hour",
+        "price",
         "adds",
         "most_it_can_cost",
         "caps"

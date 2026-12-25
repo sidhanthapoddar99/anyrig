@@ -1,6 +1,9 @@
 //! One server: where it stands, in a word and a sentence, and everything that is known of it.
 
-use anyrig_inventory::{standing::Standing, view::ServerView};
+use anyrig_inventory::{
+    standing::{NO_SSH, Standing},
+    view::ServerView,
+};
 use anyrig_types::{
     server::Capacity,
     words::{self, clean},
@@ -15,9 +18,10 @@ use crate::{
 pub(super) const fn role(standing: Standing) -> Role {
     match standing {
         Standing::PastItsEnd | Standing::NotRunning => Role::Bad,
-        Standing::Asked | Standing::Starting | Standing::Ending => Role::Warn,
+        // What it did may not be finished, so it is no server like the others that are gone.
+        Standing::Asked | Standing::Starting | Standing::Ending | Standing::GoneEarly => Role::Warn,
         Standing::Running => Role::Good,
-        Standing::Gone => Role::Dim,
+        Standing::Gone | Standing::GoneUnseen => Role::Dim,
     }
 }
 
@@ -79,9 +83,23 @@ fn state(server: &ServerView, cx: &Cx<'_>) -> Block {
         }
     }
     if let Some(gone) = server.gone_at {
-        items.push(Item::Fact("Gone", whole(gone), Role::Text));
+        let most = if server.is_end_unknown {
+            "at most until "
+        } else {
+            ""
+        };
+        items.push(Item::Fact(
+            "Gone",
+            format!("{most}{}", whole(gone)),
+            Role::Text,
+        ));
+        let most = if server.is_end_unknown {
+            "at most "
+        } else {
+            ""
+        };
         let ran = words::span(gone.duration_since(server.begin()));
-        items.push(Item::Fact("Ran for", ran, Role::Text));
+        items.push(Item::Fact("Ran for", format!("{most}{ran}"), Role::Text));
     } else {
         items.extend(its_end(server, cx));
     }
@@ -116,7 +134,8 @@ fn its_end(server: &ServerView, cx: &Cx<'_>) -> Vec<Item> {
 fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
     let unknown = || ("not known".to_owned(), Role::Dim);
     let known = |amount| (sum(amount, false), Role::Text);
-    let (cost, role) = server.cost_so_far.map_or_else(unknown, known);
+    let cost = server.cost.clone().map(|cost| (cost, Role::Text));
+    let (cost, role) = cost.unwrap_or_else(unknown);
     let label = if server.open { "Cost so far" } else { "Cost" };
     let mut items = vec![Item::Fact(label, cost, role)];
     let standing = Standing::of(server, cx.now);
@@ -125,9 +144,8 @@ fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
         let words = "not known yet, because the provider has not confirmed that it stopped";
         items.push(Item::Fact("Final cost", words.to_owned(), Role::Warn));
     }
-    let price = words::price(server.price_per_hour);
-    items.push(Item::Fact("Price", price, Role::Text));
-    if standing != Standing::Gone {
+    items.push(Item::Fact("Price", server.price.clone(), Role::Text));
+    if server.open {
         let (aside, role) = server.still_reserved.map_or_else(unknown, known);
         let until = cx.times.whole(server.reserved_end);
         let aside = format!("{aside}, for the time until {until}");
@@ -165,6 +183,9 @@ fn machine(server: &ServerView) -> Block {
         ),
         maybe("Project", server.project.as_deref(), "none"),
     ];
+    if !server.has_ssh {
+        items.push(text("ssh", NO_SSH));
+    }
     if !server.description.is_empty() {
         items.push(text("Description", &server.description));
     }

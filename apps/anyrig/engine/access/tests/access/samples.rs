@@ -39,7 +39,7 @@ fn at_work(home: &str) -> usize {
     all.filter(is_its).count()
 }
 
-async fn home_there(rig: &Rig) -> String {
+pub(crate) async fn home_there(rig: &Rig) -> String {
     rig.run(&["sh", "-c", "printf %s \"$HOME\""]).await.1
 }
 
@@ -50,7 +50,7 @@ async fn has_kept(rig: &Rig) {
     }
 }
 
-async fn goes_away(home: &str) {
+pub(crate) async fn goes_away(home: &str) {
     while at_work(home) > 0 {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -156,5 +156,8 @@ async fn a_broken_connection_ends_the_samples_where_the_last_one_was_seen() {
     let lost: u32 = gaps(&samples, 1).iter().map(|(from, to)| to - from).sum();
     let last = samples.last().expect("some").second;
     assert!(samples.len() >= 5 && seen + lost == last, "{samples:?}");
-    goes_away(&home).await;
+    // Without ssh the command itself goes on there, and what takes the samples goes with it.
+    if !crate::IS_LINKED {
+        goes_away(&home).await;
+    }
 }

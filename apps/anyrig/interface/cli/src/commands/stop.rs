@@ -86,13 +86,21 @@ pub(crate) fn run(stop: &Stop, output: Output) -> Result<(), Refusal> {
         consent.ask(question, "nothing was ended")?;
         output.note("ending. This returns once the server says that nothing of it is left");
     }
-    // All of them are on one server.
-    if let Some(first) = all.first() {
+    // All of them are on one server, so one way leads to each.
+    let host = all.first().map(|first| {
         engine.find_again(&first.server);
-    }
+        engine.host(&first.server)
+    });
+    let ended = anyrig_actions::run(async {
+        let mut ended = Vec::new();
+        for (one, host) in all.iter().zip(host.iter().cycle()) {
+            ended.push((one, stop::stop(host, &one.run.id).await));
+        }
+        Ok::<_, Refusal>(ended)
+    })?;
     let (mut runs, mut failed) = (Vec::new(), Vec::new());
-    for one in &all {
-        match anyrig_actions::run(stop::stop(&engine, one)) {
+    for (one, ended) in ended {
+        match ended {
             Ok(stopped) => runs.push(Halt {
                 id: stopped.record.id,
                 server: one.server.id.clone(),
@@ -101,6 +109,9 @@ pub(crate) fn run(stop: &Stop, output: Output) -> Result<(), Refusal> {
             }),
             Err(why) => failed.push(why),
         }
+    }
+    if let Some(news) = host.and_then(|host| host.news()) {
+        output.note(&news);
     }
     let Some(first) = failed.first() else {
         return output.answer(&Halted {

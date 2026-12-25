@@ -9,14 +9,17 @@ use std::{
 use anyrig_access::{Ends, Remains, Wanted, leave_run};
 use anyrig_base::{clock::Clock, stop::Asked};
 use anyrig_types::{
-    cause::{Cause, Refusal},
+    cause::Cause,
     id::RecordId,
     own::Process,
     record::{Body, EndedBy, Record, Run},
 };
 use jiff::SignedDuration;
 
-use crate::rig::{Heard, Rig};
+use crate::{
+    limits::TWO,
+    rig::{Heard, Rig},
+};
 
 /// A program of somebody else on the server, with one that it started. It leads a session of its own.
 struct Stranger(Child);
@@ -124,9 +127,6 @@ async fn until(what: &str, is_so: impl Fn() -> bool) {
     }
 }
 
-/// One in its session and one that has left it.
-const TWO: &str = "sleep 300 & setsid sleep 300 & sleep 0.2; echo up; sleep 300";
-
 #[tokio::test]
 async fn a_lost_command_is_ended_with_all_that_it_started() {
     let rig = Rig::new().await;
@@ -233,61 +233,6 @@ async fn a_limit_ends_a_command_that_nobody_follows() {
     let (_, its) = rig.run_called(&run);
     assert_eq!(its.ended_by, Some(EndedBy::NotSeen));
     assert!(its.ends_at.is_some());
-}
-
-async fn with_a_limit(rig: &Rig, script: &str, samples: bool) -> Result<u8, Refusal> {
-    let command = ["sh", "-c", script].map(Into::into);
-    let wanted = Wanted {
-        command: &command,
-        folder: None,
-        samples,
-        limit: Some(Duration::from_secs(2)),
-    };
-    let ran = rig
-        .host()
-        .run(&wanted, Ends::default(), &Asked::default())
-        .await;
-    ran.map(|ran| ran.exit_code)
-}
-
-#[tokio::test]
-async fn a_limit_that_somebody_follows_is_told_as_one() {
-    let rig = Rig::new().await;
-    for samples in [false, true] {
-        let refusal = with_a_limit(&rig, TWO, samples).await.expect_err("late");
-        assert_eq!(refusal.cause, Cause::Stopped);
-        assert!(refusal.message.contains("reached its limit"), "{refusal:?}");
-        assert!(
-            refusal.message.contains("the server ended it"),
-            "{refusal:?}"
-        );
-        let mut all = rig.runs();
-        all.sort_by(|a, b| a.0.id.as_str().cmp(b.0.id.as_str()));
-        let (record, run) = all.pop().expect("one");
-        assert_eq!(run.ended_by, Some(EndedBy::Limit), "{run:?}");
-        assert_eq!((record.is_open(), left(&record.id)), (false, 0));
-    }
-    until("the end of the rest", || rig.doors.commands().is_empty()).await;
-}
-
-#[tokio::test]
-async fn a_command_that_ends_before_its_limit_leaves_no_watcher() {
-    let rig = Rig::new().await;
-    for samples in [false, true] {
-        assert_eq!(with_a_limit(&rig, "exit 7", samples).await, Ok(7));
-    }
-    until("the end of the rest", || rig.doors.commands().is_empty()).await;
-}
-
-/// One that starts another in the background and ends itself has not ended: what it started still counts.
-#[tokio::test]
-async fn a_limit_reaches_what_a_command_left_behind() {
-    let rig = Rig::new().await;
-    let script = "setsid sleep 300 >/dev/null 2>&1 </dev/null & sleep 0.2; exit 0";
-    assert_eq!(with_a_limit(&rig, script, false).await, Ok(0));
-    let run = rig.runs().remove(0).0.id;
-    assert_eq!(left(&run), 1);
-    until("its end", || left(&run) == 0).await;
 }
 
 /// Where nobody can stop it, a person closes it, and no end and no cost is made up.

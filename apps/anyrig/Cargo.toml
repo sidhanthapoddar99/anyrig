@@ -37,6 +37,7 @@ anyrig-fake = { path = "providers/fake" }
 anyrig-fleets = { path = "engine/fleets" }
 anyrig-google-cloud = { path = "providers/google-cloud" }
 anyrig-google-colab = { path = "providers/google-colab" }
+anyrig-google-colab-stand-in = { path = "providers/google-colab-stand-in" }
 anyrig-http = { path = "shared/http" }
 anyrig-inventory = { path = "engine/inventory" }
 anyrig-jobs = { path = "engine/jobs" }
@@ -62,6 +63,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 crossterm = "0.29.0"   # the version that ratatui uses, so that both know the same modes of the terminal
 ed25519-dalek = "3.0.0"
 futures-core = "0.3.34"   # only for the stream of the service's live answer, and axum brings it anyway
+futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }   # a WebSocket is read and written with it, and tokio-tungstenite brings it anyway
 getrandom = "0.4.4"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1"] }
@@ -85,6 +87,7 @@ tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }   # the WebSocket of a Colab session, over the connection of `anyrig-http`, so it needs no TLS of its own
 toml = "1.2.3"
 toml_edit = "0.25.22"
 tower = { version = "0.5.3", features = ["util"] }

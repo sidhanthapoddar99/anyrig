@@ -194,6 +194,7 @@ pub(crate) fn accounts() -> Vec<Checked> {
             refused_at: None,
             says: "looking around waits for 12s more".to_owned(),
         }],
+        sign_in: None,
     }]
 }
 

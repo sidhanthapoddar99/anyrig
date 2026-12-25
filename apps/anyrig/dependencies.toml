@@ -8,7 +8,7 @@
 #
 # The lines that matter most: the engine never depends on a provider, a provider never depends on
 # another provider, on the engine, on the config or on the database, and only tests use the fake and the
-# stand-in for AWS.
+# stand-ins for AWS and for Google Colab.
 #
 # To change an edge, change this file in the same change as the Cargo.toml that needs it, and say why.
 
@@ -26,23 +26,29 @@ anyrig-azure = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-c
 anyrig-vast-ai = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-akash = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-google-colab = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
+# It answers as Google does, on this computer and for tests only. It knows nothing of the provider, so that a wrong
+# request finds no friend here. Only its own tests know both.
+anyrig-google-colab-stand-in = ["anyrig-base", "dev:anyrig-types", "dev:anyrig-http", "dev:anyrig-provider-contract", "dev:anyrig-google-colab"]
 # It answers as AWS does, on this computer and for tests only. The servers behind its answers are the fake's,
 # so the tests of the engine run over the real provider too.
 anyrig-aws-stand-in = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws"]
-# It gives the program its clock too, because the fake brings its own.
-anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws", "anyrig-google-cloud", "anyrig-azure", "anyrig-vast-ai", "anyrig-akash", "anyrig-google-colab"]
+# It gives the program its clock too, because the fake brings its own. With the fake it also knows the stand-in for
+# Google Colab, so that the tests of the whole program reach that one. No release has either.
+anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws", "anyrig-google-cloud", "anyrig-azure", "anyrig-vast-ai", "anyrig-akash", "anyrig-google-colab", "anyrig-google-colab-stand-in"]
 # The one place that adds up what counts against a cap. What the faces show and what refuses a start both
 # use it, so no screen shows room that a start does not find.
 anyrig-caps = ["anyrig-types", "anyrig-config", "anyrig-store"]
 # It reads what the faces show, and asks no provider.
 anyrig-inventory = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps"]
 # It keeps a record of each command that it runs on a server and of each copy. The contract says where a
-# server answers and which keys a start takes. Its tests reach the fake provider's servers over real ssh.
+# server answers and which keys a start takes, and it is the way to a server that no ssh reaches. Its tests
+# reach the fake provider's servers over real ssh.
 anyrig-access = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider-contract", "dev:anyrig-fake"]
 # It takes the config from its caller, for the caps and the account's name. The fake is for tests only: the
 # crash tests start, extend and end servers on it, and once more on the stand-in for AWS, whose servers end by
-# a timer inside. One test holds a start against what the faces show.
-anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-aws-stand-in", "dev:anyrig-inventory"]
+# a timer inside. The one for Google Colab knows no servers of the fake, so its tests open the provider themselves, at
+# an address of this computer. One test holds a start against what the faces show.
+anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-aws-stand-in", "dev:anyrig-google-colab", "dev:anyrig-google-colab-stand-in", "dev:anyrig-http", "dev:anyrig-inventory"]
 # What a person asks for, around the lifecycle: what was left out, what it would do in numbers and words, what
 # they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
 # providers in, so the engine still names none.

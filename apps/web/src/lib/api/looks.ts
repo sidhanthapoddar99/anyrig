@@ -67,6 +67,8 @@ export const checked = z.object({
   asked_about: maybe(z.string()),
   missing: z.array(refusal),
   calls: z.array(called),
+  /** The command that signs in there, for a person at a terminal. No page starts a sign-in. */
+  sign_in: maybe(z.string()),
 });
 export type Checked = z.infer<typeof checked>;
 

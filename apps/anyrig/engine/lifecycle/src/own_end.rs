@@ -1,4 +1,4 @@
-//! The server's own end, wherever it sits: at the provider, or in a timer on the server.
+//! The server's own end, wherever it sits: at the provider, or in a timer or a program on the server.
 
 use anyrig_access::Access;
 use anyrig_provider_contract::{Boot, Keys, OwnEnd};
@@ -26,6 +26,11 @@ impl Lifecycle<'_> {
     pub(crate) async fn own_end(&self, made: Made<'_>) -> Result<Option<Timestamp>, Refusal> {
         match self.provider.abilities().own_end {
             OwnEnd::Never => Ok(None),
+            OwnEnd::ByCallFromInside if self.is_linked() => {
+                self.ends_from_inside(made).await?;
+                let way = self.way_to(made).await?;
+                way.own_end(self.clock).await.map(Some)
+            }
             OwnEnd::ByCallFromInside => {
                 self.ends_from_inside(made).await?;
                 let end = self.access_now(made).await.called_end(self.clock).await?;
@@ -58,6 +63,9 @@ impl Lifecycle<'_> {
         self.provider.note_end(made.provider_id, end).await?;
         match self.provider.abilities().own_end {
             OwnEnd::ByTimerInside => self.access_now(made).await.move_own_end(end).await,
+            OwnEnd::ByCallFromInside if self.is_linked() => {
+                self.way_to(made).await?.move_own_end(end).await
+            }
             OwnEnd::ByCallFromInside => self.access_now(made).await.move_called_end(end).await,
             _ => Ok(self.provider.move_end(made.provider_id, end).await?),
         }
@@ -98,9 +106,13 @@ impl Lifecycle<'_> {
     pub(crate) fn boot_text(
         &self,
         id: &RecordId,
-        keys: &Keys,
+        keys: Option<&Keys>,
         end: Timestamp,
     ) -> Result<String, Refusal> {
+        let Some(keys) = keys else {
+            // Nothing of anyrig runs there before the first contact over the link, which sets the end.
+            return Ok(String::new());
+        };
         let (own_end, form) = (
             self.provider.abilities().own_end,
             self.provider.boots_with(),

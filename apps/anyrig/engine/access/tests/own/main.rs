@@ -11,6 +11,9 @@ mod hostile;
 #[cfg(target_os = "linux")]
 mod in_use;
 #[cfg(target_os = "linux")]
+#[path = "../access/limits.rs"]
+mod limits;
+#[cfg(target_os = "linux")]
 mod macs;
 #[path = "../access/rig.rs"]
 mod rig;
@@ -25,4 +28,4 @@ mod stopping;
 #[path = "../access/stops.rs"]
 mod stops;
 
-use server::IS_OWN;
+use server::{IS_LINKED, IS_OWN};

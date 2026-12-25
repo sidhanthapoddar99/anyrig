@@ -16,7 +16,10 @@ use anyrig_types::{
 };
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, key, not_a_server};
+use crate::{
+    Lifecycle, key, not_a_server,
+    offers::{offers, own_price},
+};
 
 /// The shortest time a server is rented for. Its start costs minutes in which it does no work, and it counts
 /// as an hour against the caps in any case, so work that follows should find it still there.
@@ -88,6 +91,11 @@ impl Size {
     }
 }
 
+/// How many servers are asked for.
+fn servers_of(size: Option<Size>) -> u32 {
+    size.map_or(1, |size| size.count)
+}
+
 /// The fewest servers that will do.
 pub(crate) fn at_least(size: Option<Size>) -> usize {
     size.map_or(1, |size| size.at_least as usize)
@@ -147,7 +155,8 @@ impl Lifecycle<'_> {
                 "Name an account of a provider that rents servers",
             ));
         }
-        if !self.provider.abilities().takes_keys {
+        // Without a key the provider itself has to vouch for which server is which.
+        if !self.provider.abilities().takes_keys && !self.is_linked() {
             return Err(Refusal::new(
                 Cause::Unsupported,
                 format!(
@@ -157,9 +166,14 @@ impl Lifecycle<'_> {
                 "Name an account of another provider",
             ));
         }
+        self.has_room_for(servers_of(size))?;
         self.first_end(self.clock.now(), request.time)?;
-        anyrig_access::check_tools()?;
-        let offers = self.provider.offers(&request.region).await?;
+        if !self.is_linked() {
+            anyrig_access::check_tools()?;
+        }
+        let offers = offers(self.provider, &request.region, self.config).await?;
+        // The plan of the account can be known only now, and with it how long a server may run.
+        self.first_end(self.clock.now(), request.time)?;
         let offer = offers.into_iter().find(|offer| {
             offer.server_type == request.server_type && offer.capacity == request.capacity
         });
@@ -174,7 +188,7 @@ impl Lifecycle<'_> {
                 "Choose another region or type",
             ));
         };
-        let servers = size.map_or(1, |size| size.count);
+        let servers = servers_of(size);
         match offer.more.most_servers.filter(|most| servers > *most) {
             None => Ok(offer),
             Some(most) => Err(Refusal::new(
@@ -220,8 +234,8 @@ impl Lifecycle<'_> {
         let now = self.clock.now();
         // One moment counts for all of them, or their steps would not count from the same one.
         let end = self.first_end(now, request.time)?;
-        let servers = size.map_or(1, |size| size.count);
-        let ids = (0..servers).map(|_| random::record_id(now));
+        let own_price = own_price(offer)?.map(Box::new);
+        let ids = (0..servers_of(size)).map(|_| random::record_id(now));
         let mut ids: Vec<_> = ids.collect::<Result<_, _>>()?;
         // Every list of records goes by their IDs, and there the first of a group should stand first too.
         ids.sort();
@@ -258,11 +272,14 @@ impl Lifecycle<'_> {
                 server_type: request.server_type.clone(),
                 capacity: request.capacity,
                 price_per_hour: offer.price_per_hour,
+                own_price: own_price.clone(),
                 after_end_per_hour: offer.more.after_end_per_hour,
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,
                 gone_at: None,
+                is_end_unknown: false,
+                is_linked: self.is_linked(),
                 not_running_since: None,
                 request: request.key.clone().map(|key| RequestKey {
                     key,

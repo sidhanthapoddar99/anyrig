@@ -27,7 +27,7 @@ pub(super) fn refused(bad: Bad, said: &str) -> Refusal {
                 "The server sent something that no honest copy holds, and nothing of it is kept: {}",
                 clean(&what)
             ),
-            "Look at the folder with anyrig ssh. If you did not make this, end the server",
+            "Look at the folder there with anyrig exec. If you did not make this, end the server",
         ),
         Bad::Repository(folder) => Refusal::new(
             Cause::UnsafeCopy,

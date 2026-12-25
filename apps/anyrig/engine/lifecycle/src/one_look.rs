@@ -60,8 +60,9 @@ impl Lifecycle<'_> {
     /// Asks once for each region.
     pub(crate) async fn look_at_all(&self, records: &[Record], answer: Duration) -> Seen {
         let mut seen = Seen::default();
-        // Whether a server can still make its call, only the exact question tells.
-        if self.provider.abilities().own_end == OwnEnd::ByCallFromInside {
+        // Whether a server can still make its call, only the exact question tells. One that is reached over its
+        // provider's link cannot stand still, so there the list says enough.
+        if self.provider.abilities().own_end == OwnEnd::ByCallFromInside && !self.is_linked() {
             return seen;
         }
         let mut regions: BTreeMap<&str, Vec<(&Record, String)>> = BTreeMap::new();

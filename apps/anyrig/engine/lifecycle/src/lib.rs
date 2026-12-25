@@ -9,7 +9,8 @@
 //! - "I could not find out" is an error, never "it is gone".
 //! - Only a server that a proof on this computer names is ever ended or changed.
 //! - A start gives back only a server on which ssh works, with the host key it was given, and which has proved
-//!   that it ends by itself. Any other one is ended again.
+//!   that it ends by itself. Any other one is ended again. Where a provider has no ssh, its own connection and
+//!   the mark of the record take the place of both, see `linked.rs`.
 //!
 //! And one about money: it is set aside before the provider is asked, in the same change of the database
 //! that found room for it under every cap. Ending a server never asks for a cap.
@@ -20,6 +21,9 @@ mod extend;
 mod group;
 mod job;
 mod key;
+mod limits;
+mod linked;
+mod offers;
 mod one_look;
 mod own_end;
 mod proof;
@@ -50,6 +54,7 @@ pub use end::Ended;
 pub use extend::Longer;
 pub use group::{GroupQuote, NotStarted, StartedGroup};
 pub use job::AtWork;
+pub use offers::{at_own_rates, offers};
 pub use reach::Progress;
 pub use recover::{Look, Outcome, Recovered, Rest};
 pub use request::{Full, Quote, Request, SHORTEST, Size};

@@ -132,9 +132,13 @@ impl Host<'_> {
         }
         self.settle_runs()?;
         let mut record = self.plan(wanted)?;
-        let access = self.access();
-        let begun = self.begin_run(&access, wanted, &record.id);
-        let (mut session, runs_in) = tokio::select! {
+        // The first contact with a machine can take its time as well.
+        let begun = async {
+            let access = self.access().await?;
+            let (session, folder) = self.begin_run(&access, wanted, &record.id).await?;
+            Ok::<_, Refusal>((access, session, folder))
+        };
+        let (access, mut session, runs_in) = tokio::select! {
             begun = begun => begun?,
             // Its script goes when the connection to it does, because the word to begin never comes.
             () = asked.reaches(1) => return Err(NotRun::from(Refusal::new(
@@ -282,7 +286,7 @@ impl Host<'_> {
                 samples: wanted.samples,
             };
             let script = script::run(&secret, id, wanted.command, around)?;
-            match access.begin(&secret, &script).await {
+            match access.begin(&secret, &script, true).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
                 Err(failed) => return Err(access.refusal(failed)),
@@ -329,10 +333,7 @@ impl Host<'_> {
             created_at: now,
             changed_at: now,
             body: Body::Run(Run {
-                price_per_hour: match &self.own {
-                    Some(Ok(own)) => Some(own.price_per_hour),
-                    _ => None,
-                },
+                price_per_hour: self.entry().map(|entry| entry.price_per_hour),
                 ..Run::new(self.record.id.clone(), command)
             }),
         })

@@ -96,7 +96,7 @@ pub(crate) fn each<T: Send + 'static>(
         let (home, account, name) = (home.clone(), account.clone(), name.clone());
         let work: Ask<Heard<T>> = Box::new(move || {
             let region = region.ok_or_else(|| no_region(&name))?;
-            let provider = (providers.open)(&account.provider, &account.profile, &home)?;
+            let provider = providers.of(&account, &home)?;
             let clock = (providers.clock)(home.root());
             let place = Place {
                 home: &home,

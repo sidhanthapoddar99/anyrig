@@ -16,6 +16,9 @@ use crate::{
     testing::{PROVIDERS, slow_down},
 };
 
+/// What a provider without ssh does with a job and with its server.
+mod linked;
+
 struct Rig {
     // Before the folder, because the doors live in it.
     doors: Doors,
@@ -70,6 +73,15 @@ impl Rig {
 
     /// Runs this in a job that brings `out` back, and tells `hears` of each stage by its name.
     async fn job(&self, script: &str, hears: &dyn Fn(&str)) -> Result<Finished, Refusal> {
+        self.job_with(script, false, hears).await
+    }
+
+    async fn job_with(
+        &self,
+        script: &str,
+        samples: bool,
+        hears: &dyn Fn(&str),
+    ) -> Result<Finished, Refusal> {
         let engine = &self.engine;
         let provider = engine.provider("fake", "p").expect("a provider");
         let at_work = begin(engine).expect("a hold");
@@ -78,7 +90,7 @@ impl Rig {
             push: None,
             command: ["sh", "-c", script].map(OsString::from).to_vec(),
             folder: None,
-            samples: false,
+            samples,
             pulls: Work::wishes(&["out".into()], Some(self.here())).expect("free"),
             keeps: false,
         };
@@ -92,6 +104,7 @@ impl Rig {
                     Stage::Pushing(_) => "push",
                     Stage::Running => "run",
                     Stage::Pulling(..) => "pull",
+                    Stage::News(_) => "news",
                     Stage::Again(_) => "again",
                     Stage::Ending => "end",
                 });

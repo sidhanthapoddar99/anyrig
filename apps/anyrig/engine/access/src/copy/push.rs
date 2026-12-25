@@ -82,6 +82,7 @@ impl Host<'_> {
         let folder = folder(picked, target, self.work_folder().as_deref())?;
         let there = self
             .access()
+            .await?
             .look(&folder)
             .await?
             .map_err(|why| no_folder(&folder, &why))?;
@@ -110,8 +111,8 @@ impl Host<'_> {
         self.end()?;
         self.settle_copies()?;
         let folder = folder(picked, target, self.work_folder().as_deref())?;
-        let access = self.access();
         let ready = async {
+            let access = self.access().await?;
             if target.folder.is_none()
                 && let Some(work) = self.work_folder()
             {
@@ -218,7 +219,7 @@ impl Host<'_> {
         let own = placing.own();
         let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
         let secret = secret.concat();
-        let access = self.access();
+        let access = self.access().await?;
         let receive = placing.receive(&secret);
         let mut session = tokio::select! {
             session = access.begin_step(&receive) => session?,

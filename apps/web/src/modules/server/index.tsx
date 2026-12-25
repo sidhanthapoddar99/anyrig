@@ -13,7 +13,8 @@ import { Page, Part } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import type { Server } from "@/lib/api";
 import { useProviderTitle, useSnapshot } from "@/lib/hooks/use-snapshot";
-import { money, price } from "@/lib/money";
+import { money } from "@/lib/money";
+import { costOf, hourOf } from "@/lib/server-money";
 import { endOf, serverSays } from "@/lib/server-state";
 import { useNow } from "@/lib/stores/clock";
 
@@ -87,10 +88,10 @@ function EndAndCost({ server }: { server: Server }) {
     <Facts
       facts={[
         ["Started", <Moment key="started" at={server.started_at} />],
-        ["Gone", server.open ? null : <Moment at={server.gone_at} />],
+        [server.is_end_unknown ? "Gone, at the latest" : "Gone", server.open ? null : <Moment at={server.gone_at} />],
         [proved && isPast ? "Had to end" : "Ends by itself", server.open ? end : null],
-        [server.open ? "Cost so far" : "Cost", server.cost_so_far === null ? NOT_KNOWN : money(server.cost_so_far)],
-        ["Price per hour", price(server.price_per_hour)],
+        [server.open ? "Cost so far" : "Cost", costOf(server)],
+        ["Price per hour", hourOf(server)],
         [
           "Money set aside",
           server.open ? (
@@ -112,6 +113,8 @@ function Machine({ server }: { server: Server }) {
       facts={[
         ["Type", server.server_type],
         ["Region", server.region],
+        // Said only where something that a person expects is missing.
+        ["ssh", server.has_ssh === false ? "None. anyrig exec, push and pull work, and a shell does not" : null],
         ["Capacity", server.capacity === "spot" ? "Spot: cheaper, and the provider can take it back" : "On demand"],
         ["Provider", title(server.provider)],
         ["Account", server.account ?? "It is not in config.toml any more"],
