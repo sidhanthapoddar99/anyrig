@@ -8,6 +8,7 @@ use anyrig_actions::{
 };
 use anyrig_base::home::Home;
 use anyrig_config::Config;
+use anyrig_jobs::{Due, Jobs};
 use anyrig_types::{cause::Refusal, words::count};
 use tokio::sync::oneshot;
 
@@ -43,9 +44,13 @@ pub(crate) fn servers(providers: Providers, home: &Home) -> Result<Looked, Refus
     Ok(Looked { settled, open })
 }
 
-/// What is open, by the records alone.
-pub(crate) fn still_open(providers: Providers, home: &Home) -> Result<Vec<Open>, Refusal> {
-    Engine::to_look(providers, home.clone())?.still_open()
+/// The servers and the jobs that are open, by the records alone.
+pub(crate) fn still_open(
+    providers: Providers,
+    home: &Home,
+) -> Result<(Vec<Open>, Vec<Due>), Refusal> {
+    let engine = Engine::to_look(providers, home.clone())?;
+    Ok((engine.still_open()?, Jobs::of(&engine).due()?))
 }
 
 /// Asks for the types and prices of every account, so that the next person who wants them has them at once.
@@ -77,7 +82,11 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
 const fn is_over(outcome: Settling) -> bool {
     matches!(
         outcome,
-        Settling::Ended | Settling::HadEnded | Settling::WentEarly | Settling::PastItsDate
+        Settling::Ended
+            | Settling::HadEnded
+            | Settling::WentEarly
+            | Settling::TakenBack
+            | Settling::PastItsDate
     )
 }
 

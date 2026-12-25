@@ -1,4 +1,5 @@
 mod actions;
+mod background;
 mod live;
 mod samples;
 

@@ -40,6 +40,15 @@ pub(super) fn midnight(day: Date) -> Timestamp {
     day.expect("a day in the calendar").timestamp()
 }
 
+fn price_of(server: &Server) -> Usd {
+    let price = types::price(&server.server_type);
+    if server.is_spot {
+        types::as_spot(price)
+    } else {
+        price
+    }
+}
+
 /// What something at this price cost from `start` until `to`, so that the days next to each other add up to the
 /// whole.
 fn until(price: Usd, start: Timestamp, to: Timestamp) -> u64 {
@@ -58,7 +67,7 @@ impl Cloud {
             .fold(Usd::ZERO, |sum, server| {
                 let ended = server.gone_at.unwrap_or(self.now);
                 let cleared = server.disk_gone_at.unwrap_or(self.now).max(ended);
-                let price = types::price(&server.server_type);
+                let price = price_of(server);
                 let hours = price.per_hour_for(ended.duration_since(server.started_at));
                 let after = DISK_PRICE.per_hour_for(cleared.duration_since(ended));
                 [hours, after].into_iter().fold(sum, |sum, cost| {
@@ -146,7 +155,7 @@ impl Cloud {
             (
                 Thing::Server,
                 Some(&server.id),
-                types::price(&server.server_type),
+                price_of(server),
                 server.started_at,
                 ended,
             ),

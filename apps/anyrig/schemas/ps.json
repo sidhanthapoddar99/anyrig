@@ -286,6 +286,16 @@
           "description": "Something is still kept at a provider and bills there.",
           "type": "string",
           "const": "things-kept"
+        },
+        {
+          "description": "The provider took the server back, and the work on it went with it.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
+          "description": "Nobody saw how the background job ended.",
+          "type": "string",
+          "const": "job-lost"
         }
       ]
     },
@@ -311,6 +321,36 @@
           "description": "Nobody saw it. The server said later that nothing of it is left.",
           "type": "string",
           "const": "not-seen"
+        }
+      ]
+    },
+    "EndedHow": {
+      "description": "How a server came to its end. It never proves that the server is gone.",
+      "oneOf": [
+        {
+          "description": "Its own end came.",
+          "type": "string",
+          "const": "by-itself"
+        },
+        {
+          "description": "anyrig ended it, for a person or a program.",
+          "type": "string",
+          "const": "by-you"
+        },
+        {
+          "description": "Its provider took it back.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
+          "description": "It was gone before its planned end, and nobody here had ended it.",
+          "type": "string",
+          "const": "went-early"
+        },
+        {
+          "description": "Its provider does not say it.",
+          "type": "string",
+          "const": "not-known"
         }
       ]
     },
@@ -1466,6 +1506,10 @@
               "type": "null"
             }
           ]
+        },
+        "taking": {
+          "description": "Its price right now, and what is known of its provider taking it back.",
+          "$ref": "#/$defs/Taking"
         }
       },
       "required": [
@@ -1487,6 +1531,7 @@
         "reserved_end",
         "is_end_unknown",
         "has_ssh",
+        "taking",
         "requester",
         "mine",
         "is_of_a_job"
@@ -1528,6 +1573,51 @@
         "is",
         "word"
       ]
+    },
+    "Taking": {
+      "description": "What belongs to a server that its provider may take back. Nothing of it is ever said of another one.",
+      "type": "object",
+      "properties": {
+        "ended_how": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedHow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gives_notice": {
+          "description": "Whether something on it watches for the provider's notice. Nothing when that was never tried. It is false from\nthe first moment on where the provider gives none.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "notice": {
+          "description": "When the provider said that it takes it back.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "now_per_hour": {
+          "description": "What an hour cost at the start, where that is less than the most in `price_per_hour`. The cost so far\ngoes by this one, and what is set aside goes by the most, because the price can rise meanwhile.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stands_still": {
+          "description": "Whether it only stands still once it is taken back, so that its disk bills on until anyrig ends it.",
+          "type": "boolean"
+        }
+      }
     },
     "Usd": {
       "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",

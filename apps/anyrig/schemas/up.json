@@ -347,6 +347,16 @@
           "description": "Something is still kept at a provider and bills there.",
           "type": "string",
           "const": "things-kept"
+        },
+        {
+          "description": "The provider took the server back, and the work on it went with it.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
+          "description": "Nobody saw how the background job ended.",
+          "type": "string",
+          "const": "job-lost"
         }
       ]
     },
@@ -479,6 +489,13 @@
         "description": {
           "type": "string"
         },
+        "gives_notice": {
+          "description": "Whether something says beforehand that the provider takes a spot server back. Nothing for one on demand, and\nnothing in a plan where the provider can give such a warning.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "group": {
           "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
           "anyOf": [
@@ -532,6 +549,17 @@
         "name": {
           "type": "string"
         },
+        "now_per_hour": {
+          "description": "What an hour of a spot server costs right now, where that is less.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "outcome": {
           "$ref": "#/$defs/Outcome"
         },
@@ -540,6 +568,7 @@
           "type": "string"
         },
         "price_per_hour": {
+          "description": "The most that an hour costs. Money is set aside for this one.",
           "$ref": "#/$defs/Usd"
         },
         "project": {
@@ -592,6 +621,17 @@
           "items": {
             "$ref": "#/$defs/Settled"
           }
+        },
+        "spot": {
+          "description": "With either capacity: the spot server that is tried first, or why it is not one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpotFirst"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -667,6 +707,11 @@
           "const": "went-early"
         },
         {
+          "description": "Its provider had taken it back, and its record is closed now.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
           "description": "Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is\nleft alone until that end, because files lie on it.",
           "type": "string",
           "const": "not-running"
@@ -712,6 +757,34 @@
           "const": "month"
         }
       ]
+    },
+    "SpotFirst": {
+      "description": "What became of the wish for a spot server where one on demand would do too.",
+      "type": "object",
+      "properties": {
+        "now_per_hour": {
+          "description": "What an hour of one costs right now.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why_not": {
+          "description": "Why there is none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     },
     "Usd": {
       "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",

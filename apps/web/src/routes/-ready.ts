@@ -1,6 +1,7 @@
 // The pages that work, by their address in the menu. A test holds this list to the menu's own.
 import type { ComponentType } from "react";
 import type { PageProps } from "@/lib/page-props";
+import { BackgroundJobs } from "@/modules/background-jobs";
 import { Bill } from "@/modules/bill";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
@@ -44,6 +45,7 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "storage/snapshots": Snapshots,
   "storage/images": MachineImages,
   "storage/registries": Registries,
+  "runs/jobs": BackgroundJobs,
   "spending/cost": Cost,
   "spending/limits": Limits,
   "spending/still-billing": StillBilling,

@@ -397,12 +397,14 @@ async fn an_account_that_shows_no_bill_says_so() {
     assert_ne!(why.expect_err("refused").cause, Cause::Internal);
 }
 
-/// Its clock did not move while it ran. A begun hour counts whole, and once.
+/// Its clock did not move while the first one ran, and moved by less than a second for the other. A begun hour counts
+/// whole, and once.
 #[test]
 fn the_hour_of_a_server_that_ended_at_once_is_in_one_month_in_dollars_and_in_units() {
     let rig = Rig::new();
     rig.pass(1);
     rig.pays_in_units("short", Some(0));
+    rig.pays_in_units_and_blinks("blink");
     rig.pass(40 * 24);
     let report = |of: &str| {
         let (from, to) = month(of).edges(&TimeZone::UTC).expect("a month");
@@ -418,8 +420,8 @@ fn the_hour_of_a_server_that_ended_at_once_is_in_one_month_in_dollars_and_in_uni
         rig.at_desk(|desk, book| Report::make(desk, book, &ask, &NOBODY).expect("a report"))
     };
     let january = report("2026-01").total;
-    assert_eq!(january.cost, PRICE);
-    assert_eq!(january.units[0].amount.as_deref(), Some("3.6"));
+    assert_eq!(Some(january.cost), PRICE.checked_add(PRICE));
+    assert_eq!(january.units[0].amount.as_deref(), Some("7.2"));
     for other in ["2025-12", "2026-02"] {
         let other = report(other).total;
         assert_eq!((other.cost, other.units.len()), (Usd::ZERO, 0));

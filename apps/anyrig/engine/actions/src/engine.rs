@@ -15,7 +15,7 @@ use anyrig_types::{
     record::Record,
     words::{Times, span},
 };
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 use crate::own;
 
@@ -96,8 +96,23 @@ impl Engine {
         })
     }
 
+    /// The same home and records under another config, such as the one of the project that a piece of work belongs
+    /// to.
+    pub fn under(&self, config: Config) -> Result<Self, Refusal> {
+        Self::open(self.providers, self.home.clone(), config)
+    }
+
     pub fn now(&self) -> Timestamp {
         self.clock.now()
+    }
+
+    pub async fn sleep(&self, time: SignedDuration) {
+        self.clock.sleep(time).await;
+    }
+
+    /// Where a cap's month begins.
+    pub const fn zone(&self) -> &TimeZone {
+        &self.zone
     }
 
     /// How this person reads a time.
@@ -108,7 +123,7 @@ impl Engine {
         }
     }
 
-    pub(crate) fn title<'n>(&self, provider: &'n str) -> &'n str {
+    pub fn title<'n>(&self, provider: &'n str) -> &'n str {
         (self.providers.title)(provider)
     }
 
@@ -119,6 +134,16 @@ impl Engine {
             return self.providers.of(account, &self.home);
         }
         (self.providers.open)(name, profile, None, &self.home)
+    }
+
+    /// The refusal of work whose connection broke, with the true reason when the provider took the server back
+    /// meanwhile. A spot server can go in the middle of a command, and only its provider knows that.
+    pub async fn or_taken_back(&self, record: &Record, why: Refusal) -> Refusal {
+        let account = &record.account;
+        match self.provider(&account.provider, &account.profile) {
+            Ok(provider) => self.life(&*provider).or_taken_back(record, why).await,
+            Err(_) => why,
+        }
     }
 
     pub fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
@@ -196,8 +221,18 @@ impl Engine {
         }
     }
 
+    /// Makes sure that the background service of this home runs.
+    pub fn wake(&self) {
+        (self.providers.wake)(&self.home);
+    }
+
+    /// How long a provider may take to say how a server stands.
+    pub const fn answer(&self) -> Duration {
+        self.providers.answer
+    }
+
     /// The names of the providers that the config may use.
-    pub(crate) const fn names(&self) -> &'static [&'static str] {
+    pub const fn names(&self) -> &'static [&'static str] {
         self.providers.names
     }
 

@@ -2,6 +2,7 @@
 //! only on this computer.
 
 mod actions;
+mod background;
 mod dates;
 mod kept;
 mod live;
@@ -177,6 +178,7 @@ pub async fn run(
 
 fn router(app: Arc<App>) -> Router {
     let actions = actions::routes()
+        .merge(background::routes())
         .merge(usage::routes())
         .route("/api/settings", post(change))
         .layer(middleware::from_fn_with_state(

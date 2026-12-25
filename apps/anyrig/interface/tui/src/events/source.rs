@@ -9,8 +9,12 @@ use std::{
     time::Duration,
 };
 
-use anyrig_actions::jobs::{BillSearch, CreditSearch, Job, Jobs, ReportSearch, Search};
+use anyrig_actions::{
+    Engine, Providers,
+    jobs::{BillSearch, CreditSearch, Job, Jobs, ReportSearch, Search},
+};
 use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
+use anyrig_jobs::JobsShown;
 use anyrig_money::Report;
 use anyrig_types::cause::Refusal;
 use anyrig_usage as usage;
@@ -24,6 +28,8 @@ use crate::app::{
 
 /// Nothing is asked for while the person still types. It would only make a provider answer less.
 const PAUSE: Duration = Duration::from_millis(250);
+/// How many jobs a screen takes. The rest is for anyrig jobs --all.
+const MOST_JOBS: usize = 200;
 
 pub(crate) trait Source: Send + Sync + 'static {
     fn read(&self) -> Result<Snapshot, Refusal>;
@@ -55,6 +61,11 @@ impl Source for Own {
     fn jobs(&self) -> Vec<Job> {
         self.jobs.list()
     }
+}
+
+fn background(providers: Providers, inventory: &Inventory) -> Result<JobsShown, Refusal> {
+    let engine = Engine::to_look(providers, inventory.home().clone())?;
+    anyrig_actions::run(anyrig_jobs::Jobs::of(&engine).look_and_show(MOST_JOBS))
 }
 
 pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
@@ -110,6 +121,7 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
             seen,
             typed,
         } => begun(jobs.kept(&key, &act, &seen, &typed)),
+        Ask::Background => Answer::Background(background(jobs.providers(), inventory)),
     }
 }
 

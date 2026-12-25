@@ -248,6 +248,7 @@ impl Rig {
         let fetch = Fetch {
             from: from.as_ref(),
             to: Some(to),
+            is_save: false,
         };
         self.on(id, async |host| host.pull(fetch, &progress, &asked).await)
             .await

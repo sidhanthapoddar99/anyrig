@@ -3,6 +3,7 @@
 
 mod accounts;
 mod allowed;
+mod background;
 mod catalog;
 pub(crate) mod groups;
 mod help;
@@ -126,6 +127,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("storage", "snapshots") => kept::list(What::Snapshot, cx),
         ("storage", "images") => kept::list(What::Image, cx),
         ("storage", "registries") => kept::registries(cx),
+        ("runs", "jobs") => background::jobs(cx),
         ("spending", "cost") => spending::cost(cx),
         ("spending", "limits") => spending::limits(cx),
         ("catalog", "quotas") => allowed::quotas(cx),
@@ -162,6 +164,7 @@ pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
         .or_else(|| money::bill::details(id, cx))
         .or_else(|| money::credits::details(id, cx))
         .or_else(|| money::still::details(id, cx))
+        .or_else(|| background::details(id, cx))
 }
 
 /// What went wrong, and what to do about it.

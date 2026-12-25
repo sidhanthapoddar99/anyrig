@@ -276,7 +276,7 @@ impl Keeping<'_> {
         }
     }
 
-    async fn delete_all(
+    pub(crate) async fn delete_all(
         &self,
         bucket: &str,
         keys: impl Iterator<Item = &str>,

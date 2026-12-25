@@ -1,6 +1,6 @@
 //! What the service says of itself, for whoever looks: a file in the home, written after each piece of work.
 
-use anyrig_base::{files, home::Home, lock::Lock};
+use anyrig_base::{files, home::Home};
 use anyrig_types::cause::Refusal;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -40,18 +40,21 @@ pub enum What {
     Servers,
     /// What a stopped program left halfway, and ends that did not come.
     CleanUps,
+    /// The background jobs, and what follows once one of them has ended or has lost its server.
+    Jobs,
     /// The types and prices of each account.
     Prices,
 }
 
 impl What {
-    pub const ALL: [Self; 3] = [Self::Servers, Self::CleanUps, Self::Prices];
+    pub const ALL: [Self; 4] = [Self::Servers, Self::CleanUps, Self::Jobs, Self::Prices];
 
     /// What a person calls it.
     pub const fn title(self) -> &'static str {
         match self {
             Self::Servers => "Watch the open servers",
             Self::CleanUps => "Finish what stopped halfway",
+            Self::Jobs => "Carry the background jobs on",
             Self::Prices => "Keep the prices fresh",
         }
     }
@@ -94,11 +97,7 @@ impl State {
     }
 }
 
-/// The lock that the one service of a home holds for as long as it lives.
-pub(crate) const LOCK: &str = "service";
-
-/// Whether the service of this home runs. The system frees the lock when its holder dies, so this is never
-/// true for one that was killed.
+/// Whether the service of this home runs.
 pub fn runs(home: &Home) -> bool {
-    Lock::try_take(&home.lock(LOCK)).is_ok_and(|lock| lock.is_none())
+    home.service_runs()
 }

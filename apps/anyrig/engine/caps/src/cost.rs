@@ -54,7 +54,7 @@ impl Cost {
                 to: from,
             });
         } else {
-            cost_of(server.price_per_hour, from, to).ok()?
+            cost_of(server.hour_so_far(), from, to).ok()?
         };
         Some(Self { amount, from, to })
     }
@@ -66,6 +66,23 @@ impl Cost {
             from: moment,
             to: moment,
         }
+    }
+
+    /// The same as it counts against a cap. Nobody tells anyrig that the price of a spot server rose since its
+    /// start, so one that is gone goes on counting with its price on demand, which it never passes. While it is
+    /// open, what is set aside beside its cost already holds that.
+    pub(crate) fn counted(self, server: &Server) -> Option<Self> {
+        let is_known = server.taking.now_per_hour.is_none()
+            || server.started_at.is_none()
+            || server.state != ServerState::Gone;
+        if is_known {
+            return Some(self);
+        }
+        let most = cost_of(server.price_per_hour, self.from, self.to).ok()?;
+        Some(Self {
+            amount: self.amount.max(most),
+            ..self
+        })
     }
 
     /// The part of it that fell before `moment`.
@@ -94,9 +111,9 @@ impl Cost {
         self.between(from, Timestamp::MAX)
     }
 
-    /// Whether it took no time at all, and that after `moment`, as [`Self::since`] counts it.
+    /// Whether it took less than a second, which [`Self::seconds_between`] does not count, and ended after `moment`.
     pub(crate) fn is_a_moment_since(&self, moment: Timestamp) -> bool {
-        self.from == self.to && self.from > moment
+        self.to.duration_since(self.from) < SignedDuration::from_secs(1) && self.to > moment
     }
 
     pub fn seconds_between(&self, from: Timestamp, to: Timestamp) -> u64 {

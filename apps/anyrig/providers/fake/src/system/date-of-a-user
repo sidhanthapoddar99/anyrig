@@ -1,0 +1,5 @@
+#!/bin/sh
+# What anyrig asks for a moment is told by the clock of the cloud. What it measures a time with goes by the real one,
+# because that one stands still.
+[ "$*" = '-u +%s' ] && [ -r '@SERVER@/../now' ] && exec '@SERVER@/as-root/date'
+exec /bin/date "$@"

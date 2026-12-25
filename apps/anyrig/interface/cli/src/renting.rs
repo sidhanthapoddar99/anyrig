@@ -1,19 +1,23 @@
 //! What `anyrig up` and `anyrig run` share: the kind of server that is wanted, what it can cost, the question,
 //! and the start.
 
-use std::io::{self, IsTerminal};
+use std::{
+    io::{self, IsTerminal},
+    path::Path,
+};
 
 use anyrig_actions::{
-    Engine, Settled, beforehand, given,
+    Engine, Settled, given,
     kept::find::{of_project, to_start_from},
     need::Need,
     project::is_as_seen,
-    start::{Heard, Outcome, Rental, Wanted, agreed, unseen},
+    start::{self, Heard, Outcome, Rental, Seen, Wanted, look_at, unseen},
+    strangers::nobody_agreed,
     types::{Wish, cheapest},
 };
 use anyrig_base::{home::Home, steps};
 use anyrig_config::Config;
-use anyrig_lifecycle::{GroupQuote, Lifecycle, Request, Size, StartedGroup, Stop};
+use anyrig_lifecycle::{Lifecycle, Request, Size, StartedAny, Stop};
 use anyrig_provider_contract::Provider;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -50,7 +54,8 @@ pub(crate) struct Kind {
     /// Where it runs. The default is the region of the account in config.toml
     #[arg(long, value_parser = given::word)]
     region: Option<String>,
-    /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time
+    /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time. With any it
+    /// takes a spot one when there is one, and one on demand otherwise
     #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
     capacity: How,
     /// When it ends by itself, counted from now: 2h, or 90m. An hour at least. The default is
@@ -84,13 +89,26 @@ pub(crate) struct Kind {
 pub(crate) enum How {
     OnDemand,
     Spot,
+    Any,
 }
 
 impl How {
-    pub(crate) const fn capacity(self) -> Capacity {
+    /// The one of the two that is meant. Nothing when both are.
+    pub(crate) const fn only(self) -> Option<Capacity> {
         match self {
-            Self::OnDemand => Capacity::OnDemand,
-            Self::Spot => Capacity::Spot,
+            Self::OnDemand => Some(Capacity::OnDemand),
+            Self::Spot => Some(Capacity::Spot),
+            Self::Any => None,
+        }
+    }
+}
+
+impl From<How> for start::How {
+    fn from(how: How) -> Self {
+        match how {
+            How::OnDemand => Self::OnDemand,
+            How::Spot => Self::Spot,
+            How::Any => Self::Any,
         }
     }
 }
@@ -120,6 +138,8 @@ pub(crate) struct Renting {
     /// The account's name in config.toml.
     pub(crate) account: String,
     pub(crate) request: Request,
+    /// Which servers will do.
+    pub(crate) how: start::How,
     pub(crate) size: Option<Size>,
 }
 
@@ -129,13 +149,6 @@ pub(crate) struct Agreed {
     pub(crate) settled: Vec<Settled>,
     /// Nothing for a program, which was not asked.
     seen: Option<Seen>,
-}
-
-/// What a person saw.
-struct Seen {
-    quote: GroupQuote,
-    /// What was asked for, with the room that the account has for it.
-    request: Request,
 }
 
 impl Kind {
@@ -172,6 +185,7 @@ impl Kind {
             provider,
             account,
             request,
+            how: self.capacity.into(),
             size,
         };
         Ok((renting, then))
@@ -237,7 +251,7 @@ impl Kind {
             account: self.account.clone(),
             server_type: self.server_type.clone(),
             region: self.region.clone(),
-            capacity: self.capacity.capacity(),
+            capacity: start::How::from(self.capacity).capacity(),
             time: self.time,
             max_usd: self.max_usd,
             key: key.map(ToOwned::to_owned),
@@ -252,6 +266,23 @@ impl Kind {
 }
 
 impl Renting {
+    /// Asks before the folder goes to a stranger's machine. It comes before anything is started, because a server that
+    /// may not get its files costs money for nothing.
+    pub(crate) fn may_take(&self, folder: &Path, consent: Consent) -> Result<(), Refusal> {
+        let engine = &self.engine;
+        let login = engine.login(&self.account);
+        let Some(question) = engine.before_copy(login, folder)? else {
+            return Ok(());
+        };
+        let otherwise = "nothing was started";
+        if consent == Consent::Given {
+            let by_hand = "the same command in a terminal, without --yes and --json";
+            return Err(nobody_agreed(otherwise, by_hand));
+        }
+        consent.ask(&question.text, otherwise)?;
+        engine.agreed(&question)
+    }
+
     /// What a start would do now. It starts nothing.
     pub(crate) async fn plan(&self) -> Result<Rental, Refusal> {
         self.planned().await.map(|(_, plan)| plan)
@@ -259,11 +290,9 @@ impl Renting {
 
     async fn planned(&self) -> Result<(Seen, Rental), Refusal> {
         let life = self.engine.life(&*self.provider);
-        let mut request = self.request.clone();
-        let (quote, said) = beforehand::quote(&life, &mut request, self.size).await?;
-        let plan = quote.clone();
-        let plan = Rental::planned(plan, said, self.size, &self.account, &self.engine)?;
-        Ok((Seen { quote, request }, plan))
+        let seen = look_at(&life, &self.request, self.size, self.how).await?;
+        let plan = seen.plan(&self.account, &self.engine)?;
+        Ok((seen, plan))
     }
 
     /// Compares the records with what the providers say, shows a person what would start, and asks. `show` gets the
@@ -317,7 +346,7 @@ impl Renting {
         agreed_to: &Agreed,
         stop: &Stop,
         output: Output,
-    ) -> Result<StartedGroup, Refusal> {
+    ) -> Result<StartedAny, Refusal> {
         let seen = agreed_to.seen.as_ref();
         let heard = Heard::of(seen.map_or(1, |seen| seen.quote.servers.len()));
         let say = |progress| {
@@ -331,10 +360,8 @@ impl Renting {
             ..self.engine.life(&*self.provider)
         };
         match seen {
-            Some(Seen { quote, request }) => {
-                agreed(&life, request.clone(), self.size, quote, stop).await
-            }
-            None => unseen(&life, self.request.clone(), self.size, stop).await,
+            Some(seen) => seen.start(&life, stop).await,
+            None => unseen(&life, &self.request, self.size, self.how, stop).await,
         }
     }
 }

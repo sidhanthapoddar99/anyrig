@@ -66,6 +66,7 @@ pub(crate) fn record(node: &NodeId, id: RecordId, now: Timestamp, machine: Machi
             not_running_since: None,
             request: None,
             group: None,
+            taking: anyrig_types::server::Taking::default(),
             job: None,
             from: None,
         }),

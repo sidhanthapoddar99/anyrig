@@ -100,21 +100,11 @@ pub(crate) const RUNS: Section = Section {
             "What ran on the servers, and how did it end?",
         ),
         ready("copies", "Copies", "Which files went where?"),
-        Page {
-            id: "jobs",
-            title: "Background jobs",
-            question: "What goes on without a terminal?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "A job goes on when you close the laptop or lose the connection. Its output is kept, and you can come back to it at any time.",
-                ],
-                parts: &[Part::Table {
-                    title: "Jobs",
-                    columns: &["Job", "Server", "State", "Started", "Took", "Last line"],
-                }],
-            }),
-        },
+        ready(
+            "jobs",
+            "Background jobs",
+            "What goes on without a terminal?",
+        ),
         Page {
             id: "pipelines",
             title: "Pipelines",

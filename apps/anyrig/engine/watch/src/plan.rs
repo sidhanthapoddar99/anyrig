@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use anyrig_actions::Open;
+use anyrig_jobs::Due;
 use anyrig_types::server::LATE;
 use jiff::{SignedDuration, Timestamp};
 
@@ -19,6 +20,9 @@ pub struct Rhythm {
     /// How soon it looks at a server that it has not seen yet, and again after something could not be settled.
     /// Each time after that it is twice as long.
     pub again: SignedDuration,
+    /// How often it looks at a background job. The job runs without that. But its last output is only on its server, and
+    /// the job goes on with another one only when somebody saw it run shortly before this one went.
+    pub job: SignedDuration,
     pub prices: SignedDuration,
     /// How long it stays when there is nothing left to watch.
     pub linger: SignedDuration,
@@ -31,6 +35,7 @@ impl Rhythm {
         tick: SignedDuration::from_secs(1),
         look: SignedDuration::from_mins(5),
         again: SignedDuration::from_secs(15),
+        job: SignedDuration::from_mins(1),
         prices: SignedDuration::from_hours(1),
         linger: SignedDuration::from_mins(1),
         page: SignedDuration::from_mins(10),
@@ -67,8 +72,23 @@ impl Rhythm {
     }
 }
 
+impl Rhythm {
+    /// When it looks at the jobs again, after a look at `last`. It never asks a provider that way: a job is looked at on
+    /// its server, and only one that lost it or needs another one leads to its provider.
+    pub(crate) fn next_for_jobs(&self, last: Timestamp, jobs: &[Due]) -> Option<Timestamp> {
+        let next = jobs.iter().map(|job| match (job.next_try, job.saves) {
+            (Some(at), _) => at.max(last + self.again),
+            (None, Some(every)) => last + every.min(self.job),
+            (None, None) => last + self.job,
+        });
+        next.min()
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use anyrig_types::id::RecordId;
+
     use super::*;
 
     const LAST: Timestamp = Timestamp::UNIX_EPOCH;
@@ -104,6 +124,31 @@ mod tests {
             ..open(Some(7200), Some(7200))
         };
         assert_eq!(next(&[new], 0), 15, "nobody has seen it yet");
+    }
+
+    /// A look that comes too late loses the job: nobody saw it run until its server went.
+    #[test]
+    fn a_job_is_looked_at_every_minute_and_one_without_a_server_when_the_next_may_be_asked_for() {
+        let job = |next_try: Option<i64>, saves: Option<i64>| Due {
+            id: RecordId::from_parts(1, [0; 10]),
+            next_try: next_try.map(|seconds| LAST + SignedDuration::from_secs(seconds)),
+            saves: saves.map(SignedDuration::from_secs),
+        };
+        let next = |jobs: &[Due]| {
+            let next = Rhythm::USUAL.next_for_jobs(LAST, jobs);
+            next.map(|next| next.duration_since(LAST).as_secs())
+        };
+        assert_eq!(next(&[]), None);
+        assert_eq!(next(&[job(None, None)]), Some(60));
+        assert_eq!(next(&[job(None, Some(600))]), Some(60));
+        assert_eq!(next(&[job(Some(600), None)]), Some(600));
+        assert_eq!(next(&[job(Some(600), None), job(None, None)]), Some(60));
+        assert_eq!(
+            next(&[job(Some(-5), None)]),
+            Some(15),
+            "never without a pause"
+        );
+        assert!(Rhythm::USUAL.job * 3 < LATE);
     }
 
     /// The driver of a GPU keeps no counter, so what lies between two looks is known only while they are near.

@@ -13,6 +13,16 @@ export {
   stopJob,
 } from "./actions";
 export { type AskedAccount, listQuotas, listReserved, type Quota, type ReservedOne } from "./allowed";
+export {
+  type BackgroundJob,
+  backgroundJob,
+  backgroundJobs,
+  backgroundOutput,
+  type JobList,
+  type JobShown,
+  stopBackgroundJob,
+  type Tail,
+} from "./background";
 export { asServiceError, type Refusal, ServiceError } from "./client";
 export { doKept, type KeptAct, type KeptQuote, quoteKept, type Registry, registries } from "./kept";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
@@ -59,6 +69,7 @@ export {
   type Account,
   changeSetting,
   type Copy,
+  type EndedHow,
   type Field,
   type Group,
   type Kept,

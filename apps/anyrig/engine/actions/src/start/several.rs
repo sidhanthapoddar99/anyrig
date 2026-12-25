@@ -12,7 +12,7 @@ use anyrig_types::{
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{Outcome, Rented, one::after_end};
+use super::{Outcome, Rented, SpotFirst, one::after_end};
 use crate::{
     CapLeft, Settled,
     beforehand::Beforehand,
@@ -39,8 +39,12 @@ pub struct RentedGroup {
     pub missing: Vec<Missing>,
     /// Why there was no room for all that were asked for.
     pub why_not_all: Option<Refusal>,
-    /// What all of `servers` together cost in an hour.
+    /// The most that all of `servers` together cost in an hour.
     pub price_per_hour: Usd,
+    /// What spot servers cost together in an hour right now, where that is less.
+    pub now_per_hour: Option<Usd>,
+    /// With either capacity: the spot servers that are tried first, or why there are none.
+    pub spot: Option<SpotFirst>,
     /// What stays of all of them bills this much in an hour after their end.
     #[serde(skip)]
     pub(super) after_end_per_hour: Option<Usd>,
@@ -80,6 +84,8 @@ impl RentedGroup {
             .map(|group| (Some(group.id.clone()), group.name.clone()))
             .ok_or_else(|| Refusal::internal("A group has no server"))?;
         let price = sum(servers.iter().map(|one| one.price_per_hour))?;
+        let now = servers.iter().map(|one| one.now_per_hour);
+        let now = now.collect::<Option<Vec<_>>>();
         // They are of one kind, so either all of them say it or none.
         let after = servers.iter().map(|one| one.after_end_per_hour);
         let after = after.collect::<Option<Vec<_>>>();
@@ -93,6 +99,8 @@ impl RentedGroup {
             missing: Vec::new(),
             why_not_all: None,
             price_per_hour: price,
+            now_per_hour: now.map(|all| sum(all.into_iter())).transpose()?,
+            spot: None,
             after_end_per_hour: after.map(|all| sum(all.into_iter())).transpose()?,
             most_they_can_cost: None,
             caps: Vec::new(),
@@ -132,7 +140,7 @@ impl RentedGroup {
         let most = self.most_they_can_cost;
         let most = most.map(|most| format!("{}{together}", cost(most)));
         let mut lines = vec![
-            ("Price", format!("{}{together}", price(self.price_per_hour))),
+            ("Price", self.price(&together)),
             ("Ends by itself", end),
             (
                 "Most it can cost",
@@ -141,6 +149,14 @@ impl RentedGroup {
         ];
         lines.extend(caps(&self.caps, say));
         lines
+    }
+
+    fn price(&self, together: &str) -> String {
+        let most = price(self.price_per_hour);
+        match self.now_per_hour {
+            Some(now) => format!("{}{together} now, and never more than {most}", price(now)),
+            None => format!("{most}{together}"),
+        }
     }
 
     /// Such as "demo-1 to demo-3".

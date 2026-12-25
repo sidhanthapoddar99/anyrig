@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Commands › ci-linux
-│ 1     │ Commands   Copies   Background jobs ◇   Pipelines ◇
+│ 1     │ Commands   Copies   Background jobs   Pipelines ◇
 │       │ ╭ Command ──────────────────────────────────────────────────────────╮
 │ 2  ●6 │ │ Result          ? not known                                       │
 │▌3     │ │ Command         fastgate gate                                     │

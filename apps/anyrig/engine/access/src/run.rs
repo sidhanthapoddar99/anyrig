@@ -98,6 +98,10 @@ impl From<Refusal> for NotRun {
     }
 }
 
+/// Makes the script for a command from the secret of its marks, and from the folder that it runs in with the places
+/// where a push would be moving files.
+pub(crate) type Make<'m> = &'m dyn Fn(&str, Around<'_>) -> Result<String, Refusal>;
+
 /// The shortest and the longest limit of a command. A longer one is a job for days, which nobody watches.
 const LIMIT: std::ops::RangeInclusive<Duration> =
     Duration::from_secs(1)..=Duration::from_hours(30 * 24);
@@ -138,7 +142,20 @@ impl Host<'_> {
         // The first contact with a machine can take its time as well.
         let begun = async {
             let access = self.access().await?;
-            let (session, folder) = self.begin_run(&access, wanted, &record.id).await?;
+            let inside = wanted
+                .container
+                .map(|container| container.words(wanted.command));
+            let command = inside.as_deref().unwrap_or(wanted.command);
+            let make = |secret: &str, place: Around<'_>| {
+                let around = Around {
+                    limit: wanted.limit,
+                    wait: self.limits.stop,
+                    samples: wanted.samples,
+                    ..place
+                };
+                script::run(secret, &record.id, command, around)
+            };
+            let (session, folder) = self.begin_run(&access, wanted.folder, &make).await?;
             Ok::<_, Refusal>((access, session, folder))
         };
         let (access, mut session, runs_in) = tokio::select! {
@@ -246,21 +263,17 @@ impl Host<'_> {
     ///
     /// A command waits while a push moves files, and only for that short step. With a folder named it runs
     /// also when that step cannot be finished, because somebody has to be able to look.
-    async fn begin_run(
+    pub(crate) async fn begin_run(
         &self,
         access: &Access,
-        wanted: &Wanted<'_>,
-        id: &RecordId,
+        wanted: Option<&OsStr>,
+        make: Make<'_>,
     ) -> Result<(Session, Option<OsString>), Refusal> {
         let mut has_waited_in_vain = false;
-        let inside = wanted
-            .container
-            .map(|container| container.words(wanted.command));
-        let command = inside.as_deref().unwrap_or(wanted.command);
         loop {
             let last = self.last_folder()?;
             let mut makes = None;
-            let (folder, busy) = match wanted.folder {
+            let (folder, busy) = match wanted {
                 Some(folder) => {
                     let whole = from_the_last(folder, last.as_deref());
                     // One that begins in the work folder may be the first use of that.
@@ -284,15 +297,13 @@ impl Host<'_> {
             let places = places.as_ref().map_or(&[][..], |both| &both[..]);
             let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
             let secret = secret.concat();
-            let around = Around {
+            let place = Around {
                 folder: folder.as_deref(),
                 makes: makes.as_deref(),
                 busy: places,
-                limit: wanted.limit,
-                wait: self.limits.stop,
-                samples: wanted.samples,
+                ..Around::default()
             };
-            let script = script::run(&secret, id, command, around)?;
+            let script = make(&secret, place)?;
             match access.begin(&secret, &script, true).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
@@ -303,7 +314,7 @@ impl Host<'_> {
                     .settle_moving(busy.as_deref().unwrap_or_default(), one, None)
                     .await;
                 match settled {
-                    Err(_) if wanted.folder.is_some() => has_waited_in_vain = true,
+                    Err(_) if wanted.is_some() => has_waited_in_vain = true,
                     settled => settled?,
                 }
             }

@@ -231,6 +231,9 @@ pub struct Wishes {
     pub disk_gib: Option<u32>,
     /// The most that an hour may cost where the price is a bid.
     pub bid: Option<Usd>,
+    /// Whether something on this computer watches the server and ends it once it was taken back. A provider where it
+    /// only [stands still](Provider::stands_still_when_taken) then starts no Spot server without that.
+    pub is_watched: bool,
     /// What the person agreed to for an hour. A start that would cost more is refused, because a price can
     /// move between the question and the start.
     pub most_per_hour: Option<Usd>,
@@ -480,8 +483,16 @@ pub trait Provider: Send + Sync {
         false
     }
 
+    /// What tells a Spot server that the provider is about to take it back. Nothing where it gives no warning, and
+    /// then a person is told so before they agree.
     fn notice_check(&self) -> Option<NoticeCheck> {
         None
+    }
+
+    /// Whether a Spot server that was taken back only stands still: its disk bills on, and nothing on it can end it
+    /// any more. One starts only while the background service of this computer runs, which ends it then.
+    fn stands_still_when_taken(&self) -> bool {
+        false
     }
 
     async fn why_gone(&self, _id: &str) -> Result<WhyGone, Failure> {

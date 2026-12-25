@@ -6,6 +6,7 @@
 //!
 //! It holds no port. The web page is served by whoever gives it one, as a [`Page`].
 
+mod jobs;
 mod line;
 mod log;
 mod look;
@@ -15,6 +16,7 @@ mod state;
 use std::{
     collections::BTreeSet,
     fs, io,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -23,7 +25,9 @@ use anyrig_base::{
     clock::Clock,
     home::{Home, Mark},
     lock::Lock,
+    stop::Asked,
 };
+use anyrig_jobs::Due;
 use anyrig_types::cause::{Cause, Refusal};
 use jiff::{SignedDuration, Timestamp};
 use tokio::{
@@ -32,6 +36,7 @@ use tokio::{
 };
 
 use crate::{
+    jobs::Tended,
     line::Line,
     log::Log,
     look::{Looked, Priced},
@@ -106,7 +111,7 @@ pub struct Place(#[expect(dead_code, reason = "it is held and never read")] Lock
 impl Place {
     /// Takes it, when nobody has it.
     pub fn take(home: &Home) -> Result<Option<Self>, Refusal> {
-        Ok(Lock::try_take(&home.lock(state::LOCK))?.map(Self))
+        Ok(Lock::try_take(&home.service_lock())?.map(Self))
     }
 }
 
@@ -157,6 +162,7 @@ impl<P: Page> Service<P> {
             }
         };
         drop(line);
+        watch.is_told.ask();
         watch.its.page.close().await;
         watch.work.last(LAST_LOOK).await;
         watch.hears();
@@ -170,10 +176,14 @@ impl<P: Page> Service<P> {
 struct Doing {
     servers: Option<oneshot::Receiver<Result<Looked, Refusal>>>,
     prices: Option<oneshot::Receiver<Result<Priced, Refusal>>>,
+    /// The background jobs. It can take minutes, because the next server of a job may start in it, and meanwhile the
+    /// servers are looked at as always.
+    jobs: Option<oneshot::Receiver<Result<Tended, Refusal>>>,
     /// How busy the servers are. It rides on each look and has no time of its own.
     usage: Option<oneshot::Receiver<Result<(), Refusal>>>,
     looked: Option<Result<Looked, Refusal>>,
     priced: Option<Result<Priced, Refusal>>,
+    tended: Option<Result<Tended, Refusal>>,
 }
 
 impl Doing {
@@ -189,6 +199,9 @@ impl Doing {
             priced = of(&mut self.prices) => {
                 (self.prices, self.priced) = (None, Some(priced.unwrap_or_else(broke)));
             }
+            tended = of(&mut self.jobs) => {
+                (self.jobs, self.tended) = (None, Some(tended.unwrap_or_else(broke)));
+            }
             // What went wrong there is told by `anyrig usage`, and nothing that this service watches depends on it.
             _ = of(&mut self.usage) => self.usage = None,
         }
@@ -196,7 +209,7 @@ impl Doing {
 
     /// Waits for a look at the servers that is under way.
     async fn last(&mut self, most: Duration) {
-        (self.prices, self.usage) = (None, None);
+        (self.prices, self.usage, self.jobs) = (None, None, None);
         if self.servers.is_some() {
             let _ = timeout(most, self.comes()).await;
         }
@@ -223,6 +236,14 @@ struct Watch<P> {
     open: Result<Vec<Open>, Refusal>,
     /// What the last look saw of that.
     seen: BTreeSet<String>,
+    /// The background jobs that are open.
+    jobs: Vec<Due>,
+    /// When it looked at them last, by the same two clocks as below.
+    tended: Option<(Timestamp, Instant)>,
+    /// What the log says of them already.
+    told_of_jobs: BTreeSet<String>,
+    /// Told when the service stops, so that a look at a job ends between two steps.
+    is_told: Arc<Asked>,
     /// How the home stood when that was read.
     mark: Option<Mark>,
     /// When it looked last, by the clock of the servers and by one that nobody can set.
@@ -250,6 +271,10 @@ impl<P: Page> Watch<P> {
             work: Doing::default(),
             open: Ok(Vec::new()),
             seen: BTreeSet::new(),
+            jobs: Vec::new(),
+            tended: None,
+            told_of_jobs: BTreeSet::new(),
+            is_told: Arc::new(Asked::default()),
             mark: None,
             last: None,
             troubles: 0,
@@ -294,8 +319,12 @@ impl<P: Page> Watch<P> {
     /// The time by which it plans. A clock that somebody sets back would stop everything for that long, so it
     /// never runs slower than real time.
     fn now(&self) -> Timestamp {
+        self.now_after(self.last)
+    }
+
+    fn now_after(&self, last: Option<(Timestamp, Instant)>) -> Timestamp {
         let by_the_clock = self.clock.now();
-        self.last.map_or(by_the_clock, |(at, real)| {
+        last.map_or(by_the_clock, |(at, real)| {
             let passed = SignedDuration::try_from(real.elapsed()).unwrap_or_default();
             by_the_clock.max(at + passed)
         })
@@ -304,7 +333,13 @@ impl<P: Page> Watch<P> {
     /// Reads from the records what is open.
     fn reads(&mut self) {
         self.mark = Some(self.its.home.mark());
-        self.open = look::still_open(self.its.providers, &self.its.home);
+        self.open = match look::still_open(self.its.providers, &self.its.home) {
+            Ok((open, jobs)) => {
+                self.jobs = jobs;
+                Ok(open)
+            }
+            Err(why) => Err(why),
+        };
         self.plans();
     }
 
@@ -318,10 +353,62 @@ impl<P: Page> Watch<P> {
         let next = next.filter(|_| is_watching);
         self.state.of(What::Servers).next = next;
         self.state.of(What::CleanUps).next = next;
+        self.state.of(What::Jobs).next = self.jobs_at();
+    }
+
+    /// When it looks at the jobs again. Nothing while none is open.
+    fn jobs_at(&self) -> Option<Timestamp> {
+        let Some((last, _)) = self.tended else {
+            return (!self.jobs.is_empty()).then(|| self.clock.now());
+        };
+        self.its.rhythm.next_for_jobs(last, &self.jobs)
+    }
+
+    /// Takes in what came of looking at the jobs.
+    fn hears_of_jobs(&mut self) {
+        let Some(tended) = self.work.tended.take() else {
+            return;
+        };
+        let now = self.clock.now();
+        self.tended = Some((now, Instant::now()));
+        let (says, is_well) = match &tended {
+            Ok(tended) => (tended.says(), tended.problems().is_empty()),
+            Err(why) => (why.message.clone(), false),
+        };
+        match tended {
+            Ok(tended) => {
+                let lines: BTreeSet<_> =
+                    tended.news().into_iter().chain(tended.problems()).collect();
+                // A job that cannot be reached for an hour is one line and not sixty.
+                for line in lines.difference(&self.told_of_jobs) {
+                    self.log.say(now, line);
+                }
+                (self.told_of_jobs, self.jobs) = (lines, tended.due);
+            }
+            Err(_) => self.log.say(now, &says),
+        }
+        let jobs = self.state.of(What::Jobs);
+        (jobs.last, jobs.says, jobs.is_well) = (Some(now), says, is_well);
+        self.plans();
+        self.write();
+    }
+
+    /// Looks at the jobs when that is due. A look at the servers that is under way or due goes first, because it ends
+    /// what has to end, and none begins beside another one.
+    fn sees_the_jobs(&mut self) {
+        let is_free = self.work.jobs.is_none() && self.work.servers.is_none();
+        let is_due = self.jobs_at();
+        if is_free && is_due.is_some_and(|at| at <= self.now_after(self.tended)) {
+            let (providers, home) = (self.its.providers, self.its.home.clone());
+            let told = self.is_told.clone();
+            let work = move || jobs::tend(providers, &home, &told);
+            self.work.jobs = Some(look::beside(work));
+        }
     }
 
     /// Takes in what came of its work.
     fn hears(&mut self) {
+        self.hears_of_jobs();
         if let Some(looked) = self.work.looked.take() {
             let now = self.clock.now();
             self.last = Some((now, Instant::now()));
@@ -399,7 +486,8 @@ impl<P: Page> Watch<P> {
         if matches!(&self.open, Err(why) if why.cause == Cause::DatabaseNewer) {
             return Some(End::NotOurs);
         }
-        if (self.its.is_replaced)() && self.work.servers.is_none() && self.its.page.is_done() {
+        let is_at_rest = self.work.servers.is_none() && self.work.jobs.is_none();
+        if (self.its.is_replaced)() && is_at_rest && self.its.page.is_done() {
             return Some(End::Replaced);
         }
         let had_a_page = self.its.page.address().is_some();
@@ -413,6 +501,7 @@ impl<P: Page> Watch<P> {
             let home = home.clone();
             self.work.servers = Some(look::beside(move || look::servers(providers, &home)));
         }
+        self.sees_the_jobs();
         if self.work.prices.is_none() && self.prices_at <= Instant::now() {
             self.prices_at = Instant::now() + self.its.rhythm.prices.unsigned_abs();
             self.work.prices = Some(look::beside(move || look::prices(providers, &home)));
@@ -446,6 +535,8 @@ impl<P: Page> Watch<P> {
 
     fn is_idle(&self) -> bool {
         matches!(&self.open, Ok(open) if open.is_empty())
+            && self.jobs.is_empty()
+            && self.work.jobs.is_none()
             && self.work.servers.is_none()
             && self.last.is_some()
             && self.its.page.address().is_none()

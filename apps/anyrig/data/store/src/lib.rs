@@ -5,6 +5,7 @@ mod agreements;
 mod kept;
 mod migrate;
 pub mod money;
+mod own;
 mod rows;
 mod samples;
 mod usage;
@@ -21,6 +22,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 pub use kept::{BucketCopy, KnownFile, Pieces};
+pub use own::refused;
 pub use rows::{Damaged, Records, Row};
 
 /// How long a program waits while another one writes. A write takes milliseconds, so a longer wait means

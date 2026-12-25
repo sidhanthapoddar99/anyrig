@@ -10,7 +10,7 @@ use anyrig_types::{
     record::{Body, Record},
 };
 use jiff::Timestamp;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Change, Records, Row, Store, failed};
 
@@ -31,11 +31,13 @@ impl Change<'_> {
     }
 }
 
-/// What the copies that have not ended yet can still add to each bucket.
+/// What the copies that have not ended yet can still add to each bucket, and the saves of the jobs that are open.
 fn coming(connection: &Connection) -> Result<BTreeMap<String, u64>, Refusal> {
     let read = || -> rusqlite::Result<Vec<(String, i64)>> {
-        let mut query =
-            connection.prepare("SELECT bucket, adds FROM kept_copies WHERE ended_at IS NULL")?;
+        let mut query = connection.prepare(
+            "SELECT bucket, adds FROM kept_copies WHERE ended_at IS NULL
+             UNION ALL SELECT bucket, adds FROM saves_coming",
+        )?;
         let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect()
     };
@@ -188,7 +190,7 @@ impl Change<'_> {
                 params![bucket.as_str(), now.as_millisecond()],
             )
             .map_err(|e| failed("could not close the copies of a bucket", &e))?;
-        for table in ["kept_files", "kept_pieces"] {
+        for table in ["kept_files", "kept_pieces", "saves_coming"] {
             self.transaction
                 .execute(
                     &format!("DELETE FROM {table} WHERE bucket = ?1"),
@@ -219,6 +221,33 @@ impl Change<'_> {
             )
             .map_err(|e| failed("could not forget the pieces of a file", &e))?;
         Ok(())
+    }
+
+    /// Writes down how much the saves of a job can still add to this bucket, and gives what stood there before. With
+    /// nothing no more come.
+    pub fn put_saves_coming(
+        &self,
+        bucket: &RecordId,
+        job: &RecordId,
+        adds: Option<u64>,
+    ) -> Result<u64, Refusal> {
+        let both = params![bucket.as_str(), job.as_str()];
+        let write = || -> rusqlite::Result<i64> {
+            let before = "SELECT adds FROM saves_coming WHERE bucket = ?1 AND job = ?2";
+            let before = self.transaction.query_row(before, both, |row| row.get(0));
+            let before = before.optional()?.unwrap_or(0);
+            let drop = "DELETE FROM saves_coming WHERE bucket = ?1 AND job = ?2";
+            self.transaction.execute(drop, both)?;
+            if let Some(adds) = adds {
+                self.transaction.execute(
+                    "INSERT INTO saves_coming (bucket, job, adds) VALUES (?1, ?2, ?3)",
+                    params![bucket.as_str(), job.as_str(), number(adds)],
+                )?;
+            }
+            Ok(before)
+        };
+        let before = write().map_err(|e| failed("could not keep what a job can save", &e))?;
+        Ok(u64::try_from(before).unwrap_or(0))
     }
 
     pub fn put_copy(&self, copy: &BucketCopy) -> Result<(), Refusal> {

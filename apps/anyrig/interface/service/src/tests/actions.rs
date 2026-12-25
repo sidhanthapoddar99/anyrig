@@ -47,6 +47,10 @@ fn all_actions(id: &str) -> Vec<(&'static str, Value)> {
         ("/api/credits/remove", json!({"id": id})),
         ("/api/report", json!({})),
         ("/api/report/file", json!({})),
+        ("/api/background", json!({"asks": true, "all": true})),
+        ("/api/background/show", json!({"id": id})),
+        ("/api/background/output", json!({"id": id, "errors": false})),
+        ("/api/background/stop", json!({"id": id, "typed": "0000"})),
     ]
 }
 

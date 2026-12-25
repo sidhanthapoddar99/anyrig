@@ -4,7 +4,8 @@ use std::ffi::OsString;
 
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
-    Machine, Market, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool,
+    Machine, Market, More, NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool,
+    WhyGone,
     link::{self, Identity, Link, SignIn},
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
@@ -44,6 +45,19 @@ impl Fake {
             Some(answer) => answer,
             None => std::future::pending().await,
         }
+    }
+}
+
+/// The same server for a third of the price right now, and for no more than its price on demand.
+fn as_spot(offer: Offer) -> Offer {
+    let now = types::as_spot(offer.price_per_hour);
+    Offer {
+        capacity: Capacity::Spot,
+        more: More {
+            now_per_hour: Some(now),
+            ..offer.more
+        },
+        ..offer
     }
 }
 
@@ -96,11 +110,15 @@ impl Provider for Fake {
                 as_of: cloud.now,
                 more: cloud.more(kind.price.micros() * times),
             };
-            types::all(cloud.rents_more)
+            let mut all: Vec<_> = types::all(cloud.rents_more)
                 .into_iter()
                 .filter(|kind| !cloud.is_taken(kind.name))
                 .map(offer)
-                .collect()
+                .collect();
+            if cloud.spot.is_rented {
+                all.extend(all.clone().into_iter().map(as_spot));
+            }
+            all
         })
         .await
     }
@@ -130,7 +148,28 @@ impl Provider for Fake {
         Ok(all)
     }
 
+    fn notice_check(&self) -> Option<NoticeCheck> {
+        self.with(|cloud| cloud.spot.is_rented)
+            .then_some(NoticeCheck {
+                check: "[ -s /etc/anyrig-fake-notice ] || exit 1; cat /etc/anyrig-fake-notice",
+                every: std::time::Duration::from_secs(1),
+            })
+    }
+
+    fn stands_still_when_taken(&self) -> bool {
+        self.with(|cloud| cloud.market.is_some())
+    }
+
+    async fn why_gone(&self, id: &str) -> Result<WhyGone, Failure> {
+        self.call(Operation::WhyGone, |cloud, _| cloud.why_gone(id))
+            .await
+    }
+
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
+        if order.capacity == Capacity::Spot && self.with(|cloud| cloud.spot.has_none_left) {
+            let what = "fake: no Spot server of that type is left";
+            return Err(Failure::new(FailureKind::NoCapacity, what));
+        }
         let beside = self.beside();
         self.call(Operation::Start, |cloud, trouble| {
             let running = cloud.running_of(&order.server_type);

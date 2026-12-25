@@ -57,6 +57,11 @@ pub(crate) fn all(more: bool) -> Vec<Kind> {
 }
 
 /// What an hour of this type costs. One that is not in the list costs as much as the usual one.
+/// What a spot server costs, where the same one on demand costs this. It is that all the time here.
+pub(crate) fn as_spot(price: Usd) -> Usd {
+    Usd::from_micros(price.micros() / 3)
+}
+
 pub(crate) fn price(name: &str) -> Usd {
     let mut all = all(true).into_iter();
     all.find(|kind| kind.name == name)

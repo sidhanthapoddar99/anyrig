@@ -16,6 +16,7 @@ use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::SpotFirst;
 use crate::{
     CapLeft, Engine, Settled,
     beforehand::Beforehand,
@@ -45,9 +46,17 @@ pub struct Rented {
     pub region: String,
     pub server_type: String,
     pub capacity: Capacity,
+    /// The most that an hour costs. Money is set aside for this one.
     pub price_per_hour: Usd,
+    /// What an hour of a spot server costs right now, where that is less.
+    pub now_per_hour: Option<Usd>,
     /// The price in words, with the units and their rate where the account pays in units.
     pub price: String,
+    /// Whether something says beforehand that the provider takes a spot server back. Nothing for one on demand, and
+    /// nothing in a plan where the provider can give such a warning.
+    pub gives_notice: Option<bool>,
+    /// With either capacity: the spot server that is tried first, or why it is not one.
+    pub spot: Option<SpotFirst>,
     /// Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.
     pub has_ssh: bool,
     /// When it ends by itself, as the server or its provider was read back to hold. Nothing for a plan.
@@ -72,6 +81,9 @@ pub struct Rented {
     pub requester: NodeId,
     #[serde(skip)]
     pub(super) after_end_per_hour: Option<Usd>,
+    /// Whether it only stands still when its provider takes it back.
+    #[serde(skip)]
+    pub(super) stands_still: bool,
     /// Whether its owner is a stranger. A person hears that before they agree.
     #[serde(skip)]
     pub(super) is_strangers: bool,
@@ -97,6 +109,11 @@ const LINKED: &str = "a small program on it ends it, and all that is on it is lo
                       program dies while this computer is off, only the provider ends it. There is no shell on it, and \
                       anyrig exec, push and pull work";
 
+/// What a cap counts for a spot server. Its price can rise up to that of one on demand, and what it cost in truth is
+/// known only from the bill.
+const COUNTS: &str =
+    "one on demand under your caps, also after it is gone, until its real cost is known";
+
 /// The most that it can cost ends with the server, so what is not in there has to be said.
 pub(super) fn after_end(hour: Usd, together: &str) -> Line {
     let what = format!(
@@ -116,6 +133,7 @@ impl Rented {
         let mut same_name = find::open_with_name(engine, &record.name)?;
         same_name.retain(|id| *id != record.id);
         let login = &record.account;
+        let price = server.price();
         // It only adds a line to a plan, so it never keeps back what was just started.
         let is_strangers = engine.is_strangers(&login.provider, &login.profile);
         Ok(Self {
@@ -134,7 +152,11 @@ impl Rented {
             server_type: server.server_type,
             capacity: server.capacity,
             price_per_hour: server.price_per_hour,
-            price: units::price(server.price_per_hour, server.own_price.as_deref()),
+            now_per_hour: server.taking.now_per_hour,
+            price,
+            gives_notice: server.taking.gives_notice,
+            stands_still: server.taking.stands_still,
+            spot: None,
             has_ssh: !server.is_linked,
             proved_end: server.proved_end,
             reserved_end: server.reserved_end,
@@ -183,7 +205,7 @@ impl Rented {
     pub(super) fn about(&self) -> Vec<Line> {
         let how = match self.capacity {
             Capacity::OnDemand => "on demand",
-            Capacity::Spot => "spot, so the provider may take it back at any time",
+            Capacity::Spot => "spot",
         };
         let mut lines = Vec::new();
         if !self.description.is_empty() {
@@ -194,6 +216,7 @@ impl Rented {
             ("Where", format!("{} at {}", self.region, self.provider)),
             ("Account", self.account.clone()),
         ]);
+        lines.extend(self.taken_back());
         if self.is_strangers {
             lines.push(("Whose it is", NOTE.to_owned()));
         }
@@ -210,6 +233,26 @@ impl Rented {
                 .iter()
                 .map(|file| ("Project file", file.clone())),
         );
+        lines
+    }
+
+    /// What a person has to know before they pay for a server that can go at any moment.
+    fn taken_back(&self) -> Vec<Line> {
+        let first = self.spot.iter().map(SpotFirst::says);
+        let mut lines: Vec<_> = first.map(|says| ("Spot first", says)).collect();
+        if self.capacity == Capacity::Spot {
+            let warns = match self.gives_notice {
+                Some(false) => ", and gives no warning before it",
+                _ => ". It announces that shortly before",
+            };
+            let mut says = format!("the provider may take it back at any time{warns}");
+            if self.stands_still {
+                says += ". Then it only stands still and its disk bills on, until the background service of this \
+                         computer ends it";
+            }
+            lines.push(("Can be taken", says));
+            lines.push(("Counts as", COUNTS.to_owned()));
+        }
         lines
     }
 

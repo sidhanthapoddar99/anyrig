@@ -1,5 +1,6 @@
 //! A start: what is asked for, what that would do and cost, and what came of it.
 
+mod any;
 mod one;
 mod rental;
 mod several;
@@ -18,12 +19,12 @@ use anyrig_types::{
 };
 use jiff::SignedDuration;
 
+pub use any::{How, Seen, SpotFirst, look_at, unseen};
 pub use one::{Outcome, Rented};
 pub use rental::Rental;
 pub use several::{Missing, RentedGroup};
 
 use crate::{
-    beforehand,
     form::{Field, Wrong},
     given,
     own::is_no_account,
@@ -132,18 +133,6 @@ pub async fn agreed(
             why
         }
     })
-}
-
-/// A start that nobody looked at first, as a program asks for one. What has no room under a quota is refused before
-/// the provider is asked for a server.
-pub async fn unseen(
-    life: &Lifecycle<'_>,
-    mut request: Request,
-    size: Option<Size>,
-    stop: &Stop,
-) -> Result<StartedGroup, Refusal> {
-    beforehand::quote(life, &mut request, size).await?;
-    life.start_group(&request, size, stop).await
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.

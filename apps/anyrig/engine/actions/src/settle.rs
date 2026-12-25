@@ -48,6 +48,8 @@ pub enum Settling {
     HadEnded,
     /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
     WentEarly,
+    /// Its provider had taken it back, and its record is closed now.
+    TakenBack,
     /// Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is
     /// left alone until that end, because files lie on it.
     NotRunning,
@@ -338,6 +340,7 @@ fn told(one: Recovered) -> Option<Settled> {
         Outcome::Ended => (Settling::Ended, None),
         Outcome::HadEnded => (Settling::HadEnded, None),
         Outcome::WentEarly => (Settling::WentEarly, None),
+        Outcome::TakenBack => (Settling::TakenBack, None),
         Outcome::NotRunning(why) => (Settling::NotRunning, Some(why)),
         Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
         Outcome::NoAnswer(why) => (Settling::NoAnswer, Some(why)),
@@ -381,6 +384,9 @@ impl Settled {
                 format!("{word} {id} is gone, and costs nothing any more")
             }
             (None, Settling::HadEnded) => format!("server {id} had ended by itself"),
+            (None, Settling::TakenBack) => format!(
+                "server {id} was taken back by its provider, so what it was doing may not be finished"
+            ),
             (None, Settling::WentEarly) => format!(
                 "server {id} was gone before its planned end, and no anyrig here had ended it. What it was doing may \
                  not be finished"

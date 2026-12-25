@@ -126,6 +126,10 @@ causes! {
     NoContainers = 55, "no-containers";
     /// Something is still kept at a provider and bills there.
     ThingsKept = 56, "things-kept";
+    /// The provider took the server back, and the work on it went with it.
+    TakenBack = 57, "taken-back";
+    /// Nobody saw how the background job ended.
+    JobLost = 58, "job-lost";
 }
 
 /// A refusal: its cause, one sentence, and what to do about it.

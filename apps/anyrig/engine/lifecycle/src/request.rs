@@ -10,7 +10,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
-    server::{Account, Capacity, Group, RequestKey, Server, ServerState},
+    server::{Account, Capacity, Group, RequestKey, Server, ServerState, Taking},
     specs::Specs,
     words::count,
 };
@@ -169,6 +169,7 @@ impl Lifecycle<'_> {
             ));
         }
         self.has_room_for(servers_of(size))?;
+        self.is_watched_enough(request.capacity)?;
         self.first_end(self.clock.now(), request.time)?;
         if !self.is_linked() {
             anyrig_access::check_tools()?;
@@ -237,6 +238,7 @@ impl Lifecycle<'_> {
         // One moment counts for all of them, or their steps would not count from the same one.
         let end = self.first_end(now, request.time)?;
         let own_price = own_price(offer)?.map(Box::new);
+        let is_spot = request.capacity == Capacity::Spot;
         let ids = (0..servers_of(size)).map(|_| random::record_id(now));
         let mut ids: Vec<_> = ids.collect::<Result<_, _>>()?;
         // Every list of records goes by their IDs, and there the first of a group should stand first too.
@@ -295,6 +297,16 @@ impl Lifecycle<'_> {
                 }),
                 job: request.job.clone(),
                 from: request.from.clone(),
+                taking: Taking {
+                    now_per_hour: offer
+                        .more
+                        .now_per_hour
+                        .filter(|now| *now < offer.price_per_hour),
+                    gives_notice: (is_spot && self.provider.notice_check().is_none())
+                        .then_some(false),
+                    stands_still: is_spot && self.provider.stands_still_when_taken(),
+                    ..Taking::default()
+                },
             }),
         };
         Ok((1..).zip(ids).map(one).collect())

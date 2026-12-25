@@ -18,6 +18,7 @@ mod make;
 mod ready;
 mod recover;
 mod registry;
+mod saves;
 mod seen;
 mod size;
 mod thing;
@@ -41,6 +42,7 @@ pub use image::{SETUP, recipe_hash};
 pub use make::{Ask, Quote, can_keep_disk};
 pub use recover::{Outcome, Recovered};
 pub use registry::{Repository, by_repository};
+pub use saves::{Wanted, place_of};
 pub use size::Folder;
 pub use thing::{Lasting, list_price};
 

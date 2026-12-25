@@ -1,5 +1,6 @@
 //! Snapshots for the tests. Nothing in them is real, and nothing in them depends on when a test runs.
 
+pub(crate) mod alone;
 mod kept;
 pub(crate) mod looks;
 mod servers;

@@ -134,6 +134,7 @@ impl Inside<'_> {
                 ("systemctl", include_str!("system/systemctl")),
                 ("busctl", include_str!("system/busctl")),
                 ("id", include_str!("system/id")),
+                ("date", include_str!("system/date-of-a-user")),
                 ("docker", include_str!("system/docker")),
                 ("poweroff", nothing),
                 ("shutdown", nothing),

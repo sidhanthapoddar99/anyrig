@@ -18,8 +18,10 @@ mod unpack;
 
 pub use folder::Stands;
 pub(crate) use folder::from_the_last;
+pub(crate) use names::{holds_a_secret, is_of_one_server, rule_for_awk};
 pub use pack::Progress;
 pub use pick::{LeftOut, Picked, Why};
-pub use pull::{Fetch, Pulled};
+pub use pull::{Fetch, Pulled, rename_pulled};
 pub use push::{Pushed, Target, WouldPush};
 pub use records::settle_copies;
+pub(crate) use unpack::{Bad, Got, Most, Unpack};

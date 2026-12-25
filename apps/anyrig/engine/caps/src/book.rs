@@ -23,8 +23,10 @@ pub struct Money<'a> {
     pub reservation: Option<&'a Reservation>,
     /// The account's name in the config, and nothing when it stands there no more.
     pub account: Option<&'a str>,
-    /// Nothing when it cannot be told.
+    /// At the price of its start. Nothing when it cannot be told.
     pub cost: Option<Cost>,
+    /// The most that it can have cost, which is what a limit goes by.
+    pub counted: Option<Cost>,
     /// What is set aside for it and not spent yet. Nothing for a server that is gone. Nothing for an open
     /// one means that it cannot be told.
     pub still_reserved: Option<Usd>,
@@ -48,6 +50,7 @@ impl<'a> Money<'a> {
             reservation,
             account: named.map(|(name, _)| name),
             cost,
+            counted: cost.and_then(|cost| cost.counted(server)),
             still_reserved: None,
         };
         if record.is_open() {

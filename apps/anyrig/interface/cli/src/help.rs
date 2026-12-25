@@ -38,6 +38,10 @@ const GROUPS: [(&str, &[Example]); 8] = [
             ("exec", "anyrig exec demo -- uname -a"),
             ("pull", "anyrig pull demo out ./out"),
             ("ssh", "anyrig ssh demo"),
+            (
+                "jobs",
+                "anyrig jobs start --type t3.small --for 2h -- ./work.sh",
+            ),
             ("forward", "anyrig forward demo 8080"),
             ("stop", "anyrig stop --all-on demo"),
         ],
@@ -224,6 +228,37 @@ added as <user>@127.0.0.1:<port> with --via <meeting server>:
 
 A Mac needs Remote Login: System Settings, General, Sharing. \"Allow full disk access for remote users\" is
 only needed for folders such as the desktop, and the folder of anyrig needs it not.";
+/// What a person needs to know before a job is left alone.
+const JOBS: &str = "\
+Which one to use:
+  anyrig run            stays with the command, brings its files back, and ends the server at once
+  anyrig jobs start     leaves the command on a server of its own, and you can close this computer
+  anyrig exec --background
+                        leaves it on a server that runs already, also on one of your own
+
+  anyrig jobs start --type g5.xlarge --capacity any --for 4h --push . --save checkpoints --save-to runs \\
+    --max-usd 20 --within 12h --pull out --end -- python train.py
+  anyrig exec demo --background --pull out --end -- python train.py
+
+The output of a job lies on its server until this computer looks. The background service does that by itself while
+this computer is on, and brings the output and the files here. Each byte comes once, and the end is checked. With
+--results-to they go to a bucket without this computer.
+
+A job goes on with another server only with --max-usd and --within. Then the command runs again, from its last
+save, which it finds in its folder, with the number in ANYRIG_SAVED. Its servers run one after another. Each start
+asks the caps and the quotas again, and gets what is left of --max-usd at most. A spot server that is gone counts
+with its price on demand until its real cost is known. After three starts in a row on which the job did not run,
+nothing more is started.
+It goes on only when somebody saw it run until its server went, so that a finished one is never run twice. While
+this computer is off, only the bucket of --save-to can say that. Otherwise the job is lost: anyrig cannot tell
+whether it had ended.
+
+A server ends by itself at its --for, also in the middle of a job. A job that was stopped, or that ended by itself,
+never begins again. The saves of one that did not end well stay until the date of their bucket:
+  anyrig jobs saves <job>
+  anyrig jobs fetch <job> --into ./saved
+
+anyrig jobs wait ends with the job's own exit code, or with 58 when the job is lost.";
 
 const TEMPLATE: &str = "\
 {about}
@@ -260,6 +295,7 @@ pub(crate) fn command() -> Command {
                 "run" => format!("\n\n{JOB}"),
                 "cli" => format!("\n\n{RAW}"),
                 "server" => format!("\n\n{OWN}"),
+                "jobs" => format!("\n\n{JOBS}"),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {

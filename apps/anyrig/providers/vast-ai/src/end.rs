@@ -49,13 +49,15 @@ impl VastAi {
         Ok(is_absent && age >= HIDDEN)
     }
 
-    /// Whether the rental runs, and is not one that is paused as soon as somebody bids more.
+    /// Whether the rental runs, and is paid for as it was asked for. One with a bid that nobody asked for is paused as
+    /// soon as somebody bids more, and nobody would watch for that.
     pub(crate) async fn can_end_itself(&self, id: u64) -> Result<bool, Refused> {
         let Some(rental) = self.caller.rental(id).await? else {
             return Ok(false);
         };
-        let holds = rental.is_bid == Some(false) || self.spot_starts;
-        Ok(rental.runs() && rental.wanted.as_deref() == Some("running") && holds)
+        let asked = rental.label.as_ref().is_some_and(|label| label.is_bid);
+        let is_as_asked = rental.is_bid == Some(asked);
+        Ok(rental.runs() && rental.wanted.as_deref() == Some("running") && is_as_asked)
     }
 
     /// Refuses when its owner takes the machine back before this end, or when the credit does not reach. In both

@@ -29,6 +29,7 @@ impl Cloud {
             planned_end: old.planned_end,
             is_linked: false,
             is_stopped: false,
+            is_spot: false,
         });
         id
     }
@@ -55,6 +56,7 @@ impl Cloud {
             planned_end: None,
             is_linked: false,
             is_stopped: false,
+            is_spot: false,
         });
         id
     }

@@ -14,6 +14,7 @@ use std::{
 use anyrig_access::{Ends, Ran, Wanted};
 use anyrig_actions::{Engine, container, find, given};
 use anyrig_base::{home::Home, stop::Asked};
+use anyrig_jobs::Jobs;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -32,7 +33,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    commands::PROVIDERS,
+    commands::{
+        PROVIDERS,
+        jobs::{JobStarted, leave::Leave},
+    },
     output::{Answer, Output},
     signals,
 };
@@ -58,6 +62,12 @@ pub(crate) struct Exec {
     /// of the server's own account anyrig gets a login that ends by itself, and leaves none on the server
     #[arg(long = "in", value_name = "IMAGE", value_parser = given::word)]
     image: Option<String>,
+    /// Leave it running there as a job, and come back at once. It goes on when this computer is off. See it again:
+    /// anyrig jobs
+    #[arg(long, conflicts_with_all = ["sample", "limit", "image"])]
+    background: bool,
+    #[command(flatten)]
+    leave: Leave,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -95,6 +105,16 @@ pub(crate) struct Executed {
 
 /// Gives the code that the command ended with.
 pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
+    if exec.background {
+        return leave(exec, output).map(|()| 0);
+    }
+    if exec.leave.is_given() {
+        return Err(Refusal::new(
+            Cause::Usage,
+            "These options are for a job that goes on by itself",
+            "Add --background, or leave them out",
+        ));
+    }
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
     let record = find::to_work_on(&engine, &exec.server)?.on_record(&engine)?;
     let host = engine.host(&record);
@@ -150,7 +170,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
                 None => host.run(&wanted, ends, &asked).await,
             }
         };
-        let ran = alongside(&engine, &record.id, work).await?;
+        let ran = match alongside(&engine, &record.id, work).await {
+            Err(why) => return Err(engine.or_taken_back(&record, why).await),
+            Ok(ran) => ran,
+        };
         let took = ran.ended_at.duration_since(ran.record.created_at);
         let used = after(&engine, &record.id, &ran.record.id, took).await;
         Ok::<_, Refusal>((ran, used))
@@ -256,6 +279,28 @@ fn tell(engine: &Engine, used: &RunUse, output: Output) {
             advice.text, used.run
         ));
     }
+}
+
+/// Leaves the command on the server. What is piped into this program does not reach it, because nobody would be
+/// there to send it.
+fn leave(exec: &Exec, output: Output) -> Result<(), Refusal> {
+    let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
+    let record = find::to_work_on(&engine, &exec.server)?.on_record(&engine)?;
+    engine.find_again(&record);
+    let jobs = Jobs::of(&engine);
+    let begin = exec.leave.begin(&jobs, &exec.command, exec.cwd.as_ref())?;
+    let ends = record.server().map(|server| server.reserved_end);
+    let job = anyrig_actions::run(async {
+        jobs.check_buckets(&begin, ends).await?;
+        jobs.begin(&record, &begin).await
+    });
+    // Also when nobody can tell whether it began.
+    jobs.watch();
+    let job = job?;
+    output.answer(&JobStarted {
+        server: None,
+        job: jobs.show(&job.id)?,
+    })
 }
 
 /// What is piped into this program is for the command. A person's own typing is not, because Ctrl+C belongs

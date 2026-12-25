@@ -186,6 +186,17 @@ impl Home {
         self.root.join("service")
     }
 
+    /// The lock that the one background service of this home holds for as long as it lives.
+    pub fn service_lock(&self) -> PathBuf {
+        self.lock("service")
+    }
+
+    /// Whether the background service of this home runs. The system frees its lock when it dies, so this is never
+    /// true for one that was killed.
+    pub fn service_runs(&self) -> bool {
+        matches!(Lock::is_held(&self.service_lock()), Ok(true))
+    }
+
     /// Where the background service listens for the other programs of this home.
     pub fn service_socket(&self) -> PathBuf {
         self.service().join("socket")

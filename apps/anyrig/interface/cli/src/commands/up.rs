@@ -57,13 +57,8 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         signals::watch(output, move || interrupted(&told, output))?;
         let started = renting.start(&agreed, &stop, output).await?;
         let (account, engine) = (&renting.account, &renting.engine);
-        output.answer(&Rental::done(
-            started,
-            size,
-            account,
-            agreed.settled,
-            engine,
-        )?)
+        let rental = Rental::done(started.started, size, account, agreed.settled, engine)?;
+        output.answer(&rental.fell_back(started.fell_back))
     })
 }
 

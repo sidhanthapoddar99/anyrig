@@ -2,7 +2,10 @@
 
 use std::{ffi::OsStr, path::Path};
 
-use super::super::place::{NoFolder, both_places, whole};
+use super::super::{
+    names::OF_ONE_SERVER,
+    place::{NoFolder, both_places, whole},
+};
 use crate::script::word;
 
 /// What stands on the server, by its own account.
@@ -94,8 +97,9 @@ pub(super) fn offered(said: &[u8]) -> Result<Offered, NoFolder> {
 }
 
 /// Sends it as a stream, and behind that the code of `tar`, because some of them end the same way when a
-/// file could not be read.
-pub(super) fn send(offered: &Offered, secret: &str) -> String {
+/// file could not be read. A save leaves out what belongs to that one server: the output of the job in there
+/// grows while `tar` reads it, and `tar` calls that an error.
+pub(super) fn send(offered: &Offered, secret: &str, is_save: bool) -> String {
     let name = String::from_utf8_lossy(name_of(&offered.path).as_encoded_bytes()).into_owned();
     let what = if offered.is_folder { "." } else { &name };
     let path = if offered.is_folder {
@@ -107,6 +111,12 @@ pub(super) fn send(offered: &Offered, secret: &str) -> String {
             .to_string_lossy()
             .into_owned()
     };
+    let without = OF_ONE_SERVER.map(|name| format!("--exclude={name}"));
+    let without = if is_save {
+        without.join(" ")
+    } else {
+        String::new()
+    };
     format!(
         r#"cd -- {path} || exit 1
 w={what}
@@ -114,12 +124,14 @@ w={what}
 # A file that was named is sent itself, also when its name is a link to it.
 h=; if [ -L "$w" ] && [ -f "$w" ]; then h=h; fi
 COPYFILE_DISABLE=1; export COPYFILE_DISABLE
+without='{without}'
 case $(tar --version 2>&1) in
   *GNU*) form=--format=gnu;;
   *bsdtar*|*libarchive*) form=--format=gnutar;;
-  *) form=;;
+  # What it cannot leave out is left out on this side.
+  *) form=; [ -z "$without" ] || tar --help 2>&1 | head -c 99999 | grep -q -e --exclude || without=;;
 esac
-tar $form -c${{h}}f - "$w"
+tar $form $without -c${{h}}f - "$w"
 c=$?
 printf '%s %s\n' {secret} $c
 exit $c"#,

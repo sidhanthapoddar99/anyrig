@@ -65,6 +65,12 @@ pub(crate) fn holders_of<'a>(records: &'a Records, wanted: &Record) -> Vec<&'a R
     })
 }
 
+/// How the open server with this key is paid for, when there is one.
+pub(crate) fn capacity(records: &Records, requester: &NodeId, key: &str) -> Option<Capacity> {
+    let first = holders(records, requester, key);
+    first.first()?.server().map(|server| server.capacity)
+}
+
 /// Refuses when the first request with this key asked for something else.
 ///
 /// What counts is what the work gets and what is paid for: the account, the type, the region, the capacity,
@@ -210,7 +216,9 @@ impl Lifecycle<'_> {
             (ServerState::Proved, Some(provider_id)) => {
                 let (parts, end) = (server.parts.clone(), server.proved_end);
                 if self.is_gone(id, &provider_id, &parts).await? {
+                    let how = self.how_it_ended(server, &provider_id).await;
                     let gone_at = self.latest_end(&mut record)?;
+                    server_mut(&mut record)?.taking.ended_how = Some(how);
                     self.close(&mut record, gone_at, None).await?;
                     return Ok(None);
                 }

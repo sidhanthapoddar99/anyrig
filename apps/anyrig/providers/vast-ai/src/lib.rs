@@ -65,8 +65,6 @@ pub struct Settings {
 pub struct VastAi {
     caller: Caller,
     floor: Floor,
-    /// Off, because a rental that was outbid is only paused: its timer stands still and its disk bills on.
-    spot_starts: bool,
 }
 
 /// It reads no login and asks nobody.
@@ -87,17 +85,6 @@ impl VastAi {
             floor: Floor {
                 only_data_centers: settings.only_data_centers,
             },
-            spot_starts: false,
-        }
-    }
-
-    /// Lets a test go the way of a start with a bid. No other build has it.
-    #[cfg(any(test, feature = "only-here"))]
-    #[must_use]
-    pub fn with_spot_starts(self) -> Self {
-        Self {
-            spot_starts: true,
-            ..self
         }
     }
 }
@@ -219,6 +206,11 @@ impl Provider for VastAi {
     }
 
     fn is_strangers_machine(&self) -> bool {
+        true
+    }
+
+    /// One that was outbid is paused, and its disk bills on. Vast.ai gives no warning before that.
+    fn stands_still_when_taken(&self) -> bool {
         true
     }
 

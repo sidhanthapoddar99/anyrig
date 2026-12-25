@@ -122,6 +122,7 @@ impl Rig {
                 group: None,
                 job: None,
                 from: None,
+                taking: anyrig_types::server::Taking::default(),
             }),
         );
         self.write(
@@ -162,6 +163,7 @@ impl Rig {
                 group: None,
                 job: None,
                 from: None,
+                taking: anyrig_types::server::Taking::default(),
             }),
         );
         self.write(

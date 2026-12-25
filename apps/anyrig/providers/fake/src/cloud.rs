@@ -2,8 +2,8 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
-use anyrig_types::id::RecordId;
+use anyrig_provider_contract::{Failure, FailureKind, Machine, Order, WhyGone};
+use anyrig_types::{id::RecordId, server::Capacity};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +56,8 @@ pub(crate) struct Server {
     /// It stands still, and its disk bills on.
     #[serde(default)]
     is_stopped: bool,
+    #[serde(default)]
+    is_spot: bool,
 }
 
 impl Server {
@@ -156,6 +158,17 @@ pub(crate) struct Cloud {
     /// What is left of what it pays with, and what it was asked about that.
     #[serde(default)]
     pub(crate) purse: Purse,
+    #[serde(default)]
+    pub(crate) spot: Spot,
+}
+
+/// What it does with servers that it may take back.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Spot {
+    pub(crate) is_rented: bool,
+    pub(crate) has_none_left: bool,
+    /// The servers that it took back.
+    pub(crate) taken: Vec<String>,
 }
 
 impl Cloud {
@@ -193,6 +206,7 @@ impl Cloud {
             links_at: None,
             holds_none: false,
             purse: Purse::default(),
+            spot: Spot::default(),
         }
     }
 
@@ -284,6 +298,7 @@ impl Cloud {
             planned_end: Some(order.end),
             is_linked: self.is_linked,
             is_stopped: false,
+            is_spot: order.capacity == Capacity::Spot,
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -414,6 +429,29 @@ impl Cloud {
             door.shut();
         }
         self.settle();
+    }
+
+    /// The provider takes the server back. Its disk goes with it, unless disks stay. A market only pauses a rental, and
+    /// its disk bills on.
+    pub(crate) fn take_back(&mut self, id: &str) {
+        if self.market.is_some() {
+            self.pause(id, true);
+        } else {
+            self.end_in_console(id);
+        }
+        self.spot.taken.push(id.to_owned());
+    }
+
+    pub(crate) fn why_gone(&self, id: &str) -> WhyGone {
+        if self.spot.taken.iter().any(|one| one == id) {
+            return WhyGone::TakenBack;
+        }
+        let its = self.servers.iter().find(|server| server.id == id);
+        if its.is_some_and(|server| server.gone_at.is_some()) {
+            WhyGone::Ended
+        } else {
+            WhyGone::CannotTell(None)
+        }
     }
 
     pub(crate) fn mark_proved(&mut self, id: &str) {

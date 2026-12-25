@@ -4,7 +4,12 @@ use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{id::RecordId, money::Usd, units::OwnPrice};
+use crate::{
+    id::RecordId,
+    money::Usd,
+    units::{self, OwnPrice},
+    words,
+};
 
 /// How long a server may take for a step, such as shutting down after its end. Every step gives up sooner,
 /// so a server that takes longer has nobody at work on it.
@@ -132,4 +137,89 @@ pub struct Server {
     /// The record of the image or snapshot that it started from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<RecordId>,
+    #[serde(default, skip_serializing_if = "Taking::is_empty")]
+    pub taking: Taking,
+}
+
+/// What belongs to a server that its provider may take back. Nothing of it is ever said of another one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Taking {
+    /// What an hour cost at the start, where that is less than the most in `price_per_hour`. The cost so far
+    /// goes by this one, and what is set aside goes by the most, because the price can rise meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now_per_hour: Option<Usd>,
+    /// Whether something on it watches for the provider's notice. Nothing when that was never tried. It is false from
+    /// the first moment on where the provider gives none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gives_notice: Option<bool>,
+    /// Whether it only stands still once it is taken back, so that its disk bills on until anyrig ends it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stands_still: bool,
+    /// When the provider said that it takes it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
+    pub notice: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_how: Option<EndedHow>,
+}
+
+impl Taking {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// What a person knows of the warning before a spot server is taken back.
+    pub const fn warning(&self) -> &'static str {
+        match self.gives_notice {
+            Some(true) => "its provider announces it shortly before it takes this one back",
+            Some(false) => "none, its provider may take this one back without a word",
+            None => "not known, because nothing on it watches for one yet",
+        }
+    }
+}
+
+/// How a server came to its end. It never proves that the server is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum EndedHow {
+    /// Its own end came.
+    ByItself,
+    /// anyrig ended it, for a person or a program.
+    ByYou,
+    /// Its provider took it back.
+    TakenBack,
+    /// It was gone before its planned end, and nobody here had ended it.
+    WentEarly,
+    /// Its provider does not say it.
+    NotKnown,
+}
+
+impl EndedHow {
+    /// For a list or a page, behind a word such as "Ended".
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::ByItself => "by itself",
+            Self::ByYou => "by you",
+            Self::TakenBack => "taken back by its provider",
+            Self::WentEarly => "before its end, by nobody here",
+            Self::NotKnown => "not known",
+        }
+    }
+}
+
+impl Server {
+    /// What an hour of it costs, in words. A price that can rise is said with the most that it can rise to, because
+    /// that is what counts against the caps.
+    pub fn price(&self) -> String {
+        let most = units::price(self.price_per_hour, self.own_price.as_deref());
+        self.taking.now_per_hour.map_or_else(
+            || most.clone(),
+            |now| format!("{} now, and never more than {most}", words::price(now)),
+        )
+    }
+
+    /// What an hour of it counts as in the cost so far.
+    pub fn hour_so_far(&self) -> Usd {
+        self.taking.now_per_hour.unwrap_or(self.price_per_hour)
+    }
 }

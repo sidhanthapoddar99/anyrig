@@ -17,6 +17,25 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - Files of a bucket that go to a stranger's machine ask the same question as a push, once for each bucket (`before_copy_of_bucket`), or a bucket would be a way around it.
 - anyrig puts no `.env` file into a bucket and takes none out, by the rule in `access/src/copy/names.rs`, and a recipe is sent by the same rule. A login for a registry lies only in the memory of the server, in `/run/`, which no copy of a disk holds.
 
+## Work that goes on alone (`jobs/`)
+
+- Two things run a command to its end. `anyrig run` (`actions/src/oneshot/`) starts a server, waits for the command and ends the server, so it needs this computer from the first moment to the last. A background job (`jobs start`, `exec --background`) goes on while this computer is off. Both start through `actions/src/start/`, copy through `access/src/copy/` and end through `lifecycle/`. The words of both name the other one, because a person who takes the wrong one loses work or pays for a server that waits.
+- `jobs start` holds the lock of `anyrig run` until the job is written down. So recovery ends a server whose program died before that.
+- A job closes last: after the end of a server that is to end with it, and after its saves are deleted, because nobody looks at a closed job again. Saves are deleted only once their server can send no more of them.
+- No login goes to a server for its saves. It gets signed addresses, each for one object, as files for `curl -K`, because every program there can read the words of a command. An address stands in no record, log or message. Only the bucket's own list says that there is no save, because a refused address can mean either. `.ssh` and `.anyrig` are in no save, because they belong to one server.
+- What a job may still save counts against the caps before its server gets the first address, and until the job is closed. Everything of a job in a bucket lies below `SAVES` and its own ID, and `storage/src/saves.rs` alone lists, addresses and deletes it.
+- The code of a job whose server is gone comes from the object `ended` in its bucket. Without that nobody knows it, and the job is lost or has an unknown code, never the code 0.
+- After three starts in a row on which the job did not begin, no other one is tried, and the job says so. A start for which nobody has an answer is not one of them, because its server may still come. The next one then waits until that server's asked end is over, so there are never two.
+- A job on a server that lives by its contact, such as a session at Colab, is refused, because it would end with the terminal. On an own server a job runs, but it has no end and no next server.
+- The words of a job's command go to its server through standard input, because every program there and here can read the words of `ssh`.
+- `watch/src/jobs.rs` looks at the jobs after the servers, so an end that is due always goes before the next start.
+
+## Spot servers
+
+- `lifecycle/src/taken.rs` is the one place that decides how a server went. Only a provider's own word makes it "taken back". One that is gone before its end for no known reason "went early", and gets no next server.
+- A Spot server that is gone counts against the caps with its price on demand until its real cost is known. Nothing here learns that yet, so today it stays that way.
+- `--capacity any` is one request with both kinds, each held to its own quota. After two servers in a row that were taken back, a job that said `any` asks on demand.
+
 ## How busy a server is (`usage/`)
 
 - A run whose end nobody saw is not summed up, because its cost would be invented.

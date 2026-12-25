@@ -304,6 +304,16 @@
           "description": "Something is still kept at a provider and bills there.",
           "type": "string",
           "const": "things-kept"
+        },
+        {
+          "description": "The provider took the server back, and the work on it went with it.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
+          "description": "Nobody saw how the background job ended.",
+          "type": "string",
+          "const": "job-lost"
         }
       ]
     },
@@ -535,6 +545,11 @@
           "description": "It was gone before its planned end, and nobody here had ended it. Its record is closed now.",
           "type": "string",
           "const": "went-early"
+        },
+        {
+          "description": "Its provider had taken it back, and its record is closed now.",
+          "type": "string",
+          "const": "taken-back"
         },
         {
           "description": "Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is\nleft alone until that end, because files lie on it.",
