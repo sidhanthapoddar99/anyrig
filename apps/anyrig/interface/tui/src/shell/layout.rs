@@ -8,6 +8,8 @@ const MENU: u16 = 24;
 /// The menu with keys and badges alone, and the width below which it is used.
 const SLIM: u16 = 9;
 const NARROW: u16 = 100;
+/// The lines that a page keeps above a foot that has to be seen.
+const LEAST_PAGE: u16 = 6;
 
 /// What this page wants besides its own lines.
 #[derive(Clone, Copy, Debug, Default)]
@@ -15,6 +17,8 @@ pub(crate) struct Shape {
     pub(crate) tabs: bool,
     pub(crate) side: bool,
     pub(crate) foot: u16,
+    /// Whether the foot has to be seen as a whole. The page above it scrolls then.
+    pub(crate) keeps_foot: bool,
     /// Whether the menu has the keys. A slim one opens over the page then.
     pub(crate) in_menu: bool,
 }
@@ -60,7 +64,12 @@ impl Layout {
         let tabs = shape.tabs.then(|| Rect::new(x, 2, wide, 1));
         let top = if shape.tabs { 3 } else { 2 };
         let all = height - 2 - top;
-        let foot = shape.foot.min(all / 2);
+        let most = if shape.keeps_foot {
+            all.saturating_sub(LEAST_PAGE)
+        } else {
+            all / 2
+        };
+        let foot = shape.foot.min(most);
         let side = shape.side.then(|| {
             let its = wide * 2 / 5;
             Rect::new(x + wide - its, top, its, all - foot)
@@ -96,6 +105,7 @@ mod tests {
                     tabs,
                     side,
                     foot,
+                    keeps_foot: tabs,
                     in_menu: false,
                 };
                 let it = Layout::of((width, height), shape);

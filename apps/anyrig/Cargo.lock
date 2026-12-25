@@ -63,13 +63,12 @@ name = "anyrig"
 version = "0.0.0"
 dependencies = [
  "anyrig-access",
+ "anyrig-actions",
  "anyrig-base",
- "anyrig-caps",
  "anyrig-config",
  "anyrig-fake",
  "anyrig-inventory",
  "anyrig-lifecycle",
- "anyrig-provider-contract",
  "anyrig-providers",
  "anyrig-service",
  "anyrig-store",
@@ -103,6 +102,27 @@ dependencies = [
  "schemars",
  "serde",
  "tar",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-actions"
+version = "0.0.0"
+dependencies = [
+ "anyrig-access",
+ "anyrig-base",
+ "anyrig-caps",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-inventory",
+ "anyrig-lifecycle",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "schemars",
+ "serde",
  "tempfile",
  "tokio",
 ]
@@ -233,11 +253,16 @@ dependencies = [
 name = "anyrig-service"
 version = "0.0.0"
 dependencies = [
+ "anyrig-actions",
  "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
  "anyrig-inventory",
  "anyrig-pages",
+ "anyrig-store",
  "anyrig-types",
  "axum",
+ "futures-core",
  "jiff",
  "rust-embed",
  "schemars",
@@ -264,7 +289,10 @@ dependencies = [
 name = "anyrig-tui"
 version = "0.0.0"
 dependencies = [
+ "anyrig-actions",
+ "anyrig-base",
  "anyrig-config",
+ "anyrig-fake",
  "anyrig-inventory",
  "anyrig-pages",
  "anyrig-types",
@@ -274,6 +302,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "signal-hook",
+ "tempfile",
  "unicode-width",
 ]
 

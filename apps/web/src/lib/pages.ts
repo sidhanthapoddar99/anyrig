@@ -18,13 +18,14 @@ export function findPage(menu: Section[], section?: string, page?: string): Plac
 }
 
 /**
- * The place in the menu that an address belongs to. A server and a run have addresses of their own, and a
- * server that is gone belongs to the past ones.
+ * The place in the menu that an address belongs to. A server, a run and a piece of work have addresses of
+ * their own, and a server that is gone belongs to the past ones.
  */
 export function placeOf(menu: Section[], address: string, isGone: (server: string) => boolean): Place | null {
   const [section, page] = address.split("/").filter(Boolean);
   if (section === "server") return findPage(menu, "servers", page && isGone(page) ? "past" : "running");
   if (section === "run") return findPage(menu, "runs");
+  if (section === "job") return findPage(menu, "servers", "running");
   return findPage(menu, section, page);
 }
 

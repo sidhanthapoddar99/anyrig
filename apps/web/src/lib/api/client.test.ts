@@ -94,3 +94,13 @@ test("says so when the browser refuses to keep the sign-in", async () => {
   });
   await expect(signIn("key")).rejects.toMatchObject({ cause: "not-kept", message: expect.stringContaining("used up") });
 });
+
+test("a change says which version the page came with, and a refusal names its field", async () => {
+  const fetch = answer('{"schema":1,"ok":false,"field":"time","error":{"cause":"usage","message":"No","fix":"2h"}}', 400);
+  vi.stubGlobal("document", { querySelector: () => ({ getAttribute: () => "0.1.0" }) });
+  await expect(ask({ ...question, body: {} })).rejects.toMatchObject({ field: "time" });
+  await expect(ask(question)).rejects.toMatchObject({ field: "time" });
+  const [change, look] = fetch.mock.calls.map(([, { method, headers }]) => ({ method, headers }));
+  expect(change).toMatchObject({ method: "POST", headers: { "anyrig-page": "0.1.0" } });
+  expect(look?.method).toBe("GET");
+});

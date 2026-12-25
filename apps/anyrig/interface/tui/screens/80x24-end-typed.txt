@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Running  What runs, what does it cost, and when does it end?
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│       │ ╭ Running ─────────────────────────────────────── 5 columns hidden ─╮
+│▌2  ●6 │ │ STATE            NAME          TIME LEFT       COST    PER HOUR   │
+│ 3     │ │ ▲ past its end   old-crawler        none     $13.69  $1.64224/h   │
+│ 4     │╭ End this server ───────────────────────────────────────────╮       │
+│       ││ loom-bench                                                 │       │
+│       ││ c7a.8xlarge at aws, 2h 24m left                            │       │
+│ 5     ││ rec_01m3250v000g2081040g208104                             │       │
+│ 6     ││                                                            │       │
+│       ││ What is on it is lost when it ends.                        │───────╯
+│       ││ Type its whole name: loom-bench.                           │
+│ 7     ││                                                            │
+│ 8   ↑ ││ › loom-bench▏                                              │
+│ 9     │╰────────────────────────────────────────────────────────────╯
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter end now   Esc leave it

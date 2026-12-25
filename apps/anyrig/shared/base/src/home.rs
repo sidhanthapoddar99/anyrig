@@ -3,6 +3,7 @@
 
 use std::{
     env, fs, io,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -24,6 +25,10 @@ const WEB_SIGN_IN: &str = "web-sign-in-";
 pub struct Home {
     root: PathBuf,
 }
+
+/// How the files of a home stand. See [`Home::mark`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark([Option<(u64, u64, i64, i64)>; 5]);
 
 impl Home {
     /// The home of this user, made when it is missing.
@@ -160,6 +165,26 @@ impl Home {
     /// What anyrig remembers about its own updates.
     pub fn update_state(&self) -> PathBuf {
         self.root.join("update.json")
+    }
+
+    /// A mark that is another one once any anyrig has changed what this home holds: a record, a proof, the
+    /// config or what is known of updates. It opens no file, so a screen can ask for it many times a second.
+    pub fn mark(&self) -> Mark {
+        let database = self.database();
+        let mut log = database.clone().into_os_string();
+        log.push("-wal");
+        let files = [
+            database,
+            log.into(),
+            self.config(),
+            self.servers(),
+            self.update_state(),
+        ];
+        Mark(files.map(|path| {
+            let of = fs::metadata(path).ok()?;
+            // Whoever only reads the database makes an empty log and deletes it again.
+            (of.len() > 0).then(|| (of.ino(), of.len(), of.mtime(), of.mtime_nsec()))
+        }))
     }
 
     /// Deletes everything anyrig keeps here, and gives back what it left. It deletes only files it knows by

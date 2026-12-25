@@ -8,12 +8,23 @@ import { OpenServers } from "@/components/list/servers";
 import { Page, Part } from "@/components/page";
 import { Unread } from "@/components/unread";
 import { buttonLook } from "@/components/ui/button";
-import { useSnapshot } from "@/lib/hooks/use-snapshot";
+import type { Job } from "@/lib/api";
+import { useJobs, useSnapshot } from "@/lib/hooks/use-snapshot";
 import type { PageProps } from "@/lib/page-props";
 import { FirstSteps } from "./components/first-steps";
 import { Numbers } from "./components/numbers";
 
 const FEW = 5;
+
+/** Work that failed, and whether something of it may still cost money. */
+const Failed = ({ job }: { job: Job }) => (
+  <Callout tone="bad" title={job.title}>
+    <p>{job.failure?.left.says}</p>
+    <PageLink to={`/job/${job.key}`} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
+      See what happened
+    </PageLink>
+  </Callout>
+);
 
 const More = ({ to }: { to: string }) => (
   <PageLink to={to} className={buttonLook({ look: "bare" })}>
@@ -24,15 +35,20 @@ const More = ({ to }: { to: string }) => (
 /** What runs, what it costs and what needs a person. A new computer sees the first steps instead. */
 export function Overview({ page }: PageProps) {
   const { servers, open_servers, runs, spending, problems, computer } = useSnapshot();
+  const failed = useJobs().filter((job) => job.state === "failed");
+  const needsNobody = problems.length === 0 && failed.length === 0;
   const open = servers.filter((server) => server.open);
   // A record that cannot be read proves that something has run here.
   const isNew = servers.length === 0 && open_servers === 0 && !spending.at_least;
   return (
     <Page title={page.title} question={page.question} width="overview">
-      {problems.length > 0 && (
+      {!needsNobody && (
         <Part title="Needs you">
           {problems.map((problem) => (
             <Problem key={problem.message} problem={problem} />
+          ))}
+          {failed.map((job) => (
+            <Failed key={job.key} job={job} />
           ))}
         </Part>
       )}
@@ -46,7 +62,7 @@ export function Overview({ page }: PageProps) {
       ) : (
         <>
           <Numbers />
-          {problems.length === 0 && (
+          {needsNobody && (
             <p className="flex items-center gap-2 text-fg-2">
               <CircleCheck className="size-4 text-good" aria-hidden />
               Nothing needs you.

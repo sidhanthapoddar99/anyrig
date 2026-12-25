@@ -22,7 +22,7 @@ test("each state of a server has its word, and what is not normal says what it m
 });
 
 test("a server past its end never looks as if it simply runs", () => {
-  const says = { label: "Past its end", tone: "bad", means: expect.stringContaining("1\u00a0h ago") };
+  const says = { label: "Past its end", tone: "bad", means: expect.stringContaining("1h\u00a000m ago") };
   expect(server("proved", before)).toMatchObject(says);
   expect(server("pending", null, before)).toMatchObject(says);
 });

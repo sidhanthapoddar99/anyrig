@@ -1,54 +1,61 @@
-//! What a command needs that changes something: the home's records, the config, the clock and the provider.
+//! What work on a server needs: the home's records, the config, the clock and the provider.
+
+use std::path::Path;
 
 use anyrig_access::{Host, LIMITS};
 use anyrig_base::{clock::Clock, home::Home, node::Node};
 use anyrig_config::{CLOCKS, Config};
-use anyrig_inventory::view::Span;
 use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE};
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
     id::NodeId,
-    money::Usd,
     record::Record,
-    words::{Times, left, span},
+    words::{Times, span},
 };
 use jiff::{Timestamp, tz::TimeZone};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-pub(crate) struct Engine {
-    pub(crate) home: Home,
-    pub(crate) store: Store,
-    pub(crate) node: NodeId,
-    pub(crate) config: Config,
+/// Opens a provider by its name, for the home at this path.
+pub type Open = fn(&str, &Path) -> Result<Box<dyn Provider>, Refusal>;
+
+/// The providers of this program and the clock that goes with them. The program hands them in, because the
+/// engine names none.
+#[derive(Clone, Copy, Debug)]
+pub struct Providers {
+    /// The names that an account in config.toml may use.
+    pub names: &'static [&'static str],
+    /// Whether this version can use the one with this name.
+    pub is_built: fn(&str) -> bool,
+    /// Opens the one with this name, for the home in this folder.
+    pub open: Open,
+    pub clock: fn(&Path) -> Box<dyn Clock>,
+}
+
+pub struct Engine {
+    pub home: Home,
+    pub store: Store,
+    pub node: NodeId,
+    pub config: Config,
+    providers: Providers,
     zone: TimeZone,
     clock: Box<dyn Clock>,
 }
 
-/// What is left of one cap that covers a server, once the server's money is set aside.
-#[derive(Clone, Debug, Serialize, JsonSchema)]
-pub(crate) struct CapLeft {
-    /// The account's name in the config, or nothing for all accounts together.
-    pub(crate) account: Option<String>,
-    pub(crate) span: Span,
-    pub(crate) cap: Usd,
-    pub(crate) left: Usd,
-}
-
 /// A server that an earlier anyrig had left halfway, and what was done about it before the start.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
-pub(crate) struct Settled {
-    pub(crate) id: String,
-    pub(crate) outcome: Settling,
+pub struct Settled {
+    pub id: String,
+    pub outcome: Settling,
     /// Why it could not be settled.
-    pub(crate) problem: Option<Refusal>,
+    pub problem: Option<Refusal>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum Settling {
+pub enum Settling {
     /// Its start or its end had stopped halfway. It was ended and is gone.
     Ended,
     /// It had ended by itself, and its record is closed now.
@@ -61,46 +68,52 @@ pub(crate) enum Settling {
 
 impl Engine {
     /// Opens the records with this config. The provider has to be open by now, because it may bring the clock.
-    pub(crate) fn open(home: Home, config: Config) -> Result<Self, Refusal> {
+    pub fn open(providers: Providers, home: Home, config: Config) -> Result<Self, Refusal> {
         let store = Store::open(&home)?;
-        Self::with(home, config, store)
+        Self::with(providers, home, config, store)
     }
 
     /// For work on a server that runs already. An error in config.toml must not keep a person away from it.
-    pub(crate) fn to_look() -> Result<Self, Refusal> {
-        let home = Home::open()?;
-        let config = Config::read(&home.config(), anyrig_providers::NAMES).unwrap_or_default();
-        Self::open(home, config)
+    pub fn to_look(providers: Providers, home: Home) -> Result<Self, Refusal> {
+        let config = Config::read(&home.config(), providers.names).unwrap_or_default();
+        Self::open(providers, home, config)
     }
 
-    pub(crate) fn with(home: Home, config: Config, store: Store) -> Result<Self, Refusal> {
+    /// With this store, which is an empty one when the database cannot be read.
+    pub fn with(
+        providers: Providers,
+        home: Home,
+        config: Config,
+        store: Store,
+    ) -> Result<Self, Refusal> {
         Ok(Self {
             node: Node::load(&home)?.id,
-            clock: anyrig_providers::clock(home.root()),
+            clock: (providers.clock)(home.root()),
             zone: TimeZone::system(),
+            providers,
             home,
             store,
             config,
         })
     }
 
-    pub(crate) fn now(&self) -> Timestamp {
+    pub fn now(&self) -> Timestamp {
         self.clock.now()
     }
 
     /// How this person reads a time.
-    pub(crate) fn times(&self) -> Times {
+    pub fn times(&self) -> Times {
         Times {
             zone: self.zone.clone(),
             twelve_hours: self.config.tui.clock == CLOCKS[1],
         }
     }
 
-    pub(crate) fn provider(&self, name: &str) -> Result<Box<dyn Provider>, Refusal> {
-        anyrig_providers::open(name, self.home.root())
+    pub fn provider(&self, name: &str) -> Result<Box<dyn Provider>, Refusal> {
+        (self.providers.open)(name, self.home.root())
     }
 
-    pub(crate) fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
+    pub fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
         Lifecycle {
             home: &self.home,
             store: &self.store,
@@ -116,7 +129,7 @@ impl Engine {
     }
 
     /// The server with this record, to work on.
-    pub(crate) fn host<'a>(&'a self, record: &'a Record) -> Host<'a> {
+    pub fn host<'a>(&'a self, record: &'a Record) -> Host<'a> {
         Host {
             home: &self.home,
             store: &self.store,
@@ -128,21 +141,24 @@ impl Engine {
     }
 
     /// Such as "demo ends by itself Fri 25 Dec 2026, 16:30, in 2h 00m".
-    pub(crate) fn runs_until(&self, name: &str, end: Timestamp) -> String {
-        let left = span(end.duration_since(self.now()));
-        format!(
-            "{name} ends by itself {}, in {left}",
-            self.times().whole(end)
-        )
+    pub fn runs_until(&self, name: &str, end: Timestamp) -> String {
+        format!("{name} ends by itself {}", self.view().when(end))
+    }
+
+    pub(crate) fn view(&self) -> View {
+        View {
+            times: self.times(),
+            now: self.now(),
+        }
     }
 
     /// Cleans up what a program that stopped halfway has left, at every provider this version can use. It
     /// gives back what a person should know of. Each looks only at its own servers, and at every record and
     /// proof that nobody can read, so those come once from each.
-    pub(crate) async fn settle(&self) -> Result<Vec<Settled>, Refusal> {
+    pub async fn settle(&self) -> Result<Vec<Settled>, Refusal> {
         let mut settled: Vec<Settled> = Vec::new();
-        for name in anyrig_providers::NAMES {
-            if !anyrig_providers::is_built(name) {
+        for name in self.providers.names {
+            if !(self.providers.is_built)(name) {
                 continue;
             }
             let provider = self.provider(name)?;
@@ -168,7 +184,7 @@ impl Engine {
 }
 
 /// Runs the work to its end. Signals are heard on another thread meanwhile.
-pub(crate) fn run<T>(work: impl Future<Output = Result<T, Refusal>>) -> Result<T, Refusal> {
+pub fn run<T, E: From<Refusal>>(work: impl Future<Output = Result<T, E>>) -> Result<T, E> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
@@ -179,9 +195,29 @@ pub(crate) fn run<T>(work: impl Future<Output = Result<T, Refusal>>) -> Result<T
     result
 }
 
+/// What only the words for a person need, next to an answer.
+#[derive(Clone, Debug)]
+pub(crate) struct View {
+    times: Times,
+    now: Timestamp,
+}
+
+impl View {
+    /// Such as "Fri 25 Dec 2026, 16:30, in 2h 00m".
+    pub(crate) fn when(&self, end: Timestamp) -> String {
+        let left = span(end.duration_since(self.now));
+        format!("{}, in {left}", self.times.whole(end))
+    }
+
+    /// Such as "2h 00m".
+    pub(crate) fn left(&self, end: Timestamp) -> String {
+        span(end.duration_since(self.now))
+    }
+}
+
 impl Settled {
     /// One line for a person.
-    pub(crate) fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let id = &self.id;
         match (&self.problem, self.outcome) {
             (Some(why), Settling::KeyLeft) => {
@@ -197,39 +233,5 @@ impl Settled {
                 format!("server {id} was left halfway by an earlier anyrig, and is ended now")
             }
         }
-    }
-}
-
-impl From<anyrig_caps::Room> for CapLeft {
-    fn from(room: anyrig_caps::Room) -> Self {
-        Self {
-            account: room.account,
-            span: room.span.into(),
-            cap: room.cap,
-            left: room.left,
-        }
-    }
-}
-
-/// What is left of each cap, as facts under one name.
-pub(crate) fn caps(caps: &[CapLeft]) -> impl Iterator<Item = (&'static str, String)> {
-    let name = |at| if at == 0 { "Left after it" } else { "" };
-    caps.iter()
-        .enumerate()
-        .map(move |(at, cap)| (name(at), cap.text()))
-}
-
-impl CapLeft {
-    /// Such as "$19.28 of $20.00 for the last 24 hours, over all accounts together".
-    fn text(&self) -> String {
-        let span = match self.span {
-            Span::Day => "the last 24 hours",
-            Span::Month => "this month",
-        };
-        let whose = self.account.as_ref().map_or_else(
-            || "over all accounts together".to_owned(),
-            |name| format!("on account {name}"),
-        );
-        format!("{} of {} for {span}, {whose}", left(self.left), self.cap)
     }
 }

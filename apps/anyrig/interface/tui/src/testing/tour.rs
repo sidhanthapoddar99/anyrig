@@ -12,14 +12,15 @@ use crate::app::keys::{self, tests::all_now};
 fn state(stage: &Stage) -> String {
     let app = &stage.app;
     format!(
-        "{:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        "{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
         app.section,
         app.tab(),
         app.in_menu,
         app.searching,
         app.dialog,
         app.said,
-        app.level()
+        app.level(),
+        app.desk,
     )
 }
 

@@ -19,11 +19,13 @@ interface Props extends VariantProps<typeof look> {
   question?: ReactNode;
   /** A mark behind the title. */
   mark?: ReactNode;
+  /** The buttons for what the page is about, at the right. */
+  side?: ReactNode;
   children: ReactNode;
 }
 
 /** A page with its title. The browser's tab gets the same name. */
-export function Page({ title, question, mark, width, children }: Props) {
+export function Page({ title, question, mark, side, width, children }: Props) {
   useTitle(title);
   return (
     <div className={look({ width })}>
@@ -31,6 +33,7 @@ export function Page({ title, question, mark, width, children }: Props) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="min-w-0 text-title wrap-anywhere">{title}</h1>
           {mark}
+          {side && <div className="ml-auto">{side}</div>}
         </div>
         {question && <p className="mt-1 text-fg-2">{question}</p>}
       </header>

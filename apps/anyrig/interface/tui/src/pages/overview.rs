@@ -4,7 +4,7 @@ use anyrig_inventory::view::Span;
 use anyrig_types::words;
 use ratatui::text::{Line, Span as Words};
 
-use super::{Cx, View, runs, servers, spending};
+use super::{Cx, View, jobs, runs, servers, spending};
 use crate::{
     theme::Role,
     widgets::{Block, Boxed, Item, SET_ASIDE, Tile, USED},
@@ -89,23 +89,28 @@ fn used(title: &'static str, span: Span, cx: &Cx<'_>) -> Tile {
 }
 
 fn attention(cx: &Cx<'_>) -> Tile {
-    let count = cx.snapshot.problems.len();
-    let dim = cx.theme.style(Role::Dim);
-    let (first, second) = if count == 0 {
-        (
-            Line::styled("✓ nothing", cx.theme.style(Role::Good)),
-            Line::styled("no known problem", dim),
-        )
-    } else {
-        (
-            Line::styled(
-                format!("▲ {}", words::count(count, "problem")),
-                cx.theme.style(Role::Bad),
-            ),
-            Line::styled("press H to see more", dim),
-        )
+    let (problems, failed) = (cx.snapshot.problems.len(), jobs::failed(cx));
+    let count = words::count(problems, "problem");
+    let (first, role, second) = match (problems, failed) {
+        (0, 0) => ("✓ nothing".to_owned(), Role::Good, "no known problem"),
+        (_, 0) => (format!("▲ {count}"), Role::Bad, "press H to see more"),
+        // Such as a start that failed, whose server may still cost money.
+        (0, _) => (
+            format!("▲ {failed} failed"),
+            Role::Bad,
+            "press 2 to see more",
+        ),
+        _ => (
+            format!("▲ {count}, {failed} failed"),
+            Role::Bad,
+            "press H and 2 to see more",
+        ),
     };
-    Tile::words("Needs attention", first, second)
+    Tile::words(
+        "Needs attention",
+        Line::styled(first, cx.theme.style(role)),
+        Line::styled(second, cx.theme.style(Role::Dim)),
+    )
 }
 
 /// What a person does first on a new computer.

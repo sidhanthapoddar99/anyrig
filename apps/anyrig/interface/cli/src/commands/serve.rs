@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+use anyrig_actions::jobs::Jobs;
 use anyrig_base::home::Home;
 use anyrig_service::{App, HandedOver, SignIn};
 use anyrig_types::{
@@ -19,11 +20,11 @@ use anyrig_types::{
 };
 use schemars::JsonSchema;
 use serde::Serialize;
-use tokio::{signal::unix::SignalKind, sync::oneshot, time::sleep};
+use tokio::{sync::oneshot, time::sleep};
 
 use crate::{
     VERSION,
-    commands::update,
+    commands::{PROVIDERS, last::last_jobs, update},
     output::{Answer, Output},
     signals::Asked,
 };
@@ -67,11 +68,7 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
     let port = listener.local_addr().map_err(failed)?.port();
     let (sign_in, key) = SignIn::open(before)?;
     let sign_in = Arc::new(sign_in);
-    let app = App {
-        version: Version::of(VERSION),
-        inventory,
-        sign_in: sign_in.clone(),
-    };
+    let app = App::new(Version::of(VERSION), inventory, sign_in.clone(), PROVIDERS);
     let url = format!("http://127.0.0.1:{port}");
     let ready = Serving {
         // Behind a # because a browser never sends that part to any server.
@@ -80,7 +77,7 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
         port,
     };
     let runtime = tokio::runtime::Runtime::new().map_err(failed)?;
-    let ended = runtime.block_on(serve(&listener, app, &program, || output.answer(&ready)));
+    let ended = runtime.block_on(serve(&listener, app, &program, output, &ready));
     // Whatever still holds a connection open does not hold up the end.
     runtime.shutdown_background();
     match ended? {
@@ -152,41 +149,72 @@ async fn serve(
     listener: &TcpListener,
     app: App,
     program: &Path,
-    ready: impl FnOnce() -> Result<(), Refusal>,
+    output: Output,
+    ready: &Serving,
 ) -> Result<End, Refusal> {
     // Taken before the address is said, so whoever reads it can stop the service at once.
-    let mut asked =
-        Asked::by(&[SignalKind::interrupt(), SignalKind::terminate()]).map_err(failed)?;
+    let mut asked = Asked::to_stop().map_err(failed)?;
+    let jobs = app.jobs();
     let (stop, stopped) = oneshot::channel::<()>();
     let serving = anyrig_service::run(listener, app, async {
         let _ = stopped.await;
     });
     tokio::pin!(serving);
     let old = file(program);
-    ready()?;
+    output.answer(ready)?;
     let end = tokio::select! {
         broken = &mut serving => return broken.map(|()| End::Stopped).map_err(failed),
         () = asked.comes() => End::Stopped,
-        () = replaced(program, old) => End::Replaced,
+        () = replaced(program, old, &jobs, output) => End::Replaced,
+    };
+    let left = match end {
+        End::Stopped => tokio::select! {
+            broken = &mut serving => return broken.map(|()| End::Stopped).map_err(failed),
+            left = work_ends(&jobs, &mut asked, output) => left?,
+        },
+        End::Replaced => Ok(()),
     };
     let _ = stop.send(());
-    tokio::select! {
+    let end = tokio::select! {
         answered = &mut serving => answered.map(|()| end).map_err(failed),
         () = sleep(LAST_ANSWERS) => Ok(end),
         // Somebody who asks now wants it to end, and at once.
         () = asked.comes() => Ok(End::Stopped),
+    };
+    left.and(end)
+}
+
+/// Waits for what is still at work. The service answers the pages meanwhile, so they see it until it is done.
+/// The outer refusal is for somebody who does not want to wait.
+async fn work_ends(
+    jobs: &Jobs,
+    asked: &mut Asked,
+    output: Output,
+) -> Result<Result<(), Refusal>, Refusal> {
+    tokio::select! {
+        left = last_jobs(jobs, output) => Ok(left),
+        () = asked.comes() => jobs.cut_off().map_or(Ok(Ok(())), Err),
     }
 }
 
-/// Done once another file stands where the program was. A missing one was uninstalled, and the service
+/// Done once another file stands where the program was and nothing is at work any more. The new program would
+/// cut a start off, and nobody would hear what became of it. A missing file was uninstalled, and the service
 /// goes on until it is stopped.
-async fn replaced(program: &Path, old: Option<(u64, u64)>) {
+async fn replaced(program: &Path, old: Option<(u64, u64)>, jobs: &Jobs, output: Output) {
+    let mut has_said_it = false;
     loop {
         sleep(BETWEEN_LOOKS).await;
         let now = file(program);
-        if now.is_some() && now != old {
+        if now.is_none() || now == old {
+            continue;
+        }
+        if jobs.close_when_idle() {
             return;
         }
+        if !has_said_it && !output.json {
+            output.note("a new version is installed. It takes over once what is at work is done");
+        }
+        has_said_it = true;
     }
 }
 

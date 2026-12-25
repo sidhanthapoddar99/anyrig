@@ -5,6 +5,7 @@ import { Header } from "./header";
 import { Notice } from "./notice";
 import { Search } from "./search";
 import { Sidebar } from "./sidebar";
+import { OtherVersion } from "./other-version";
 import { Stale } from "./stale";
 
 /** The frame around every page: the header, the menu, and the page. `error` says why the numbers are old. */
@@ -26,6 +27,7 @@ export function AppLayout({ error, children }: { error: ServiceError | null; chi
         </aside>
         <main id="page" tabIndex={-1} className="min-w-0 flex-1 outline-none">
           {error && <Stale error={error} />}
+          <OtherVersion />
           {children}
         </main>
       </div>

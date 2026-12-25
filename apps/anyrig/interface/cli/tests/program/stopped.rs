@@ -11,7 +11,7 @@ use crate::computer::{Computer, Paused, text};
 
 const UP: [&str; 6] = ["up", "--type", "t3.small", "--name", "demo", "--yes"];
 
-fn signal(paused: &Paused, signal: Signal) {
+pub(crate) fn signal(paused: &Paused, signal: Signal) {
     let id = i32::try_from(paused.process.id()).expect("an ID");
     kill_process(Pid::from_raw(id).expect("an ID"), signal).expect("told");
 }
@@ -23,7 +23,7 @@ fn heard(paused: &mut Paused, words: &str) {
     assert!(found, "it ended and never said {words:?}");
 }
 
-fn stopped_code() -> Option<i32> {
+pub(crate) fn stopped_code() -> Option<i32> {
     Some(i32::from(Cause::Stopped.exit_code()))
 }
 

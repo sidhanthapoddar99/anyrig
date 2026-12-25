@@ -4,6 +4,7 @@ import { Logo } from "@/components/logo";
 import { Button, buttonLook } from "@/components/ui/button";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { count } from "@/lib/utils";
+import { WorkMark } from "./work-mark";
 
 /** Over the full width: the name, the search, help, and a bell with a dot when something needs a person. */
 export function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
@@ -30,6 +31,7 @@ export function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
         <kbd className="font-sans text-xs max-md:hidden">Ctrl K</kbd>
       </Button>
       <div className="flex items-center justify-end gap-1 md:flex-1">
+        <WorkMark />
         <PageLink to="/help/help" className={buttonLook({ look: "bare", shape: "icon" })} aria-label="Help">
           <CircleQuestionMark aria-hidden />
         </PageLink>

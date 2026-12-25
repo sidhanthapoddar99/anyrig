@@ -13,7 +13,7 @@ use ratatui::{
 };
 
 pub(crate) use self::{
-    boxed::{Boxed, Item, Row},
+    boxed::{Boxed, FieldRow, Item, Row},
     chart::Chart,
     table::{By, Cell, Column, Entry, Table},
     tiles::{FREE, Parts, SET_ASIDE, Tile, USED, bar},

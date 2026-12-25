@@ -6,6 +6,7 @@ use anyrig_inventory::view::{Limit, SettingView, Snapshot, Span};
 use anyrig_types::{cause::Refusal, money::Usd};
 use serde_json::{Value, json};
 
+use super::work::boxes::{Choose, Ending, Longer, Sure};
 use crate::pages::settings::{typed, words};
 
 /// A box over the page.
@@ -13,6 +14,18 @@ use crate::pages::settings::{typed, words};
 pub(crate) enum Dialog {
     Notice(Refusal),
     Edit(Box<Edit>),
+    /// A value of the form of a new server.
+    Choose(Box<Choose>),
+    Sure(Box<Sure>),
+    Longer(Box<Longer>),
+    Ending(Box<Ending>),
+    /// Whether to stop the start with this key.
+    Stop {
+        key: String,
+        title: String,
+    },
+    /// Whether to leave while something is at work.
+    Leave,
 }
 
 #[derive(Clone, Debug)]

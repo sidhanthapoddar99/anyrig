@@ -7,6 +7,7 @@ pub(crate) mod signals;
 use std::{
     env,
     io::{self, BufWriter, Stdout, Write},
+    mem::ManuallyDrop,
     sync::{
         Once,
         atomic::{AtomicBool, Ordering},
@@ -45,7 +46,9 @@ pub(crate) trait Screen {
 const FRAME: usize = 64 * 1024;
 
 pub(crate) struct Owned {
-    drawn: Drawn<CrosstermBackend<BufWriter<Stdout>>>,
+    /// It never drops, because it would write an error to a terminal that has closed, and that panics. The
+    /// cursor and all else is given back below.
+    drawn: ManuallyDrop<Drawn<CrosstermBackend<BufWriter<Stdout>>>>,
     mouse: bool,
 }
 
@@ -71,7 +74,7 @@ impl Owned {
         let drawn = Drawn::new(CrosstermBackend::new(out)).inspect_err(|_| give_back())?;
         // From here on its drop gives the terminal back.
         let owned = Self {
-            drawn,
+            drawn: ManuallyDrop::new(drawn),
             mouse: false,
         };
         let word = |name| env::var(name).unwrap_or_default();

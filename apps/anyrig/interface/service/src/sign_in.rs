@@ -132,6 +132,11 @@ impl SignIn {
         ))
     }
 
+    #[cfg(test)]
+    pub(crate) fn token(&self) -> &str {
+        &self.token
+    }
+
     fn once(&self) -> MutexGuard<'_, Option<Key>> {
         self.once.lock().unwrap_or_else(PoisonError::into_inner)
     }

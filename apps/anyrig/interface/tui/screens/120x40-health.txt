@@ -37,4 +37,4 @@
 │ Now       $4.95032/h │
 ╰──────────────────────╯
 
- Enter open   Tab next page   Esc back   ← menu   0-9 H section   r read again   ? help   q quit
+ Enter open   x end   Space pick   Tab next page   Esc back   ← menu   0-9 H section   ? help   q quit

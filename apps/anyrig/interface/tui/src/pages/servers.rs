@@ -4,7 +4,7 @@ use anyrig_inventory::{standing::Standing, view::ServerView};
 use anyrig_types::words;
 
 use super::{
-    Cx, View, cost_cell, project_cell,
+    Cx, View, cost_cell, jobs, project_cell,
     server::{account, order, role},
     time_cell,
 };
@@ -17,7 +17,7 @@ const NONE_RUN: &str = "anyrig has no open server.";
 const NONE_READABLE: &str = "No open server can be read. Press H to see what to do.";
 
 pub(super) fn running(cx: &Cx<'_>) -> View {
-    View::table(open(cx), cx, Vec::new())
+    View::table(open(cx), cx, jobs::list(cx).into_iter().collect())
 }
 
 /// Every server that may still cost money.
@@ -41,6 +41,12 @@ pub(super) fn open(cx: &Cx<'_>) -> Table {
         (NONE_RUN, String::new())
     } else {
         (NONE_READABLE, format!("{hidden} more cannot be read"))
+    };
+    let picked = cx.desk.picked.len();
+    let note = match (picked, note.is_empty()) {
+        (0, _) => note,
+        (_, true) => format!("{picked} picked"),
+        (_, false) => format!("{picked} picked · {note}"),
     };
     Table::new("Running", columns, none)
         .entries(entries)
@@ -67,7 +73,7 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
         id: server.id.to_string(),
         cells: vec![
             state_cell(standing),
-            Cell::words(&server.name, Role::Accent),
+            name_cell(server, cx),
             project_cell(server.project.as_deref()),
             Cell::words(&server.server_type, Role::Text),
             Cell::words(&server.provider, Role::Dim),
@@ -79,6 +85,15 @@ fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
         ],
         also: also(server),
     }
+}
+
+/// A server that was picked has a sign before its name.
+fn name_cell(server: &ServerView, cx: &Cx<'_>) -> Cell {
+    let mut cell = Cell::words(&server.name, Role::Accent);
+    if cx.desk.picked.contains(server.id.as_str()) {
+        cell.text = format!("☑ {}", cell.text);
+    }
+    cell
 }
 
 pub(super) fn past(cx: &Cx<'_>) -> View {

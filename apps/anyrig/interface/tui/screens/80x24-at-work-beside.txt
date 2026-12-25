@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Running  What runs, what does it cost, and when does it end?
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│       │ ╭ Running ─────────────────────────────────────── 5 columns hidden ─╮
+│▌2  ●6 │ │ STATE            NAME          TIME LEFT       COST    PER HOUR   │
+│ 3     │ │▌▲ past its end   old-crawler        none     $13.69  $1.64224/h   │
+│ 4     │ │ ◑ ending         data-pack          none      $1.72   $0.4278/h   │
+│       │ │ ● running        atlas-train      9m 00s      $2.61     $0.38/h   │
+│       │ │ ● running        loom-bench       2h 24m      $2.63  $1.64224/h   │
+│ 5     │ │ ◐ no end proved  tile-render  not proved      $0.01   $0.4278/h   │
+│ 6     │ │ ◌ asked for      ci-linux     not proved  not known     $0.38/h   │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│       │ ╭ Asked for here ───────────────────────────────────────────────────╮
+│ 7     │ │ Starting render-7                                       ◐ at work │
+│ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
+│ 9     │
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+ ◐ Starting render-7 · Wait until ssh works on it
+ Enter open   x end   Space pick   ↑↓ move   Tab next page   ? help   q quit

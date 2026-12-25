@@ -7,10 +7,12 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc::channel,
     },
     time::{Duration, Instant},
 };
 
+use anyrig_actions::jobs::Job;
 use anyrig_inventory::view::Snapshot;
 use anyrig_types::cause::Refusal;
 use rustix::process::Signal;
@@ -18,7 +20,8 @@ use serde_json::Value;
 
 use super::Owned;
 use crate::{
-    events::{self, Source},
+    app::work::{Answer, Ask},
+    events::{self, source::Source},
     testing::{pty::Pty, samples},
 };
 
@@ -41,27 +44,37 @@ impl Source for Failing {
     fn change(&self, _: &str, _: &Value) -> Result<(), Refusal> {
         Ok(())
     }
+
+    fn ask(&self, _: Ask) -> Answer {
+        Answer::Told(Ok(()))
+    }
+
+    fn jobs(&self) -> Vec<Job> {
+        Vec::new()
+    }
+}
+
+fn run(may_fail: bool) -> Result<(), Refusal> {
+    let source = Failing {
+        may_fail,
+        ..Failing::default()
+    };
+    events::run(Arc::new(source), channel().1, "k".to_owned(), (0, 0))
 }
 
 #[test]
 #[ignore = "the other tests start it in a terminal"]
 fn child() {
-    let source = |may_fail| {
-        Arc::new(Failing {
-            may_fail,
-            ..Failing::default()
-        })
-    };
     match env::var(PART).as_deref() {
         Ok("screen") => {
             let _screen = Owned::enter().expect("a terminal");
             panic!("the screen failed on purpose");
         }
         Ok("numbers") => {
-            let refusal = events::run(source(true), (0, 0)).expect_err("a refusal");
+            let refusal = run(true).expect_err("a refusal");
             println!("ENDED: {}", refusal.message);
         }
-        Ok("steady") => events::run(source(false), (0, 0)).expect("a good end"),
+        Ok("steady") => run(false).expect("a good end"),
         _ => {}
     }
 }

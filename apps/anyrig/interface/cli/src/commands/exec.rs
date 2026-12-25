@@ -11,15 +11,15 @@ use std::{
 };
 
 use anyrig_access::{Ends, Wanted};
-use anyrig_base::stop::Asked;
+use anyrig_actions::{Engine, find, given};
+use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    engine::{self, Engine},
-    find, given,
+    commands::PROVIDERS,
     output::{Answer, Output},
     signals,
 };
@@ -68,7 +68,7 @@ pub(crate) struct Executed {
 
 /// Gives the code that the command ended with.
 pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
-    let engine = Engine::to_look()?;
+    let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
     let record = find::one(&engine, &exec.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
@@ -89,7 +89,7 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             err: copy_of(io::stderr()),
         }
     };
-    let ran = engine::run(async {
+    let ran = anyrig_actions::run(async {
         let asked = Arc::new(Asked::default());
         let told = asked.clone();
         signals::watch(output, move || {

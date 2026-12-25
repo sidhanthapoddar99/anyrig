@@ -1,0 +1,74 @@
+//! What is left of the caps, in words.
+
+use anyrig_inventory::view::Span;
+use anyrig_types::{money::Usd, words::left};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+/// What is left of one cap that covers a server, once the server's money is set aside.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct CapLeft {
+    /// The account's name in the config, or nothing for all accounts together.
+    pub account: Option<String>,
+    pub span: Span,
+    pub cap: Usd,
+    pub left: Usd,
+}
+
+impl From<anyrig_caps::Room> for CapLeft {
+    fn from(room: anyrig_caps::Room) -> Self {
+        Self {
+            account: room.account,
+            span: room.span.into(),
+            cap: room.cap,
+            left: room.left,
+        }
+    }
+}
+
+/// A fact's name and what it says.
+pub(crate) type Line = (&'static str, String);
+
+/// How a cap is said: as a sentence, or short enough for a line of a small window.
+pub(crate) type Say = fn(&CapLeft) -> String;
+
+/// What is left of each cap, as facts under one name.
+pub(crate) fn caps(caps: &[CapLeft], say: Say) -> impl Iterator<Item = Line> {
+    let name = |at| if at == 0 { "Left after it" } else { "" };
+    caps.iter()
+        .enumerate()
+        .map(move |(at, cap)| (name(at), say(cap)))
+}
+
+impl CapLeft {
+    /// Such as "$19.28 of $20.00 for the last 24 hours, over all accounts together".
+    pub(crate) fn text(&self) -> String {
+        let span = match self.span {
+            Span::Day => "the last 24 hours",
+            Span::Month => "this month",
+        };
+        let whose = self.account.as_ref().map_or_else(
+            || "over all accounts together".to_owned(),
+            |name| format!("on account {name}"),
+        );
+        format!("{} of {} for {span}, {whose}", left(self.left), self.cap)
+    }
+    /// Such as "$19.28 of $20.00, last 24 hours, all accounts".
+    pub(crate) fn short(&self) -> String {
+        let covers = covers(self.account.as_deref(), self.span);
+        format!("{} of {}, {covers}", left(self.left), self.cap)
+    }
+}
+
+/// What a cap covers, such as "last 24 hours, all accounts".
+pub fn covers(account: Option<&str>, span: Span) -> String {
+    let span = match span {
+        Span::Day => "last 24 hours",
+        Span::Month => "this month",
+    };
+    let whose = account.map_or_else(
+        || "all accounts".to_owned(),
+        |name| format!("account {name}"),
+    );
+    format!("{span}, {whose}")
+}

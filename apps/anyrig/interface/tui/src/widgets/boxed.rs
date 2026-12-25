@@ -16,6 +16,8 @@ const LABEL: usize = 16;
 /// From this width on, what a row is for stands beside its name and not below it.
 const BESIDE: usize = 84;
 const NAME: usize = 26;
+/// The width of the names in a form.
+const FIELD: usize = 18;
 const MEANING: usize = 22;
 
 pub(crate) struct Boxed {
@@ -38,7 +40,20 @@ pub(crate) enum Item {
     /// A line as it is, cut when it is too long.
     Line(Line<'static>),
     Row(Row),
+    Field(FieldRow),
+    /// A fact that nobody knows yet. It keeps the lines that these words would take.
+    Unknown(&'static str, String),
+    /// Sentences that have this many lines, also when they need fewer.
+    Kept(String, Role, usize),
     Gap,
+}
+
+/// A field of a form: its name, what stands in it, and below it why that was refused.
+pub(crate) struct FieldRow {
+    pub(crate) id: String,
+    pub(crate) name: &'static str,
+    pub(crate) value: Line<'static>,
+    pub(crate) wrong: Option<String>,
 }
 
 /// A name at the left and a value at the right.
@@ -78,7 +93,7 @@ impl Boxed {
             theme.style(Role::Text)
         };
         let labels = self.items.iter().filter_map(|item| match item {
-            Item::Fact(label, ..) => Some(text::width(label) + 2),
+            Item::Fact(label, ..) | Item::Unknown(label, _) => Some(text::width(label) + 2),
             _ => None,
         });
         let label_room = labels.max().unwrap_or(0).max(LABEL);
@@ -94,6 +109,15 @@ impl Boxed {
             match item {
                 Item::Fact(label, words, role) => {
                     fact((label, label_room), words, *role, room, theme, &mut lines)
+                }
+                Item::Unknown(label, like) => {
+                    let label = (*label, label_room);
+                    let from = lines.len();
+                    fact(label, like, Role::Dim, room, theme, &mut lines);
+                    let height = lines.len() - from;
+                    lines.truncate(from);
+                    fact(label, "—", Role::Dim, room, theme, &mut lines);
+                    lines.extend(std::iter::repeat_n(Line::default(), height - 1));
                 }
                 Item::Meaning(sign, role, words) => {
                     let first = format!("{sign:<MEANING$}");
@@ -111,15 +135,21 @@ impl Boxed {
                 }
                 Item::Line(line) => lines.push(line.clone()),
                 Item::Gap => lines.push(Line::default()),
+                Item::Kept(words, role, least) => {
+                    let wrapped = text::wrap(words, room);
+                    let free = least.saturating_sub(wrapped.len());
+                    let style = theme.style(*role);
+                    lines.extend(wrapped.into_iter().map(|line| Line::styled(line, style)));
+                    lines.extend(std::iter::repeat_n(Line::default(), free));
+                }
+                Item::Field(field) => {
+                    field.lines(name, room, theme, &mut lines);
+                    marks.push(row_mark(at, width, &field.id));
+                }
                 Item::Row(row) => {
                     row.lines(name, (room, is_beside), theme, &mut lines);
                     if let Some(id) = &row.id {
-                        marks.push(Mark {
-                            line: at,
-                            x: 1,
-                            width: width.saturating_sub(2),
-                            on: On::Row(id.clone()),
-                        });
+                        marks.push(row_mark(at, width, id));
                     }
                 }
             }
@@ -130,6 +160,35 @@ impl Boxed {
             marks,
             sticky: Vec::new(),
             columns: Vec::new(),
+        }
+    }
+}
+
+/// The place of a row that the keys can select.
+fn row_mark(line: usize, width: usize, id: &str) -> Mark {
+    Mark {
+        line,
+        x: 1,
+        width: width.saturating_sub(2),
+        on: On::Row(id.to_owned()),
+    }
+}
+
+impl FieldRow {
+    fn lines(&self, name: Style, room: usize, theme: Theme, lines: &mut Vec<Line<'static>>) {
+        let mut line = text::fit(Line::styled(self.name, name), FIELD);
+        line.spans.extend(text::spans(self.value.clone()));
+        lines.push(line);
+        if let Some(wrong) = &self.wrong {
+            let first = text::fit(Line::styled("  ▲", theme.style(Role::Bad)), FIELD);
+            let mut first = Some(first.spans);
+            for words in text::wrap(wrong, room.saturating_sub(FIELD)) {
+                let mut spans = first
+                    .take()
+                    .unwrap_or_else(|| vec![Span::raw(" ".repeat(FIELD))]);
+                spans.push(Span::styled(words, theme.style(Role::Bad)));
+                lines.push(Line::from(spans));
+            }
         }
     }
 }

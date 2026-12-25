@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Running › Starting render-7
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│       │ ╭ Starting render-7 ────────────────────────────────────────────────╮
+│▌2  ●6 │ │ ◐ at work                                                         │
+│ 3     │ │                                                                   │
+│ 4     │ │ ✓ Ask the provider for the server                                 │
+│       │ │ ◐ Wait until ssh works on it                                      │
+│       │ │ ○ Let the server prove that it ends by itself                     │
+│ 5     │ ╰───────────────────────────────────────────────────────────────────╯
+│ 6     │
+│       │
+│       │
+│ 7     │
+│ 8   ↑ │
+│ 9     │
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ c stop it   Tab next page   Esc back   ← menu   ? help   q quit

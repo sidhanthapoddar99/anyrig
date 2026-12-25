@@ -1,12 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { type Menu, menuQuery, type Snapshot, snapshotQuery } from "@/lib/api";
+import { type Job, jobsQuery, type Menu, menuQuery, type Snapshot, snapshotQuery } from "@/lib/api";
 
 /** The numbers. Only for what stands inside the gate, which draws nothing before they are there. */
 export function useSnapshot(): Snapshot {
-  const { data } = useQuery({ ...snapshotQuery, enabled: false });
+  const { data } = useQuery(snapshotQuery);
   if (!data) throw new Error("There are no numbers yet");
   return data;
 }
+
+/** What pages asked the service for lately, newest first. */
+export function useJobs(): Job[] {
+  return useQuery(jobsQuery).data ?? NO_JOBS;
+}
+const NO_JOBS: Job[] = [];
 
 /** The menu. Only inside the gate, as the numbers. */
 export function useMenu(): Menu {

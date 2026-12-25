@@ -23,19 +23,20 @@ const now = new Date(2026, 11, 25, 14, 5).getTime();
 const at = (offset: number) => new Date(now + offset).toISOString();
 
 test("writes a length in its two largest units", () => {
-  expect(length(-5)).toBe("0 s");
-  expect(length(45_900)).toBe("45 s");
-  expect(length(28 * MINUTE)).toBe("28 min");
-  expect(length(2 * HOUR)).toBe("2 h");
-  expect(length(2 * HOUR + 24 * MINUTE)).toBe("2 h 24 min");
-  expect(length(25 * HOUR)).toBe("1 day 1 h");
-  expect(length(72 * HOUR)).toBe("3 days");
-  expect(between(at(0), at(90 * MINUTE))).toBe("1 h 30 min");
+  expect(length(-5)).toBe("0s");
+  expect(length(45_900)).toBe("45s");
+  expect(length(4 * MINUTE + 12_000)).toBe("4m 12s");
+  expect(length(28 * MINUTE)).toBe("28m");
+  expect(length(2 * HOUR)).toBe("2h 00m");
+  expect(length(2 * HOUR + 24 * MINUTE)).toBe("2h 24m");
+  expect(length(25 * HOUR)).toBe("1d 1h");
+  expect(length(72 * HOUR)).toBe("3d 0h");
+  expect(between(at(0), at(90 * MINUTE))).toBe("1h 30m");
 });
 
 test("says how far a moment is away", () => {
-  expect(from(at(28 * MINUTE), now)).toBe("in 28 min");
-  expect(from(at(-HOUR), now)).toBe("1 h ago");
+  expect(from(at(28 * MINUTE), now)).toBe("in 28m");
+  expect(from(at(-HOUR), now)).toBe("1h 00m ago");
   expect(ago(at(-2000), now)).toBe("just now");
 });
 
@@ -54,4 +55,12 @@ test("a day stays the same day in every time zone", () => {
 test("a time, a date and a size never break over two lines", () => {
   const whole = [time.length(45_000), time.length(28 * MINUTE), time.length(26 * HOUR), time.when(at(0), now), time.dayName("2026-12-01"), size(48_200_000)];
   expect(whole.filter((text) => text.includes(" "))).toEqual([]);
+});
+
+test("a sentence of the service keeps its times whole, and may break anywhere else", () => {
+  const says = "Fri 25 Dec 2026, 16:05, in 2h 00m. $8.92 of $10.00, last 24 hours, all accounts";
+  const parts = time.unbroken(says).split(" ");
+  expect(parts.slice(0, 4).map((part) => part.replaceAll("\u00a0", " "))).toEqual(["Fri 25 Dec 2026, 16:05,", "in", "2h 00m.", "$8.92"]);
+  expect(time.unbroken(says).replaceAll("\u00a0", " ")).toBe(says);
+  expect(time.unbroken("in 1d 3h, Sat 26 Dec 2026, 04:05 pm")).not.toMatch(/\d [dhp]|2026, 04/);
 });

@@ -3,6 +3,7 @@
 
 mod accounts;
 mod help;
+pub(crate) mod jobs;
 mod node;
 mod overview;
 mod planned;
@@ -12,6 +13,7 @@ mod server;
 mod servers;
 pub(crate) mod settings;
 pub(crate) mod spending;
+pub(crate) mod start;
 
 use anyrig_inventory::view::Snapshot;
 use anyrig_pages::{Page, Section, State};
@@ -23,6 +25,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use crate::{
+    app::work::Desk,
     theme::{Role, Theme},
     widgets::{Block, Boxed, Cell, Item, Table},
 };
@@ -33,6 +36,9 @@ pub(crate) struct Cx<'a> {
     pub(crate) now: Timestamp,
     pub(crate) times: Times,
     pub(crate) snapshot: &'a Snapshot,
+    pub(crate) desk: &'a Desk,
+    /// The ID of the selected row.
+    pub(crate) selected: Option<&'a str>,
     pub(crate) find: &'a str,
     pub(crate) sort: Option<(usize, bool)>,
 }
@@ -96,6 +102,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
     match (section.id, page.id) {
         ("servers", "running") => servers::running(cx),
         ("servers", "past") => servers::past(cx),
+        ("servers", "start") => start::start(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
@@ -113,6 +120,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
 /// Everything about the row with this ID, when there is more to say than the row does.
 pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
     server::details(id, cx)
+        .or_else(|| jobs::details(id, cx))
         .or_else(|| runs::run_details(id, cx))
         .or_else(|| runs::copy_details(id, cx))
         .or_else(|| accounts::details(id, cx))

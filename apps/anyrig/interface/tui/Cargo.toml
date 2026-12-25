@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyrig-actions.workspace = true
 anyrig-config.workspace = true
 anyrig-inventory.workspace = true
 anyrig-pages.workspace = true
@@ -18,6 +19,11 @@ rustix.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
 unicode-width.workspace = true
+
+[dev-dependencies]
+anyrig-base.workspace = true
+anyrig-fake.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

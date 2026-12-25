@@ -11,7 +11,7 @@ pub(crate) mod spots;
 use ratatui::{buffer::Buffer, layout::Rect, text::Line};
 
 use crate::{
-    app::{App, edit::Dialog, edit::Stage, edit::What},
+    app::App,
     shell::layout::LEAST,
     text,
     theme::{Role, Theme},
@@ -40,15 +40,7 @@ pub(crate) fn draw(app: &App, buf: &mut Buffer) {
     footer::draw(app, buf);
     // It can lie over the page.
     menu::draw(app, buf);
-    let has_a_box = match &app.dialog {
-        None => false,
-        Some(Dialog::Notice(_)) => true,
-        // What is saved without a question needs no box for the blink of an eye.
-        Some(Dialog::Edit(edit)) => {
-            edit.stage != Stage::Saving || !matches!(edit.what, What::Set(_))
-        }
-    };
-    if has_a_box {
+    if dialog::is_drawn(app) {
         dialog::draw(app, buf);
     }
     if let Some(spot) = app.mouse_at.and_then(|at| spots::at(app, at)) {

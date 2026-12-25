@@ -1,6 +1,8 @@
 //! The local service: the API under `/api` and the web app that is packed into the program. It answers
 //! only on this computer.
 
+mod actions;
+mod live;
 mod page;
 mod sign_in;
 
@@ -11,6 +13,7 @@ use std::{
     time::Instant,
 };
 
+use anyrig_actions::{Providers, jobs::Jobs};
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_pages::{PHASES, SECTIONS, Section};
 use anyrig_types::{
@@ -20,7 +23,7 @@ use anyrig_types::{
 use axum::{
     Json, Router,
     extract::{Request, State, rejection::JsonRejection},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{any, get, post},
@@ -28,16 +31,50 @@ use axum::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::watch;
+
+pub use live::Live;
 pub use sign_in::{HandedOver, SignIn};
+
+use live::Pulse;
 
 /// The page runs only what came with it, talks only to this service, and stands in no other page.
 const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
 
 /// What the service answers from.
 pub struct App {
-    pub version: Version,
-    pub inventory: Inventory,
-    pub sign_in: Arc<SignIn>,
+    version: Version,
+    inventory: Inventory,
+    sign_in: Arc<SignIn>,
+    jobs: Jobs,
+    pulse: Pulse,
+    /// True once the service stops, so that no open page holds it up.
+    closing: watch::Sender<bool>,
+}
+
+impl App {
+    pub fn new(
+        version: Version,
+        inventory: Inventory,
+        sign_in: Arc<SignIn>,
+        providers: Providers,
+    ) -> Self {
+        let pulse = Pulse::new();
+        let beat = pulse.clone();
+        Self {
+            version,
+            jobs: Jobs::new(providers, inventory.home().clone(), move || beat.beat()),
+            inventory,
+            sign_in,
+            pulse,
+            closing: watch::Sender::new(false),
+        }
+    }
+
+    /// What the pages asked for. Whoever stops the service has to wait for it.
+    pub fn jobs(&self) -> Jobs {
+        self.jobs.clone()
+    }
 }
 
 /// `GET /api/pages`: the menu, and what each page is for.
@@ -89,15 +126,30 @@ pub async fn run(
     let listener = listener.try_clone()?;
     listener.set_nonblocking(true)?;
     let listener = tokio::net::TcpListener::from_std(listener)?;
-    axum::serve(listener, router(Arc::new(app)))
-        .with_graceful_shutdown(stop)
-        .await
+    let app = Arc::new(app);
+    let watching = tokio::spawn(live::watch_the_home(app.clone()));
+    let stopped = app.clone();
+    let served = axum::serve(listener, router(app))
+        .with_graceful_shutdown(async move {
+            stop.await;
+            stopped.closing.send_replace(true);
+        })
+        .await;
+    watching.abort();
+    served
 }
 
 fn router(app: Arc<App>) -> Router {
+    let actions = actions::routes()
+        .route("/api/settings", post(change))
+        .layer(middleware::from_fn_with_state(
+            app.clone(),
+            actions::of_this_version,
+        ));
     let signed_in = Router::new()
         .route("/api/snapshot", get(snapshot))
-        .route("/api/settings", post(change))
+        .route("/api/live", get(live::live))
+        .merge(actions)
         .layer(middleware::from_fn_with_state(app.clone(), signed_in));
     Router::new()
         .route(
@@ -178,21 +230,12 @@ async fn read<T: Send + 'static>(
         .unwrap_or_else(|e| Err(Refusal::internal(format!("The answer broke off: {e}"))))
 }
 
-/// Refuses a request that was made under another host's name. A web page anywhere can point a name of its
-/// own at 127.0.0.1, and the browser would then let that page read every answer.
+/// Refuses what no page of this service sends. The token stops all of it too. This stands in front, so that
+/// one mistake with the token opens nothing.
 async fn guard(request: Request, next: Next) -> Response {
-    let host = request
-        .headers()
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok())
-        .unwrap_or_default();
-    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    if !["127.0.0.1", "localhost"].contains(&name) {
-        return answer::<()>(Err(Refusal::new(
-            Cause::NotAllowed,
-            "This service answers only under this computer's own name",
-            "Open it as http://127.0.0.1 with its port",
-        )));
+    let is_api = request.uri().path().starts_with("/api/");
+    if let Err(refusal) = from_here(request.headers(), is_api) {
+        return answer::<()>(Err(refusal));
     }
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
@@ -207,6 +250,40 @@ async fn guard(request: Request, next: Next) -> Response {
     response
 }
 
+/// A web page anywhere can point a name of its own at 127.0.0.1, and the browser would then let that page read
+/// every answer. Another page in the same browser can send a request here as it is, and only cannot read the
+/// answer. The browser says so in the headers, and no page can change what it says there.
+fn from_here(headers: &HeaderMap, is_api: bool) -> Result<(), Refusal> {
+    let text = |name| headers.get(name).map(|value| value.to_str().unwrap_or("?"));
+    let host = text("host").unwrap_or_default();
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    if !["127.0.0.1", "localhost"].contains(&name) {
+        return Err(Refusal::new(
+            Cause::NotAllowed,
+            "This service answers only under this computer's own name",
+            "Open it as http://127.0.0.1 with its port",
+        ));
+    }
+    if !is_api {
+        return Ok(());
+    }
+    let is_ours = match (text("sec-fetch-site"), text("origin")) {
+        // It is none when the person typed the address. Another port of this computer is same-site.
+        (Some(site), _) => ["same-origin", "none"].contains(&site),
+        (None, Some(origin)) => origin.strip_prefix("http://") == Some(host),
+        // No browser.
+        (None, None) => true,
+    };
+    if is_ours {
+        return Ok(());
+    }
+    Err(Refusal::new(
+        Cause::NotAllowed,
+        "Another web page sent this request",
+        "Use the page of this service itself",
+    ))
+}
+
 async fn no_such_answer(request: Request) -> Response {
     answer::<()>(Err(Refusal::new(
         Cause::NotFound,
@@ -216,21 +293,23 @@ async fn no_such_answer(request: Request) -> Response {
 }
 
 fn answer<T: Serialize>(result: Result<T, Refusal>) -> Response {
-    let status = match &result {
-        Ok(_) => StatusCode::OK,
-        Err(refusal) => match refusal.cause {
-            Cause::NotFound => StatusCode::NOT_FOUND,
-            Cause::NotAllowed => StatusCode::FORBIDDEN,
-            Cause::Usage | Cause::Config => StatusCode::BAD_REQUEST,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        },
+    let cause = result.as_ref().err().map(|refusal| refusal.cause);
+    respond(cause, &Envelope::new(result))
+}
+
+/// Sends it with the status that goes with this cause, or as an answer that went well.
+fn respond(cause: Option<Cause>, body: &impl Serialize) -> Response {
+    let status = match cause {
+        None => StatusCode::OK,
+        Some(Cause::NotFound) => StatusCode::NOT_FOUND,
+        Some(Cause::NotAllowed) => StatusCode::FORBIDDEN,
+        Some(Cause::Usage | Cause::Config) => StatusCode::BAD_REQUEST,
+        Some(Cause::Busy | Cause::KeyTaken | Cause::CapReached | Cause::NoCap | Cause::NotOurs) => {
+            StatusCode::CONFLICT
+        }
+        Some(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    (
-        status,
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(Envelope::new(result)),
-    )
-        .into_response()
+    (status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
 #[cfg(test)]

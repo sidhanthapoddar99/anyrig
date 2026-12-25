@@ -16,9 +16,9 @@
 │ 9     │ ╭ Keys on a page ───────────────────────────────────────────────────╮
 │       │ │ Enter                 open the selected row, also →               │
 │       │ │ Enter                 change the selected setting, also Space     │
-│ 0     │ │ ←→                    change a switch or a choice at once         │
-│ H  ▲1 │ │ d                     put the selected setting back to its        │
-│▌?     │ │                       default                                     │
-╰───────╯  ↓ 52 lines below
+│ 0     │ │ Enter                 change the selected field of a new server   │
+│ H  ▲1 │ │ Enter                 show the whole start once more, and ask     │
+│▌?     │ │ c                     stop a start, and end what it started       │
+╰───────╯  ↓ 68 lines below
 
  ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

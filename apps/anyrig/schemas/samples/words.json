@@ -1,0 +1,102 @@
+{
+  "capacities": [
+    {
+      "is": "on-demand",
+      "word": "on demand"
+    },
+    {
+      "is": "spot",
+      "word": "spot"
+    }
+  ],
+  "covers": [
+    [
+      "last 24 hours, all accounts",
+      "last 24 hours, account work"
+    ],
+    [
+      "this month, all accounts",
+      "this month, account work"
+    ]
+  ],
+  "fields": [
+    {
+      "field": "account",
+      "help": "The account that pays.",
+      "title": "Account"
+    },
+    {
+      "field": "server_type",
+      "help": "The provider's own word for the machine, such as t3.small.",
+      "title": "Type"
+    },
+    {
+      "field": "region",
+      "help": "Where it runs. Empty takes the account's region.",
+      "title": "Region"
+    },
+    {
+      "field": "capacity",
+      "help": "Spot costs less, and the provider may take the server back at any time.",
+      "title": "How it is paid"
+    },
+    {
+      "field": "time",
+      "help": "How long until it ends by itself, such as 2h, 90m or 1h30m.",
+      "title": "Time"
+    },
+    {
+      "field": "name",
+      "help": "A word to find it by. Empty makes one up from the type.",
+      "title": "Name"
+    },
+    {
+      "field": "project",
+      "help": "Its cost counts for this project.",
+      "title": "Project"
+    },
+    {
+      "field": "labels",
+      "help": "To find it by, with a comma between two of them, such as run=7, team=red.",
+      "title": "Labels"
+    },
+    {
+      "field": "description",
+      "help": "A sentence for whoever sees it later.",
+      "title": "What for"
+    },
+    {
+      "field": "max_usd",
+      "help": "Refuse the start when it could cost more dollars than this until its end.",
+      "title": "Most to pay"
+    }
+  ],
+  "states": [
+    {
+      "is": "running",
+      "word": "at work"
+    },
+    {
+      "is": "stopping",
+      "word": "stopping"
+    },
+    {
+      "is": "done",
+      "word": "done"
+    },
+    {
+      "is": "stopped",
+      "word": "stopped"
+    },
+    {
+      "is": "failed",
+      "word": "failed"
+    }
+  ],
+  "steps": [
+    "to-do",
+    "now",
+    "done",
+    "not-done"
+  ]
+}

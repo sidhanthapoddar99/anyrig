@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Start a server  Which machine, at what price, until when?
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│       │ ╭ The server ───────────────────────────────────────────────────────╮
+│▌2  ●6 │ │▌Account           main, your default                              │
+│ 3     │ │ Type              you choose                                      │
+│ 4     │ │ Region            us-east-1, the account's region                 │
+│       │ │ How it is paid    ‹ on demand ›                                   │
+│       │ │ Time              4 hours, your default                           │
+│ 5     │ │ Name              made up from the type                           │
+│ 6     │ │ Project           none                                            │
+│       │  ↓ 6 lines below
+│       │ ╭ What it costs ────────────────────────────────────────────────────╮
+│ 7     │ │ Price             —                                               │
+│ 8   ↑ │ │ Ends by itself    —                                               │
+│ 9     │ │ Most it can cost  —                                               │
+│       │ │ Left after it     —                                               │
+│       │ │                   —                                               │
+│ 0     │ │                   —                                               │
+│ H  ▲1 │ │ The account that pays.                                            │
+│ ?     │ │                                                                   │
+╰───────╯ ╰───────────────────────────────────────────────────────────────────╯
+
+ Enter change   ←→ other value   ↑↓ move   Tab next page   ? help   q quit

@@ -1,7 +1,6 @@
 import { PageLink } from "@/components/page-link";
 import { Circle, CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { Tag } from "@/components/badge";
 import { buttonLook } from "@/components/ui/button";
 import { useConfigProblems } from "@/lib/hooks/use-config-problems";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
@@ -69,12 +68,11 @@ export function FirstSteps() {
           title="Start a server"
           action={
             <PageLink to="/servers/start" className={buttonLook()}>
-              See what comes
-              <Tag>Soon</Tag>
+              Start a server
             </PageLink>
           }
         >
-          Choose a machine, see its price, and say when it ends. This is not built yet.
+          Choose a machine, see its price, and say when it ends.
         </Step>
       </ol>
     </section>

@@ -3,9 +3,18 @@
 
 use std::{env, fs, path::Path};
 
-use crossterm::event::KeyCode::{Down, Enter};
+use crossterm::event::KeyCode::{Down, End, Enter, Esc};
 
-use super::{samples, stage::Stage};
+use anyrig_actions::jobs::State;
+
+use super::{
+    samples::{self, work},
+    stage::Stage,
+};
+use crate::app::{
+    msg::{Effect, Msg},
+    work::Answer,
+};
 
 fn check(name: &str, stage: &Stage) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("screens");
@@ -24,10 +33,11 @@ fn check(name: &str, stage: &Stage) {
     );
 }
 
-const PAGES: [&str; 12] = [
+const PAGES: [&str; 13] = [
     "overview",
     "servers/running",
     "servers/past",
+    "servers/start",
     "runs/commands",
     "spending/cost",
     "spending/limits",
@@ -72,4 +82,85 @@ fn a_new_computer_a_wrong_file_and_what_is_opened_look_as_they_were_kept() {
     let mut stage = Stage::new(samples::full(), (120, 40), "settings");
     stage.key(Enter);
     check("120x40-choosing-colours", &stage);
+}
+
+/// Gives the answer to the question that these keys asked.
+fn answer(stage: &mut Stage, asked: &[Effect], answer: Answer) {
+    let number = asked.iter().rev().find_map(|effect| match effect {
+        Effect::Ask { number, .. } => Some(*number),
+        _ => None,
+    });
+    stage.app.take(Msg::Heard {
+        number: number.expect("a question"),
+        answer: Box::new(answer),
+    });
+}
+
+/// The form with a type, a time and a name, and its price.
+fn filled(size: (u16, u16)) -> Stage {
+    let mut stage = Stage::new(samples::full(), size, "servers/start");
+    stage.key(Down);
+    stage.key(Enter);
+    stage.keys("t3.small");
+    stage.key(Enter);
+    for _ in 0..3 {
+        stage.key(Down);
+    }
+    stage.key(Enter);
+    stage.keys("2h");
+    stage.key(Enter);
+    stage.key(Enter);
+    let asked = stage.keys("render-7");
+    answer(&mut stage, &asked, Answer::Quote(Ok(work::start())));
+    stage
+}
+
+#[test]
+fn a_start_an_extension_and_an_end_look_as_they_were_kept() {
+    for (width, height) in [(80, 24), (120, 40)] {
+        let check = |name: &str, stage: &Stage| check(&format!("{width}x{height}-{name}"), stage);
+        let mut stage = filled((width, height));
+        check("start-typing", &stage);
+        stage.key(Enter);
+        stage.key(End);
+        check("start-ready", &stage);
+        stage.key(Enter);
+        check("start-sure", &stage);
+
+        let servers = || Stage::new(samples::full(), (width, height), "servers");
+        let mut stage = servers();
+        stage.keys("jjj");
+        assert_eq!(stage.selected(), samples::full().servers[3].id.to_string());
+        stage.keys("e");
+        check("longer-empty", &stage);
+        let asked = stage.keys("1h");
+        answer(&mut stage, &asked, Answer::Quote(Ok(work::longer())));
+        check("longer", &stage);
+        stage.key(Enter);
+        check("longer-sure", &stage);
+        stage.key(Esc);
+        stage.key(Esc);
+        let asked = stage.keys("x");
+        let quote = work::end(&[("loom-bench", 4)]);
+        answer(&mut stage, &asked, Answer::EndQuote(Ok(quote)));
+        check("end", &stage);
+        stage.keys("loom-bench");
+        check("end-typed", &stage);
+
+        let mut stage = servers();
+        stage.keys("jj j ");
+        let asked = stage.keys("x");
+        let quote = work::end(&[("atlas-train", 3), ("loom-bench", 4)]);
+        answer(&mut stage, &asked, Answer::EndQuote(Ok(quote)));
+        check("end-two", &stage);
+
+        for (name, state) in [("at-work", State::Running), ("failed", State::Failed)] {
+            let mut stage = servers();
+            stage.app.take(Msg::Jobs(vec![work::job(state)]));
+            check(&format!("{name}-beside"), &stage);
+            stage.key(End);
+            stage.key(Enter);
+            check(name, &stage);
+        }
+    }
 }

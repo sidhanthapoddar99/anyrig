@@ -1,0 +1,291 @@
+//! The work itself, on its own thread.
+
+use anyrig_base::steps;
+use anyrig_config::Config;
+use anyrig_lifecycle::{Lifecycle, Progress, Request};
+use anyrig_store::Row;
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    id::RecordId,
+    money::Usd,
+    words::{clean, cost, count},
+};
+use jiff::Timestamp;
+
+use super::{
+    Fact, Left, StepState,
+    handle::{Failed, Finished, Handle},
+};
+use crate::{
+    Engine, end,
+    extend::Extended,
+    find::Server,
+    form::Wrong,
+    run,
+    start::{self, Rented},
+};
+
+pub(super) const START_STEPS: [&str; 3] = [
+    "Ask the provider for the server",
+    "Wait until ssh works on it",
+    "Let the server prove that it ends by itself",
+];
+pub(super) const EXTEND_STEPS: [&str; 1] =
+    ["Ask for the later end, and read it back from the server"];
+
+pub(super) fn start(
+    handle: &Handle,
+    config: Config,
+    account: &str,
+    request: Request,
+    seen: Usd,
+) -> Result<Finished, Failed> {
+    handle.at(0);
+    let home = handle.shared.home.clone();
+    let provider = &config.accounts[account].provider;
+    let provider = (handle.shared.providers.open)(provider, home.root());
+    let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
+    let engine = Engine::open(handle.shared.providers, home, config);
+    let engine = engine.map_err(|why| nothing(why.into()))?;
+    let done = run(async {
+        let settled = engine.settle().await?;
+        if !settled.is_empty() {
+            handle.change(|job| job.notes = settled.iter().map(|one| one.text()).collect());
+        }
+        let say = |progress| {
+            handle.at(match progress {
+                Progress::Made => 1,
+                Progress::Answered => 2,
+            });
+        };
+        let life = Lifecycle {
+            progress: &say,
+            ..engine.life(&*provider)
+        };
+        let quote = life.quote(&request).await?;
+        if !quote.is_reused {
+            let most = quote.most.ok_or_else(|| {
+                Refusal::internal("What this server can cost at most is not known")
+            })?;
+            is_as_seen(most, seen)?;
+        }
+        steps::reached("up.agreed");
+        let started = start::agreed(&life, request, &quote, &handle.stop).await?;
+        Rented::done(started, account.to_owned(), settled, &engine)
+    });
+    let rented = done.map_err(|why: Refusal| Failed {
+        left: left_of_a_start(&engine, handle),
+        wrong: Wrong::told(why),
+    })?;
+    Ok(Finished {
+        title: match rented.outcome {
+            start::Outcome::Reused => format!("{} still runs", clean(&rented.name)),
+            _ => format!("{} was started", clean(&rented.name)),
+        },
+        says: rented.says(),
+        facts: Fact::all(rented.next()),
+        servers: rented.id.into_iter().collect(),
+    })
+}
+
+/// Refuses what could cost more than the person saw when they agreed.
+fn is_as_seen(most: Usd, seen: Usd) -> Result<(), Refusal> {
+    if most <= seen {
+        return Ok(());
+    }
+    Err(Refusal::new(
+        Cause::CapReached,
+        format!(
+            "The price rose since you saw it. It could cost {} now, and you agreed to {}",
+            cost(most),
+            cost(seen)
+        ),
+        "Look at the new price, and start it again if you still want it",
+    ))
+}
+
+fn nothing(wrong: Wrong) -> Failed {
+    Failed {
+        wrong,
+        left: Left::nothing("Nothing was started."),
+    }
+}
+
+/// What the records say about a start that did not work. An earlier start with the same key may have left a
+/// server too, such as one whose program was killed.
+fn left_of_a_start(engine: &Engine, handle: &Handle) -> Left {
+    let Some(id) = handle.stop.server() else {
+        let open = engine.store.list(true).map(|records| records.sound);
+        let with_key = open.unwrap_or_default().into_iter().filter(|record| {
+            let request = record.server().and_then(|server| server.request.as_ref());
+            record.requester == engine.node && request.is_some_and(|its| its.key == handle.key)
+        });
+        return may_run(with_key.map(|record| record.id).collect());
+    };
+    match engine.store.get(id) {
+        Ok(Some(Row::Sound(record))) if !record.is_open() => {
+            let had_one = record.server().is_some_and(|it| it.provider_id.is_some());
+            Left::nothing(if had_one {
+                "The provider says that the server is gone again."
+            } else {
+                "Nothing was started."
+            })
+        }
+        _ => may_run(vec![id.clone()]),
+    }
+}
+
+/// These servers may still cost money, and how a person ends them.
+pub(super) fn may_run(servers: Vec<RecordId>) -> Left {
+    let ids: Vec<_> = servers.iter().map(RecordId::as_str).collect();
+    let says = match ids.as_slice() {
+        [] => "Nothing was started.".to_owned(),
+        [id] => format!(
+            "Server {id} may still run and cost money. anyrig settles it before its next start. To end it now: \
+             anyrig down {id}"
+        ),
+        several => format!(
+            "These servers may still run and cost money: {}. End each one again",
+            several.join(", ")
+        ),
+    };
+    Left {
+        may_run: servers,
+        says,
+    }
+}
+
+pub(super) fn extend(
+    handle: &Handle,
+    name: &str,
+    id: &RecordId,
+    until: Timestamp,
+    seen: Usd,
+) -> Result<Finished, Failed> {
+    handle.at(0);
+    let shared = &handle.shared;
+    let opened = shared
+        .config()
+        .and_then(|config| Engine::open(shared.providers, shared.home.clone(), config));
+    let engine = opened.map_err(|why| still_runs(name, id, None, why))?;
+    let work = || {
+        let server = crate::find::one(&engine, id.as_str())?;
+        let provider = engine.provider(&server.provider)?;
+        let life = engine.life(&*provider);
+        is_as_seen(life.quote_extension(id, until)?.most, seen)?;
+        let longer = run(life.extend(id, until))?;
+        Extended::done(longer, &engine)
+    };
+    let extended = work().map_err(|why| still_runs(name, id, Some(&engine), why))?;
+    Ok(Finished {
+        title: format!("{name} ends later now"),
+        says: extended.says(),
+        facts: Vec::new(),
+        servers: vec![id.clone()],
+    })
+}
+
+/// An extension that did not work leaves a server that runs on. Its record says until when.
+fn still_runs(name: &str, id: &RecordId, engine: Option<&Engine>, why: Refusal) -> Failed {
+    let record = engine.and_then(|engine| match engine.store.get(id) {
+        Ok(Some(Row::Sound(record))) => Some((engine.view(), record)),
+        _ => None,
+    });
+    let server = record
+        .as_ref()
+        .and_then(|(view, record)| Some((view, record.server()?, record.is_open())));
+    let says = match server {
+        Some((_, _, false)) => "The provider says that the server is gone.".to_owned(),
+        Some((view, server, true)) => match server.proved_end {
+            Some(end) if server.reserved_end > end => format!(
+                "{name} runs on and costs money. It ends by itself at its old end, {}, or at the new one.",
+                view.when(end)
+            ),
+            Some(end) => format!(
+                "{name} runs on and costs money until it ends by itself: {}.",
+                view.when(end)
+            ),
+            None => format!("{name} may still run and cost money, and its end is not proved."),
+        },
+        None => format!("{name} may still run and cost money."),
+    };
+    let is_gone = matches!(server, Some((_, _, false)));
+    Failed {
+        wrong: Wrong::told(why),
+        left: Left {
+            may_run: if is_gone {
+                Vec::new()
+            } else {
+                vec![id.clone()]
+            },
+            says,
+        },
+    }
+}
+
+pub(super) fn end(handle: &Handle, servers: Vec<Server>) -> Result<Finished, Failed> {
+    handle.change(|job| {
+        for step in &mut job.steps {
+            step.state = StepState::Now;
+        }
+    });
+    let ids: Vec<_> = servers.iter().map(|server| server.id.clone()).collect();
+    let shared = &handle.shared;
+    let (engine, note) =
+        end::open(shared.providers, shared.home.clone(), &ids).map_err(|why| Failed {
+            wrong: why.into(),
+            left: may_run(ids.clone()),
+        })?;
+    if let Some(note) = note {
+        handle.change(|job| job.notes.push(note));
+    }
+    let ends = run(async {
+        let heard = |at: usize, end: &Result<_, Refusal>| {
+            let state = if end.as_ref().is_err_and(|why| why.cause != Cause::KeyLeft) {
+                StepState::NotDone
+            } else {
+                StepState::Done
+            };
+            handle.change(|job| job.steps[at].state = state);
+        };
+        Ok::<_, Refusal>(end::all(&engine, &servers, &heard).await)
+    });
+    let ends = ends.map_err(|why| Failed {
+        wrong: why.into(),
+        left: may_run(ids.clone()),
+    })?;
+    let ended = ids.clone();
+    let failed = ids.into_iter().zip(&ends);
+    let failed =
+        failed.filter(|(_, end)| end.as_ref().is_err_and(|why| why.cause != Cause::KeyLeft));
+    let failed: Vec<_> = failed.map(|(id, _)| id).collect();
+    let title = together(&servers);
+    let is_one = servers.len() == 1;
+    let gone = end::Downed::of(servers, ends, &[]).map_err(|why| Failed {
+        wrong: why.into(),
+        left: if failed.is_empty() {
+            Left::nothing("The provider says that it is gone.")
+        } else {
+            may_run(failed)
+        },
+    })?;
+    let lines = gone.text();
+    let lines: Vec<_> = lines.lines().map(|line| format!("{line}.")).collect();
+    Ok(Finished {
+        title: format!("{title} {} gone", if is_one { "is" } else { "are" }),
+        says: lines.join(" "),
+        facts: Vec::new(),
+        servers: ended,
+    })
+}
+
+/// One server by its name, and several by their number.
+pub(super) fn together(servers: &[Server]) -> String {
+    match servers {
+        [one] => one
+            .name
+            .as_deref()
+            .map_or_else(|| one.id.to_string(), clean),
+        several => count(several.len(), "server"),
+    }
+}

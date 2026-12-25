@@ -5,12 +5,13 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
-        mpsc::Sender,
+        mpsc::{Receiver, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
 };
 
+use anyrig_actions::{form::Form, jobs::Job};
 use anyrig_inventory::view::Snapshot;
 use anyrig_types::cause::Refusal;
 use crossterm::event::KeyCode::{self, Char};
@@ -19,7 +20,11 @@ use serde_json::Value;
 
 use super::{Links, Mail, Source, deal_with, turn};
 use crate::{
-    app::{App, Terminal, msg::Msg},
+    app::{
+        App, Terminal,
+        msg::Msg,
+        work::{Answer, Ask},
+    },
     terminal::Screen,
     testing::samples,
     theme::Depth,
@@ -31,6 +36,12 @@ struct Numbers {
     slow: Duration,
     reads: AtomicUsize,
     changes: Mutex<Vec<String>>,
+    asks: Mutex<Vec<Ask>>,
+}
+
+/// Work that never changes.
+fn quiet() -> Receiver<()> {
+    channel().1
 }
 
 impl Source for Numbers {
@@ -46,6 +57,16 @@ impl Source for Numbers {
         let line = format!("{key} {new}");
         self.changes.lock().expect("a list").push(line);
         Ok(())
+    }
+
+    fn ask(&self, ask: Ask) -> Answer {
+        thread::sleep(self.slow);
+        self.asks.lock().expect("a list").push(ask);
+        Answer::Told(Ok(()))
+    }
+
+    fn jobs(&self) -> Vec<Job> {
+        Vec::new()
     }
 }
 
@@ -81,7 +102,13 @@ fn app() -> App {
         ground: None,
         size: (120, 40),
     };
-    App::new(terminal, TimeZone::UTC, Timestamp::now(), (0, 0))
+    App::new(
+        terminal,
+        TimeZone::UTC,
+        Timestamp::now(),
+        (0, 0),
+        "k".to_owned(),
+    )
 }
 
 fn key(code: KeyCode) -> Mail {
@@ -96,7 +123,7 @@ fn press(mail: &Sender<Mail>, keys: &str) {
 
 /// Runs the loop until `keys`, sent from the start, end it.
 fn run(numbers: &Arc<Numbers>, keys: &str) -> Drawn {
-    let (mut links, mail, inbox) = Links::with(numbers.clone()).expect("threads");
+    let (mut links, mail, inbox) = Links::with(numbers.clone(), quiet()).expect("threads");
     let (mut app, mut screen) = (app(), Drawn::default());
     press(&mail, keys);
     turn(&mut app, &mut screen, &mut links, &inbox).expect("a good end");
@@ -116,7 +143,7 @@ fn a_slow_read_never_holds_up_a_key() {
 
 #[test]
 fn keys_come_before_the_numbers_that_wait_with_them() {
-    let (mut links, ..) = Links::with(Arc::new(Numbers::default())).expect("threads");
+    let (mut links, ..) = Links::with(Arc::new(Numbers::default()), quiet()).expect("threads");
     let (mut app, mut screen) = (app(), Drawn::default());
     let mails = vec![
         Mail::Said(Msg::Read(Ok(Box::new(samples::full())))),
@@ -131,11 +158,11 @@ fn keys_come_before_the_numbers_that_wait_with_them() {
 
 #[test]
 fn many_keys_at_once_are_drawn_once() {
-    let (mut links, mail, inbox) = Links::with(Arc::new(Numbers {
+    let numbers = Arc::new(Numbers {
         slow: Duration::from_secs(5),
         ..Numbers::default()
-    }))
-    .expect("threads");
+    });
+    let (mut links, mail, inbox) = Links::with(numbers, quiet()).expect("threads");
     let (mut app, mut screen) = (app(), Drawn::default());
     press(&mail, "23456789");
     let later = mail.clone();
@@ -150,11 +177,11 @@ fn many_keys_at_once_are_drawn_once() {
 
 #[test]
 fn an_idle_screen_is_drawn_about_once_a_second() {
-    let (mut links, mail, inbox) = Links::with(Arc::new(Numbers {
+    let numbers = Arc::new(Numbers {
         slow: Duration::from_secs(9),
         ..Numbers::default()
-    }))
-    .expect("threads");
+    });
+    let (mut links, mail, inbox) = Links::with(numbers, quiet()).expect("threads");
     let (mut app, mut screen) = (app(), Drawn::default());
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(2500));
@@ -171,7 +198,7 @@ fn an_idle_screen_is_drawn_about_once_a_second() {
 #[test]
 fn numbers_that_nobody_takes_do_not_pile_up() {
     let numbers = Arc::new(Numbers::default());
-    let (links, _mail, inbox) = Links::with(numbers.clone()).expect("threads");
+    let (links, _mail, inbox) = Links::with(numbers.clone(), quiet()).expect("threads");
     let end = Instant::now() + Duration::from_secs(20);
     while numbers.reads.load(Ordering::SeqCst) < 5 && Instant::now() < end {
         links.read_now();
@@ -186,7 +213,7 @@ fn numbers_that_nobody_takes_do_not_pile_up() {
 #[test]
 fn a_change_reaches_the_config_and_its_answer_the_screen() {
     let numbers = Arc::new(Numbers::default());
-    let (mut links, _mail, inbox) = Links::with(numbers.clone()).expect("threads");
+    let (mut links, _mail, inbox) = Links::with(numbers.clone(), quiet()).expect("threads");
     links.change("tui.mouse", Value::Bool(false));
     let (mut app, mut screen) = (app(), Drawn::default());
     let end = Instant::now() + Duration::from_secs(20);
@@ -207,9 +234,42 @@ fn a_change_reaches_the_config_and_its_answer_the_screen() {
 
 #[test]
 fn every_mode_is_taken_again_when_the_program_goes_on() {
-    let (mut links, ..) = Links::with(Arc::new(Numbers::default())).expect("threads");
+    let (mut links, ..) = Links::with(Arc::new(Numbers::default()), quiet()).expect("threads");
     let (mut app, mut screen) = (app(), Drawn::default());
     deal_with(vec![Mail::GoOn], &mut app, &mut screen, &mut links).expect("no failure");
     assert_eq!((screen.taken_again, screen.pages.len()), (1, 1));
     assert!(deal_with(vec![Mail::End], &mut app, &mut screen, &mut links).expect("no failure"));
+}
+
+/// A person types faster than a provider answers, and each letter gives another price.
+#[test]
+fn only_the_last_of_many_prices_is_asked_for_and_nothing_else_waits_for_it() {
+    let numbers = Arc::new(Numbers::default());
+    let (links, _mail, inbox) = Links::with(numbers.clone(), quiet()).expect("threads");
+    let typed = |text: &str| Form {
+        server_type: text.to_owned(),
+        ..Form::default()
+    };
+    for (number, text) in (1..).zip(["t", "t3", "t3.small"]) {
+        links.ask(number, Ask::QuoteStart(typed(text)));
+    }
+    links.ask(9, Ask::Stop("k".to_owned()));
+    let mut heard = Vec::new();
+    while heard.len() < 2 {
+        let mail = inbox
+            .recv_timeout(Duration::from_secs(20))
+            .expect("an answer");
+        if let Mail::Said(Msg::Heard { number, .. }) = mail {
+            heard.push(number);
+        }
+    }
+    assert_eq!(heard, [9, 3]);
+    let asks = numbers.asks.lock().expect("a list").clone();
+    assert_eq!(
+        asks,
+        [
+            Ask::Stop("k".to_owned()),
+            Ask::QuoteStart(typed("t3.small"))
+        ]
+    );
 }

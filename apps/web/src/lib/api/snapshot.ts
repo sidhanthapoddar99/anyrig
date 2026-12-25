@@ -1,12 +1,12 @@
 // Everything there is to show, read at one moment. The names are the service's own. Money is in
 // millionths of a US dollar. A value that is null is not known, and no page shows it as zero.
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 import { z } from "zod";
 import { ask, refusal } from "./client";
 
-const usd = z.number().int().nonnegative();
-const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
-const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform((value) => value ?? null);
+export const usd = z.number().int().nonnegative();
+export const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
+export const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform((value) => value ?? null);
 
 const server = z.object({
   id: z.string(),
@@ -168,9 +168,11 @@ export type Account = z.infer<typeof account>;
 export type Field = z.infer<typeof field>;
 export type Setting = z.infer<typeof setting>;
 
-export const snapshotQuery = queryOptions({
+/** Nobody asks for it: the service tells it whenever something changed. */
+export const snapshotQuery = queryOptions<Snapshot>({
   queryKey: ["snapshot"],
-  queryFn: ({ signal }) => ask({ path: "/api/snapshot", result: snapshot, signedIn: true, signal }),
+  queryFn: skipToken,
+  enabled: false,
 });
 
 /** Changes one setting, or takes it back to its default with null. Answers with everything as it is now. */

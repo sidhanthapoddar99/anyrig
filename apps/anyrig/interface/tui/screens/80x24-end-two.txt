@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Running  What runs, what does it cost, and when does it end?
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│       │ ╭ Running ──────────────────────────── 5 columns hidden · 2 picked ─╮
+│▌2  ●6 │ │ STATE            NAME            TIME LEFT       COST    PER HOUR │
+│ 3     │ │ ▲ past its end   old-crawler          none     $13.69  $1.64224/h │
+│ 4     │ │ ◑ ending         data-pack            none      $1.72   $0.4278/h │
+│       │╭ End 2 servers ─────────────────────────────────────────────╮       │
+│       ││ atlas-train  2h 24m left, c7a.8xlarge at aws               │       │
+│ 5     ││ loom-bench  2h 24m left, c7a.8xlarge at aws                │       │
+│ 6     ││                                                            │       │
+│       ││ What is on them is lost when they end.                     │───────╯
+│       ││ Type how many servers this ends: 2.                        │
+│ 7     ││                                                            │
+│ 8   ↑ ││ › ▏                                                        │
+│ 9     │╰────────────────────────────────────────────────────────────╯
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Esc leave it

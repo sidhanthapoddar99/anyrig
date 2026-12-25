@@ -9,6 +9,7 @@ pub(crate) mod level;
 mod mouse;
 pub(crate) mod msg;
 mod settle;
+pub(crate) mod work;
 
 use std::collections::BTreeMap;
 
@@ -25,9 +26,10 @@ use self::{
     level::Level,
     msg::{Effect, Msg},
     settle::Shown,
+    work::{Desk, boxes},
 };
 use crate::{
-    pages::settings,
+    pages::{jobs, settings},
     shell::layout::is_narrow,
     theme::{Depth, Ground, Role, Theme},
 };
@@ -68,6 +70,10 @@ pub(crate) struct App {
     pub(crate) said: Option<String>,
     pub(crate) mouse_at: Option<(u16, u16)>,
     mouse_on: bool,
+    /// Where the click was that opened the question on the screen.
+    asked_by: Option<(u16, u16)>,
+    /// What the person starts, extends and ends.
+    pub(crate) desk: Desk,
     /// Where the person was before they asked for help.
     before_help: Option<usize>,
     pub(crate) shown: Shown,
@@ -80,6 +86,8 @@ impl App {
         zone: TimeZone,
         now: Timestamp,
         (section, page): (usize, usize),
+        // What the keys of this screen's requests begin with.
+        seed: String,
     ) -> Self {
         let mut tabs = vec![0; SECTIONS.len()];
         tabs[section] = page;
@@ -101,6 +109,8 @@ impl App {
             said: None,
             mouse_at: None,
             mouse_on: false,
+            asked_by: None,
+            desk: Desk::new(seed, now),
             before_help: None,
             shown: Shown::default(),
             changed: true,
@@ -118,7 +128,7 @@ impl App {
                     return Vec::new();
                 }
                 self.now = now;
-                Vec::new()
+                self.keep_the_price()
             }
             Msg::Zone(zone) => {
                 self.zone = zone;
@@ -135,25 +145,31 @@ impl App {
                     if let (KeyCode::Char(c), false) =
                         (event.code, event.modifiers.contains(KeyModifiers::CONTROL))
                     {
-                        self.write(&c.to_string());
+                        self.write(&c.to_string())
+                    } else {
+                        Vec::new()
                     }
-                    Vec::new()
                 }
             },
             // A paste is text and never a row of keys, so it does nothing where nothing is typed.
-            Msg::Paste(text) => {
-                self.write(&text);
-                Vec::new()
-            }
+            Msg::Paste(text) => self.write(&text),
             Msg::Mouse(event) => match self.mouse(event) {
                 Some(effects) => effects,
                 None => return Vec::new(),
             },
             Msg::Read(read) => self.read(read),
             Msg::Changed(result) => self.finish(result),
+            Msg::Jobs(jobs) => {
+                self.desk.jobs = jobs;
+                Vec::new()
+            }
+            Msg::Heard { number, answer } => self.heard(number, *answer),
         };
         self.changed = true;
         self.settle();
+        if let Some(open) = self.level().and_then(|level| level.item.clone()) {
+            self.desk.is_seen(&open);
+        }
         effects
     }
 
@@ -170,6 +186,9 @@ impl App {
                 // A read that began before a change can end after it.
                 let is_older = |old: &Snapshot| new.read_at < old.read_at;
                 if !self.snapshot.as_deref().is_some_and(is_older) {
+                    let servers = new.servers.iter().filter(|server| server.open);
+                    let open: Vec<_> = servers.map(|server| server.id.as_str()).collect();
+                    self.desk.picked.retain(|id| open.contains(&id.as_str()));
                     self.snapshot = Some(new);
                 }
             }
@@ -184,8 +203,11 @@ impl App {
     }
 
     /// Text that was typed or pasted. It counts only where text is asked for.
-    fn write(&mut self, text: &str) {
+    fn write(&mut self, text: &str) -> Vec<Effect> {
         let text = anyrig_types::words::clean(text);
+        if let Some(effects) = self.write_here(&text) {
+            return effects;
+        }
         match self.place() {
             Place::Search => {
                 self.level_mut().find.push_str(&text);
@@ -203,6 +225,7 @@ impl App {
             }
             _ => {}
         }
+        Vec::new()
     }
 
     /// Which part of the screen has the keys.
@@ -210,8 +233,19 @@ impl App {
         if self.shown.layout.is_small {
             return Place::Small;
         }
+        let of = |stage, open| match stage {
+            boxes::Stage::Open => open,
+            boxes::Stage::Asking => Place::Question,
+            boxes::Stage::Sent => Place::Saving,
+        };
         match &self.dialog {
             Some(Dialog::Notice(_)) => Place::Notice,
+            Some(Dialog::Stop { .. } | Dialog::Leave) => Place::Question,
+            Some(Dialog::Sure(sure)) => of(sure.stage, Place::Question),
+            Some(Dialog::Longer(longer)) => of(longer.stage, Place::Input),
+            Some(Dialog::Ending(ending)) => of(ending.stage, Place::Input),
+            Some(Dialog::Choose(choose)) if choose.typed.is_some() => Place::Lookup,
+            Some(Dialog::Choose(_)) => Place::Choice,
             Some(Dialog::Edit(edit)) => match (edit.stage, &edit.what) {
                 (Stage::Saving, _) => Place::Saving,
                 (Stage::Asking, _) => Place::Question,
@@ -219,6 +253,7 @@ impl App {
                 (Stage::Open, _) => Place::Choice,
             },
             None if self.searching => Place::Search,
+            None if self.desk.form.typing.is_some() => Place::Field,
             None if self.in_menu => Place::Menu,
             None => Place::Page,
         }
@@ -298,7 +333,14 @@ impl App {
             let words = format!("▲ These numbers are old. {}", failure.message);
             return Some((words, Role::Bad));
         }
-        self.said.clone().map(|words| (words, Role::Dim))
+        if let Some(words) = &self.said {
+            return Some((words.clone(), Role::Dim));
+        }
+        let level = self.level().and_then(|level| level.item.as_deref());
+        let job = self.desk.news()?;
+        // Its own page says all of it.
+        let is_open = level.and_then(|row| self.desk.job(row)) == Some(job);
+        (!is_open).then(|| jobs::news(job))
     }
 
     fn finish(&mut self, result: Result<Result<Box<Snapshot>, Refusal>, Refusal>) -> Vec<Effect> {

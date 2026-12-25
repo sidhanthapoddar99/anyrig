@@ -1,5 +1,5 @@
-// Time as text. Its parts are joined by spaces that never break, because "2 h 23 min" over two lines reads as
-// two times. A day begins at midnight where this browser is, which is the computer anyrig runs on.
+// Time as text, written as the program writes it: a page has the service's own sentences beside these. Its
+// parts are joined by spaces that never break, because "2h 23m" over two lines reads as two times. A day begins at midnight where this browser is, which is the computer anyrig runs on.
 
 const JOIN = "\u00a0";
 const SECOND = 1000;
@@ -12,18 +12,18 @@ const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }
 const dateAndYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const full = new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeStyle: "medium" });
 
-/** `45 s`, `28 min`, `2 h 24 min`, `3 days 2 h`. A negative time counts as none. */
+/** Its two largest parts: `45s`, `4m 12s`, `28m`, `2h 24m`, `3d 5h`. A negative time counts as none. */
 export function length(milliseconds: number): string {
   const time = Math.max(0, milliseconds);
-  if (time < MINUTE) return `${Math.floor(time / SECOND)}${JOIN}s`;
-  if (time < HOUR) return `${Math.floor(time / MINUTE)}${JOIN}min`;
-  if (time < DAY) return two(Math.floor(time / HOUR), "h", Math.floor((time % HOUR) / MINUTE), "min");
-  const days = Math.floor(time / DAY);
-  return two(days, days === 1 ? "day" : "days", Math.floor((time % DAY) / HOUR), "h");
+  const minutes = Math.floor(time / MINUTE);
+  if (time < MINUTE) return `${Math.floor(time / SECOND)}s`;
+  if (minutes < 10) return `${minutes}m${JOIN}${padded((time % MINUTE) / SECOND)}s`;
+  if (time < HOUR) return `${minutes}m`;
+  if (time < DAY) return `${Math.floor(time / HOUR)}h${JOIN}${padded((time % HOUR) / MINUTE)}m`;
+  return `${Math.floor(time / DAY)}d${JOIN}${Math.floor((time % DAY) / HOUR)}h`;
 }
 
-const two = (big: number, bigUnit: string, small: number, smallUnit: string) =>
-  (small ? [big, bigUnit, small, smallUnit] : [big, bigUnit]).join(JOIN);
+const padded = (part: number) => String(Math.floor(part)).padStart(2, "0");
 
 const whole = (text: string) => text.replaceAll(" ", JOIN);
 
@@ -35,7 +35,7 @@ export const ago = (moment: string, now: number) => {
   return time < 5 * SECOND ? "just now" : `${length(time)} ago`;
 };
 
-/** `in 28 min`, or how long ago it was. */
+/** `in 28m`, or how long ago it was. */
 export const from = (moment: string, now: number) => {
   const time = Date.parse(moment) - now;
   return time > 0 ? `in ${length(time)}` : ago(moment, now);
@@ -61,3 +61,10 @@ export function dayName(day: string): string {
   const [year, month, number] = day.split("-").map(Number);
   return whole(date.format(new Date(year ?? 0, (month ?? 1) - 1, number ?? 1)));
 }
+
+/**
+ * A sentence of the service, whose times and dates then never break over two lines: `Fri 25 Dec 2026, 16:05`,
+ * `3h 00m`, `last 24 hours`.
+ */
+export const unbroken = (text: string) =>
+  text.replace(/\w{3} \d{1,2} \w{3} \d{4}, \d{2}:\d{2}( [ap]m)?|\d+[dhm] \d+[hms]\b|last 24 hours/gi, whole);

@@ -1,4 +1,4 @@
-// The time, for texts such as "in 28 min". One timer for the whole page, and none while nobody looks.
+// The time, for texts such as "in 28m". One timer for the whole page, and none while nobody looks.
 import { useSyncExternalStore } from "react";
 
 const STEP = 1000;

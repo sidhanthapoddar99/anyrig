@@ -16,9 +16,9 @@ use anyrig_types::cause::Refusal;
 use crossterm::event::{Event, KeyEventKind, read};
 use serde_json::Value;
 
-use super::Source;
+use super::source::{self, Source};
 use crate::{
-    app::msg::Msg,
+    app::{msg::Msg, work::Ask},
     terminal::signals::{self, Told},
 };
 
@@ -29,6 +29,8 @@ pub(super) enum Mail {
     Said(Msg),
     /// New numbers lie in the slot.
     Numbers,
+    /// The work has changed what there is to read.
+    ReadAgain,
     /// The program goes on after a pause.
     GoOn,
     End,
@@ -55,6 +57,10 @@ pub(super) struct Links {
     slot: Slot,
     asks: Sender<()>,
     changes: Sender<(&'static str, Value)>,
+    /// Prices, which wait until the person stops typing.
+    quotes: Sender<(u64, Ask)>,
+    /// Everything else for the engine.
+    asked: Sender<(u64, Ask)>,
 }
 
 /// Tells the screen when its thread ends by a panic, because the screen would wait for it for ever.
@@ -69,7 +75,7 @@ impl Drop for Alarm {
     }
 }
 
-fn start(
+pub(super) fn start(
     name: &str,
     mail: &Sender<Mail>,
     work: impl FnOnce(Sender<Mail>) + Send + 'static,
@@ -87,8 +93,11 @@ fn start(
 
 impl Links {
     /// Starts every thread.
-    pub(super) fn start(source: Arc<impl Source>) -> io::Result<(Self, Receiver<Mail>)> {
-        let (links, mail, inbox) = Self::with(source)?;
+    pub(super) fn start(
+        source: Arc<impl Source>,
+        changed: Receiver<()>,
+    ) -> io::Result<(Self, Receiver<Mail>)> {
+        let (links, mail, inbox) = Self::with(source, changed)?;
         let told = mail.clone();
         signals::listen(move |what| {
             let _ = told.send(match what {
@@ -103,6 +112,7 @@ impl Links {
     /// Those that need no terminal.
     pub(super) fn with(
         source: Arc<impl Source>,
+        changed: Receiver<()>,
     ) -> io::Result<(Self, Sender<Mail>, Receiver<Mail>)> {
         let (mail, inbox) = channel();
         let (asks, asked) = channel();
@@ -112,13 +122,30 @@ impl Links {
         start("numbers", &mail, move |mail| {
             read_numbers(&*reads, &its, &asked, &mail);
         })?;
+        let (its, works) = (source.clone(), source.clone());
         start("changes", &mail, move |mail| {
-            make_changes(&*source, &wanted, &mail);
+            make_changes(&*its, &wanted, &mail);
+        })?;
+        start("work", &mail, move |mail| {
+            source::follow(&*works, &changed, &mail);
+        })?;
+        let (quotes, prices) = channel();
+        let its = source.clone();
+        start("prices", &mail, move |mail| {
+            source::quotes(&its, &prices, &mail);
+        })?;
+        let (work, questions) = channel::<(u64, Ask)>();
+        start("questions", &mail, move |mail| {
+            for (number, ask) in questions {
+                source::ask(&source, number, ask, &mail);
+            }
         })?;
         let links = Self {
             slot,
             asks,
             changes,
+            quotes,
+            asked: work,
         };
         Ok((links, mail, inbox))
     }
@@ -135,6 +162,14 @@ impl Links {
 
     pub(super) fn change(&self, key: &'static str, value: Value) {
         let _ = self.changes.send((key, value));
+    }
+
+    pub(super) fn ask(&self, number: u64, ask: Ask) {
+        let way = match ask {
+            Ask::QuoteStart(_) | Ask::QuoteLonger { .. } => &self.quotes,
+            _ => &self.asked,
+        };
+        let _ = way.send((number, ask));
     }
 }
 

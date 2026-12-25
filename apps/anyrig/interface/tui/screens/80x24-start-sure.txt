@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Start a server  Which machine, at what price, until when?
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
+│       │ │ Time              2h                                              │
+│▌2  ●6 │╭ Start this server? ────────────────────────────────────────╮       │
+│ 3     ││ Server            render-7                                 │       │
+│ 4     ││ Type              t3.small, on demand                      │       │
+│       ││ Where             us-east-1 at aws                         │       │
+│       ││ Account           main                                     │       │
+│ 5     ││ Price             $0.36/h                                  │       │
+│ 6     ││ Ends by itself    Fri 25 Dec 2026, 16:05, in 2h 00m        │  more │
+│       ││ Most it can cost  $0.72                                    │───────╯
+│       ││ Left after it     $17.38 of $40.00, last 24 hours, all     │
+│ 7     ││                   accounts                                 │───────╮
+│ 8   ↑ ││                   $326.72 of $400.00, this month, all      │       │
+│ 9     ││                   accounts                                 │       │
+│       ││                                                            │       │
+│       ││ It costs money from now until it ends.                     │       │
+│ 0     │╰────────────────────────────────────────────────────────────╯       │
+│ H  ▲1 │ │ Nothing starts before you have seen all of it and pressed y.      │
+│ ?     │ │                                                                   │
+╰───────╯ ╰───────────────────────────────────────────────────────────────────╯
+
+ y yes, start it   Esc no

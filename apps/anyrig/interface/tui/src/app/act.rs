@@ -14,7 +14,11 @@ impl App {
     pub(super) fn act(&mut self, act: Act) -> Vec<Effect> {
         self.said = None;
         match act {
-            Act::Quit => return vec![Effect::Quit],
+            Act::Quit => return self.quit(),
+            Act::Pause if self.desk.is_at_work() => {
+                // A pause would stop the work too, while its server runs on and costs money.
+                self.said = Some("anyrig is at work, so it cannot pause now.".to_owned());
+            }
             Act::Pause => return vec![Effect::Pause],
             Act::Read => {
                 self.said = Some("Reading everything again.".to_owned());
@@ -40,7 +44,17 @@ impl App {
             Act::Open => self.open(),
             Act::Find => self.searching = true,
             Act::Sort | Act::Turn => self.sort(act),
+            Act::Step(by) if self.field().is_some() => {
+                return self
+                    .field()
+                    .map(|field| self.step_field(field, by))
+                    .unwrap_or_default();
+            }
             Act::Change | Act::Step(_) | Act::Default => return self.change(act),
+            Act::Fill | Act::Mark | Act::Longer | Act::End | Act::Stop | Act::Forget => {
+                return self.begin(act);
+            }
+            Act::Next(_) => return self.type_on(act),
             Act::Keep | Act::Leave | Act::Erase | Act::EraseAll | Act::Pick(_) => {
                 return self.answer(act);
             }
@@ -61,7 +75,7 @@ impl App {
     }
 
     /// Leaves an opened row. False when none is open.
-    fn close(&mut self) -> bool {
+    pub(super) fn close(&mut self) -> bool {
         let here = self.here();
         match self.levels.get_mut(&here) {
             Some(levels) if levels.len() > 1 => levels.pop().is_some(),
@@ -74,6 +88,8 @@ impl App {
             self.level_mut().find.clear();
         } else if self.close() {
             // The row it was opened from is selected again.
+        } else if !self.desk.picked.is_empty() {
+            self.desk.picked.clear();
         } else if let Some(before) = self.before_help.take() {
             self.section = before;
         } else {
@@ -88,7 +104,7 @@ impl App {
         }
     }
 
-    fn go(&mut self, by: By) {
+    pub(super) fn go(&mut self, by: By) {
         let height = usize::from(self.shown.layout.body.height);
         let sheet = std::mem::take(&mut self.shown.main);
         let level = self.level_mut();
@@ -171,11 +187,14 @@ impl App {
     /// A key in a search or in a dialog.
     fn answer(&mut self, act: Act) -> Vec<Effect> {
         let Some(dialog) = self.dialog.take() else {
-            self.search(act);
-            return Vec::new();
+            if self.searching {
+                self.search(act);
+                return Vec::new();
+            }
+            return self.type_on(act);
         };
         let Dialog::Edit(mut edit) = dialog else {
-            return Vec::new();
+            return self.answer_box(act, dialog);
         };
         match (act, &mut edit.what) {
             (Act::Keep, _) => return self.submit(*edit),

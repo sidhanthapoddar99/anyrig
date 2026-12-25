@@ -82,7 +82,6 @@ fn a_match_out_of_sight_says_which_value_it_is() {
 #[test]
 fn the_order_goes_only_through_columns_in_sight() {
     let mut stage = Stage::new(samples::full(), (80, 24), "servers");
-    stage.shows("s sort");
     let hidden = [
         "by project",
         "by type",

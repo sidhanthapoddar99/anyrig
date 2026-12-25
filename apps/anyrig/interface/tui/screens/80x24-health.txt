@@ -21,4 +21,4 @@
 │ ?     │
 ╰───────╯
 
- Enter open   Tab next page   Esc back   ← menu   ? help   q quit
+ Enter open   x end   Space pick   Tab next page   ? help   q quit

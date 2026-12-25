@@ -1,0 +1,40 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Running  What runs, what does it cost, and when does it end?
+│ Overview           1 │ Running   Past   Start a server   Groups ◇   Fleets ◇   Kept ready ◇   Served models ◇
+│                      │ ╭ Running ──────────────────────────────────────────────────────────────── 3 columns hidden ─╮
+│ Work                 │ │ STATE            NAME         TYPE              AGE   TIME LEFT       COST    PER HOUR     │
+│▌Servers         ●6 2 │ │▌▲ past its end   old-crawler  c7a.8xlarge    8h 20m        none     $13.69  $1.64224/h     │
+│ Runs               3 │ │ ◑ ending         data-pack    n2-standard-8  4h 01m        none      $1.72   $0.4278/h     │
+│ Storage            4 │ │ ● running        atlas-train  1x RTX 4090    6h 52m      9m 00s      $2.61     $0.38/h     │
+│                      │ │ ● running        loom-bench   c7a.8xlarge    1h 36m      2h 24m      $2.63  $1.64224/h     │
+│ Money                │ │ ◐ no end proved  tile-render  n2-standard-8  1m 00s  not proved      $0.01   $0.4278/h     │
+│ Spending           5 │ │ ◌ asked for      ci-linux     1x RTX 4090        0s  not proved  not known     $0.38/h     │
+│ Catalog            6 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│                      │ ╭ Asked for here ────────────────────────────────────────────────────────────────────────────╮
+│ Connect              │ │ Starting render-7 failed                                                          ▲ failed │
+│ Accounts           7 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Nodes            ↑ 8 │
+│ Integrations       9 │
+│                      │
+│ anyrig               │
+│ Settings           0 │
+│ Health          ▲1 H │
+│ Help               ? │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│ 24 hours $18.10 left │
+│ ━━━━━╸╍╍╍╍╍╍──────── │
+│            of $40.00 │
+│ Month       ≥ $61.14 │
+│ ━━━╸╍─────────────── │
+│     spent of $400.00 │
+│ Now       $4.95032/h │
+╰──────────────────────╯
+ ▲ Starting render-7 failed, and it may still cost money. Press 2 to see more
+ Enter open   x end   Space pick   ↑↓ move   Tab next page   / find   s sort   Esc back   ← menu   ? help   q quit

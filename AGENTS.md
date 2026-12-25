@@ -36,6 +36,12 @@ These bind every agent on every change.
 - What a server sends in a pull is hostile until it is checked. `engine/access/src/copy/unpack.rs` unpacks it itself, and never the `tar` program of this computer, because each `tar` refuses something else. It takes no more than the server named before, and no git folder, because git runs what the settings in one name.
 - `anyrig exec` ends with the command's own code and prints nothing of anyrig between the command's lines, because scripts build on both. In place of its own codes 1 and 2 it uses 125, because nearly every program ends with those two. A broken connection has a code of its own.
 - The tests answer ssh for the fake's servers with the system's `/usr/sbin/sshd`, as the same user and with a config of their own. They fail with one sentence where it is missing.
+- What a person or a program asks for goes one way: `engine/actions/` opens the engine, settles what is left over, quotes, starts, extends and ends, and has the words for each. The command line, the terminal UI and the service only hand it over, because three ways would drift where money is spent.
+- A screen's work is a job in `engine/actions/src/jobs/`, on a thread of its own, under a key that the screen made once for its form. The same key gives the same job back, so a second click or a second page starts nothing twice. The job goes on without the screen. A program that ends first stops its starts and says what is left, and an update waits until nothing is at work.
+- A change through a screen carries what the person saw: the most it can cost, and for an extension the new end. The engine refuses it when that no longer holds, because prices and caps move behind an open form.
+- No single key and no single click starts, extends or ends anything. A start and an extension have a question of their own, and an end needs the whole name typed, or the count for several. A yes counts only half a second after its question came up in the web app, and never from a held key.
+- Under `/api` only a POST changes anything, and only with the token, from the service's own page, under the name of this computer, and from a page of the same version. Tests in `interface/service/src/tests/actions.rs` hold each of these.
+- `/api/live` is one answer that never ends, a line for each change, by this service or by any other anyrig on this computer. It is no EventSource, because that cannot send the token. A page that nobody looks at lets go of it, because a browser opens only a few connections to one address.
 - A server is rented for an hour at least. `engine/lifecycle/` refuses less, so every way in keeps to it.
 - Both the command line and the terminal UI write money, times and states with `shared/types/src/words.rs` and `engine/inventory/src/standing.rs`, because two wordings would look like two states.
 - Code that spends money or ends a server marks each step with `steps::reached("…")`, and a test kills the program at each one, because a crash there can leave a server nobody finds. Only tests turn the `step-points` feature on.
@@ -76,9 +82,9 @@ These bind every agent on every change.
 - `apps/anyrig/shared/`: `types/` holds plain data and no I/O; `base/` holds the home, files, locks and the node's identity.
 - `apps/anyrig/data/`: `config/` reads the config file; `store/` owns the database.
 - `apps/anyrig/providers/`: `contract/` is the interface every provider fills in; `all/` is the list the program sees; `fake/` is for tests.
-- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
+- `apps/anyrig/engine/`: what anyrig does with servers (`lifecycle/`), how a person or a program works on one over ssh (`access/`), the one way in for every screen and command (`actions/`), what they cost and what is left of each cap (`caps/`), what there is to see (`inventory/`), and its own update (`update/`).
 - `apps/anyrig/interface/`: `cli/` builds the `anyrig` program; `tui/` is the terminal UI; `service/` is the local API and serves the web app; `pages/` is the one list of pages both screens draw their menus from.
-- `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
+- `apps/web/src/`: `routes/`, `layout/<name>/`, `modules/<name>/`, `components/`, `lib/api/`, `styles/`. The parts of a start, an extension and an end that several modules need are in `components/act/`. A route picks a layout and mounts one module. A module never imports a route, a layout or another module. Only `lib/api/` calls the service, and it checks every answer with zod.
 
 ## Tripwires
 

@@ -1,11 +1,16 @@
+import { useState } from "react";
+import { Ending } from "@/components/act/ending";
+import { Longer } from "@/components/act/longer";
 import { Badge, Tag } from "@/components/badge";
 import { Callout, Problem } from "@/components/callout";
 import { Facts } from "@/components/facts";
 import { Copies } from "@/components/list/copies";
+import { Jobs } from "@/components/list/jobs";
 import { Runs } from "@/components/list/runs";
 import { Distance, Moment } from "@/components/moment";
 import { NoSuch } from "@/components/no-such";
 import { Page, Part } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import type { Server } from "@/lib/api";
 import { useProviderTitle, useSnapshot } from "@/lib/hooks/use-snapshot";
 import { money, price } from "@/lib/money";
@@ -28,10 +33,15 @@ export function ServerPage({ id }: { id: string }) {
       title={server.name}
       question={server.description || "What is it, what does it cost, and when does it end?"}
       mark={<Badge tone={says.tone}>{says.label}</Badge>}
+      side={server.open && server.mine && <Acts server={server} />}
       width="overview"
     >
       {problem && <Problem problem={problem} here />}
       {!problem && says.means && <Callout tone={says.tone} title={says.means} />}
+      {server.open && !server.mine && (
+        <p className="text-fg-2">Another computer asked for this server, so only that one can let it run longer or end it.</p>
+      )}
+      <Jobs server={server.id} />
       <Part title="End and cost">
         <EndAndCost server={server} />
       </Part>
@@ -45,6 +55,18 @@ export function ServerPage({ id }: { id: string }) {
         {its.copies.length > 0 ? <Copies copies={its.copies} /> : <p className="text-fg-2">Nothing was copied.</p>}
       </Part>
     </Page>
+  );
+}
+
+/** More time and the end. Only for a server that this computer asked for. */
+function Acts({ server }: { server: Server }) {
+  const [ending, setEnding] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <Longer server={server} />
+      <Button onClick={() => setEnding(true)}>End it</Button>
+      {ending && <Ending ids={[server.id]} onNo={() => setEnding(false)} />}
+    </div>
   );
 }
 

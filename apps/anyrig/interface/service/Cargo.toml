@@ -7,11 +7,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyrig-actions.workspace = true
 anyrig-base.workspace = true
 anyrig-inventory.workspace = true
 anyrig-pages.workspace = true
 anyrig-types.workspace = true
 axum.workspace = true
+futures-core.workspace = true
+jiff.workspace = true
 rust-embed.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -19,7 +22,9 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-jiff.workspace = true
+anyrig-config.workspace = true
+anyrig-fake.workspace = true
+anyrig-store.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 

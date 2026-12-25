@@ -1,5 +1,6 @@
 //! What is possible now. The table of keys asks here, so that no key is shown that would do nothing.
 
+use anyrig_actions::form::Field;
 use anyrig_config::Kind;
 
 use super::{App, level};
@@ -29,14 +30,21 @@ impl App {
         pages::details(id, &self.cx(level)?).map(|_| id.to_owned())
     }
 
+    pub(super) fn can_fill(&self) -> bool {
+        self.field().is_some()
+    }
+
     pub(super) fn can_change(&self) -> bool {
         self.selected_setting().is_some()
     }
 
     /// Whether left and right change the selected value.
     pub(super) fn can_step(&self) -> bool {
-        self.selected_setting()
-            .is_some_and(|setting| matches!(setting.field.kind, Kind::Switch | Kind::Choice { .. }))
+        let is_listed = |field| matches!(field, Field::Account | Field::Capacity);
+        self.field().is_some_and(is_listed)
+            || self.selected_setting().is_some_and(|setting| {
+                matches!(setting.field.kind, Kind::Switch | Kind::Choice { .. })
+            })
     }
 
     pub(super) fn can_default(&self) -> bool {

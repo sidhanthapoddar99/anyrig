@@ -15,7 +15,7 @@ export function Moment({ at, unknown = "not known" }: { at: string | null; unkno
 /** How long something took, or an amount in a line of text: it stays on one line. */
 export const Whole = ({ children }: { children: string }) => <span className="whitespace-nowrap">{children}</span>;
 
-/** How far a moment is away, such as "in 28 min" or "3 h ago". */
+/** How far a moment is away, such as "in 28m" or "3h 05m ago". */
 export function Distance({ at }: { at: string }) {
   const now = useNow();
   return (

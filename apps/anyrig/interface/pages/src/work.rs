@@ -1,6 +1,6 @@
 //! Servers, what runs on them, and what is kept for them.
 
-use crate::{Page, Part, Plan, Section, State, ready, row};
+use crate::{Page, Part, Plan, Section, State, ready};
 
 pub(crate) const SERVERS: Section = Section {
     id: "servers",
@@ -14,47 +14,11 @@ pub(crate) const SERVERS: Section = Section {
             "What runs, what does it cost, and when does it end?",
         ),
         ready("past", "Past", "What ran before, and what did it cost?"),
-        Page {
-            id: "start",
-            title: "Start a server",
-            question: "Which machine, at what price, until when?",
-            state: State::Planned(Plan {
-                phase: 1,
-                says: &[
-                    "Choose a machine, see its price and what is left under your caps, then confirm.",
-                    "Every server gets an end when it starts, and proves that it can end itself before you use it.",
-                ],
-                parts: &[
-                    Part::Settings {
-                        title: "The server",
-                        rows: &[
-                            row("Account", "Which account pays", &["your default"]),
-                            row("Region", "Where it runs", &["the account's"]),
-                            row(
-                                "Machine type",
-                                "Cores, memory and GPU, each with its price",
-                                &["you choose"],
-                            ),
-                            row(
-                                "Capacity",
-                                "On demand. Spot is cheaper and can be taken away",
-                                &["on demand"],
-                            ),
-                            row("Hours", "When it ends by itself", &["your default"]),
-                            row("Name and project", "How you find it again", &["you choose"]),
-                        ],
-                    },
-                    Part::Points {
-                        title: "Shown before you confirm",
-                        points: &[
-                            "The price per hour, and the most it can cost until its end",
-                            "What is left under your caps, for the last 24 hours and for this month",
-                            "The exact time it ends",
-                        ],
-                    },
-                ],
-            }),
-        },
+        ready(
+            "start",
+            "Start a server",
+            "Which machine, at what price, until when?",
+        ),
         Page {
             id: "groups",
             title: "Groups",

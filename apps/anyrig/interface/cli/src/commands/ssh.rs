@@ -3,6 +3,8 @@
 use std::io::{self, IsTerminal};
 
 use anyrig_access::{Host, Stands};
+use anyrig_actions::{Engine, find, given};
+use anyrig_base::home::Home;
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -10,11 +12,7 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{
-    engine::{self, Engine},
-    find, given,
-    output::Output,
-};
+use crate::{commands::PROVIDERS, output::Output};
 
 /// How long before the end the person is told.
 const WARN: SignedDuration = SignedDuration::from_mins(10);
@@ -39,11 +37,11 @@ pub(crate) fn run(ssh: &Ssh, output: Output) -> Result<u8, Refusal> {
             ),
         ));
     }
-    let engine = Engine::to_look()?;
+    let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
     let record = find::one(&engine, &ssh.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let mut watch = Watch::over(&host, &engine, output)?;
-    engine::run(async {
+    anyrig_actions::run(async {
         let stands = match host.stands().await {
             Ok(stands) => stands,
             // Without a connection there is no shell either.

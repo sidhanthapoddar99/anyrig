@@ -13,7 +13,7 @@ const draw = (proved_end: string | null, reserved_end: string) =>
 
 test("a proved end says how far away it is", () => {
   const text = draw(at(3), at(4));
-  expect(text).toContain("in 3 h");
+  expect(text).toContain("in 3h");
   expect(text).not.toContain("planned");
 });
 

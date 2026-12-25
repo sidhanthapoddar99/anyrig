@@ -1,6 +1,7 @@
 //! The one queue that the screen's thread sleeps on. Keys, numbers and answers each come from a thread of
 //! their own, so a slow read never holds up a key.
 
+pub(crate) mod source;
 mod threads;
 
 use std::{
@@ -12,13 +13,14 @@ use std::{
     time::Duration,
 };
 
-use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_pages::SECTIONS;
 use anyrig_types::cause::{Cause, Refusal};
 use jiff::{Timestamp, tz::TimeZone};
-use serde_json::Value;
 
-use self::threads::{Links, Mail};
+use self::{
+    source::Source,
+    threads::{Links, Mail},
+};
 use crate::{
     app::{
         App,
@@ -26,22 +28,6 @@ use crate::{
     },
     terminal::{Owned, Screen},
 };
-
-/// Where the numbers come from, and where a change goes.
-pub(crate) trait Source: Send + Sync + 'static {
-    fn read(&self) -> Result<Snapshot, Refusal>;
-    fn change(&self, key: &str, new: &Value) -> Result<(), Refusal>;
-}
-
-impl Source for Inventory {
-    fn read(&self) -> Result<Snapshot, Refusal> {
-        Self::read(self)
-    }
-
-    fn change(&self, key: &str, new: &Value) -> Result<(), Refusal> {
-        Self::change(self, key, new)
-    }
-}
 
 /// How long the first picture waits for the first numbers. They nearly always come sooner, and then no
 /// empty page flashes up.
@@ -55,7 +41,14 @@ pub(crate) fn place(address: &str) -> Option<(usize, usize)> {
     Some((at, tab))
 }
 
-pub(crate) fn run(source: Arc<impl Source>, place: (usize, usize)) -> Result<(), Refusal> {
+/// `changed` hears of every change of the work, and `seed` is what the keys of this screen's requests begin
+/// with.
+pub(crate) fn run(
+    source: Arc<impl Source>,
+    changed: Receiver<()>,
+    seed: String,
+    place: (usize, usize),
+) -> Result<(), Refusal> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(Refusal::new(
             Cause::Usage,
@@ -72,8 +65,8 @@ pub(crate) fn run(source: Arc<impl Source>, place: (usize, usize)) -> Result<(),
         )
     };
     let (mut screen, terminal) = Owned::enter().map_err(failed)?;
-    let (mut links, inbox) = Links::start(source).map_err(failed)?;
-    let mut app = App::new(terminal, TimeZone::system(), Timestamp::now(), place);
+    let (mut links, inbox) = Links::start(source, changed).map_err(failed)?;
+    let mut app = App::new(terminal, TimeZone::system(), Timestamp::now(), place, seed);
     let ended = turn(&mut app, &mut screen, &mut links, &inbox);
     // The terminal is given back before anything is said about the end.
     drop(screen);
@@ -134,6 +127,10 @@ fn deal_with(
                 screen.draw(app)?;
                 continue;
             }
+            Mail::ReadAgain => {
+                links.read_now();
+                continue;
+            }
             Mail::End => return Ok(true),
             Mail::Failed(why) => return Err(io::Error::other(why)),
         };
@@ -147,6 +144,7 @@ fn deal_with(
                 Effect::Mouse(on) => screen.mouse(on)?,
                 Effect::Read => links.read_now(),
                 Effect::Change { key, value } => links.change(key, value),
+                Effect::Ask { number, ask } => links.ask(number, *ask),
             }
         }
     }

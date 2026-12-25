@@ -15,13 +15,13 @@ use crate::engine::Engine;
 
 /// One server that this computer knows of.
 #[derive(Clone, Debug)]
-pub(crate) struct Server {
-    pub(crate) id: RecordId,
-    pub(crate) provider: String,
-    pub(crate) name: Option<String>,
-    pub(crate) open: bool,
+pub struct Server {
+    pub id: RecordId,
+    pub provider: String,
+    pub name: Option<String>,
+    pub open: bool,
     /// Missing when it cannot be read or was lost.
-    pub(crate) record: Option<Record>,
+    pub record: Option<Record>,
 }
 
 /// Which records to look through. A long history takes a while to read.
@@ -33,11 +33,11 @@ enum Among {
 
 /// The servers with some labels.
 #[derive(Debug, Default)]
-pub(crate) struct Labelled {
-    pub(crate) open: Vec<Server>,
-    pub(crate) past: Vec<Server>,
+pub struct Labelled {
+    pub open: Vec<Server>,
+    pub past: Vec<Server>,
     /// Open ones whose labels nobody can read, so each of them may be meant too.
-    pub(crate) unknown: Vec<String>,
+    pub unknown: Vec<String>,
 }
 
 impl Server {
@@ -62,7 +62,7 @@ impl Server {
     }
 
     /// Its record, which a command on it needs, because only that says whether its end is proved.
-    pub(crate) fn on_record(self, engine: &Engine) -> Result<Record, Refusal> {
+    pub fn on_record(self, engine: &Engine) -> Result<Record, Refusal> {
         if let Some(record) = self.record {
             return Ok(record);
         }
@@ -82,7 +82,7 @@ impl Server {
     }
 
     /// Its name with its ID, for a sentence.
-    pub(crate) fn called(&self) -> String {
+    pub fn called(&self) -> String {
         self.name.as_ref().map_or_else(
             || self.id.to_string(),
             |name| format!("{name} ({})", self.id),
@@ -91,7 +91,7 @@ impl Server {
 }
 
 /// The one server that this name or ID means. An ID needs no record: the server's proof is enough.
-pub(crate) fn one(engine: &Engine, word: &str) -> Result<Server, Refusal> {
+pub fn one(engine: &Engine, word: &str) -> Result<Server, Refusal> {
     match word.parse() {
         Ok(id) => by_id(engine, &id),
         Err(_) => by_name(engine, word),
@@ -151,16 +151,13 @@ fn called(engine: &Engine, name: &str, among: Among) -> Result<All, Refusal> {
 }
 
 /// The IDs of the open servers with this name.
-pub(crate) fn open_with_name(engine: &Engine, name: &str) -> Result<Vec<RecordId>, Refusal> {
+pub fn open_with_name(engine: &Engine, name: &str) -> Result<Vec<RecordId>, Refusal> {
     let all = called(engine, name, Among::Open)?.known.into_iter();
     Ok(all.map(|server| server.id).collect())
 }
 
 /// The servers of this computer that carry every one of these labels.
-pub(crate) fn labelled(
-    engine: &Engine,
-    labels: &BTreeMap<String, String>,
-) -> Result<Labelled, Refusal> {
+pub fn labelled(engine: &Engine, labels: &BTreeMap<String, String>) -> Result<Labelled, Refusal> {
     let all = all(engine, Among::All)?;
     let mut found = Labelled {
         unknown: all.unknown,
@@ -186,7 +183,7 @@ pub(crate) fn labelled(
 }
 
 /// Whether a server's labels hold every one that was asked for.
-pub(crate) fn carries(its: &BTreeMap<String, String>, asked: &BTreeMap<String, String>) -> bool {
+pub fn carries(its: &BTreeMap<String, String>, asked: &BTreeMap<String, String>) -> bool {
     asked
         .iter()
         .all(|(name, value)| its.get(name) == Some(value))

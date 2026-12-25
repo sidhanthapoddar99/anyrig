@@ -101,6 +101,13 @@ impl Computer {
     /// The same, for a program that was told about its signals by the one that starts it. A test that runs in
     /// the background of a shell would pass on that Ctrl+C is ignored.
     pub(crate) fn until_told(&self, signals: &str, step: &str, words: &[&str]) -> Paused {
+        let mut paused = self.will_wait(signals, step, words);
+        paused.arrives();
+        paused
+    }
+
+    /// Runs with these words, and it waits once it comes to the step.
+    pub(crate) fn will_wait(&self, signals: &str, step: &str, words: &[&str]) -> Paused {
         let folder = self.dir.path().join("steps");
         let _ = fs::create_dir(&folder);
         let reached = folder.join(format!("{step}.reached"));
@@ -116,13 +123,11 @@ impl Computer {
             .stderr(Stdio::piped())
             .spawn()
             .expect("it starts");
-        let mut paused = Paused { process, go };
-        wait(step, || {
-            let ended = paused.process.try_wait().expect("asked");
-            assert_eq!(ended, None, "it ended and never reached {step}");
-            reached.exists().then_some(())
-        });
-        paused
+        Paused {
+            process,
+            reached,
+            go,
+        }
     }
 
     /// The program, told about its signals by the one that starts it.
@@ -221,10 +226,22 @@ pub(crate) fn text(bytes: &[u8]) -> &str {
 /// A program that waits at a step.
 pub(crate) struct Paused {
     pub(crate) process: Child,
+    reached: PathBuf,
     go: PathBuf,
 }
 
 impl Paused {
+    /// Waits until it is at its step.
+    #[track_caller]
+    pub(crate) fn arrives(&mut self) {
+        let step = self.reached.display().to_string();
+        wait(&step, || {
+            let ended = self.process.try_wait().expect("asked");
+            assert_eq!(ended, None, "it ended and never reached {step}");
+            self.reached.exists().then_some(())
+        });
+    }
+
     pub(crate) fn go(&self) {
         fs::write(&self.go, "").expect("written");
     }

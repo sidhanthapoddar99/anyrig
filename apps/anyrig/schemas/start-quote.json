@@ -1,0 +1,570 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Envelope",
+  "description": "Every `--json` answer is one of these: `result` when `ok`, `error` when not.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Refusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StartQuote"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema",
+    "ok"
+  ],
+  "$defs": {
+    "CapLeft": {
+      "description": "What is left of one cap that covers a server, once the server's money is set aside.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, or nothing for all accounts together.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cap": {
+          "$ref": "#/$defs/Usd"
+        },
+        "left": {
+          "$ref": "#/$defs/Usd"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        }
+      },
+      "required": [
+        "span",
+        "cap",
+        "left"
+      ]
+    },
+    "Capacity": {
+      "description": "How the capacity is bought.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "on-demand"
+          ]
+        },
+        {
+          "description": "Cheaper, and the provider may take it back at any time.",
+          "type": "string",
+          "const": "spot"
+        }
+      ]
+    },
+    "Cause": {
+      "description": "One reason, with a stable name and an exit code of its own.",
+      "oneOf": [
+        {
+          "description": "anyrig itself failed. Please report it.",
+          "type": "string",
+          "const": "internal"
+        },
+        {
+          "description": "The command or one of its options is wrong.",
+          "type": "string",
+          "const": "usage"
+        },
+        {
+          "description": "The home folder is not safe to use, or cannot be used.",
+          "type": "string",
+          "const": "home"
+        },
+        {
+          "description": "The config file has an error, or holds something it must not.",
+          "type": "string",
+          "const": "config"
+        },
+        {
+          "description": "The database could not be read or written.",
+          "type": "string",
+          "const": "database"
+        },
+        {
+          "description": "The database was written by a newer anyrig.",
+          "type": "string",
+          "const": "database-newer"
+        },
+        {
+          "description": "A record cannot be read, so nothing that spends money may start.",
+          "type": "string",
+          "const": "record-damaged"
+        },
+        {
+          "description": "No record or server has that name or ID.",
+          "type": "string",
+          "const": "not-found"
+        },
+        {
+          "description": "Another anyrig is changing the same thing.",
+          "type": "string",
+          "const": "busy"
+        },
+        {
+          "description": "A rented server still runs.",
+          "type": "string",
+          "const": "servers-running"
+        },
+        {
+          "description": "The request key belongs to another request.",
+          "type": "string",
+          "const": "key-taken"
+        },
+        {
+          "description": "The server cannot be used: its end is not proved or has passed, and it is not gone yet.",
+          "type": "string",
+          "const": "not-healthy"
+        },
+        {
+          "description": "The step would pass a limit: a cap on spending, the longest hours, or the one that was given.",
+          "type": "string",
+          "const": "cap-reached"
+        },
+        {
+          "description": "No cap on spending covers the server, and a start asks for one first.",
+          "type": "string",
+          "const": "no-cap"
+        },
+        {
+          "description": "The server did not prove that it ends by itself, so it was ended.",
+          "type": "string",
+          "const": "end-not-proved"
+        },
+        {
+          "description": "It was told to stop, or the person did not say yes.",
+          "type": "string",
+          "const": "stopped"
+        },
+        {
+          "description": "This anyrig cannot prove that it started that server.",
+          "type": "string",
+          "const": "not-ours"
+        },
+        {
+          "description": "The provider has none of that type free right now.",
+          "type": "string",
+          "const": "no-capacity"
+        },
+        {
+          "description": "The account's quota is too small for it.",
+          "type": "string",
+          "const": "quota-full"
+        },
+        {
+          "description": "The provider's own tool or login is missing.",
+          "type": "string",
+          "const": "no-login"
+        },
+        {
+          "description": "The provider's login has expired.",
+          "type": "string",
+          "const": "login-expired"
+        },
+        {
+          "description": "The account may not do that.",
+          "type": "string",
+          "const": "not-allowed"
+        },
+        {
+          "description": "The provider does not have that type in that region.",
+          "type": "string",
+          "const": "wrong-region"
+        },
+        {
+          "description": "The provider asked anyrig to slow down.",
+          "type": "string",
+          "const": "rate-limited"
+        },
+        {
+          "description": "The provider did not answer.",
+          "type": "string",
+          "const": "unreachable"
+        },
+        {
+          "description": "The provider's answer does not say what happened. Something may be running.",
+          "type": "string",
+          "const": "cannot-tell"
+        },
+        {
+          "description": "The provider cannot do that.",
+          "type": "string",
+          "const": "unsupported"
+        },
+        {
+          "description": "The system's own ssh or ssh-keygen is missing.",
+          "type": "string",
+          "const": "no-ssh"
+        },
+        {
+          "description": "ssh could not reach the server, so nothing ran there.",
+          "type": "string",
+          "const": "no-connection"
+        },
+        {
+          "description": "The connection broke while the command ran. It may still run on the server.",
+          "type": "string",
+          "const": "connection-lost"
+        },
+        {
+          "description": "The server showed another host key than its own, so nothing was sent to it.",
+          "type": "string",
+          "const": "host-key"
+        },
+        {
+          "description": "The folder for the command is not on the server, so nothing ran.",
+          "type": "string",
+          "const": "no-folder"
+        },
+        {
+          "description": "The server is gone, and its key could not be deleted here.",
+          "type": "string",
+          "const": "key-left"
+        },
+        {
+          "description": "The copy broke off, so nothing of it is used. No command runs in its folder until a whole one is there.",
+          "type": "string",
+          "const": "copy-broken"
+        },
+        {
+          "description": "What was there before would be lost, and no copy of anyrig put it there.",
+          "type": "string",
+          "const": "in-the-way"
+        },
+        {
+          "description": "The server sent files that could have reached out of their folder, so none of them was kept.",
+          "type": "string",
+          "const": "unsafe-copy"
+        },
+        {
+          "description": "The update could not be found, checked or installed.",
+          "type": "string",
+          "const": "update"
+        }
+      ]
+    },
+    "Fact": {
+      "description": "A name and what stands behind it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ]
+    },
+    "NodeId": {
+      "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
+      "type": "string"
+    },
+    "Outcome": {
+      "oneOf": [
+        {
+          "description": "Nothing was started. With an ID, the request key has this server already, and asking for it gives it\nback when it still runs.",
+          "type": "string",
+          "const": "planned"
+        },
+        {
+          "description": "It was started, ssh works on it, and it proved that it ends by itself.",
+          "type": "string",
+          "const": "started"
+        },
+        {
+          "description": "The request key had this server already, and it still runs. Nothing was started.",
+          "type": "string",
+          "const": "reused"
+        }
+      ]
+    },
+    "RecordId": {
+      "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
+      "type": "string"
+    },
+    "Refusal": {
+      "description": "A refusal: its cause, one sentence, and what to do about it.",
+      "type": "object",
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cause",
+        "message",
+        "fix"
+      ]
+    },
+    "Rented": {
+      "description": "A server that a start gave, or would give.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "capacity": {
+          "$ref": "#/$defs/Capacity"
+        },
+        "caps": {
+          "description": "What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CapLeft"
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "description": "anyrig's own ID of the server. A plan has none, unless the request key has a server already.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "most_it_can_cost": {
+          "description": "The most it can cost until that end. Nothing when it cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "price_per_hour": {
+          "$ref": "#/$defs/Usd"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proved_end": {
+          "description": "When it ends by itself, as the server or its provider was read back to hold. Nothing for a plan.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "requester": {
+          "description": "The computer that asked for it.",
+          "$ref": "#/$defs/NodeId"
+        },
+        "reserved_end": {
+          "description": "The end that it was or would be asked for with. Money is set aside until then.",
+          "type": "string"
+        },
+        "same_name": {
+          "description": "The other open servers with the same name, so that only an ID tells them apart.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordId"
+          }
+        },
+        "server_type": {
+          "type": "string"
+        },
+        "settled": {
+          "description": "What earlier programs had left halfway. A plan settles nothing.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Settled"
+          }
+        }
+      },
+      "required": [
+        "outcome",
+        "name",
+        "description",
+        "labels",
+        "provider",
+        "account",
+        "region",
+        "server_type",
+        "capacity",
+        "price_per_hour",
+        "reserved_end",
+        "caps",
+        "same_name",
+        "settled",
+        "requester"
+      ]
+    },
+    "Settled": {
+      "description": "A server that an earlier anyrig had left halfway, and what was done about it before the start.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Settling"
+        },
+        "problem": {
+          "description": "Why it could not be settled.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "outcome"
+      ]
+    },
+    "Settling": {
+      "oneOf": [
+        {
+          "description": "Its start or its end had stopped halfway. It was ended and is gone.",
+          "type": "string",
+          "const": "ended"
+        },
+        {
+          "description": "It had ended by itself, and its record is closed now.",
+          "type": "string",
+          "const": "had-ended"
+        },
+        {
+          "description": "It may still cost money. The next start tries again.",
+          "type": "string",
+          "const": "unsettled"
+        },
+        {
+          "description": "It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.",
+          "type": "string",
+          "const": "key-left"
+        }
+      ]
+    },
+    "Span": {
+      "description": "The time a cap counts.",
+      "oneOf": [
+        {
+          "description": "The last 24 hours, so not since midnight.",
+          "type": "string",
+          "const": "day"
+        },
+        {
+          "description": "Since the first of this month.",
+          "type": "string",
+          "const": "month"
+        }
+      ]
+    },
+    "StartQuote": {
+      "type": "object",
+      "properties": {
+        "all": {
+          "description": "Everything about it, for the question whether to start it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Fact"
+          }
+        },
+        "facts": {
+          "description": "The price, the end and what is left of each cap, in words.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Fact"
+          }
+        },
+        "most": {
+          "description": "What the start has to carry, so that it is refused when it could cost more by then.",
+          "$ref": "#/$defs/Usd"
+        },
+        "plan": {
+          "$ref": "#/$defs/Rented"
+        },
+        "same_name": {
+          "description": "What to know when an open server has the same name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plan",
+        "facts",
+        "all",
+        "most"
+      ]
+    },
+    "Usd": {
+      "description": "An amount in millionths of a US dollar. Every sum is checked: an amount that does not fit is\n`None`, never a small wrong number that would slip under a cap.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  }
+}

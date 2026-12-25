@@ -7,9 +7,7 @@ export function useChangeSetting(key: string) {
   const client = useQueryClient();
   const change = useMutation({
     mutationFn: (value: unknown) => changeSetting(key, value),
-    onSuccess: async (now) => {
-      // An answer that was asked for before the change must not come in after it.
-      await client.cancelQueries(snapshotQuery);
+    onSuccess: (now) => {
       client.setQueryData(snapshotQuery.queryKey, now);
       say("Saved in config.toml");
     },

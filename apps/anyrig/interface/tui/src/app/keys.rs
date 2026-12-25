@@ -9,7 +9,7 @@ use crossterm::event::{
 };
 
 use self::{
-    Place::{Input, Menu, Page, Search},
+    Place::{Field, Input, Lookup, Menu, Page, Search},
     table::TABLE,
 };
 use super::App;
@@ -41,6 +41,19 @@ pub(crate) enum Act {
     Change,
     /// The next word of a choice, or the one before.
     Step(isize),
+    /// Opens the selected field of the form, or its last question.
+    Fill,
+    /// Picks a server to end it together with others, or puts it back.
+    Mark,
+    /// Lets a server run longer.
+    Longer,
+    End,
+    /// Stops a start.
+    Stop,
+    /// Takes a finished job off the screen.
+    Forget,
+    /// Keeps what was typed into the form and goes on to another row.
+    Next(isize),
     Default,
     /// In a search or a dialog.
     Keep,
@@ -67,8 +80,12 @@ pub(crate) enum Place {
     Page,
     /// Letters go into the search.
     Search,
+    /// Letters go into a row of the form.
+    Field,
     /// Letters go into the dialog.
     Input,
+    /// Letters look for a word of its list.
+    Lookup,
     Choice,
     Question,
     /// It only says something.
@@ -108,7 +125,9 @@ pub(crate) fn read(app: &App, event: KeyEvent) -> Option<Act> {
         return match event.code {
             Char('c') => Some(Act::Quit),
             Char('z') => Some(Act::Pause),
-            Char('u') if matches!(app.place(), Input | Search) => Some(Act::EraseAll),
+            Char('u') if matches!(app.place(), Input | Search | Field | Lookup) => {
+                Some(Act::EraseAll)
+            }
             _ => None,
         };
     }
@@ -156,6 +175,7 @@ pub(crate) fn help() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
         ("Keys in the menu", of(|key| key.places == [Menu])),
         ("Keys on a page", of(|key| key.places == [Page])),
         ("Keys in a search", of(|key| key.places == [Search])),
+        ("Keys in a field", of(|key| key.places == [Field])),
     ]
 }
 

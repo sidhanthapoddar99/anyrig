@@ -25,8 +25,15 @@ impl App {
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 self.mouse_at = Some(at);
+                let is_question = |app: &Self| app.place() == Place::Question;
+                if is_question(self) && self.asked_by.is_some_and(|by| is_beside(by, at)) {
+                    // The second half of a double click answers no question.
+                    return None;
+                }
                 if let Some(spot) = spots::at(self, at) {
-                    return Some(self.click(spot.on));
+                    let effects = self.click(spot.on);
+                    self.asked_by = is_question(self).then_some(at);
+                    return Some(effects);
                 }
                 // An empty part of the page takes the keys too, and an open menu closes.
                 let place = Position::from(at);
@@ -48,15 +55,23 @@ impl App {
             On::Act(act) => return self.act(act),
             On::Section(at) => {
                 self.searching = false;
+                self.stop_typing();
                 self.go_to(at);
             }
             On::Tab(at) => {
                 self.searching = false;
+                self.stop_typing();
                 self.in_menu = false;
                 self.tabs[self.section] = at;
             }
             On::Head(column) => self.sort_by(column),
             On::Choice(choice) => {
+                if let Some(Dialog::Choose(choose)) = &mut self.dialog {
+                    if choose.at == Some(choice) {
+                        return self.act(super::keys::Act::Keep);
+                    }
+                    choose.at = Some(choice);
+                }
                 if let Some(Dialog::Edit(edit)) = &mut self.dialog
                     && let What::Pick { at, .. } = &mut edit.what
                 {
@@ -69,6 +84,7 @@ impl App {
             }
             On::Row(id) => {
                 let had_the_keys = !self.in_menu;
+                self.stop_typing();
                 self.in_menu = false;
                 self.searching = false;
                 let level = self.level_mut();
@@ -79,6 +95,9 @@ impl App {
                     }
                     if self.can_change() {
                         return self.act(super::keys::Act::Change);
+                    }
+                    if self.can_fill() || self.can_start() {
+                        return self.act(super::keys::Act::Fill);
                     }
                 } else {
                     level.select(id);
@@ -111,4 +130,9 @@ impl App {
         let after = self.level().map(|level| (level.top, level.side_top));
         (before != after).then(Vec::new)
     }
+}
+
+/// A hand moves a little between the two clicks of a double click.
+const fn is_beside((x, y): (u16, u16), (to_x, to_y): (u16, u16)) -> bool {
+    x.abs_diff(to_x) <= 2 && y.abs_diff(to_y) <= 1
 }

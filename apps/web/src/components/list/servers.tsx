@@ -57,11 +57,33 @@ function useWhere(): Column<Server>[] {
   ];
 }
 
+/** Which servers are picked, and how to pick one or to let it go. */
+export interface Picking {
+  picked: string[];
+  onPick: (id: string) => void;
+}
+
+/** One box for each server and none for all, so nobody ends one that they did not look at. */
+const pick = ({ picked, onPick }: Picking): Column<Server> => ({
+  head: "Pick",
+  cell: (server) =>
+    server.mine && (
+      <input
+        type="checkbox"
+        className="relative z-10 block size-4 accent-main"
+        aria-label={`Pick ${server.name}`}
+        checked={picked.includes(server.id)}
+        onChange={() => onPick(server.id)}
+      />
+    ),
+});
+
 /** Servers that may still bill. */
-export function OpenServers({ servers }: { servers: Server[] }) {
+export function OpenServers({ servers, picking }: { servers: Server[]; picking?: Picking }) {
   const now = useNow();
   const columns: Column<Server>[] = [
     name,
+    ...(picking ? [pick(picking)] : []),
     {
       head: "State",
       cell: (server) => {

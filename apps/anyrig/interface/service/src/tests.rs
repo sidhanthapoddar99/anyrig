@@ -1,17 +1,35 @@
+mod actions;
+mod live;
+
 use std::time::Duration;
 
-use anyrig_base::{clock::SystemClock, home::Home};
-use anyrig_inventory::Program;
+use anyrig_base::{files, home::Home};
+use anyrig_fake::{Doors, Fake, NAME};
+use anyrig_inventory::{Program, view::ProviderView};
 use axum::body::{Body, to_bytes};
 use jiff::tz::TimeZone;
 use tower::ServiceExt;
 
 use super::*;
 
+const PROVIDERS: Providers = Providers {
+    names: &[NAME],
+    is_built: |_| true,
+    open: |_, home| Ok(Box::new(Fake::at(home))),
+    clock: |home| Box::new(Fake::at(home)),
+};
+
+/// One account that can start servers, for up to ten dollars a day.
+const CONFIG: &str = "defaults.account = \"work\"\ncaps.day = 10\n[accounts.work]\nprovider = \"fake\"\n\
+                      profile = \"p\"\nregion = \"nowhere-1\"\n";
+
 struct Rig {
-    _dir: tempfile::TempDir,
+    // Before the folder, because the doors live in it.
+    doors: Option<Doors>,
+    fake: Fake,
     app: Arc<App>,
     key: String,
+    _dir: tempfile::TempDir,
 }
 
 impl Rig {
@@ -21,20 +39,37 @@ impl Rig {
         let (sign_in, key) = SignIn::open(None).expect("a token");
         let program = Program {
             version: "1.2.3".to_owned(),
-            providers: Vec::new(),
+            providers: vec![ProviderView {
+                name: NAME.to_owned(),
+                title: "Fake".to_owned(),
+                built: true,
+            }],
             newer: |_| None,
         };
-        let inventory = Inventory::new(home, program, Box::new(SystemClock), TimeZone::UTC);
-        let app = Arc::new(App {
-            version: Version::of("1.2.3"),
+        let fake = Fake::at(home.root());
+        let inventory = Inventory::new(home, program, Box::new(fake.clone()), TimeZone::UTC);
+        let app = Arc::new(App::new(
+            Version::of("1.2.3"),
             inventory,
-            sign_in: Arc::new(sign_in),
-        });
+            Arc::new(sign_in),
+            PROVIDERS,
+        ));
         Self {
-            _dir: dir,
+            doors: None,
+            fake,
             app,
             key: key.expect("a link"),
+            _dir: dir,
         }
+    }
+
+    /// With an account, and with a cloud whose servers answer ssh.
+    fn with_a_cloud() -> Self {
+        let mut rig = Self::new();
+        let config = rig.app.inventory.home().config();
+        files::write_private(&config, CONFIG.as_bytes()).expect("written");
+        rig.doors = Some(rig.fake.answer_ssh(6));
+        rig
     }
 
     async fn send(&self, request: Request) -> (StatusCode, String) {

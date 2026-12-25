@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Running  What runs, what does it cost, and when does it end?
-│ 1     │ Running   Past   Start a server ◇   Groups ◇   Fleets ◇           2 ›
+│ 1     │ Running   Past   Start a server   Groups ◇   Fleets ◇             2 ›
 │       │ ╭ Running ─────────────────────────────────────── 5 columns hidden ─╮
 │▌2  ●6 │ │ STATE            NAME          TIME LEFT       COST    PER HOUR   │
 │ 3     │ │▌▲ past its end   old-crawler        none     $13.69  $1.64224/h   │
@@ -21,4 +21,4 @@
 │ ?     │
 ╰───────╯
 
- Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit
+ Enter open   x end   Space pick   ↑↓ move   Tab next page   ? help   q quit

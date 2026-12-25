@@ -3,6 +3,7 @@
 
 mod computer;
 mod copies;
+mod faces;
 mod life;
 mod lost;
 mod own_ssh;
@@ -11,6 +12,7 @@ mod own_ssh;
 mod pty;
 mod question;
 mod refusals;
+mod served;
 mod shell;
 mod stopped;
 mod work;
@@ -271,8 +273,9 @@ impl Service {
     }
 
     fn start_at(computer: &Computer, port: u16) -> Self {
+        let words = ["serve", "--json", "--port", &port.to_string()];
         let mut process = computer
-            .command(&["serve", "--json", "--port", &port.to_string()])
+            .command_told("--default-signal=INT,HUP", &words)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()

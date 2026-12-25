@@ -13,11 +13,30 @@ pub(crate) struct Asked {
 
 impl Asked {
     /// From now on these signals no longer end the program. It has to look for them.
-    pub(crate) fn by(kinds: &[SignalKind]) -> io::Result<Self> {
+    fn by(kinds: &[SignalKind]) -> io::Result<Self> {
         let signals = kinds.iter().map(|kind| signal(*kind));
         Ok(Self {
             signals: signals.collect::<io::Result<_>>()?,
         })
+    }
+
+    /// By everything that tells a program to stop.
+    pub(crate) fn to_stop() -> io::Result<Self> {
+        let mut kinds = vec![
+            SignalKind::interrupt(),
+            SignalKind::terminate(),
+            SignalKind::hangup(),
+        ];
+        // Under nohup the work goes on when the terminal closes. Where the system does not say whether it
+        // runs under it, a closed terminal ends the program where it stands, and the next start settles what
+        // is left.
+        let ignored = ignored();
+        kinds.retain(|kind| {
+            ignored.map_or(*kind != SignalKind::hangup(), |all| {
+                (all >> (kind.as_raw_value() - 1)) & 1 == 0
+            })
+        });
+        Self::by(&kinds)
     }
 
     /// Done once one of them comes.
@@ -40,20 +59,7 @@ pub(crate) fn watch(
     output: Output,
     mut asked: impl FnMut() -> Option<Refusal> + Send + 'static,
 ) -> Result<(), Refusal> {
-    let mut kinds = vec![
-        SignalKind::interrupt(),
-        SignalKind::terminate(),
-        SignalKind::hangup(),
-    ];
-    // Under nohup the work goes on when the terminal closes. Where the system does not say whether it runs
-    // under it, a closed terminal ends the program where it stands, and the next start settles what is left.
-    let ignored = ignored();
-    kinds.retain(|kind| {
-        ignored.map_or(*kind != SignalKind::hangup(), |all| {
-            (all >> (kind.as_raw_value() - 1)) & 1 == 0
-        })
-    });
-    let mut signals = Asked::by(&kinds)
+    let mut signals = Asked::to_stop()
         .map_err(|e| Refusal::internal(format!("Ctrl+C cannot be watched for: {e}")))?;
     tokio::spawn(async move {
         loop {

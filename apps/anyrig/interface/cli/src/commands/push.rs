@@ -3,7 +3,8 @@
 use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
 use anyrig_access::{LeftOut, Picked, Progress, Pushed, Target, WouldPush};
-use anyrig_base::stop::Asked;
+use anyrig_actions::{Engine, find, given};
+use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
@@ -15,9 +16,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
+    commands::PROVIDERS,
     copying::{follow, left_out, size},
-    engine::{self, Engine},
-    find, given,
     output::{Answer, Output},
 };
 
@@ -71,7 +71,7 @@ pub(crate) struct Sent {
 }
 
 pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
-    let engine = Engine::to_look()?;
+    let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
     let record = find::one(&engine, &push.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
@@ -102,7 +102,7 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
             files,
             bytes,
             removed,
-        } = engine::run(host.would_push(&picked, target))?;
+        } = anyrig_actions::run(host.would_push(&picked, target))?;
         (sent.to, sent.files, sent.bytes, sent.removed) = (to, files, bytes, removed);
         sent.would_copy = Some(picked.files());
         return output.answer(&sent);
@@ -115,7 +115,7 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
         files,
         bytes,
         removed,
-    } = engine::run(follow(copy, &progress, &asked, output))?;
+    } = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
     if let Body::Copy(copy) = record.body {
         sent.ended_at = copy.ended_at;
     }

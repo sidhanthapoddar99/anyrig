@@ -13,12 +13,14 @@ import { Problems } from "@/modules/problems";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
+import { Start } from "@/modules/start";
 import { ThisComputer } from "@/modules/this-computer";
 
 export const READY: Record<string, ComponentType<PageProps>> = {
   "overview/now": Overview,
   "servers/running": RunningServers,
   "servers/past": PastServersPage,
+  "servers/start": Start,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "spending/cost": Cost,

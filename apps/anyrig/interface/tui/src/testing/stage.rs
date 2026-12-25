@@ -46,7 +46,13 @@ impl Stage {
             size,
         };
         let place = place(page).expect("a page");
-        let mut app = App::new(terminal, TimeZone::UTC, samples::now(), place);
+        let mut app = App::new(
+            terminal,
+            TimeZone::UTC,
+            samples::now(),
+            place,
+            "k".to_owned(),
+        );
         if let Some(snapshot) = snapshot {
             app.take(Msg::Read(Ok(Box::new(snapshot))));
         }

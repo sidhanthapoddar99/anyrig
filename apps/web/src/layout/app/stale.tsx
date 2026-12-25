@@ -11,7 +11,7 @@ export function Stale({ error }: { error: ServiceError }) {
   return (
     <div role="status" className="px-4 pt-4 sm:px-6">
       <Callout tone="warn" title={error.message}>
-        {error.fix}. These numbers are from {ago(read_at, now)}, and this page keeps asking.
+        {error.fix}. These numbers are from {ago(read_at, now)}, and this page keeps trying.
       </Callout>
     </div>
   );

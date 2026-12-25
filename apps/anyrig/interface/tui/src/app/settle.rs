@@ -3,7 +3,7 @@
 
 use super::{App, level::Level};
 use crate::{
-    pages::{self, Cx, Details, View, settings},
+    pages::{self, Cx, Details, View, settings, start},
     shell::layout::{Layout, Shape},
     text,
     theme::{Role, Theme},
@@ -63,6 +63,13 @@ impl App {
             layout = Layout::of(self.terminal.size, shape);
             main = Sheet::of(&view.blocks, usize::from(layout.body.width), theme);
         }
+        if self.is_filling(level) {
+            // The page is measured beside its foot at once. Else it would seem to fit and lose its place.
+            let foot = self.foot(level, usize::from(layout.body.width), theme);
+            shape.foot = u16::try_from(foot.lines.len()).unwrap_or(u16::MAX);
+            shape.keeps_foot = true;
+            layout = Layout::of(self.terminal.size, shape);
+        }
         level.settle(&main, usize::from(layout.body.height));
         let foot = self.foot(level, usize::from(layout.body.width), theme);
         if !foot.lines.is_empty() {
@@ -110,13 +117,19 @@ impl App {
             now: self.now,
             times: self.times(),
             snapshot: self.snapshot.as_deref()?,
+            desk: &self.desk,
+            selected: level.selected.as_deref(),
             find: &level.find,
             sort: level.sort,
         })
     }
 
-    /// What stands below a page of settings about the selected one.
+    /// What stands below a page: about the selected setting, or the price of a new server.
     fn foot(&self, level: &Level, width: usize, theme: Theme) -> Sheet {
+        if self.is_filling(level) {
+            let costs = self.cx(level).map(|cx| start::costs(&cx));
+            return costs.map_or_else(Sheet::default, |block| Sheet::of(&[block], width, theme));
+        }
         let selected = level.selected.as_deref();
         let is_settings = self.section().id == "settings";
         let about = selected
@@ -124,6 +137,11 @@ impl App {
             .zip(self.cx(level))
             .and_then(|(key, cx)| settings::about(key, &cx));
         about.map_or_else(Sheet::default, |block| Sheet::of(&[block], width, theme))
+    }
+
+    /// Whether the form of a new server stands on the page.
+    fn is_filling(&self, level: &Level) -> bool {
+        (self.section().id, self.page().id) == ("servers", "start") && level.item.is_none()
     }
 
     fn side(&self, level: &Level, width: usize, theme: Theme) -> Sheet {

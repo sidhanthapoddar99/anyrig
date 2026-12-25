@@ -37,4 +37,4 @@
 │ Now       $4.95032/h │ │ ✗ exit 1       cargo fuzz run parser      fuzz-night    loom        1h 45m    24 Dec 09:55 │
 ╰──────────────────────╯  ↓ 2 lines below
 
- Enter open   ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   0-9 H section   r read again   ? help   q quit
+ Enter open   x end   Space pick   ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

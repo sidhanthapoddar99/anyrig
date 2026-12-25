@@ -16,8 +16,8 @@ use serde::Serialize;
 
 use crate::{
     filter::Filter,
-    given::{self, Since},
     output::{Answer, Output, problems},
+    since::{Since, since},
     table::table,
 };
 
@@ -26,7 +26,7 @@ pub(crate) struct History {
     #[command(flatten)]
     filter: Filter,
     /// Only what still ran then or later: 24h, 7d, or a day such as 2026-12-01
-    #[arg(long, value_name = "WHEN", value_parser = given::since)]
+    #[arg(long, value_name = "WHEN", value_parser = since)]
     since: Option<Since>,
 }
 

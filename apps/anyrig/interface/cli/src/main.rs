@@ -4,16 +4,14 @@ mod args;
 mod ask;
 mod commands;
 mod copying;
-mod engine;
 mod filter;
-mod find;
-mod given;
 mod help;
 mod look;
 mod output;
 #[cfg(test)]
 mod schemas;
 mod signals;
+mod since;
 mod table;
 
 use std::{
@@ -76,8 +74,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
                 "See every command: anyrig --help",
             ))
         }
-        None => commands::tui::run("overview"),
-        Some(Command::Tui { page }) => commands::tui::run(&page),
+        None => commands::tui::run("overview", output),
+        Some(Command::Tui { page }) => commands::tui::run(&page, output),
         Some(Command::Up(up)) => told(commands::up::run(&up, output), output),
         Some(Command::Ps(filter)) => told(commands::ps::run(&filter, output), output),
         Some(Command::Extend(extend)) => told(commands::extend::run(&extend, output), output),

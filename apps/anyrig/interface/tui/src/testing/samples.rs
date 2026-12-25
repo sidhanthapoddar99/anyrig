@@ -1,6 +1,7 @@
 //! Snapshots for the tests. Nothing in them is real, and nothing in them depends on when a test runs.
 
 mod servers;
+pub(crate) mod work;
 
 use anyrig_config::{FIELDS, Setting};
 use anyrig_inventory::view::{

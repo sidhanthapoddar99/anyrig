@@ -14,6 +14,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppSectionIndexRouteImport } from './routes/_app/$section.index'
 import { Route as AppSectionPageRouteImport } from './routes/_app/$section.$page'
+import { Route as AppJobKeyRouteImport } from './routes/_app/job.$key'
 import { Route as AppRunIdRouteImport } from './routes/_app/run.$id'
 import { Route as AppServerIdRouteImport } from './routes/_app/server.$id'
 
@@ -41,6 +42,11 @@ const AppSectionPageRoute = AppSectionPageRouteImport.update({
   path: '/$section/$page',
   getParentRoute: () => AppRoute,
 } as any)
+const AppJobKeyRoute = AppJobKeyRouteImport.update({
+  id: '/job/$key',
+  path: '/job/$key',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRunIdRoute = AppRunIdRouteImport.update({
   id: '/run/$id',
   path: '/run/$id',
@@ -56,6 +62,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/$': typeof AppSplatRoute
   '/$section/$page': typeof AppSectionPageRoute
+  '/job/$key': typeof AppJobKeyRoute
   '/run/$id': typeof AppRunIdRoute
   '/server/$id': typeof AppServerIdRoute
   '/$section/': typeof AppSectionIndexRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByTo {
   '/$': typeof AppSplatRoute
   '/': typeof AppIndexRoute
   '/$section/$page': typeof AppSectionPageRoute
+  '/job/$key': typeof AppJobKeyRoute
   '/run/$id': typeof AppRunIdRoute
   '/server/$id': typeof AppServerIdRoute
   '/$section': typeof AppSectionIndexRoute
@@ -74,6 +82,7 @@ export interface FileRoutesById {
   '/_app/$': typeof AppSplatRoute
   '/_app/': typeof AppIndexRoute
   '/_app/$section/$page': typeof AppSectionPageRoute
+  '/_app/job/$key': typeof AppJobKeyRoute
   '/_app/run/$id': typeof AppRunIdRoute
   '/_app/server/$id': typeof AppServerIdRoute
   '/_app/$section/': typeof AppSectionIndexRoute
@@ -81,15 +90,29 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/$' | '/$section/$page' | '/run/$id' | '/server/$id' | '/$section/'
+    | '/'
+    | '/$'
+    | '/$section/$page'
+    | '/job/$key'
+    | '/run/$id'
+    | '/server/$id'
+    | '/$section/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/' | '/$section/$page' | '/run/$id' | '/server/$id' | '/$section'
+  to:
+    | '/$'
+    | '/'
+    | '/$section/$page'
+    | '/job/$key'
+    | '/run/$id'
+    | '/server/$id'
+    | '/$section'
   id:
     | '__root__'
     | '/_app'
     | '/_app/$'
     | '/_app/'
     | '/_app/$section/$page'
+    | '/_app/job/$key'
     | '/_app/run/$id'
     | '/_app/server/$id'
     | '/_app/$section/'
@@ -136,6 +159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSectionPageRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/job/$key': {
+      id: '/_app/job/$key'
+      path: '/job/$key'
+      fullPath: '/job/$key'
+      preLoaderRoute: typeof AppJobKeyRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/run/$id': {
       id: '/_app/run/$id'
       path: '/run/$id'
@@ -157,6 +187,7 @@ interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppIndexRoute: typeof AppIndexRoute
   AppSectionPageRoute: typeof AppSectionPageRoute
+  AppJobKeyRoute: typeof AppJobKeyRoute
   AppRunIdRoute: typeof AppRunIdRoute
   AppServerIdRoute: typeof AppServerIdRoute
   AppSectionIndexRoute: typeof AppSectionIndexRoute
@@ -166,6 +197,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppIndexRoute: AppIndexRoute,
   AppSectionPageRoute: AppSectionPageRoute,
+  AppJobKeyRoute: AppJobKeyRoute,
   AppRunIdRoute: AppRunIdRoute,
   AppServerIdRoute: AppServerIdRoute,
   AppSectionIndexRoute: AppSectionIndexRoute,

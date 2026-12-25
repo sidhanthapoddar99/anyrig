@@ -30,9 +30,15 @@ anyrig-access = ["anyrig-types", "anyrig-base", "anyrig-store", "anyrig-provider
 # It takes the config from its caller, for the caps and the account's name. The fake is for tests only: the
 # crash tests start, extend and end servers on it. One test holds a start against what the faces show.
 anyrig-lifecycle = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-access", "anyrig-provider-contract", "dev:anyrig-fake", "dev:anyrig-inventory"]
+# What a person asks for, around the lifecycle: what was left out, what it would do in numbers and words, what
+# they have to agree to, and the work itself. The inventory names the span of a cap. The program hands the
+# providers in, so the engine still names none.
+anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars.
-anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-pages"]
-anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-inventory", "anyrig-pages"]
+# Its tests start, extend and end servers of the fake provider through the screen.
+anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
+# Its tests start servers on the fake provider and look into the records afterwards.
+anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-inventory", "anyrig-actions", "anyrig-pages", "dev:anyrig-config", "dev:anyrig-fake", "dev:anyrig-store"]
 anyrig = ["*"]

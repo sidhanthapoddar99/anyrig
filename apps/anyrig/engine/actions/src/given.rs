@@ -1,4 +1,4 @@
-//! What stands behind an option: a time, an amount, a label or a name. A value that could be a mistake is
+//! What a person gives for a server: a time, an amount, a label or a name. A value that could be a mistake is
 //! refused here, such as an empty one, which is most likely a variable that was never set.
 
 use std::{collections::BTreeMap, str::FromStr};
@@ -8,12 +8,12 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
 };
-use jiff::{SignedDuration, Span, Timestamp, civil::Date, tz::TimeZone};
+use jiff::SignedDuration;
 
 /// Longer than any name, and short enough for a list.
 const LONGEST: usize = 200;
 
-pub(crate) fn word(text: &str) -> Result<String, String> {
+pub fn word(text: &str) -> Result<String, String> {
     if text.trim().is_empty() {
         Err("it is empty".to_owned())
     } else if text.chars().any(char::is_control) {
@@ -26,14 +26,14 @@ pub(crate) fn word(text: &str) -> Result<String, String> {
 }
 
 /// A name for a server. One that looks like an ID could name two servers at once.
-pub(crate) fn name(text: &str) -> Result<String, String> {
+pub fn name(text: &str) -> Result<String, String> {
     if text.parse::<RecordId>().is_ok() {
         return Err("it is written like the ID of a server".to_owned());
     }
     word(text)
 }
 
-pub(crate) fn label(text: &str) -> Result<(String, String), String> {
+pub fn label(text: &str) -> Result<(String, String), String> {
     let (name, value) = text
         .split_once('=')
         .ok_or("write it as NAME=VALUE, such as run=7")?;
@@ -42,7 +42,7 @@ pub(crate) fn label(text: &str) -> Result<(String, String), String> {
 }
 
 /// The labels by their names. The same name twice is refused, because no server has two values for one.
-pub(crate) fn labels(given: &[(String, String)]) -> Result<BTreeMap<String, String>, Refusal> {
+pub fn labels(given: &[(String, String)]) -> Result<BTreeMap<String, String>, Refusal> {
     let mut labels = BTreeMap::new();
     for (name, value) in given {
         if let Some(first) = labels.insert(name.clone(), value.clone()) {
@@ -56,52 +56,16 @@ pub(crate) fn labels(given: &[(String, String)]) -> Result<BTreeMap<String, Stri
     Ok(labels)
 }
 
-pub(crate) fn time(text: &str) -> Result<SignedDuration, String> {
+pub fn time(text: &str) -> Result<SignedDuration, String> {
     SignedDuration::from_str(text)
         .ok()
         .filter(SignedDuration::is_positive)
         .ok_or_else(|| "write it such as 2h, 90m or 1h30m".to_owned())
 }
 
-pub(crate) fn dollars(text: &str) -> Result<Usd, String> {
+pub fn dollars(text: &str) -> Result<Usd, String> {
     Usd::parse(text)
         .ok_or_else(|| "write it as an amount of US dollars, such as 5 or 0.75".to_owned())
-}
-
-/// Where a list of what happened begins.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Since {
-    /// This long ago.
-    Ago(Span),
-    /// The start of this day, where the person is.
-    Day(Date),
-}
-
-pub(crate) fn since(text: &str) -> Result<Since, String> {
-    if let Ok(day) = Date::from_str(text) {
-        return Ok(Since::Day(day));
-    }
-    Span::from_str(text)
-        .ok()
-        .filter(|span| span.is_positive())
-        .map(Since::Ago)
-        .ok_or_else(|| "write it such as 24h, 7d or 2026-12-01".to_owned())
-}
-
-impl Since {
-    pub(crate) fn at(self, now: Timestamp, zone: &TimeZone) -> Result<Timestamp, Refusal> {
-        let from = match self {
-            Self::Ago(span) => now.to_zoned_datetime(zone.clone()).checked_sub(span),
-            Self::Day(day) => day.to_zoned_datetime(zone.clone()),
-        };
-        from.map(|from| from.timestamp()).map_err(|_| {
-            Refusal::new(
-                Cause::Usage,
-                "The time behind --since is too far away",
-                "Give a later one",
-            )
-        })
-    }
 }
 
 #[cfg(test)]
@@ -145,22 +109,5 @@ mod tests {
             name(wrong).expect_err(wrong);
         }
         assert_eq!(name("loom bench"), Ok("loom bench".to_owned()));
-    }
-
-    #[test]
-    fn a_list_begins_so_long_ago_or_on_a_day() {
-        let zone = TimeZone::get("Asia/Kolkata").expect("a zone");
-        let now = "2026-12-25T12:00:00Z".parse().expect("a time");
-        for (text, from) in [
-            ("24h", "2026-12-24T12:00:00Z"),
-            ("7d", "2026-12-18T12:00:00Z"),
-            ("2026-12-01", "2026-11-30T18:30:00Z"),
-        ] {
-            let since = since(text).expect(text).at(now, &zone);
-            assert_eq!(since, Ok(from.parse().expect("a time")), "{text}");
-        }
-        for wrong in ["", "7", "-7d", "yesterday"] {
-            since(wrong).expect_err(wrong);
-        }
     }
 }
