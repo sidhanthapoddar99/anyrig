@@ -17,7 +17,7 @@ import typesSchema from "../../../../anyrig/schemas/types.json";
 import usageSchema from "../../../../anyrig/schemas/usage.json";
 import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
-import { checked, held, holding, listing, offered, trouble } from "./looks";
+import { called, checked, held, holding, listing, offered, trouble } from "./looks";
 import { menu } from "./menu";
 import { figures, gap, sample, sampled, summary } from "./samples";
 import { project, snapshot, specs, together } from "./snapshot";
@@ -76,6 +76,7 @@ test.each([
   ["Asked", typesSchema, listing.shape.asked.element.shape],
   ["Checked", accountsSchema, checked.shape],
   ["Trouble", ownServersSchema, trouble.shape],
+  ["Called", accountsSchema, called.shape],
   ["Holding", everythingSchema, holding.shape],
   ["Held", everythingSchema, held.shape],
   ["EndQuote", endQuoteSchema, endQuote.shape],

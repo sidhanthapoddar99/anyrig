@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyrig_base::{clock::Clock, random};
+use anyrig_base::{clock::Clock, home::Home, manners::Manners, random};
 use anyrig_google_colab::{Programs, Settings, open};
 use anyrig_google_colab_stand_in::StandIn;
 use anyrig_http::Place;
@@ -54,7 +54,7 @@ impl Rig {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let home = dir.path().join("home");
-        fs::create_dir(&home).expect("made");
+        Home::at(&home).expect("a home");
         let client = dir.path().join("client.json");
         StandIn::write_client(&client);
         let hands = Hands(Arc::new(Mutex::new(Timestamp::now())));
@@ -100,6 +100,11 @@ impl Rig {
         }
     }
 
+    /// What every program of this home knows about too many requests.
+    pub(crate) fn manners(&self) -> Manners {
+        manners(&self.home)
+    }
+
     pub(crate) async fn start(&self, server_type: &str) -> Machine {
         let order = self.order(server_type);
         self.colab.start(&order).await.expect("started")
@@ -115,6 +120,11 @@ impl Rig {
         };
         files.map(text).collect()
     }
+}
+
+fn manners(home: &std::path::Path) -> Manners {
+    let home = Home::at(home).expect("a home");
+    Manners::of(&home, "google-colab", "colab")
 }
 
 fn provider(
@@ -133,6 +143,7 @@ fn provider(
         place: Place::At(stand_in.address()),
         home: home.to_owned(),
         clock: Box::new(hands.clone()),
+        manners: manners(home),
     });
     opened.unwrap_or_else(|why| panic!("{}", why.message))
 }

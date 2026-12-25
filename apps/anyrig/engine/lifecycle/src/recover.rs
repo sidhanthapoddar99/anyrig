@@ -1,7 +1,7 @@
 //! Comparing the records with what the provider says, and cleaning up after a program that stopped halfway. It
 //! runs before anything that a person asks for changes something, and again and again in the service.
 
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use anyrig_base::{
     lock::Lock,
@@ -16,10 +16,9 @@ use anyrig_types::{
     record::Record,
     server::{LATE, ServerState},
 };
-
 use tokio::time::timeout;
 
-use crate::{AtWork, Lifecycle, not_a_server, own_end::Made, server_mut};
+use crate::{AtWork, Lifecycle, not_a_server, one_look::Seen, own_end::Made, server_mut};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +60,15 @@ pub struct Look<'a> {
     pub without: &'a [RecordId],
 }
 
+/// What is left to look at once everything that has to end was settled.
+#[derive(Debug)]
+pub struct Rest {
+    /// Those that should run as their records say.
+    well: Vec<Record>,
+    /// The proofs that the first part has settled or named.
+    proofs: BTreeSet<RecordId>,
+}
+
 impl Outcome {
     /// Whether the provider was no help, or something is wrong with the server or its record.
     fn of_a_refusal(why: Refusal) -> Self {
@@ -80,26 +88,24 @@ impl Lifecycle<'_> {
     /// One that cannot be settled never stops the others, and neither does one that the provider says nothing
     /// about.
     pub async fn recover(&self, look: Look<'_>) -> Result<Vec<Recovered>, Refusal> {
+        let (mut recovered, rest) = self.recover_ends(look).await?;
+        recovered.extend(self.recover_rest(rest, look).await?);
+        Ok(recovered)
+    }
+
+    /// The first part of it: every server whose end is near or over, every start or end that stopped halfway, and
+    /// what needs no provider. No call in here waits for a look. Whoever has several logins does this part for all
+    /// of them before the other part for any.
+    pub async fn recover_ends(&self, look: Look<'_>) -> Result<(Vec<Recovered>, Rest), Refusal> {
         let records = self.store.list(true)?;
-        let ours = records.sound.iter().filter(|record| {
+        let ours = records.sound.into_iter().filter(|record| {
             record.server().is_some()
                 && record.owner == *self.node
                 && !look.without.contains(&record.id)
                 && self.is_ours(&record.account.provider, &record.account.profile)
         });
-        let settled = ours.map(|record| async {
-            let outcome = match self.settle(&record.id, look.answer).await {
-                // Its proof is still there too, so it is tried again below and named there.
-                Err(why) if why.cause == Cause::KeyLeft => return None,
-                outcome => outcome.unwrap_or_else(Outcome::of_a_refusal),
-            };
-            Some(Recovered {
-                id: record.id.to_string(),
-                outcome,
-            })
-        });
-        let settled = together(settled.collect()).await;
-        let mut recovered: Vec<_> = settled.into_iter().flatten().collect();
+        let (well, due) = ours.partition(|record| self.can_be_well(record));
+        let mut recovered = self.settle_all(due, &Seen::default(), look).await;
         // The record of a command, of a copy, of money that was set aside or of one of the person's own servers can
         // end no server.
         let servers = records.damaged.into_iter();
@@ -114,7 +120,56 @@ impl Lifecycle<'_> {
                 outcome: Outcome::Unsettled(refusal),
             });
         }
-        let proofs = self.home.proofs()?;
+        // Those whose servers are gone. Only their keys are left here.
+        let mut proofs = BTreeSet::new();
+        for id in self.home.proofs()? {
+            if self.store.get(&id)?.is_some_and(|row| !row.is_open()) {
+                proofs.insert(id);
+            }
+        }
+        recovered.extend(self.settle_proofs(&proofs, look).await);
+        Ok((recovered, Rest { well, proofs }))
+    }
+
+    /// The other part: one look at all that should be well, and what no record belongs to.
+    pub async fn recover_rest(
+        &self,
+        rest: Rest,
+        look: Look<'_>,
+    ) -> Result<Vec<Recovered>, Refusal> {
+        let seen = self.look_at_all(&rest.well, look.answer).await;
+        let mut recovered = self.settle_all(rest.well, &seen, look).await;
+        let proofs = self.home.proofs()?.into_iter();
+        let proofs = proofs.filter(|id| !rest.proofs.contains(id)).collect();
+        recovered.extend(self.settle_proofs(&proofs, look).await);
+        Ok(recovered)
+    }
+
+    async fn settle_all(
+        &self,
+        records: Vec<Record>,
+        seen: &Seen,
+        look: Look<'_>,
+    ) -> Vec<Recovered> {
+        let settled = records.iter().map(|record| async {
+            let outcome = match seen.silent(&record.id) {
+                Some(why) => Outcome::NoAnswer(why.clone()),
+                None => match self.settle(&record.id, seen, look.answer).await {
+                    // Its proof is still there too, so it is tried again with the proofs and named there.
+                    Err(why) if why.cause == Cause::KeyLeft => return None,
+                    outcome => outcome.unwrap_or_else(Outcome::of_a_refusal),
+                },
+            };
+            Some(Recovered {
+                id: record.id.to_string(),
+                outcome,
+            })
+        });
+        let settled = together(settled.collect()).await;
+        settled.into_iter().flatten().collect()
+    }
+
+    async fn settle_proofs(&self, proofs: &BTreeSet<RecordId>, look: Look<'_>) -> Vec<Recovered> {
         let left = proofs.iter().filter(|id| !look.without.contains(id));
         let left = left.map(|id| async {
             let settled = self.settle_proof(id, look.answer).await;
@@ -128,12 +183,11 @@ impl Lifecycle<'_> {
             })
         });
         let left = together(left.collect()).await;
-        recovered.extend(left.into_iter().flatten());
-        Ok(recovered)
+        left.into_iter().flatten().collect()
     }
 
     /// The provider's answer to a question that changes nothing, when it comes in time.
-    async fn in_time<T>(
+    pub(crate) async fn in_time<T>(
         &self,
         answer: Duration,
         question: impl Future<Output = Result<T, Refusal>>,
@@ -217,7 +271,12 @@ impl Lifecycle<'_> {
 
     /// Brings one open server in line with what its provider says, which gets this long to answer. One whose end
     /// passed long ago is ended.
-    async fn settle(&self, id: &RecordId, answer: Duration) -> Result<Outcome, Refusal> {
+    async fn settle(
+        &self,
+        id: &RecordId,
+        seen: &Seen,
+        answer: Duration,
+    ) -> Result<Outcome, Refusal> {
         let Some(_lock) = Lock::try_take_to_look(&self.home.lock(id.as_str()))? else {
             return Ok(Outcome::Busy);
         };
@@ -226,7 +285,14 @@ impl Lifecycle<'_> {
             return Ok(Outcome::Busy);
         };
         let mut record: Record = *record;
-        let has_proof = self.proof_of(&record)?.is_some();
+        let proof = self.proof_of(&record)?;
+        let machine = seen.of(&record);
+        if let Some(proof) = &proof
+            && machine.is_some_and(|machine| self.stands_well(&record, proof, machine))
+        {
+            return Ok(Outcome::Fine);
+        }
+        let has_proof = proof.is_some();
         let server = record.server().ok_or_else(|| not_a_server(id))?;
         match (server.state, server.provider_id.clone()) {
             (ServerState::Gone, _) => Ok(Outcome::HadEnded),

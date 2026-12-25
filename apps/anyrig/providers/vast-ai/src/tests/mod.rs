@@ -3,7 +3,7 @@
 mod rig;
 mod stand_in;
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{budget, clock::Clock, pace::Pace};
 use anyrig_provider_contract::{FailureKind, Order, Provider, Wishes};
 use anyrig_types::{money::Usd, server::Capacity};
 use jiff::{SignedDuration, Timestamp};
@@ -273,4 +273,32 @@ async fn too_many_requests_are_waited_for_and_a_wrong_key_is_not() {
     rig.there.world().too_many = 1000;
     let failure = rig.vast.account_id().await.expect_err("busy");
     assert_eq!(failure.kind, FailureKind::RateLimited);
+}
+
+/// Only a person asks for a second start. Every request that really goes out is counted, and a refusal is heard by
+/// everybody.
+#[tokio::test]
+async fn a_start_goes_out_once_and_each_request_is_counted() {
+    let rig = rig(World {
+        too_many_changes: 1,
+        ..world()
+    });
+    let refused = rig.vast.start(&order()).await.expect_err("too many");
+    assert_eq!(refused.kind, FailureKind::RateLimited);
+    let asked = rig.there.world().asked.clone();
+    let of = |is_change: bool| {
+        let its = asked
+            .iter()
+            .filter(|(line, _)| is_change != (line.starts_with("GET") || line.starts_with("POST")));
+        its.count()
+    };
+    assert_eq!(of(true), 1, "{asked:?}");
+    let used = budget::used(rig.home.root(), &rig.clock);
+    let last_minute = |name| {
+        let its = used.iter().find(|its| its.bucket == name);
+        its.map(|its| (its.last_minute as usize, its.refused_at.is_some()))
+    };
+    assert_eq!(last_minute("changes"), Some((1, true)));
+    assert_eq!(last_minute("questions"), Some((of(false), false)));
+    assert!(!Pace::of(&rig.home, "vast-ai", "default").rest().is_zero());
 }

@@ -29,6 +29,7 @@ mod sign;
 mod spot;
 mod start;
 mod tags;
+mod throttle;
 mod tool;
 mod types;
 mod wishes;
@@ -36,7 +37,7 @@ mod xml;
 
 use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-use anyrig_base::{clock::Clock, pace::Pace};
+use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Buckets, Does, Failure, FailureKind, Images, Machine, Market,
@@ -75,8 +76,8 @@ pub struct Settings {
     pub clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub patience: Duration,
-    /// Told at once when AWS says so, because the calls of every other program count there too.
-    pub pace: Option<Pace>,
+    /// Each request is counted there before it goes out, and hears of it when AWS says that there were too many.
+    pub manners: Manners,
 }
 
 pub struct Aws {
@@ -92,7 +93,7 @@ impl Aws {
                 login: Login::new(settings.profile, settings.logins, settings.renewing),
                 clock: settings.clock,
                 patience: settings.patience,
-                pace: settings.pace,
+                manners: settings.manners,
                 deleted: images::Deleted::default(),
             },
             prices: settings.prices,

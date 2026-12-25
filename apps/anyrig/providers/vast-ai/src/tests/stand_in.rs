@@ -25,6 +25,8 @@ pub(super) struct World {
     pub(super) asked: Vec<(String, Value)>,
     /// How many of the next requests are too many.
     pub(super) too_many: u32,
+    /// How many of the next changes are too many.
+    pub(super) too_many_changes: u32,
     /// Requests that are done and get no answer, by the beginning of their method and address.
     pub(super) cut: Option<&'static str>,
     /// Requests that end with a 500, likewise.
@@ -216,6 +218,9 @@ impl StandIn {
                 Some((401, "{}".to_owned()))
             } else if world.too_many > 0 {
                 world.too_many -= 1;
+                Some((429, "API requests too frequent".to_owned()))
+            } else if method == "PUT" && world.too_many_changes > 0 {
+                world.too_many_changes -= 1;
                 Some((429, "API requests too frequent".to_owned()))
             } else if is(world.broken) {
                 Some((500, "oh".to_owned()))

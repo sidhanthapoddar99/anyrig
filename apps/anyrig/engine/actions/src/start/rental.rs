@@ -8,6 +8,7 @@ use serde::Serialize;
 use super::{Missing, Outcome, Rented, RentedGroup};
 use crate::{
     CapLeft, Engine, Settled,
+    beforehand::Beforehand,
     room::{Line, Say},
 };
 
@@ -30,9 +31,10 @@ struct Around {
 }
 
 impl Rental {
-    /// What the start of this quote would do.
+    /// What the start of this quote would do, and what the account says about it.
     pub fn planned(
         quote: GroupQuote,
+        beforehand: Beforehand,
         size: Option<Size>,
         account: &str,
         engine: &Engine,
@@ -51,6 +53,10 @@ impl Rental {
             one.id = one.id.take().filter(|_| !is_new);
             one.proved_end = None;
         });
+        match &mut all {
+            Self::One(one) => one.beforehand = beforehand,
+            Self::Several(all) => all.beforehand = beforehand,
+        }
         Ok(all.costs(quote.most))
     }
 

@@ -12,26 +12,26 @@
 │ Catalog            6 │ │ ▲ The login may not do ec2:DescribeVolumes                                                           │ │ Open servers    6                                                 │
 │                      │ │ To fix it: Give it the rights that this prints: anyrig status --policy aws                           │ │ Today           $8.21                                             │
 │ Connect              │ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯ │ This month      $61.14                                            │
-│▌Accounts           7 │ ╭ Providers ───────────────────────────────────────────────────────────────────────────────────────────╮ ╰───────────────────────────────────────────────────────────────────╯
-│ Nodes            ↑ 8 │ │ aws           AWS           ● built, never tried for real                                            │ ╭ Login ────────────────────────────────────────────────────────────╮
-│ Integrations       9 │ │ google-cloud  Google Cloud  ◇ not built yet                                                          │ │ State           not ready                                         │
-│                      │ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯ │ Account ID      000000000000                                      │
-│ anyrig               │ ╭ Add an account ──────────────────────────────────────────────────────────────────────────────────────╮ │ May start       no                                                │
-│ Settings           0 │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the file then.    │ │ Asked about     t3.small                                          │
-│ Health          ▲1 H │ │                                                                                                      │ │ ▲ The login may not do ec2:DescribeVolumes                        │
-│ Help               ? │ │   [accounts.work]          # a name of your own                                                      │ │ To fix it: Give it the rights that this prints: anyrig status     │
-│                      │ │   provider = "aws"         # one of the providers above                                              │ │ --policy aws                                                      │
-│                      │ │   profile = "work"         # the login in the provider's own config                                  │ ╰───────────────────────────────────────────────────────────────────╯
-│                      │ │   region = "us-east-1"                                                                               │ ╭ Account main ─────────────────────────────────────────────────────╮
-│                      │ │   day = 20                 # dollars, may be left out                                                │ │ Last 24 hours   cap $12.00   ▲ no room left                       │
-│                      │ │                                                                                                      │ │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸╍╍╍╍╍╍╍      │
-│                      │ │ The file        /home/sample/.anyrig/config.toml                                                     │ │ Spent           ━ $10.48                                          │
+│▌Accounts           7 │ ╭ Calls to the providers ──────────────────────────────────────────────────────────────────────────────╮ ╰───────────────────────────────────────────────────────────────────╯
+│ Nodes            ↑ 8 │ │ main                                                                                                 │ ╭ Login ────────────────────────────────────────────────────────────╮
+│ Integrations       9 │ │ ▲ searches in us-east-1: 212 in the last minute, 600 a minute are allowed. looking around waits for  │ │ State           not ready                                         │
+│                      │ │ 12s more                                                                                             │ │ Account ID      000000000000                                      │
+│ anyrig               │ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯ │ May start       no                                                │
+│ Settings           0 │ ╭ Providers ───────────────────────────────────────────────────────────────────────────────────────────╮ │ Asked about     t3.small                                          │
+│ Health          ▲1 H │ │ aws           AWS           ● built, never tried for real                                            │ │ ▲ The login may not do ec2:DescribeVolumes                        │
+│ Help               ? │ │ google-cloud  Google Cloud  ◇ not built yet                                                          │ │ To fix it: Give it the rights that this prints: anyrig status     │
+│                      │ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯ │ --policy aws                                                      │
+│                      │ ╭ Add an account ──────────────────────────────────────────────────────────────────────────────────────╮ ╰───────────────────────────────────────────────────────────────────╯
+│                      │ │ An account is written by hand. Never put a key or a password there: anyrig refuses the file then.    │ ╭ Account main ─────────────────────────────────────────────────────╮
+│                      │ │                                                                                                      │ │ Last 24 hours   cap $12.00   ▲ no room left                       │
+│                      │ │   [accounts.work]          # a name of your own                                                      │ │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸╍╍╍╍╍╍╍      │
+│                      │ │   provider = "aws"         # one of the providers above                                              │ │ Spent           ━ $10.48                                          │
+│                      │ │   profile = "work"         # the login in the provider's own config                                  │ │ Set aside       ╍ $11.42                                          │
+│                      │ │   region = "us-east-1"                                                                               │ │ Left            nothing, so no server can start                   │
+│                      │ │   day = 20                 # dollars, may be left out                                                │ │                                                                   │
+│                      │ │                                                                                                      │ │ This month      no cap                                            │
+│                      │ │ The file        /home/sample/.anyrig/config.toml                                                     │ │ Spent           ━ $61.14                                          │
 │                      │ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯ │ Set aside       ╍ $11.42                                          │
-│                      │                                                                                                          │ Left            nothing, so no server can start                   │
-│                      │                                                                                                          │                                                                   │
-│                      │                                                                                                          │ This month      no cap                                            │
-│                      │                                                                                                          │ Spent           ━ $61.14                                          │
-│                      │                                                                                                          │ Set aside       ╍ $11.42                                          │
 │                      │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
 │                      │
 │                      │

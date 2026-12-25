@@ -1,5 +1,5 @@
-use anyrig_aws_stand_in::Fault;
-use anyrig_base::clock::Clock;
+use anyrig_aws_stand_in::{Fault, PROFILE};
+use anyrig_base::{budget, clock::Clock, home::Home, pace::Pace};
 use anyrig_fake::{Operation, Trouble};
 use anyrig_provider_contract::{FailureKind, Provider};
 use jiff::SignedDuration;
@@ -176,10 +176,25 @@ async fn too_many_requests_are_waited_out_with_a_limit() {
         .await
         .expect("ended");
     assert_eq!(rig.times(END), before + 3);
-    // A start that AWS did not even look at is asked for again too, with the same token.
+    // Only a person asks for a second start, so it is not made again, although AWS did not even look at it.
+    let starts = rig.times("ec2:RunInstances");
     rig.stand_in.fail("ec2:RunInstances", busy());
-    rig.start().await;
-    assert_eq!(rig.fake.starts(), 2);
+    let refused = rig.aws.start(&rig.order()).await.expect_err("too many");
+    assert_eq!(refused.kind, FailureKind::RateLimited);
+    assert_eq!(rig.times("ec2:RunInstances"), starts + 1);
+
+    // Each request that really goes out is counted, the ones that were refused too, and everybody hears of those.
+    let used = budget::used(&rig.home, &rig.fake);
+    let of = |name: &str| used.iter().find(|its| its.bucket == name).expect("counted");
+    assert_eq!(
+        of("TerminateInstances").last_minute as usize,
+        rig.times(END)
+    );
+    assert!(of("TerminateInstances").refused_at.is_some());
+    let runs = rig.times("ec2:RunInstances");
+    assert_eq!(of("RunInstances").last_minute as usize, runs);
+    let home = Home::at(&rig.home).expect("a home");
+    assert!(!Pace::of(&home, "aws", PROFILE).rest().is_zero());
     for _ in 0..200 {
         rig.stand_in.fail("ec2:DescribeInstances", busy());
     }

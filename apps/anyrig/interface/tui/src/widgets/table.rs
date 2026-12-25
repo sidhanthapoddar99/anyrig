@@ -102,7 +102,7 @@ impl Cell {
     /// Something that is not known or does not exist, in a word that says which.
     pub(crate) fn missing(words: &str) -> Self {
         Self {
-            text: words.to_owned(),
+            text: words::clean(words),
             role: Role::Dim,
             by: By::Nothing,
         }

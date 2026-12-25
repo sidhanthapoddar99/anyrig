@@ -24,7 +24,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Failure, Inside, Machine, Offer, Order, OwnEnd, Provider, Seen,
@@ -68,6 +68,8 @@ pub struct Settings {
     /// anyrig's home. Only locks and notes about a start go there, and never a login.
     pub home: PathBuf,
     pub clock: Box<dyn Clock>,
+    /// Google publishes no number of requests for Colab. So only what it refuses is told there, to every program.
+    pub manners: Manners,
 }
 
 pub struct Colab {
@@ -101,6 +103,7 @@ impl Colab {
                 settings.profile,
                 settings.client_file,
                 settings.programs,
+                settings.manners,
             )),
             clock: Arc::from(settings.clock),
             notes: Arc::new(Notes::new(&settings.home)),
@@ -231,6 +234,12 @@ impl Provider for Colab {
             "Colab does not say why"
         };
         Ok(WhyGone::CannotTell(Some(word.to_owned())))
+    }
+
+    /// One list, however many they are.
+    async fn look_many(&self, region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        in_colab(region)?;
+        self.look_for_all(ids).await
     }
 
     async fn mark_proved(&self, id: &str) -> Result<(), Failure> {

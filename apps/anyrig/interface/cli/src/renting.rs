@@ -4,10 +4,10 @@
 use std::io::{self, IsTerminal};
 
 use anyrig_actions::{
-    Engine, Settled, given,
+    Engine, Settled, beforehand, given,
     need::Need,
     project::is_as_seen,
-    start::{Heard, Outcome, Rental, Wanted, agreed},
+    start::{Heard, Outcome, Rental, Wanted, agreed, unseen},
     types::{Wish, cheapest},
 };
 use anyrig_base::{home::Home, steps};
@@ -36,7 +36,8 @@ pub(crate) struct Kind {
     #[arg(long = "type", value_name = "TYPE", value_parser = given::word)]
     server_type: Option<String>,
     /// What it needs instead of a type: cpus=32,mem=64G. It takes the cheapest type that certainly has all of
-    /// it. See what fits: anyrig types --need cpus=32,mem=64G
+    /// it, or before that one with a free place in a reservation of the account. See what fits: anyrig types
+    /// --need cpus=32,mem=64G
     #[arg(long, conflicts_with = "server_type")]
     need: Option<Need>,
     /// The account in config.toml that pays. The default is defaults.account
@@ -117,7 +118,14 @@ pub(crate) struct Renting {
 pub(crate) struct Agreed {
     pub(crate) settled: Vec<Settled>,
     /// Nothing for a program, which was not asked.
-    quote: Option<GroupQuote>,
+    seen: Option<Seen>,
+}
+
+/// What a person saw.
+struct Seen {
+    quote: GroupQuote,
+    /// What was asked for, with the room that the account has for it.
+    request: Request,
 }
 
 impl Kind {
@@ -142,9 +150,12 @@ impl Kind {
         let login = &config.accounts[&account];
         // Before the first record, so that a provider that is not built yet leaves nothing behind.
         let provider = PROVIDERS.of(login, &home)?;
+        let login_name = login.profile.clone();
         let then = then()?;
         let engine = Engine::open(PROVIDERS, home, config)?;
-        let request = self.request(wanted, &engine, &engine.life(&*provider), &region, output)?;
+        let life = engine.life(&*provider);
+        let servers = size.map_or(1, |size| size.count);
+        let request = self.request(wanted, &life, (&login_name, &region, servers), output)?;
         let renting = Renting {
             engine,
             provider,
@@ -159,30 +170,28 @@ impl Kind {
     fn request(
         &self,
         mut wanted: Wanted,
-        engine: &Engine,
         life: &Lifecycle<'_>,
-        region: &str,
+        (profile, region, servers): (&str, &str, u32),
         output: Output,
     ) -> Result<Request, Refusal> {
         if let Some(need) = &self.need {
             let key = wanted.key.clone();
             let wish = Wish {
                 need,
+                profile,
                 region,
+                servers,
                 capacity: wanted.capacity,
                 key: key.as_deref(),
             };
             let its = cheapest(life, wish);
             let its = anyrig_actions::run(its)?;
             if !output.json {
-                output.note(&format!(
-                    "{its} is the cheapest type in {region} with {}",
-                    need.text()
-                ));
+                output.note(&its.says);
             }
-            wanted.server_type = Some(its);
+            wanted.server_type = Some(its.server_type);
         }
-        let request = wanted.request(&engine.config);
+        let request = wanted.request(life.config);
         Ok(request.map_err(|wrong| wrong.refusal)?.1)
     }
 
@@ -206,11 +215,17 @@ impl Kind {
 
 impl Renting {
     /// What a start would do now. It starts nothing.
-    pub(crate) async fn plan(&self) -> Result<(GroupQuote, Rental), Refusal> {
+    pub(crate) async fn plan(&self) -> Result<Rental, Refusal> {
+        self.planned().await.map(|(_, plan)| plan)
+    }
+
+    async fn planned(&self) -> Result<(Seen, Rental), Refusal> {
         let life = self.engine.life(&*self.provider);
-        let quote = life.quote_group(&self.request, self.size).await?;
-        let plan = Rental::planned(quote.clone(), self.size, &self.account, &self.engine)?;
-        Ok((quote, plan))
+        let mut request = self.request.clone();
+        let (quote, said) = beforehand::quote(&life, &mut request, self.size).await?;
+        let plan = quote.clone();
+        let plan = Rental::planned(plan, said, self.size, &self.account, &self.engine)?;
+        Ok((Seen { quote, request }, plan))
     }
 
     /// Compares the records with what the providers say, shows a person what would start, and asks. `show` gets the
@@ -230,13 +245,14 @@ impl Renting {
             steps::reached("up.agreed");
             return Ok(Agreed {
                 settled,
-                quote: None,
+                seen: None,
             });
         }
         for one in &settled {
             output.note(&one.text());
         }
-        let (quote, plan) = self.plan().await?;
+        let (seen, plan) = self.planned().await?;
+        let quote = &seen.quote;
         show(&(plan.text() + more));
         if !quote.is_reused {
             let question = if quote.servers.len() == 1 {
@@ -253,7 +269,7 @@ impl Renting {
         steps::reached("up.agreed");
         Ok(Agreed {
             settled,
-            quote: Some(quote),
+            seen: Some(seen),
         })
     }
 
@@ -264,8 +280,8 @@ impl Renting {
         stop: &Stop,
         output: Output,
     ) -> Result<StartedGroup, Refusal> {
-        let quote = agreed_to.quote.as_ref();
-        let heard = Heard::of(quote.map_or(1, |quote| quote.servers.len()));
+        let seen = agreed_to.seen.as_ref();
+        let heard = Heard::of(seen.map_or(1, |seen| seen.quote.servers.len()));
         let say = |progress| {
             if !output.json {
                 heard.hears(progress);
@@ -276,10 +292,11 @@ impl Renting {
             progress: &say,
             ..self.engine.life(&*self.provider)
         };
-        let request = self.request.clone();
-        match quote {
-            Some(quote) => agreed(&life, request, self.size, quote, stop).await,
-            None => life.start_group(&request, self.size, stop).await,
+        match seen {
+            Some(Seen { quote, request }) => {
+                agreed(&life, request.clone(), self.size, quote, stop).await
+            }
+            None => unseen(&life, self.request.clone(), self.size, stop).await,
         }
     }
 }

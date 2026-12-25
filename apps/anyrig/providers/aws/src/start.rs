@@ -1,5 +1,6 @@
 //! Starting a server: everything that it needs is looked up first, and then one single request makes it.
 
+use anyrig_base::budget::{self, Purpose};
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::server::Capacity;
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -67,14 +68,15 @@ impl Aws {
             self.request(order, Needed { kind, image, group }).await
         };
         let params = needed.await.map_err(nothing_started)?;
-        let again = Again::WhenTooMany;
         let said = self
             .caller
-            .ec2(region, "RunInstances", &params, again)
+            .ec2(region, "RunInstances", &params, Again::Never)
             .await;
         let said = said.map_err(|refused| self.set_up_first(refused, region))?;
         let server = said.read(started)?;
-        Ok(self.with_its_disk(region, server).await.machine(region))
+        // It runs and costs money from here on, so nothing about it waits for a turn.
+        let its = budget::with(Purpose::End, self.with_its_disk(region, server));
+        Ok(its.await.machine(region))
     }
 
     /// Asks AWS whether this login may start such a server, and starts none. It names everything that it found

@@ -13,12 +13,12 @@
 │       │ │ To fix it: Give it the rights that this prints: anyrig status     │
 │▌7     │ │ --policy aws                                                      │
 │ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
-│ 9     │ ╭ Providers ────────────────────────────────────────────────────────╮
-│       │ │ aws           AWS           ● built, never tried for real         │
-│       │ │ google-cloud  Google Cloud  ◇ not built yet                       │
-│ 0     │ ╰───────────────────────────────────────────────────────────────────╯
-│ H  ▲1 │ ╭ Add an account ───────────────────────────────────────────────────╮
-│ ?     │ │ An account is written by hand. Never put a key or a password      │
-╰───────╯  ↓ 10 lines below
+│ 9     │ ╭ Calls to the providers ───────────────────────────────────────────╮
+│       │ │ main                                                              │
+│       │ │ ▲ searches in us-east-1: 212 in the last minute, 600 a minute are │
+│ 0     │ │ allowed. looking around waits for 12s more                        │
+│ H  ▲1 │ ╰───────────────────────────────────────────────────────────────────╯
+│ ?     │ ╭ Providers ────────────────────────────────────────────────────────╮
+╰───────╯  ↓ 15 lines below
 
  Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

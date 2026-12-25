@@ -16,7 +16,10 @@ use std::{
     time::Duration,
 };
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{
+    clock::Clock,
+    manners::{EVERYWHERE, Manners},
+};
 use anyrig_http::Client;
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
@@ -57,6 +60,7 @@ pub(crate) struct Login {
     pub(crate) profile: String,
     pub(crate) client_file: Option<PathBuf>,
     pub(crate) programs: Programs,
+    manners: Manners,
     token: std::sync::Mutex<Option<Token>>,
     /// Held while somebody asks for a new token, so that several at once ask only once. An end has its own, because
     /// it never waits for somebody who waits for more than it needs.
@@ -68,11 +72,17 @@ pub(crate) struct Login {
 }
 
 impl Login {
-    pub(crate) fn new(profile: String, client_file: Option<PathBuf>, programs: Programs) -> Self {
+    pub(crate) fn new(
+        profile: String,
+        client_file: Option<PathBuf>,
+        programs: Programs,
+        manners: Manners,
+    ) -> Self {
         Self {
             profile,
             client_file,
             programs,
+            manners,
             token: std::sync::Mutex::new(None),
             asks_for_work: Mutex::new(()),
             asks_for_an_end: Mutex::new(()),
@@ -150,6 +160,17 @@ impl Login {
             owner: None,
         });
         Ok(text)
+    }
+
+    /// Google said that there were too many requests with this login. Nobody knows its limit, so there is no count that
+    /// could be told too, and nothing waits before it is sent.
+    pub(crate) async fn too_many(&self, clock: &dyn Clock) {
+        self.manners.refused(clock, EVERYWHERE, None).await;
+    }
+
+    /// Google does not take this token any more, so the next question asks for another one.
+    pub(crate) fn forget(&self, text: &str) {
+        self.kept().take_if(|token| token.text == text);
     }
 
     fn kept(&self) -> MutexGuard<'_, Option<Token>> {

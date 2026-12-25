@@ -130,7 +130,7 @@ mod tests {
     #[test]
     fn no_policy_gives_a_right_that_nothing_uses() {
         // Both name every right, whether something asks for it or not.
-        let source = source(&["rights.rs", "limits.rs"]);
+        let source = source(&["rights.rs", "limits.rs", "throttle.rs"]);
         let free = [
             // No call, but a condition for one.
             "ec2:CreateAction",

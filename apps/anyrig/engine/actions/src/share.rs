@@ -5,7 +5,7 @@
 //! money or about an end asks the provider itself, so an old price never starts a server and an old list never
 //! ends one.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyrig_base::{files, home::Home, lock::Lock, pace::word};
 use anyrig_types::{
@@ -15,8 +15,14 @@ use anyrig_types::{
 use jiff::SignedDuration;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use crate::{beforehand::apart, quota, reserved};
+
+/// So long an answer is as good as a new one, because several screens open at the same moment.
+pub(crate) const MOMENT: Duration = Duration::from_secs(5);
 /// How long an answer is good for somebody who comes later.
-const FRESH: Duration = Duration::from_secs(5);
+const FRESH: Duration = MOMENT;
+/// The same for what changes only when a server starts or ends, or when a person asks the provider for more.
+const FRESH_ACCOUNT: Duration = Duration::from_secs(60);
 /// While the provider asks to slow down, an answer that is not older than this is better than none.
 const OLD: Duration = Duration::from_hours(24);
 
@@ -27,6 +33,14 @@ pub(crate) struct Question<'a> {
     pub(crate) provider: &'a str,
     pub(crate) profile: &'a str,
     pub(crate) region: &'a str,
+}
+
+/// How long an answer to this kind of question is good for somebody who comes later.
+pub(crate) fn fresh(list: &str) -> Duration {
+    match list {
+        quota::LIST | reserved::LIST => FRESH_ACCOUNT,
+        _ => FRESH,
+    }
 }
 
 /// An answer, and what a person has to know of it.
@@ -55,6 +69,21 @@ pub(crate) fn ask_once<T: Clone + Serialize + DeserializeOwned>(
     question: Question<'_>,
     ask: impl FnOnce() -> Result<T, Refusal>,
 ) -> Result<Heard<T>, Refusal> {
+    let ask = |_| ask();
+    ask_within(home, question, fresh(question.list), quota::LIMIT, ask)
+}
+
+/// The same, with an answer that is no older than `fresh`. With no time at all it is one that nobody had before this
+/// question, so only those who wait at the same moment share it. All of it takes no longer than `limit`, and `ask`
+/// hears how much of that is left, because the one who asks already may have been stopped and never give an answer.
+pub(crate) fn ask_within<T: Clone + Serialize + DeserializeOwned>(
+    home: &Home,
+    question: Question<'_>,
+    fresh: Duration,
+    limit: Duration,
+    ask: impl FnOnce(Duration) -> Result<T, Refusal>,
+) -> Result<Heard<T>, Refusal> {
+    let start = Instant::now();
     let Question {
         list,
         provider,
@@ -65,7 +94,9 @@ pub(crate) fn ask_once<T: Clone + Serialize + DeserializeOwned>(
     let name = word(&words);
     let file = home.answer(&name);
     let began = now();
-    let _lock = Lock::wait(&home.lock(&format!("ask-{name}")))?;
+    let path = home.lock(&format!("ask-{name}"));
+    let lock = apart(Lock::wait_for(&path, limit))?;
+    let _lock = lock.ok_or_else(|| no_answer_yet(limit))?;
     let question = words.map(str::to_owned);
     let kept: Option<Kept<T>> = files::read_private(&file)
         .ok()
@@ -75,13 +106,13 @@ pub(crate) fn ask_once<T: Clone + Serialize + DeserializeOwned>(
     let mut good = None;
     if let Some(kept) = kept {
         let is_ours = kept.at >= began;
-        let is_fresh = kept.answer.is_ok() && began - kept.at.min(began) <= millis(FRESH);
+        let is_fresh = kept.answer.is_ok() && began - kept.at.min(began) < millis(fresh);
         if is_ours || is_fresh {
             return known(kept.answer, kept.good.as_ref());
         }
         good = kept.good;
     }
-    let answer = ask();
+    let answer = ask(limit.saturating_sub(start.elapsed()));
     let at = now();
     if let Ok(answer) = &answer {
         good = Some((at, answer.clone()));
@@ -97,6 +128,35 @@ pub(crate) fn ask_once<T: Clone + Serialize + DeserializeOwned>(
         let _ = files::write_private(&file, &bytes);
     }
     known(kept.answer, kept.good.as_ref())
+}
+
+fn no_answer_yet(limit: Duration) -> Refusal {
+    Refusal::new(
+        Cause::Busy,
+        format!(
+            "Another anyrig asked the provider the same, and no answer came within {} seconds",
+            limit.as_secs().max(1)
+        ),
+        "Ask again. If it stays, look for an anyrig that was stopped halfway",
+    )
+}
+
+/// The last good answer to a question, when somebody got one no longer ago than `not_older`. It asks nobody.
+pub(crate) fn heard_before<T: DeserializeOwned>(
+    home: &Home,
+    question: Question<'_>,
+    not_older: Duration,
+) -> Option<T> {
+    let words = [
+        question.list,
+        question.provider,
+        question.profile,
+        question.region,
+    ];
+    let bytes = files::read_private(&home.answer(&word(&words))).ok()??;
+    let kept: Kept<T> = serde_json::from_slice(&bytes).ok()?;
+    let (at, answer) = kept.good.filter(|_| kept.question == words)?;
+    (at <= now() && now() - at <= millis(not_older)).then_some(answer)
 }
 
 /// The answer, or the last good one when the provider only asks to slow down.
@@ -134,113 +194,4 @@ fn millis(time: Duration) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{
-        sync::atomic::{AtomicUsize, Ordering},
-        thread,
-    };
-
-    use super::*;
-
-    const QUESTION: Question<'_> = Question {
-        list: "offers",
-        provider: "fake",
-        profile: "default",
-        region: "nowhere-1",
-    };
-
-    fn home() -> (tempfile::TempDir, Home) {
-        let dir = tempfile::tempdir().expect("a folder");
-        let home = Home::at(&dir.path().join("home")).expect("a home");
-        (dir, home)
-    }
-
-    fn slow_down() -> Refusal {
-        Refusal::new(Cause::RateLimited, "too many", "wait")
-    }
-
-    /// Makes what is kept this much older.
-    fn age(home: &Home, by: Duration) {
-        let file = home.answer(&word(&["offers", "fake", "default", "nowhere-1"]));
-        let bytes = files::read_private(&file).expect("read").expect("kept");
-        let mut kept: Kept<u32> = serde_json::from_slice(&bytes).expect("JSON");
-        kept.at -= millis(by);
-        if let Some(good) = &mut kept.good {
-            good.0 -= millis(by);
-        }
-        let bytes = serde_json::to_vec(&kept).expect("JSON");
-        files::write_private(&file, &bytes).expect("written");
-    }
-
-    #[test]
-    fn twenty_at_once_ask_once_and_all_hear_the_answer() {
-        let (_dir, home) = home();
-        let calls = AtomicUsize::new(0);
-        let barrier = std::sync::Barrier::new(20);
-        thread::scope(|scope| {
-            for _ in 0..20 {
-                scope.spawn(|| {
-                    barrier.wait();
-                    let answer = ask_once(&home, QUESTION, || {
-                        calls.fetch_add(1, Ordering::Relaxed);
-                        thread::sleep(Duration::from_millis(50));
-                        Ok(7)
-                    });
-                    assert_eq!(answer.expect("an answer").answer, 7);
-                });
-            }
-        });
-        assert_eq!(calls.into_inner(), 1);
-    }
-
-    #[test]
-    fn a_later_question_gets_an_answer_of_its_own() {
-        let (_dir, home) = home();
-        assert_eq!(
-            ask_once(&home, QUESTION, || Ok(1)).expect("asked").answer,
-            1
-        );
-        age(&home, FRESH + Duration::from_secs(1));
-        assert_eq!(
-            ask_once(&home, QUESTION, || Ok(2)).expect("asked").answer,
-            2
-        );
-        // Another region is another question, and so is one whose name of a file is the same.
-        for (region, its) in [("nowhere-2", 3), ("nowhere 1", 4), ("nowhere/1", 5)] {
-            let other = Question { region, ..QUESTION };
-            let heard = ask_once(&home, other, || Ok(its)).expect("asked");
-            assert_eq!(heard.answer, its, "{region}");
-        }
-    }
-
-    #[test]
-    fn a_refusal_is_for_those_who_waited_and_nobody_else() {
-        let (_dir, home) = home();
-        let offline = || Err(Refusal::new(Cause::Unreachable, "no network", "look"));
-        assert!(ask_once::<u32>(&home, QUESTION, offline).is_err());
-        thread::sleep(Duration::from_millis(5));
-        assert_eq!(
-            ask_once(&home, QUESTION, || Ok(4)).expect("asked").answer,
-            4
-        );
-    }
-
-    #[test]
-    fn an_old_answer_is_given_only_when_the_provider_asks_to_slow_down_and_it_says_so() {
-        let (_dir, home) = home();
-        ask_once(&home, QUESTION, || Ok(5)).expect("asked");
-        age(&home, Duration::from_mins(3));
-        let old = ask_once::<u32>(&home, QUESTION, || Err(slow_down())).expect("the old one");
-        assert_eq!(old.answer, 5);
-        assert_eq!(
-            old.old.as_deref(),
-            Some("This is from 3m 00s ago, because the provider asked anyrig to slow down")
-        );
-        age(&home, Duration::from_secs(1));
-        let offline = || Err(Refusal::new(Cause::Unreachable, "no network", "look"));
-        assert!(ask_once::<u32>(&home, QUESTION, offline).is_err());
-        age(&home, OLD);
-        let too_old = ask_once::<u32>(&home, QUESTION, || Err(slow_down()));
-        assert_eq!(too_old.expect_err("a day old").cause, Cause::RateLimited);
-    }
-}
+mod tests;

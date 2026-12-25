@@ -16,6 +16,10 @@ impl Refused {
     pub(crate) const fn is_missing(&self) -> bool {
         self.status == 404
     }
+
+    pub(crate) fn is_too_many(&self) -> bool {
+        self.failure.kind == Kind::RateLimited
+    }
 }
 
 impl From<Refused> for Failure {

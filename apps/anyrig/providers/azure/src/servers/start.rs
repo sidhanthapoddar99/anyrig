@@ -3,7 +3,10 @@
 //! Azure finishes a deployment without this computer. So a program that dies after the one request leaves a
 //! server that ends by itself, and nothing exists at Azure before every check has passed.
 
-use anyrig_base::steps;
+use anyrig_base::{
+    budget::{self, Purpose},
+    steps,
+};
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::{id::RecordId, server::Capacity};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -70,7 +73,7 @@ impl Caller {
         let path = format!("{}?{DEPLOY_API}", self.deployment_path(&order.tag));
         let body = deployment(order, plan, tags)?;
         let what = "start the server";
-        let sent = self.change("PUT", &path, Some(&body), what).await;
+        let sent = self.start(&path, &body, what).await;
         steps::reached("azure.deployment");
         let lost = match sent {
             Ok(_) => None,
@@ -79,9 +82,13 @@ impl Caller {
             Err(no) if no.failure.may_have_happened() => Some(no.failure),
             Err(no) => return Err(no.into()),
         };
-        self.deployed_in_time(&order.tag, lost).await?;
-        steps::reached("azure.made");
-        self.made(order).await
+        // It costs money from here on, so nothing about it waits for a turn.
+        budget::with(Purpose::End, async {
+            self.deployed_in_time(&order.tag, lost).await?;
+            steps::reached("azure.made");
+            self.made(order).await
+        })
+        .await
     }
 
     /// Waits until Azure says that the deployment is done. `lost` is why nobody knows whether it was sent.

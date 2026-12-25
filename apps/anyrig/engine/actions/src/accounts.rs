@@ -18,6 +18,7 @@ use serde::Serialize;
 use crate::{
     Providers,
     ask::{Ask, at_once},
+    calls::{self, Called},
     run,
 };
 
@@ -46,6 +47,8 @@ pub struct Checked {
     pub asked_about: Option<String>,
     /// What is missing or could not be found out, each with what to do about it.
     pub missing: Vec<Refusal>,
+    /// How many calls anyrig made with this login, for each limit that the provider publishes.
+    pub calls: Vec<Called>,
     /// The command with which a person signs in there, when the login is missing or has run out and anyrig can
     /// start that sign-in. No screen starts it, because it needs a terminal of its own.
     pub sign_in: Option<String>,
@@ -149,6 +152,12 @@ pub fn check(providers: Providers, home: &Home, config: &Config, limit: Duration
         let missing: Vec<_> = missing.collect();
         one.missing.splice(0..0, missing);
     }
+    // After the question, so that its own calls are in the count.
+    let counted = calls::read(home, &*(providers.clock)(home.root()));
+    for one in &mut all {
+        let is_its = |call: &&Called| call.provider == one.provider && call.profile == one.profile;
+        one.calls = counted.iter().filter(is_its).cloned().collect();
+    }
     all
 }
 
@@ -180,6 +189,7 @@ pub fn unasked(providers: Providers, config: &Config) -> Vec<Checked> {
             may_start: None,
             asked_about: None,
             missing,
+            calls: Vec::new(),
             sign_in: None,
         }
     };

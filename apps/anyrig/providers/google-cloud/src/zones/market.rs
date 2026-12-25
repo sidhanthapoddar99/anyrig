@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyrig_provider_contract::{
-    Beside, Failure, FailureKind, Market, Notice, PricePoint, Quota, Region, Reservation,
+    Beside, Failure, FailureKind, Gets, Market, Notice, PricePoint, Quota, Region, Reservation,
 };
 use anyrig_types::server::Capacity;
 use async_trait::async_trait;
@@ -37,6 +37,9 @@ struct Reserved {
     id: String,
     status: Option<String>,
     specific_reservation: Option<Specific>,
+    /// Only a server that names it gets a place in it.
+    #[serde(default)]
+    specific_reservation_required: bool,
 }
 
 #[derive(Deserialize)]
@@ -53,6 +56,11 @@ struct Properties {
     machine_type: Option<String>,
 }
 
+/// How the names of the quotas begin that count only Spot.
+const OF_SPOT: &str = "PREEMPTIBLE_";
+/// The one for the cores of every family.
+const SPOT_CORES: &str = "PREEMPTIBLE_CPUS";
+
 /// What a quota counts, in Google's own measure.
 fn measure(metric: &str) -> &'static str {
     match metric {
@@ -65,24 +73,35 @@ fn measure(metric: &str) -> &'static str {
     }
 }
 
-fn capacity(metric: &str) -> Option<Capacity> {
-    if metric.starts_with("PREEMPTIBLE_") {
-        return Some(Capacity::Spot);
+/// Which servers a quota counts. Until a project has one of its own for Spot, which is one above 0, the usual one
+/// counts both, and Google shows the other one with 0. That 0 is no limit, so it gives `None`.
+fn capacity(metric: &str, all: &[Count]) -> Option<Option<Capacity>> {
+    let has = |metric: &str| {
+        let its = all.iter().find(|q| q.metric.as_deref() == Some(metric));
+        its.is_some_and(|its| its.limit.is_some_and(|limit| limit > 0.0))
+    };
+    if metric.starts_with(OF_SPOT) {
+        return has(metric).then_some(Some(Capacity::Spot));
     }
-    // Until a project has a quota of its own for Spot, the usual ones count both.
-    None
+    let of_spot = if metric.ends_with("CPUS") {
+        SPOT_CORES.to_owned()
+    } else {
+        format!("{OF_SPOT}{metric}")
+    };
+    Some(has(&of_spot).then_some(Capacity::OnDemand))
 }
 
+/// `all` are the quotas beside this one.
 fn quota(
     project: &str,
     region: &str,
-    count: &Count,
+    (count, all): (&Count, &[Count]),
     types: &BTreeMap<String, Vec<String>>,
 ) -> Option<Quota> {
     let name = count.metric.clone()?;
     Some(Quota {
         region: region.to_owned(),
-        capacity: capacity(&name),
+        capacity: capacity(&name, all)?,
         server_types: types.get(&name).cloned().unwrap_or_default(),
         measure: measure(&name).to_owned(),
         most: whole_number(count.limit?)?,
@@ -126,14 +145,14 @@ impl Market for GoogleCloud {
                 types.insert(name.clone());
             };
             counts(cores_metric(kind.family()));
-            counts("PREEMPTIBLE_CPUS");
+            counts(SPOT_CORES);
             counts("CPUS_ALL_REGIONS");
             counts("INSTANCES");
             if let Some(gpu) = &kind.gpu {
                 counts("GPUS_ALL_REGIONS");
                 if let Some(metric) = gpu_metric(&gpu.name) {
                     counts(metric);
-                    counts(&format!("PREEMPTIBLE_{metric}"));
+                    counts(&format!("{OF_SPOT}{metric}"));
                 }
             }
         }
@@ -147,7 +166,9 @@ impl Market for GoogleCloud {
                 Failure::new(FailureKind::NoAnswer, why).with_fix("Ask again in a few minutes")
             );
         };
-        let counts = here.iter().chain(&whole.quotas);
+        // Those of the whole project count both kinds, whatever stands beside them.
+        let here = here.iter().map(|count| (count, here));
+        let counts = here.chain(whole.quotas.iter().map(|count| (count, &[][..])));
         Ok(counts
             .filter_map(|count| quota(project, region, count, &types))
             .collect())
@@ -181,6 +202,12 @@ impl Market for GoogleCloud {
                 used: None,
                 ends: one.end_timestamp,
                 price_per_hour: None,
+                holds_machines: false,
+                gets: if one.status.as_deref() == Some("ACTIVE") {
+                    Gets::Perhaps
+                } else {
+                    Gets::Never
+                },
             });
         }
         let held = held
@@ -200,6 +227,14 @@ impl Market for GoogleCloud {
                 used: specific.and_then(|specific| count(specific.in_use_count.as_ref())),
                 ends: None,
                 price_per_hour: None,
+                holds_machines: true,
+                // A start tries one zone after the other, and the place is only in its own.
+                gets: if one.specific_reservation_required || one.status.as_deref() != Some("READY")
+                {
+                    Gets::Never
+                } else {
+                    Gets::Perhaps
+                },
             });
         }
         Ok(all)
@@ -248,5 +283,30 @@ impl Market for GoogleCloud {
             // row of steps. Empty is not known here.
             traffic_out: Vec::new(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Google shows the quota for Spot with 0 until a project has one, and that 0 stops nothing.
+    #[test]
+    fn a_quota_for_spot_of_nothing_is_no_limit() {
+        let count = |metric: &str, limit: f64| Count {
+            metric: Some(metric.to_owned()),
+            limit: Some(limit),
+            usage: Some(1.0),
+        };
+        for (spot, both, own) in [
+            (0.0, None, None),
+            (24.0, Some(Capacity::OnDemand), Some(Some(Capacity::Spot))),
+        ] {
+            let all = [count("CPUS", 8.0), count(SPOT_CORES, spot)];
+            assert_eq!(capacity("CPUS", &all), Some(both));
+            assert_eq!(capacity(SPOT_CORES, &all), own);
+            let shown = quota("p-1", "r", (&all[1], &all), &BTreeMap::new());
+            assert_eq!(shown.map(|its| its.most), own.map(|_| 24));
+        }
     }
 }

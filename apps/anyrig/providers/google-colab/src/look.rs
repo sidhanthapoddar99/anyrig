@@ -89,6 +89,12 @@ impl Colab {
         found.map(|runtime| self.machine(&runtime)).transpose()
     }
 
+    pub(crate) async fn look_for_all(&self, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        let all = self.caller.runtimes().await?;
+        let meant = all.iter().filter(|runtime| ids.contains(&runtime.id));
+        meant.map(|runtime| self.machine(runtime)).collect()
+    }
+
     pub(crate) async fn all_sessions(&self) -> Result<Vec<Seen>, Failure> {
         let seen = |runtime: &Runtime| {
             let name = runtime.spec.as_ref().and_then(name_of);

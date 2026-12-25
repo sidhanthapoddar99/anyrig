@@ -5,7 +5,7 @@
 //! only the bill says at last what was covered.
 
 use anyrig_http::Answer;
-use anyrig_provider_contract::Reservation;
+use anyrig_provider_contract::{Gets, Reservation};
 use anyrig_types::money::Usd;
 use jiff::Timestamp;
 use roxmltree::Node;
@@ -83,19 +83,40 @@ fn end(text: Option<&str>) -> Result<Option<Timestamp>, Unreadable> {
     text.map(read).transpose()
 }
 
+/// What AWS writes for the system that every server of anyrig has.
+const SYSTEM: &str = "Linux/UNIX";
+
+/// AWS gives a place only to a server in the same zone, and it chooses the zone of a server that names none. So a
+/// place is never certain, and one that has to be named, or that is for another system or for a computer of one's own,
+/// goes to no server of anyrig.
+fn gets(item: Node<'_, '_>, system: &str, tenancy: &str) -> Gets {
+    let is_other = |name: &str, own: &str| xml::text(item, name).is_some_and(|its| its != own);
+    let has_to_be_named = xml::text(item, "instanceMatchCriteria") == Some("targeted");
+    if has_to_be_named || is_other(system, SYSTEM) || is_other(tenancy, "default") {
+        Gets::Never
+    } else {
+        Gets::Perhaps
+    }
+}
+
 /// It bills the price on demand with and without a server in it.
 fn place(item: Node<'_, '_>, region: &str) -> Result<Reservation, Unreadable> {
     let all = count(item, "totalInstanceCount")?;
     let free = count(item, "availableInstanceCount")?;
     Ok(Reservation {
         id: xml::needed(item, "capacityReservationId")?.to_owned(),
-        kind: "capacity reservation".to_owned(),
+        kind: match xml::text(item, "availabilityZone") {
+            Some(zone) => format!("capacity reservation in {zone}"),
+            None => "capacity reservation".to_owned(),
+        },
         region: Some(region.to_owned()),
         server_type: Some(xml::needed(item, "instanceType")?.to_owned()),
         count: Some(all),
         used: all.checked_sub(free),
         ends: end(xml::text(item, "endDate"))?,
         price_per_hour: None,
+        holds_machines: true,
+        gets: gets(item, "instancePlatform", "tenancy"),
     })
 }
 
@@ -110,6 +131,8 @@ fn ahead(item: Node<'_, '_>, region: &str) -> Result<Reservation, Unreadable> {
         used: None,
         ends: end(xml::text(item, "end"))?,
         price_per_hour: None,
+        holds_machines: false,
+        gets: gets(item, "productDescription", "instanceTenancy"),
     })
 }
 
@@ -133,10 +156,45 @@ fn plan(one: &Value) -> Result<Reservation, Unreadable> {
         used: None,
         ends: end(word("end"))?,
         price_per_hour: hour.and_then(dollars),
+        holds_machines: false,
+        gets: Gets::Perhaps,
     })
 }
 
 /// The amount may have more decimals than fit, and then it is rounded up.
 fn dollars(text: &str) -> Option<Usd> {
     crate::price::amount(text).map(crate::price::usd)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A place that no server of anyrig gets must never look like one that is free.
+    #[test]
+    fn a_place_for_others_is_never_ours() {
+        for (criteria, platform, tenancy, expected) in [
+            ("open", "Linux/UNIX", "default", Gets::Perhaps),
+            ("targeted", "Linux/UNIX", "default", Gets::Never),
+            ("open", "Windows", "default", Gets::Never),
+            ("open", "Linux/UNIX", "dedicated", Gets::Never),
+        ] {
+            let text = format!(
+                "<item><capacityReservationId>cr-1</capacityReservationId><instanceType>t3.small</instanceType>\
+                 <instancePlatform>{platform}</instancePlatform><tenancy>{tenancy}</tenancy>\
+                 <availabilityZone>eu-west-1a</availabilityZone>\
+                 <instanceMatchCriteria>{criteria}</instanceMatchCriteria>\
+                 <totalInstanceCount>3</totalInstanceCount>\
+                 <availableInstanceCount>1</availableInstanceCount></item>"
+            );
+            let read = roxmltree::Document::parse(&text).expect("XML");
+            let its = place(read.root_element(), "eu-west-1").expect("a place");
+            assert_eq!(its.gets, expected, "{criteria}, {platform}, {tenancy}");
+            assert_eq!(
+                (its.count, its.used, its.holds_machines),
+                (Some(3), Some(2), true)
+            );
+            assert_eq!(its.kind, "capacity reservation in eu-west-1a");
+        }
+    }
 }

@@ -2,7 +2,10 @@
 
 use anyrig_actions::{
     accounts::{Checked, State},
+    calls::Called,
     everything::{Held, Holding, Kind, Whose},
+    quota::{AskedLimits, Limit, Limits},
+    reserved::{self, Reserved},
     types::{Asked, Has, Listing, Offered},
 };
 use anyrig_types::{
@@ -180,6 +183,18 @@ pub(crate) fn accounts() -> Vec<Checked> {
             "The login may not do ec2:DescribeVolumes",
             "Give it the rights that this prints: anyrig status --policy aws",
         )],
+        calls: vec![Called {
+            provider: "aws".to_owned(),
+            profile: "sample-main".to_owned(),
+            region: "us-east-1".to_owned(),
+            name: "searches".to_owned(),
+            last_minute: 212,
+            at_once: 50,
+            each_minute: 600,
+            holds_until: Some(at(1)),
+            refused_at: None,
+            says: "looking around waits for 12s more".to_owned(),
+        }],
         sign_in: None,
     }]
 }
@@ -234,4 +249,76 @@ pub(crate) fn everything() -> Vec<Holding> {
         ],
         problem: None,
     }]
+}
+
+pub(crate) fn quotas() -> Limits {
+    let limit = |name: &str, most: u64, used: Option<u64>| Limit {
+        account: "main".to_owned(),
+        provider: "aws".to_owned(),
+        region: "us-east-1".to_owned(),
+        name: name.to_owned(),
+        capacity: Some(Capacity::OnDemand),
+        measure: "vCPUs".to_owned(),
+        most,
+        used,
+        used_says: used.map_or_else(|| "not known".to_owned(), |used| format!("{used} vCPUs")),
+        allowed_says: format!("{most} vCPUs"),
+        percent: used.map(|used| used * 100 / most),
+        is_close: used.is_some_and(|used| used * 5 >= most * 4),
+        more: Some("https://example.com/quotas".to_owned()),
+    };
+    let asked = |account: &str, problem: Option<Refusal>| AskedLimits {
+        account: account.to_owned(),
+        provider: "aws".to_owned(),
+        region: Some("us-east-1".to_owned()),
+        age: problem.is_none().then(|| "0m".to_owned()),
+        old: None,
+        problem,
+    };
+    Limits {
+        quotas: vec![
+            limit("Running standard servers", 128, Some(104)),
+            limit("Running P servers", 192, Some(0)),
+            limit("Running G servers", 64, None),
+        ],
+        asked: vec![asked("main", None), asked("lab", Some(expired()))],
+    }
+}
+
+pub(crate) fn reserved() -> reserved::Listing {
+    let one = |id: &str, kind: &str, server_type: Option<&str>, free: Option<u32>| Reserved {
+        account: "main".to_owned(),
+        provider: "aws".to_owned(),
+        id: id.to_owned(),
+        kind: kind.to_owned(),
+        region: server_type.map(|_| "us-east-1".to_owned()),
+        server_type: server_type.map(str::to_owned),
+        count: free.map(|free| free + 1),
+        free,
+        price_per_hour: free.map(|_| usd("1.006")),
+        price: free.map_or_else(|| "not known".to_owned(), |_| price(usd("1.006"))),
+        ends: Some(at(9_000)),
+        ends_says: "in 6 days".to_owned(),
+        is_wasted: free.is_some(),
+    };
+    reserved::Listing {
+        reserved: vec![
+            one(
+                "cr-0sample1",
+                "capacity reservation",
+                Some("g5.xlarge"),
+                Some(1),
+            ),
+            one("sp-0sample2", "savings plan", None, None),
+        ],
+        asked: vec![reserved::Asked {
+            account: "main".to_owned(),
+            provider: "aws".to_owned(),
+            region: Some("us-east-1".to_owned()),
+            count: Some(2),
+            age: Some("0m".to_owned()),
+            old: Some("The provider could not be reached".to_owned()),
+            problem: None,
+        }],
+    }
 }

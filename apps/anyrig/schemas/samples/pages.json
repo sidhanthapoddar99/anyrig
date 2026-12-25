@@ -613,24 +613,15 @@
             "title": "Quotas",
             "question": "How much does each provider let me rent?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "What each account may use at once, how much of it is in use, and how to ask for more."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Quotas",
-                  "columns": [
-                    "Account",
-                    "Region",
-                    "What",
-                    "In use",
-                    "Allowed"
-                  ]
-                }
-              ]
+              "is": "ready"
+            }
+          },
+          {
+            "id": "reserved",
+            "title": "Reserved",
+            "question": "What have I paid for already?",
+            "state": {
+              "is": "ready"
             }
           }
         ]

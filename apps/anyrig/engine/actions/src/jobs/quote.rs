@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use super::{Fact, Jobs, Search, Shared};
 use crate::{
-    CapLeft, Engine, end,
+    CapLeft, Engine, beforehand, end,
     extend::{Extended, later},
     find,
     form::{Field, Form, Wrong, read},
@@ -100,15 +100,15 @@ impl Jobs {
     pub fn quote_start(&self, form: &Form) -> Result<StartQuote, Wrong> {
         let config = self.0.config()?;
         let wanted = form.wanted(&config)?;
-        let ((account, request), size) = (wanted.request(&config)?, wanted.size);
+        let ((account, mut request), size) = (wanted.request(&config)?, wanted.size);
         let login = &config.accounts[&account];
         let provider = self.0.providers.of(login, &self.0.home);
         let provider = provider.map_err(Wrong::told)?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), config)?;
         run(async {
             let life = engine.life(&*provider);
-            let quote = match life.quote_group(&request, size).await {
-                Ok(quote) => quote,
+            let (quote, said) = match beforehand::quote(&life, &mut request, size).await {
+                Ok(both) => both,
                 Err(why) if why.cause == Cause::CapReached && request.max_usd.is_some() => {
                     // Without the person's own limit the same refusal comes again when a cap is the reason.
                     let mut unlimited = request.clone();
@@ -126,7 +126,7 @@ impl Jobs {
             let most = quote
                 .most
                 .ok_or_else(|| Refusal::internal("Nobody can tell what this start costs"))?;
-            let plan = Rental::planned(quote, size, &account, &engine)?;
+            let plan = Rental::planned(quote, said, size, &account, &engine)?;
             Ok(StartQuote {
                 facts: Fact::all(plan.numbers(CapLeft::short)),
                 asks: plan.asks(),

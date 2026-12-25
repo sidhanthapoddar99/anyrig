@@ -37,6 +37,72 @@
     "ok"
   ],
   "$defs": {
+    "Called": {
+      "description": "One limit on the calls of a login, as the provider publishes it.",
+      "type": "object",
+      "properties": {
+        "at_once": {
+          "description": "How many calls the provider allows at once.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "each_minute": {
+          "description": "How many more it allows each minute.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "holds_until": {
+          "description": "Until when anyrig holds back whoever only looks. A server's end never waits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_minute": {
+          "description": "The calls of every anyrig on this computer in the last minute. Those of other programs are not in it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "Which calls it counts.",
+          "type": "string"
+        },
+        "profile": {
+          "description": "The name of the login in the provider's own config.",
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "refused_at": {
+          "description": "When the provider last said that there were too many.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "says": {
+          "description": "How it stands, in words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "profile",
+        "region",
+        "name",
+        "last_minute",
+        "at_once",
+        "each_minute",
+        "says"
+      ]
+    },
     "Cause": {
       "description": "One reason, with a stable name and an exit code of its own.",
       "oneOf": [
@@ -269,6 +335,13 @@
             "null"
           ]
         },
+        "calls": {
+          "description": "How many calls anyrig made with this login, for each limit that the provider publishes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Called"
+          }
+        },
         "may_start": {
           "description": "Whether the login may start a server there. Nothing when nobody can tell.",
           "type": [
@@ -322,7 +395,8 @@
         "profile",
         "state",
         "says",
-        "missing"
+        "missing",
+        "calls"
       ]
     },
     "Refusal": {

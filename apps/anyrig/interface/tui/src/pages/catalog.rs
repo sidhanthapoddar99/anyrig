@@ -131,7 +131,7 @@ fn price(one: &Offered) -> String {
 fn amount(words: &str, number: Option<i128>) -> Cell {
     match number {
         Some(number) => Cell::number(clean(words), number, Role::Text),
-        None => Cell::missing(&clean(words)),
+        None => Cell::missing(words),
     }
 }
 

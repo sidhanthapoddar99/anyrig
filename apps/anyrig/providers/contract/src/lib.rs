@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Part, Tags, Worth};
 pub use failure::{Failure, FailureKind};
-pub use market::{Beside, Market, Notice, PricePoint, Quota, Region, Reservation};
+pub use market::{Beside, Gets, Market, Notice, PricePoint, Quota, Region, Reservation};
 pub use storage::{
     Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
     RegistryLogin, Way,

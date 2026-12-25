@@ -82,7 +82,7 @@ impl Login {
     ) -> Result<bool, Failure> {
         let told = match purpose {
             Purpose::Work => self.what_it_is(client, clock, token).await?,
-            Purpose::End => match timeout(SOON, ask_once(client, token)).await {
+            Purpose::End => match timeout(SOON, self.ask_about(client, clock, token)).await {
                 Ok(Word::This(told)) => told,
                 _ => return Ok(false),
             },
@@ -153,7 +153,7 @@ impl Login {
     ) -> Result<Told, Failure> {
         let mut pauses = PAUSES.iter();
         loop {
-            match ask_once(client, token).await {
+            match self.ask_about(client, clock, token).await {
                 Word::This(told) => return Ok(told),
                 Word::NotKnown => {
                     let why = "Google does not take the login that gcloud gave";
@@ -174,24 +174,30 @@ impl Login {
             clock.sleep(SignedDuration::from_secs(*pause)).await;
         }
     }
-}
 
-async fn ask_once(client: &Client, token: &str) -> Word {
-    let request = Request {
-        method: "POST",
-        host: TOKENS.to_owned(),
-        path: "/tokeninfo".to_owned(),
-        headers: vec![(
-            "content-type",
-            "application/x-www-form-urlencoded".to_owned(),
-        )],
-        // Never in the address, because programs on the way write addresses down.
-        body: format!("access_token={}", encoded(token)).into_bytes(),
-    };
-    match client.send(request).await {
-        Ok(answer) if answer.is_good() => answer.json().map_or(Word::Nothing, Word::This),
-        Ok(answer) if matches!(answer.status, 400 | 401) => Word::NotKnown,
-        _ => Word::Nothing,
+    async fn ask_about(&self, client: &Client, clock: &dyn Clock, token: &str) -> Word {
+        let request = Request {
+            method: "POST",
+            host: TOKENS.to_owned(),
+            path: "/tokeninfo".to_owned(),
+            headers: vec![(
+                "content-type",
+                "application/x-www-form-urlencoded".to_owned(),
+            )],
+            // Never in the address, because programs on the way write addresses down.
+            body: format!("access_token={}", encoded(token)).into_bytes(),
+        };
+        match client.send(request).await {
+            Ok(answer) if answer.is_good() => answer.json().map_or(Word::Nothing, Word::This),
+            Ok(answer) if matches!(answer.status, 400 | 401) => Word::NotKnown,
+            Ok(answer) => {
+                if answer.status == 429 {
+                    self.too_many(clock).await;
+                }
+                Word::Nothing
+            }
+            Err(_) => Word::Nothing,
+        }
     }
 }
 

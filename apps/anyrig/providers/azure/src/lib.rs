@@ -16,7 +16,7 @@ mod servers;
 
 use std::{collections::BTreeSet, path::PathBuf, sync::Mutex};
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Buckets, Ends, Failure, Images, Machine, Market, NoticeCheck,
@@ -61,6 +61,8 @@ pub struct Settings {
     pub clock: Box<dyn Clock>,
     /// The path of `az`. The one of this computer when none is named, which a build for tests never does.
     pub az: Option<PathBuf>,
+    /// Each request is counted there before it goes out, and hears of it when there were too many.
+    pub manners: Manners,
 }
 
 pub struct Azure {
@@ -97,6 +99,7 @@ pub fn open(settings: Settings) -> Result<Box<dyn Provider>, Refusal> {
             client: Client::new(settings.place),
             login: Login::new(subscription, settings.az),
             clock: settings.clock,
+            manners: settings.manners,
             patience: PATIENCE,
             prices: settings.home.join("prices"),
             services_at: Mutex::new(None),
@@ -239,6 +242,7 @@ mod tests {
                 home: PathBuf::new(),
                 clock: Box::new(SystemClock),
                 az: None,
+                manners: Manners::default(),
             })
         };
         assert_eq!(open(id).expect("an ID").profile(), Some(id));

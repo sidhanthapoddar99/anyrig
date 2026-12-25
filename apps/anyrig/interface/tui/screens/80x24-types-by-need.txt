@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Machine types  Which machines can I rent, and at what price?
-│ 1     │ Machine types   Regions ◇   Price history ◇   Where to run ◇      1 ›
+│ 1     │ Machine types   Regions ◇   Price history ◇   Where to run ◇      2 ›
 │       │ ╭───────────────────────────────────────────────────────────────────╮
 │ 2  ●6 │ │ Find by a name, or by what you need: press / and write            │
 │ 3     │ │ cpus=8,mem=32G                                                    │

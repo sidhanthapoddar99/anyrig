@@ -68,15 +68,21 @@ async fn when_no_file_can_be_read_it_is_printed() {
 /// The word with the code comes on one stream, and the other one is much longer.
 #[tokio::test]
 async fn output_that_never_came_is_not_called_whole() {
-    let rig = Rig::new().await;
+    let mut rig = Rig::new().await;
+    // Less than the wait before the next try. A step forward, such as the code, gives it one more.
+    rig.limits.lost = Duration::from_millis(500);
     for _ in 0..40 {
         rig.fake.make_trouble(Operation::LinkRead, Trouble::Offline);
     }
-    let ran = rig.try_run(&["seq", "200000"]).await.expect("it ended");
+    // It comes at once and after a silence, so that whoever reads it there falls behind and has to name the files,
+    // however busy this computer is.
+    let script = "seq 2000000 >all; sleep 1; cat all";
+    let ran = rig.try_run(&["sh", "-c", script]).await;
+    let ran = ran.expect("it ended");
     assert_eq!(ran.exit_code, 0);
     assert!(!ran.is_whole);
     let kept = fs::read(&ran.stdout).expect("kept").len();
-    assert!(kept < 1_000_000, "{kept} bytes");
+    assert!(kept < 14_000_000, "{kept} bytes");
 }
 
 #[tokio::test]

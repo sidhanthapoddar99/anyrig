@@ -36,6 +36,22 @@ export type Asked = z.infer<typeof asked>;
 export const listing = z.object({ types: z.array(offered), asked: z.array(asked) });
 export type Listing = z.infer<typeof listing>;
 
+/** How many calls anyrig made with a login, for one limit that its provider publishes. */
+export const called = z.object({
+  provider: z.string(),
+  profile: z.string(),
+  region: z.string(),
+  name: z.string(),
+  last_minute: z.number(),
+  at_once: z.number(),
+  each_minute: z.number(),
+  /** Until when whoever only looks is held back. A server's end never waits. */
+  holds_until: maybe(time),
+  refused_at: maybe(time),
+  says: z.string(),
+});
+export type Called = z.infer<typeof called>;
+
 export const checked = z.object({
   account: z.string(),
   provider: z.string(),
@@ -50,6 +66,7 @@ export const checked = z.object({
   /** The type it was asked about. Nothing was started. */
   asked_about: maybe(z.string()),
   missing: z.array(refusal),
+  calls: z.array(called),
   /** The command that signs in there, for a person at a terminal. No page starts a sign-in. */
   sign_in: maybe(z.string()),
 });

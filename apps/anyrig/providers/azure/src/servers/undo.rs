@@ -1,5 +1,6 @@
 //! Taking back a start that failed.
 
+use anyrig_base::budget::{self, Purpose};
 use anyrig_provider_contract::{Failure, FailureKind};
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
@@ -29,6 +30,10 @@ impl Caller {
     /// Deletes the group of a start that failed. The reason counts as a clear no only once Azure says that the
     /// group is gone. Until then something of it may run or bill, and that is said.
     pub(super) async fn undo(&self, tag: &RecordId, why: Failure) -> Failure {
+        budget::with(Purpose::End, self.taken_back(tag, why)).await
+    }
+
+    async fn taken_back(&self, tag: &RecordId, why: Failure) -> Failure {
         let still = |because: String| {
             let what = format!(
                 "{}. The group of the server is still at Azure: {because}",

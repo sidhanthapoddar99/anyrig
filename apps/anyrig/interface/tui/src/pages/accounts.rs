@@ -64,7 +64,10 @@ pub(super) fn cloud(cx: &Cx<'_>) -> View {
     let says = "An account is written by hand. Never put a key or a password there: anyrig refuses \
                 the file then.";
     let write = lines_for_the_file("Add an account", says, &lines, cx);
-    let mut after: Vec<_> = checked(cx).into_iter().collect();
+    let mut after: Vec<_> = checked(cx)
+        .into_iter()
+        .chain(super::allowed::calls(cx))
+        .collect();
     after.extend([providers(cx), write]);
     View::table(table, cx, after)
 }

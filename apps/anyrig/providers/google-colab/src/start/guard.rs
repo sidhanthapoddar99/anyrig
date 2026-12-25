@@ -3,6 +3,10 @@
 //!
 //! The engine counts the starts of an hour and of a day by [`LIMITS`], because it has the records. No setting
 //! makes any of these numbers larger.
+//!
+//! These are rules about an account that can be blocked, and they only ever refuse. What all programs share after a
+//! word of too many requests is another matter: it lasts a minute at most and holds back only who looks around. So a
+//! start that came past it is still refused here.
 
 use anyrig_provider_contract::{
     Failure, FailureKind,

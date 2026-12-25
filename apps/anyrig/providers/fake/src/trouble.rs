@@ -15,6 +15,8 @@ pub enum Operation {
     Start,
     Find,
     Look,
+    /// Several servers in one question.
+    LookMany,
     Address,
     ProveEnd,
     MoveEnd,
@@ -23,6 +25,8 @@ pub enum Operation {
     MarkProved,
     End,
     IsGone,
+    Quotas,
+    Reservations,
     /// Every call over the link to a machine without ssh, and the opening of that link.
     Link,
     /// A read of a file over that link.

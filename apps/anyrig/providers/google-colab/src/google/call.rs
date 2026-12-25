@@ -197,8 +197,9 @@ impl Caller {
         }
     }
 
-    /// The call, and once more with a new token when Google did not take the first one. That is safe for every
-    /// call, because Google does nothing for somebody it does not know.
+    /// The call, and once more with a new token when Google did not take the first one. Google does nothing for
+    /// somebody it does not know, so that is safe. Only a start goes out once whatever the answer is: the questions
+    /// before it have shown that its token is good, and Google may count each request for a session.
     async fn ask_with_login(
         &self,
         host: &str,
@@ -213,6 +214,19 @@ impl Caller {
             };
             if refused.what != What::Login {
                 return Err(self.with_fix(refused));
+            }
+            if call.is_start {
+                self.login.forget(&token);
+                let why = "Google did not take the login when it was asked for the session, and no start is asked for \
+                           twice. Nothing was started";
+                let fix = format!(
+                    "Try again. If it stays so, sign in again: {}",
+                    self.login.command_to_log_in()
+                );
+                return Err(Refused {
+                    failure: Failure::new(FailureKind::LoginExpired, why).with_fix(fix),
+                    what: What::Login,
+                });
             }
             if old.is_some() {
                 let why = "Google does not take the login, also not with a new token. In Testing, Google ends \
@@ -245,7 +259,11 @@ impl Caller {
         };
         let answer: Answer = self.client.send(request).await?;
         if !answer.is_good() {
-            return Err(refused(call.name, &answer, call.is_start));
+            let refused = refused(call.name, &answer, call.is_start);
+            if refused.failure.kind == FailureKind::RateLimited {
+                self.login.too_many(&*self.clock).await;
+            }
+            return Err(refused);
         }
         if answer.body.len() > MOST {
             return Err(unreadable(call.name, "it is far too long"));

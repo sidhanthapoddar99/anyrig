@@ -222,3 +222,18 @@ fn a_block_is_lifted_by_a_person_who_has_looked() {
     lab.up();
     its.result(&["down", "demo", "--yes"]);
 }
+
+/// A need goes by what a unit is worth to the person, as the list of types and the start do.
+#[test]
+fn a_need_goes_by_the_persons_own_rate() {
+    let lab = Lab::new();
+    let its = &lab.computer;
+    let plan = ["up", "--need", "gpu=1,usd=0.03", "--for", "2h", "--dry-run"];
+    let why = its.json(&plan).1;
+    assert_eq!(why["error"]["cause"], "wrong-region", "{why}");
+    let file = its.home().join("config.toml");
+    let config = fs::read_to_string(&file).expect("read");
+    write_config(its, &(config + "[rates]\ncolab-unit = 0.01\n"));
+    let planned = its.result(&plan);
+    assert_eq!(planned["server_type"], "t4", "{planned}");
+}

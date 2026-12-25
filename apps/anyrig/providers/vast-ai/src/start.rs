@@ -4,6 +4,7 @@
 //! Vast.ai's own way to ssh, its program would open the door before that, with a host key that nobody knows and
 //! for every key of the account.
 
+use anyrig_base::budget::{self, Purpose};
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::{money::Usd, server::Capacity};
 use jiff::SignedDuration;
@@ -51,7 +52,8 @@ impl VastAi {
             return Err(unreadable(RENT.what, "it names no rental").into());
         };
         drop(answer);
-        let Some(rental) = self.shown(id).await else {
+        // It costs money from here on, so nothing about it waits for a turn.
+        let Some(rental) = budget::with(Purpose::End, self.shown(id)).await else {
             // It exists, and this is its number. The engine ends it unless it proves its end, and that takes the
             // price that was agreed to.
             return Ok(Machine {
@@ -65,7 +67,7 @@ impl VastAi {
         };
         match other_than_ordered(&rental, &label, order.capacity, most) {
             None => Ok(rental.machine()),
-            Some(why) => self.undo(&rental, &label, &why).await,
+            Some(why) => budget::with(Purpose::End, self.undo(&rental, &label, &why)).await,
         }
     }
 

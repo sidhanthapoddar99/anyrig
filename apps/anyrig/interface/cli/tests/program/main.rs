@@ -1,6 +1,7 @@
 //! The real program, started as a person or a script starts it. Each test has a home, a user folder and
 //! an empty folder of releases of its own, so none reaches the real ones or the network.
 
+mod allowed;
 mod before;
 #[cfg(feature = "google-colab")]
 mod colab;

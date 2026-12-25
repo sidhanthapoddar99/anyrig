@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Quotas  How much does each provider let me rent?
+│ 1     │ ‹ 1  Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│       │ ╭───────────────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ What each provider lets an account have at once, in the account's │
+│ 3     │ │ own region. anyrig never asks a provider for more by itself.      │
+│ 4     │ │ Asked just now. r asks again.                                     │
+│       │ │ ▲ lab is not known. The login of profile sample-lab has expired.  │
+│       │ │ Log in again: aws sso login --profile sample-lab                  │
+│ 5     │ ╰───────────────────────────────────────────────────────────────────╯
+│▌6     │ ╭ Quotas ───────────────────────────────────────── 1 column hidden ─╮
+│       │ │ ACCOUNT   WHAT                       IN USE    ALLOWED       USED │
+│       │ │▌main      Running standard serv…  104 vCPUs  128 vCPUs      ▲ 81% │
+│ 7     │ │ main      Running P servers         0 vCPUs  192 vCPUs         0% │
+│ 8   ↑ │ │ main      Running G servers       not known   64 vCPUs  not known │
+│ 9     │ ╰───────────────────────────────────────────────────────────────────╯
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

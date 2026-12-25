@@ -129,3 +129,47 @@ async fn a_machine_that_is_gone_before_its_end_is_told_as_such() {
     let server = rig.server(&id);
     assert!(server.is_end_unknown && server.gone_at.is_some_and(|gone| gone < end));
 }
+
+/// Nobody asks for each session: one list of the account says that all of them run.
+#[tokio::test]
+async fn one_question_is_enough_for_several_machines() {
+    let (rig, _machines) = linked();
+    let (first, _, end) = rig.started().await;
+    let (second, _, _) = rig.started().await;
+    rig.fake.count();
+    assert_eq!(rig.look(end, -30).await, []);
+    let asked = [
+        Operation::LookMany,
+        Operation::IsGone,
+        Operation::Look,
+        Operation::Link,
+    ];
+    assert_eq!(asked.map(|on| rig.fake.calls(on)), [1, 0, 0, 0]);
+    // The list alone closes nothing. The one that is missing on it is asked about.
+    let gone = rig.server(&first).provider_id.expect("an ID");
+    rig.fake.end_in_console(&gone);
+    assert_eq!(rig.look(end, -20).await, [Settling::WentEarly]);
+    assert_eq!(rig.fake.calls(Operation::IsGone), 1);
+    assert_eq!(rig.server(&second).state, ServerState::Proved);
+}
+
+/// A look may have to wait for its turn, also at a provider without ssh. What nothing else ends any more does not.
+#[tokio::test]
+async fn a_machine_that_is_due_ends_before_any_look() {
+    let (rig, _machines) = linked();
+    let (due, provider_id, end) = rig.started().await;
+    let life_of = |hours| end + SignedDuration::from_hours(hours);
+    rig.fake.kill_timer(&provider_id);
+    // The others start so late that they run on well after that end.
+    rig.fake.pass_time(SignedDuration::from_mins(50));
+    rig.started().await;
+    rig.started().await;
+    slow_down(&rig.engine.home);
+    let now = end + SignedDuration::from_mins(11);
+    rig.fake.pass_time(now.duration_since(rig.fake.now()));
+    let settled = rig.engine.settle(&[]).await.expect("settled");
+    let its = settled.iter().find(|one| one.id == due.as_str());
+    assert_eq!(its.expect("named").outcome, Settling::Ended);
+    assert!(rig.server(&due).gone_at.expect("gone") < life_of(1));
+    assert_eq!(rig.fake.left().len(), 2);
+}

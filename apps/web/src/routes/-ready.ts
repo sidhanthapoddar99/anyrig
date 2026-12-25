@@ -13,6 +13,8 @@ import { Overview } from "@/modules/overview";
 import { OwnServers } from "@/modules/own-servers";
 import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
+import { Quotas } from "@/modules/quotas";
+import { Reserved } from "@/modules/reserved";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { Service } from "@/modules/service";
@@ -35,6 +37,8 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "spending/cost": Cost,
   "spending/limits": Limits,
   "catalog/types": Types,
+  "catalog/quotas": Quotas,
+  "catalog/reserved": Reserved,
   "accounts/cloud": CloudAccounts,
   "accounts/own-servers": OwnServers,
   "nodes/this-computer": ThisComputer,

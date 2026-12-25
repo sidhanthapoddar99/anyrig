@@ -170,19 +170,22 @@ fn while_the_provider_gives_no_answer_none_of_a_group_starts() {
     assert_eq!((left.len(), &left[0].id), (1, &quiet));
 }
 
-/// All of them ask at once, so they are refused at once too. That slows this home down once and not once for each,
-/// and a start that is asked for again is still one server.
+/// Only a person asks for a second start, so none is made again. The word comes from each of them, and it is one word.
 #[test]
-fn too_many_requests_to_a_group_count_once_and_start_no_extra_server() {
+fn too_many_requests_to_a_group_start_nothing_again_and_count_once() {
     let computer = Computer::ready();
     let cloud = computer.cloud();
+    cloud.count();
     for _ in 0..3 {
         cloud.make_trouble(Operation::Start, Trouble::TooManyRequests);
     }
-    let started = computer.result(&THREE);
-    assert_eq!(names(&started).len(), 3);
-    assert_eq!(cloud.left().len(), 3);
-    assert_eq!(started["caps"][0]["left"], 10_000_000 - 4_320_000);
+    let (code, refused) = computer.json(&THREE);
+    assert_eq!(code, i32::from(Cause::RateLimited.exit_code()), "{refused}");
+    // The others may hear of the first refusal before they go out, and then they do not.
+    let asked = cloud.calls(Operation::Start);
+    assert!((1..=3).contains(&asked), "{asked}: {refused}");
+    cloud.forget_troubles();
+    assert_eq!(cloud.left(), []);
     let answers = std::fs::read_dir(computer.home().join("answers")).expect("a folder");
     let mut paces = answers
         .map(|one| one.expect("a file").path())
@@ -194,4 +197,8 @@ fn too_many_requests_to_a_group_count_once_and_start_no_extra_server() {
     let pace: Value = serde_json::from_slice(&pace).expect("JSON");
     // Each word that counts doubles the pause, so three would make it four seconds.
     assert!(pace["pause"].as_u64().expect("a number") < 4_000, "{pace}");
+    // Nothing of it stays set aside, so all of them have room when the person asks again.
+    let started = computer.result(&THREE);
+    assert_eq!(names(&started).len(), 3);
+    assert_eq!(started["caps"][0]["left"], 10_000_000 - 4_320_000);
 }

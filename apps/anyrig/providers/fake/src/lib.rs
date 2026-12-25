@@ -6,13 +6,15 @@
 //!
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
+mod allowance;
 mod cloud;
 mod container;
 mod doors;
+mod ends;
 mod inside;
-mod limits;
 mod link;
 mod linked;
+mod market;
 mod own;
 mod provider;
 mod trouble;
@@ -29,7 +31,7 @@ use jiff::{SignedDuration, Timestamp};
 use cloud::Cloud;
 pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
-pub use limits::Limits;
+pub use ends::HeldEnds;
 pub use linked::{Machines, UNIT, UNITS};
 pub use own::{Agent, OwnServers, Setup};
 pub use trouble::{Operation, Trouble};
@@ -226,6 +228,11 @@ impl Fake {
         self.with(|cloud| cloud.troubles.push((on, trouble)));
     }
 
+    /// Nothing that was to go wrong does so any more.
+    pub fn forget_troubles(&self) {
+        self.with(|cloud| cloud.troubles.clear());
+    }
+
     /// How many troubles still wait for such a call.
     pub fn waiting(&self, on: Operation) -> usize {
         self.with(|cloud| cloud.troubles.iter().filter(|(one, _)| *one == on).count())
@@ -286,8 +293,8 @@ impl Fake {
     }
 
     /// From now on it holds only such ends, as some real clouds do, and refuses every other one.
-    pub fn hold_only(&self, limits: Limits) {
-        self.with(|cloud| cloud.limits = Some(limits));
+    pub fn hold_only(&self, ends: HeldEnds) {
+        self.with(|cloud| cloud.held_ends = Some(ends));
     }
 
     /// From now on it rents more than the one type, and the cheapest of them says nothing about itself.

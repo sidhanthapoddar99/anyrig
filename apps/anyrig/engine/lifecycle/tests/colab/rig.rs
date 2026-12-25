@@ -13,7 +13,7 @@ use std::{
 use anyrig_access::{
     Ends, Fetch, Host, LIMITS, Picked, Progress, Pulled, Pushed, Route, Target, Wanted,
 };
-use anyrig_base::{clock::Clock, files, home::Home, node::Node, stop::Asked};
+use anyrig_base::{clock::Clock, files, home::Home, manners::Manners, node::Node, stop::Asked};
 use anyrig_config::Config;
 use anyrig_google_colab::{Colab, Programs, Settings};
 use anyrig_google_colab_stand_in::{SharedClock, StandIn};
@@ -276,6 +276,11 @@ fn colab(folder: &Path) -> Colab {
         place: Place::At(StandIn::at(folder)),
         home: folder.join("home"),
         clock: Box::new(SharedClock::at(folder)),
+        manners: Manners::of(
+            &Home::at(&folder.join("home")).expect("a home"),
+            "google-colab",
+            "colab",
+        ),
     })
 }
 
@@ -293,5 +298,6 @@ pub(crate) fn request(server_type: &str) -> Request {
         max_usd: None,
         key: None,
         job: None,
+        room: None,
     }
 }

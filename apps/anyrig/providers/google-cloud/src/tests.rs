@@ -3,6 +3,7 @@
 mod ends;
 pub(crate) mod google;
 
+use anyrig_base::{budget, pace::Pace};
 use anyrig_provider_contract::{FailureKind, Keys, Order, Wishes};
 use anyrig_types::server::Capacity;
 use google::{Google, Say, usual};
@@ -198,4 +199,35 @@ async fn a_token_that_google_refuses_is_renewed_once() {
     assert_eq!(no.kind, FailureKind::LoginExpired);
     assert_eq!(google.asked().len(), 2);
     assert_eq!(google.tokens(), 2);
+}
+
+/// Google says "too many" in two ways. Neither brings a second start, because only a person asks for that. Every
+/// request that really goes out is counted, and everybody hears of the refusal.
+#[tokio::test]
+async fn too_many_requests_to_a_start_are_told_and_it_goes_out_once() {
+    let words = json!({"error": {"code": 403, "errors": [{"reason": "rateLimitExceeded"}]}});
+    for (status, body) in [(429, json!({"error": {"code": 429}})), (403, words)] {
+        let google = Google::says(move |line| {
+            if line.starts_with(INSERT) {
+                return Say::Json(status, body.clone());
+            }
+            usual(line)
+        });
+        let no = google.open().start(&order()).await.expect_err("refused");
+        assert_eq!(no.kind, FailureKind::RateLimited, "{status}");
+        assert_eq!(count(&google, INSERT), 1, "{status}");
+        let clock = google::Quick::new();
+        let used = budget::used(google.home().root(), &clock);
+        let of = |name: &str| {
+            let its = used.iter().find(|its| its.bucket == name);
+            its.map(|its| (its.last_minute as usize, its.refused_at.is_some()))
+        };
+        let reads = count(&google, "GET /compute/v1/");
+        assert_eq!(
+            (of("reads"), of("writes")),
+            (Some((reads, false)), Some((1, true)))
+        );
+        let pace = Pace::of(&google.home(), "google-cloud", "work");
+        assert!(!pace.rest().is_zero(), "{status}");
+    }
 }

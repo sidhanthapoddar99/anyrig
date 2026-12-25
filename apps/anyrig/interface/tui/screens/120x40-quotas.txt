@@ -1,0 +1,40 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Quotas  How much does each provider let me rent?
+│ Overview           1 │ Machine types   Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│                      │ ╭────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Work                 │ │ What each provider lets an account have at once, in the account's own region. anyrig never │
+│ Servers         ●6 2 │ │ asks a provider for more by itself.                                                        │
+│ Runs               3 │ │ Asked just now. r asks again.                                                              │
+│ Storage            4 │ │ ▲ lab is not known. The login of profile sample-lab has expired. Log in again: aws sso     │
+│                      │ │ login --profile sample-lab                                                                 │
+│ Money                │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Spending           5 │ ╭ Quotas ────────────────────────────────────────────────────────────────────────────────────╮
+│▌Catalog            6 │ │ ACCOUNT     REGION       WHAT                           IN USE      ALLOWED         USED   │
+│                      │ │▌main        us-east-1    Running standard servers    104 vCPUs    128 vCPUs        ▲ 81%   │
+│ Connect              │ │ main        us-east-1    Running P servers             0 vCPUs    192 vCPUs           0%   │
+│ Accounts           7 │ │ main        us-east-1    Running G servers           not known     64 vCPUs    not known   │
+│ Nodes            ↑ 8 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Integrations       9 │
+│                      │
+│ anyrig               │
+│ Settings           0 │
+│ Health          ▲1 H │
+│ Help               ? │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│                      │
+│ 24 hours $18.10 left │
+│ ━━━━━╸╍╍╍╍╍╍──────── │
+│            of $40.00 │
+│ Month       ≥ $61.14 │
+│ ━━━╸╍─────────────── │
+│     spent of $400.00 │
+│ Now       $4.95032/h │
+╰──────────────────────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

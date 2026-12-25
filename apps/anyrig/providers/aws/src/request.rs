@@ -8,6 +8,7 @@ use crate::{
     call::{Again, Caller, encoded},
     refused::{Refused, refused},
     sign::{self, Asked},
+    throttle::bucket,
 };
 
 /// A request before it is signed.
@@ -84,6 +85,11 @@ pub(crate) fn path(key: &str) -> String {
 impl Caller {
     pub(crate) async fn send_once(&self, call: &Call<'_>) -> Result<Answer, Refused> {
         let keys = self.login.keys(&self.client, &*self.clock).await?;
+        let region = call.scope.0;
+        let body = std::str::from_utf8(&call.body).unwrap_or_default();
+        let bucket = bucket(call.right, body);
+        // Before it is signed, because a signature is good for a few minutes only.
+        self.manners.before(&*self.clock, region, bucket).await;
         let query = query(&call.query);
         let asked = Asked {
             method: call.method,
@@ -117,6 +123,9 @@ impl Caller {
         }
         // Another place is never followed, because the signature is for this one. The refusal names it.
         let mut refused = refused(call.right, &answer);
+        if refused.failure.kind == FailureKind::RateLimited {
+            self.manners.refused(&*self.clock, region, bucket).await;
+        }
         if [FailureKind::LoginExpired, FailureKind::NoLogin].contains(&refused.failure.kind) {
             let failure = refused.failure.with_fix(self.login.how_to_log_in());
             refused.failure = off_by(answer.date, self.clock.now(), failure);

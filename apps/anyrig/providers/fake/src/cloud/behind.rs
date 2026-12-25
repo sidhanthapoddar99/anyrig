@@ -6,6 +6,16 @@ use super::Cloud;
 use crate::{Operation, Trouble, doors::Door};
 
 impl Cloud {
+    /// How many servers of this type the open account runs.
+    pub(crate) fn running_of(&self, server_type: &str) -> u64 {
+        let its = |s: &&super::Server| s.server_type == server_type;
+        self.visible().filter(its).count() as u64
+    }
+
+    pub(crate) fn take_tag(&mut self, id: &str) {
+        self.running(id).expect("the server runs").tag = None;
+    }
+
     pub(crate) fn break_timer(&mut self, id: &str) {
         let server = self.running(id).expect("the server runs");
         server.end = None;

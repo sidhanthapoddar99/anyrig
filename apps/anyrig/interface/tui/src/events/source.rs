@@ -75,6 +75,8 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Stop(key) => Answer::Told(jobs.stop(&key).map(drop)),
         Ask::Forget(key) => Answer::Told(jobs.forget(&key)),
         Ask::Types => Answer::Types(jobs.types(&Search::default())),
+        Ask::Quotas => Answer::Quotas(jobs.quotas()),
+        Ask::Reserved => Answer::Reserved(jobs.reserved()),
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::OwnServers => Answer::OwnServers(jobs.own_servers()),
         Ask::Everything => Answer::Everything(jobs.everything()),

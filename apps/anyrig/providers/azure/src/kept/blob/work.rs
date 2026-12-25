@@ -40,6 +40,7 @@ impl<'a> Sent<'a> {
             body: Vec::new(),
             audience: Some(Audience::Storage),
             what,
+            is_once: false,
         }
     }
 }

@@ -44,7 +44,7 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
     let (renting, then) = up.kind.opens(up.key.as_deref(), size, output, then)?;
     anyrig_actions::run(async {
         let Then::Start(consent) = then else {
-            output.answer(&renting.plan().await?.1)?;
+            output.answer(&renting.plan().await?)?;
             if !output.json {
                 output.note("this was a dry run, so nothing was started");
             }

@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_base::{clock::Clock, random};
+use anyrig_base::{clock::Clock, home::Home, manners::Manners, random};
 use anyrig_google_colab::{Colab, Programs, Settings};
 use anyrig_google_colab_stand_in::StandIn;
 use anyrig_http::Place;
@@ -51,7 +51,7 @@ impl Rig {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let home = dir.path().join("home");
-        std::fs::create_dir(&home).expect("made");
+        Home::at(&home).expect("a home");
         StandIn::write_client(&home.with_file_name("client.json"));
         let start = "2026-12-25T10:00:00Z".parse().expect("a time");
         let clock = Hands(Arc::new(Mutex::new(start)));
@@ -153,6 +153,7 @@ fn settings(stand_in: &StandIn, clock: &Hands, home: &std::path::Path) -> Settin
         place: Place::At(stand_in.address()),
         home: home.to_owned(),
         clock: Box::new(clock.clone()),
+        manners: Manners::of(&Home::at(home).expect("a home"), "google-colab", "colab"),
     }
 }
 

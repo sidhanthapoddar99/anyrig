@@ -13,12 +13,12 @@ pub fn forget(command: &mut std::process::Command) {
 }
 
 /// Marks one step of a start, an extend or an end.
-#[cfg(not(feature = "step-points"))]
+#[cfg(not(any(test, feature = "step-points")))]
 #[inline]
 pub fn reached(_name: &str) {}
 
 /// Marks one step of a start, an extend or an end.
-#[cfg(feature = "step-points")]
+#[cfg(any(test, feature = "step-points"))]
 pub fn reached(name: &str) {
     use std::{env, fs, path::PathBuf, thread, time::Duration};
 

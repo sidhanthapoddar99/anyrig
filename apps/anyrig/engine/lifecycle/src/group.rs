@@ -122,7 +122,7 @@ impl Lifecycle<'_> {
                 why_not_all: None,
             });
         }
-        let fit = self.fit(proofs, &mut records, &wanted, size, request.max_usd)?;
+        let fit = self.fit(proofs, &mut records, &wanted, size, request)?;
         wanted.truncate(fit.count);
         let most = wanted.iter().map(|one| self.most_soon(one, request.time));
         let most = most.collect::<Result<Vec<_>, _>>()?;
@@ -168,7 +168,7 @@ impl Lifecycle<'_> {
             let first = if stop.is_asked() {
                 Err(nothing_started())
             } else {
-                match self.reserve(&wanted, size, request.max_usd) {
+                match self.reserve(&wanted, size, request) {
                     Ok(Reserved::New(fit)) => {
                         wanted.truncate(fit.count);
                         stop.is_for(wanted.iter().map(|one| one.id.clone()).collect());
@@ -203,14 +203,15 @@ impl Lifecycle<'_> {
     }
 
     /// Finds room for as many of them as there is, one after the other. Each that has room counts for the next,
-    /// so afterwards `records` holds them too. Refuses when fewer have room than will do.
+    /// so afterwards `records` holds them too. Refuses when fewer have room than will do. A quota of the provider's
+    /// is one more limit here.
     fn fit(
         &self,
         proofs: Vec<RecordId>,
         records: &mut Records,
         wanted: &[Record],
         size: Option<Size>,
-        max_usd: Option<Usd>,
+        request: &Request,
     ) -> Result<Fit, Refusal> {
         let mut fit = Fit {
             count: 0,
@@ -223,7 +224,11 @@ impl Lifecycle<'_> {
             self.check_limits(records, record)?;
             let amount = most(record)?;
             let together = sum([fit.most, amount].into_iter())?;
-            let rooms = within(together, fit.count + 1, max_usd)
+            let full = request.room.as_ref();
+            let full = full.filter(|full| fit.count >= full.servers);
+            let rooms = full
+                .map_or(Ok(()), |full| Err(full.why.clone()))
+                .and_then(|()| within(together, fit.count + 1, request.max_usd))
                 .and_then(|()| self.room(proofs.clone(), records, record, |_| Ok(amount)));
             match rooms {
                 Ok(rooms) => {
@@ -240,7 +245,7 @@ impl Lifecycle<'_> {
                     fit.reservations.push(reservation);
                     (fit.count, fit.most, fit.rooms) = (fit.count + 1, together, rooms);
                 }
-                Err(why) if why.cause == Cause::CapReached => {
+                Err(why) if matches!(why.cause, Cause::CapReached | Cause::QuotaFull) => {
                     fit.why_not_all = Some(why);
                     break;
                 }
@@ -278,7 +283,7 @@ impl Lifecycle<'_> {
         &self,
         wanted: &[Record],
         size: Option<Size>,
-        max_usd: Option<Usd>,
+        request: &Request,
     ) -> Result<Reserved, Refusal> {
         self.store.write(|write| {
             let mut records = write.list(false)?;
@@ -289,7 +294,7 @@ impl Lifecycle<'_> {
                     first.iter().map(|one| one.id.clone()).collect(),
                 ));
             }
-            let fit = self.fit(self.home.proofs()?, &mut records, wanted, size, max_usd)?;
+            let fit = self.fit(self.home.proofs()?, &mut records, wanted, size, request)?;
             for record in wanted[..fit.count].iter().chain(&fit.reservations) {
                 write.put(record)?;
             }

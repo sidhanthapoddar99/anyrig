@@ -336,3 +336,51 @@ fn a_disk_that_nobody_holds_is_listed_with_the_server_it_belonged_to() {
     assert_eq!((disk.whose, &disk.server), (Whose::Ours, &Some(id)));
     assert_eq!(rig.fake.name(), NAME);
 }
+
+/// The look at one login waits for an answer that does not come. An end that is due at another one is over by then.
+#[test]
+fn an_end_that_is_due_waits_for_no_other_login() {
+    let team = "[accounts.team]\nprovider = \"fake\"\nprofile = \"q\"\nregion = \"nowhere-1\"\n";
+    let rig = Rig::with(
+        &format!("{DAY}\n{team}"),
+        Providers {
+            answer: Duration::from_secs(4),
+            ..PROVIDERS
+        },
+    );
+    let due = rig.started("due");
+    let theirs = Form {
+        account: "team".to_owned(),
+        time: "8h".to_owned(),
+        ..named("theirs")
+    };
+    let most = Usd::from_micros(4 * TWO_HOURS.micros());
+    let start = rig.jobs.start("theirs", &theirs, most, None);
+    start.expect("it begins");
+    let theirs = rig.result("theirs").servers[0].clone();
+    let id = |its: &RecordId| {
+        let its = rig
+            .record(its)
+            .server()
+            .and_then(|its| its.provider_id.clone());
+        its.expect("an ID")
+    };
+    rig.fake.break_timer(&id(&due));
+    rig.fake
+        .pass_time(SignedDuration::from_hours(2) + SignedDuration::from_mins(20));
+    rig.fake.keep_quiet_about(&id(&theirs), true);
+    let start = rig.jobs.start("more", &named("more"), TWO_HOURS, None);
+    start.expect("it begins");
+    let state = || rig.record(&due).server().map(|its| its.state);
+    let began = Instant::now();
+    while state() != Some(anyrig_types::server::ServerState::Gone) {
+        assert!(
+            began.elapsed() < Duration::from_secs(30),
+            "it was never ended"
+        );
+        assert!(rig.job("more").state.is_at_work(), "the look came first");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(rig.job("more").state.is_at_work(), "the look came first");
+    assert_eq!(rig.result("more").state, State::Done);
+}

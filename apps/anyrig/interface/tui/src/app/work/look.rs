@@ -1,7 +1,10 @@
 //! What a page asks when it opens: the providers what they have, and this computer what a server did while a
 //! command ran. It changes nothing there, and each answer stays until the person asks again.
 
-use anyrig_actions::{accounts::Checked, everything::Holding, own::check::Trouble, types::Listing};
+use anyrig_actions::{
+    accounts::Checked, everything::Holding, own::check::Trouble, quota::Limits, reserved,
+    types::Listing,
+};
 use anyrig_inventory::{samples::RunSamples, view::RunView};
 use anyrig_types::{cause::Refusal, id::RecordId};
 use anyrig_usage::view::{RunReport, ServersUse};
@@ -27,6 +30,8 @@ pub(crate) struct Look<T> {
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
+    pub(crate) quotas: Look<Limits>,
+    pub(crate) reserved: Look<reserved::Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
     /// What went wrong. What the servers said about themselves is in the snapshot.
     pub(crate) own_servers: Look<Vec<Trouble>>,
@@ -139,6 +144,8 @@ impl App {
                 (begins, Ask::Samples(run.id))
             }
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
+            ("catalog", "quotas") => (looks.quotas.begins(again, number), Ask::Quotas),
+            ("catalog", "reserved") => (looks.reserved.begins(again, number), Ask::Reserved),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("accounts", "own-servers") => {
                 (looks.own_servers.begins(again, number), Ask::OwnServers)
@@ -170,6 +177,8 @@ impl App {
         let (looks, now) = (&mut self.desk.looks, self.now);
         match answer {
             Answer::Types(said) => looks.types.heard(number, said, now),
+            Answer::Quotas(said) => looks.quotas.heard(number, said, now),
+            Answer::Reserved(said) => looks.reserved.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::OwnServers(said) => looks.own_servers.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),

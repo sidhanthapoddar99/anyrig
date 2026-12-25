@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, home::Home, manners::Manners, pace::Pace};
 use anyrig_http::Place;
 use anyrig_provider_contract::{Keys, Order, Wishes};
 use anyrig_types::{id::RecordId, server::Capacity};
@@ -53,12 +53,17 @@ impl Clock for Hands {
     }
 }
 
+/// Where the calls of a test are counted.
+fn calls_of(folder: &TempDir) -> Home {
+    Home::at(&folder.path().join("calls")).expect("a home")
+}
+
 /// anyrig's side and the Console's side, with one clock.
 struct Bench {
     akash: Akash,
     world: Arc<Mutex<World>>,
     hands: Hands,
-    _home: TempDir,
+    home: TempDir,
 }
 
 impl Bench {
@@ -74,14 +79,19 @@ impl Bench {
             place: Place::At(wire::serve(world.clone())),
             home: home.path().join("home"),
             clock: Box::new(hands.clone()),
+            manners: Manners::of(&calls_of(&home), "akash", "work"),
         };
         fs::create_dir_all(&settings.home).expect("a home");
         Self {
             akash: Akash::new(settings, Some(logins)),
             world,
             hands,
-            _home: home,
+            home,
         }
+    }
+
+    fn pace(&self) -> Pace {
+        Pace::of(&calls_of(&self.home), "akash", "work")
     }
 
     /// What the Console holds or counted.

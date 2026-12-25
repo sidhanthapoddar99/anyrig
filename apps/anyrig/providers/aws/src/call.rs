@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use anyrig_base::{clock::Clock, pace::Pace, random};
+use anyrig_base::{clock::Clock, manners::Manners, random};
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::Timestamp;
 use roxmltree::{Document, Node};
@@ -29,7 +29,7 @@ pub(crate) struct Caller {
     pub(crate) clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub(crate) patience: Duration,
-    pub(crate) pace: Option<Pace>,
+    pub(crate) manners: Manners,
     pub(crate) deleted: Deleted,
 }
 
@@ -40,7 +40,7 @@ pub(crate) enum Again {
     WhenBusy,
     /// Only when AWS says that it did not even look at it.
     WhenTooMany,
-    /// Not even then, because the question itself costs money.
+    /// Not even then: a start, because nobody but the person asks for a second one, and a question that costs money.
     Never,
 }
 
@@ -207,9 +207,6 @@ impl Caller {
             is_unclear = refused.any_may_have_happened();
             let is_worth_it = refused.failure.kind == FailureKind::RateLimited
                 || refused.is_busy && again == Again::WhenBusy;
-            if refused.failure.kind == FailureKind::RateLimited {
-                self.pace.iter().for_each(Pace::told);
-            }
             if !is_worth_it || waited >= self.patience {
                 return Err(refused);
             }

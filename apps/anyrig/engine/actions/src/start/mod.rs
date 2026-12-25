@@ -23,6 +23,7 @@ pub use rental::Rental;
 pub use several::{Missing, RentedGroup};
 
 use crate::{
+    beforehand,
     form::{Field, Wrong},
     given,
     own::is_no_account,
@@ -129,6 +130,18 @@ pub async fn agreed(
             why
         }
     })
+}
+
+/// A start that nobody looked at first, as a program asks for one. What has no room under a quota is refused before
+/// the provider is asked for a server.
+pub async fn unseen(
+    life: &Lifecycle<'_>,
+    mut request: Request,
+    size: Option<Size>,
+    stop: &Stop,
+) -> Result<StartedGroup, Refusal> {
+    beforehand::quote(life, &mut request, size).await?;
+    life.start_group(&request, size, stop).await
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.
@@ -242,6 +255,7 @@ impl Wanted {
             max_usd: self.max_usd,
             key: self.key.clone(),
             job: None,
+            room: None,
         };
         Ok((name, request))
     }
