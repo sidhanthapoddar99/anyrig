@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Commands  What ran on the servers, and how did it end?
-│ Overview           1 │ Commands   Copies   Background jobs ◇   Pipelines ◇
+│ Overview           1 │ Commands   Copies   Background jobs   Pipelines ◇
 │                      │ ╭ Commands ──────────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ RESULT         COMMAND                    SERVER        PROJECT       TOOK    STARTED      │
 │ Servers         ●6 2 │ │▌● running      cargo bench --workspace    loom-bench    loom        1h 32m    12:33        │

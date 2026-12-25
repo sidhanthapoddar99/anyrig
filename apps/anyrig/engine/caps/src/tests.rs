@@ -1,4 +1,4 @@
-use anyrig_types::server::{Beside, Capacity, Server, ServerState};
+use anyrig_types::server::{Beside, Capacity, Server, ServerState, Taking};
 use jiff::{SignedDuration, tz::TimeZone};
 
 use super::*;
@@ -106,6 +106,7 @@ fn the_least_of_a_start_its_traffic_and_its_copies_are_in_the_one_sum() {
             group: None,
             job: None,
             from: None,
+            taking: Taking::default(),
         };
         cost_with(&server, from, end).expect("a cost")
     };

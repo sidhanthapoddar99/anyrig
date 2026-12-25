@@ -341,7 +341,7 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         provider_id: server.provider_id.clone(),
         price_per_hour: server.price_per_hour,
         own_price: server.own_price.as_deref().cloned(),
-        price: units::price(server.price_per_hour, server.own_price.as_deref()),
+        price: server.price(),
         created_at: record.created_at,
         started_at: server.started_at,
         proved_end: server.proved_end,
@@ -350,6 +350,7 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         is_end_unknown: server.is_end_unknown,
         has_ssh: !server.is_linked,
         not_running_since: server.not_running_since,
+        taking: server.taking.clone(),
         cost_so_far: money.cost.map(|cost| cost.amount),
         cost: money.cost.map(|cost| {
             let used = money.units_since(Timestamp::MIN);

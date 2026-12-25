@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use anyrig_base::steps;
 use anyrig_config::Config;
-use anyrig_lifecycle::{Lifecycle, Progress, Request, Size};
+use anyrig_lifecycle::{Lifecycle, Progress, Request, Size, StartedAny};
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -20,14 +20,14 @@ use super::{
     handle::{Failed, Finished, Handle},
 };
 use crate::{
-    Engine, Login, Settled, beforehand,
+    Engine, Login, Settled,
     choose::Chosen,
     end,
     extend::Extended,
     find::Server,
     form::Wrong,
     run,
-    start::{self, Rental},
+    start::{self, How, Rental, look_at},
 };
 
 pub(super) const START_STEPS: [&str; 3] = [
@@ -42,6 +42,8 @@ pub(super) const EXTEND_STEPS: [&str; 1] =
 pub(super) struct Asked {
     pub(super) account: String,
     pub(super) request: Request,
+    /// Which servers will do.
+    pub(super) how: How,
     pub(super) size: Option<Size>,
     pub(super) seen: Usd,
     /// Why it should run there, when anyrig chose the place.
@@ -51,7 +53,8 @@ pub(super) struct Asked {
 pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Finished, Failed> {
     let Asked {
         account,
-        mut request,
+        request,
+        how,
         size,
         seen,
         chosen,
@@ -68,8 +71,8 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
     let done = run(async {
         let settled = engine.look_first(engine.login(&account)).await?;
         notes(handle, &settled);
-        let quote = engine.life(&*provider);
-        let (quote, _) = beforehand::quote(&quote, &mut request, size).await?;
+        let now = look_at(&engine.life(&*provider), &request, size, how).await?;
+        let quote = &now.quote;
         let heard = start::Heard::of(quote.servers.len());
         let say = |progress| {
             // Of several, the slowest says how far they are.
@@ -91,13 +94,14 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
             is_as_seen(most, seen)?;
         }
         steps::reached("up.agreed");
-        let started = start::agreed(&life, request, size, &quote, &handle.stop).await?;
+        let StartedAny { started, fell_back } = now.start(&life, &handle.stop).await?;
         if let Some(chosen) = chosen
             && let Some(note) = chosen.keep(&engine, &started.servers, started.is_reused)
         {
             handle.change(|job| job.notes.push(note));
         }
-        Ok(Rental::done(started, size, &account, settled, &engine)?.because(chosen))
+        let its = Rental::done(started, size, &account, settled, &engine)?;
+        Ok(its.because(chosen).fell_back(fell_back))
     });
     let rented = done.map_err(|why: Refusal| Failed {
         left: left_of_a_start(&engine, handle),

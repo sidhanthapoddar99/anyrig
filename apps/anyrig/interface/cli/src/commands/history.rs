@@ -7,6 +7,7 @@ use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
     record::{CopyOutcome, Direction},
+    server::EndedHow,
     words::{Times, bytes, cost, span},
 };
 use jiff::Timestamp;
@@ -87,6 +88,14 @@ pub(crate) fn run(history: &History, output: Output) -> Result<(), Refusal> {
     })
 }
 
+/// Why the server is gone. A record of an older anyrig does not say it.
+const fn ended_how(server: &ServerView) -> &'static str {
+    match server.taking.ended_how {
+        Some(how) => how.words(),
+        None => EndedHow::NotKnown.words(),
+    }
+}
+
 impl Past {
     fn when(&self, at: Timestamp) -> String {
         self.times.when(at, self.read_at)
@@ -110,6 +119,7 @@ impl Past {
                 one.provider.clone(),
                 one.account_or_profile().to_owned(),
                 self.ran(one.begin(), one.gone_at),
+                ended_how(one).to_owned(),
                 one.cost_so_far.map_or_else(|| "not known".to_owned(), cost),
                 one.id.to_string(),
             ]
@@ -122,6 +132,7 @@ impl Past {
             ("Provider", false),
             ("Account", false),
             ("Ran for", true),
+            ("Ended", false),
             ("Cost", true),
             ("ID", false),
         ];

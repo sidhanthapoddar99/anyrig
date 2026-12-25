@@ -7,7 +7,7 @@ use anyrig_types::{
     id::NodeId,
     money::Usd,
     record::{CopyOutcome, Direction},
-    server::{Capacity, Group, ServerState},
+    server::{Capacity, EndedHow, Group, ServerState, Taking},
 };
 use jiff::SignedDuration;
 
@@ -124,6 +124,7 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
             .iter()
             .map(|it| (Group::LABEL.to_owned(), it.name.clone())),
     );
+    let is_spot = number % 3 == 0;
     ServerView {
         id: record(number),
         name: name.to_owned(),
@@ -136,7 +137,7 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         account_id: "111122223333".to_owned(),
         region: region.to_owned(),
         server_type: server_type.to_owned(),
-        capacity: if number % 3 == 0 {
+        capacity: if is_spot {
             Capacity::Spot
         } else {
             Capacity::OnDemand
@@ -155,6 +156,14 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
         is_end_unknown: false,
         has_ssh: true,
         not_running_since: None,
+        // Vast.ai says nothing before it takes one back.
+        taking: Taking {
+            now_per_hour: is_spot.then(|| usd("0.12")),
+            gives_notice: is_spot.then_some(false),
+            stands_still: is_spot,
+            ended_how: gone.map(|_| EndedHow::ByYou),
+            ..Taking::default()
+        },
         cost_so_far: cost,
         cost: cost.map(anyrig_types::words::cost),
         most_it_can_cost: most,

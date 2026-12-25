@@ -16,7 +16,7 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-use crate::{Book, Cost, Money, cost_of};
+use crate::{Book, Cost, Money, cost_with};
 
 /// A closed record that hides what its server or its kept thing did cost.
 #[derive(Clone, Debug)]
@@ -91,7 +91,7 @@ impl<'a> Hidden<'a> {
             return None;
         }
         let until = server.gone_at.unwrap_or(record.changed_at);
-        let least = |from| cost_of(server.price_per_hour, from, until).ok();
+        let least = |from| cost_with(server, from, until).ok();
         Some(Self {
             id: record.id.as_str(),
             account: &record.account,

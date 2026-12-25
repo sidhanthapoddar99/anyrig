@@ -43,6 +43,7 @@ impl Operation {
             | Self::MarkProved
             | Self::End
             | Self::IsGone
+            | Self::WhyGone
             | Self::Link
             | Self::LinkRead => Purpose::End,
         }
@@ -66,6 +67,7 @@ impl Operation {
             Self::MarkProved => "mark-proved",
             Self::End => "end",
             Self::IsGone => "is-gone",
+            Self::WhyGone => "why-gone",
             Self::Quotas => "quotas",
             Self::Reservations => "reservations",
             Self::Link => "link",

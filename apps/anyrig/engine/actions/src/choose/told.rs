@@ -38,6 +38,8 @@ pub struct Chosen {
     pub paid_by: Option<String>,
     /// What the account pays for already and this gets, by the provider's own ID.
     pub paid_already: Option<String>,
+    /// Whether the same machine on demand takes its place when it is a Spot server that is gone by the start.
+    pub falls_back: bool,
     /// How to start it. Nothing for a server that the request key has already.
     pub command: Option<String>,
     pub next: Option<Alternative>,
@@ -257,6 +259,7 @@ impl Chosen {
             why: choice.why.word().to_owned(),
             paid_by,
             paid_already: chosen.paid.as_ref().map(|its| its.id.clone()),
+            falls_back: choice.falls_back,
             next: choice.next.as_ref().map(|next| alternative(next, command)),
             left_out: LeftOut {
                 counts,
@@ -313,6 +316,7 @@ impl Chosen {
             why: REQUEST_KEY.to_owned(),
             paid_by: None,
             paid_already: None,
+            falls_back: false,
             command: None,
             next: None,
             left_out: LeftOut::default(),
@@ -342,6 +346,9 @@ mod tests {
             capacity: Allowed::Any,
             time: None,
             traffic_out_gib: Some(100),
+            sends: Vec::new(),
+            among: None,
+            but: Vec::new(),
             max_usd: Usd::parse("1.5"),
             key: None,
             size: None,

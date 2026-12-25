@@ -2,6 +2,7 @@
 //! an empty folder of releases of its own, so none reaches the real ones or the network.
 
 mod allowed;
+mod alone;
 mod before;
 #[cfg(feature = "google-colab")]
 mod colab;

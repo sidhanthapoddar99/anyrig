@@ -2,7 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { ServiceError } from "@/lib/api";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
-import { ANY, CAPACITIES, type Capacity, type FieldName, type StartForm, type TextField } from "@/lib/start-fields";
+import { ANY, HOWS, type How, type FieldName, type StartForm, type TextField } from "@/lib/start-fields";
 import { changeForm } from "@/lib/stores/start-form";
 import { leftOut } from "../functions/left-out";
 import { Field, idsOf } from "./field";
@@ -41,8 +41,8 @@ export function Fields({ form, wrong }: Props) {
       <Field name="capacity" wrong={at("capacity")}>
         <Select
           value={form.capacity}
-          options={Object.entries(CAPACITIES).map(([value, label]) => ({ value, label }))}
-          onChange={(capacity) => changeForm({ capacity: capacity as Capacity })}
+          options={Object.entries(HOWS).map(([value, label]) => ({ value, label }))}
+          onChange={(capacity) => changeForm({ capacity: capacity as How })}
           labelledBy={idsOf("capacity").title}
           describedBy={idsOf("capacity").says}
           className="w-full"

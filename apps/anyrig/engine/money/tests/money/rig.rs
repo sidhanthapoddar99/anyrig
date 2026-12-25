@@ -32,6 +32,14 @@ const PROFILE: &str = "test";
 const ACCOUNT_ID: &str = "account-1";
 
 /// A server that was asked for and that nobody has seen.
+fn in_units(server: &mut Server) {
+    server.own_price = Some(Box::new(OwnPrice {
+        unit: UNITS.to_owned(),
+        thousandths_per_hour: 3600,
+        rate: None,
+    }));
+}
+
 fn wanted(end: Timestamp) -> Server {
     Server {
         state: ServerState::Wanted,
@@ -53,6 +61,7 @@ fn wanted(end: Timestamp) -> Server {
         not_running_since: None,
         request: None,
         group: None,
+        taking: anyrig_types::server::Taking::default(),
         job: None,
         from: None,
     }
@@ -137,13 +146,6 @@ impl Rig {
 
     /// One whose account pays in units, 3.6 of them an hour. Without hours nobody knows how long it ran.
     pub(crate) fn pays_in_units(&self, name: &str, hours: Option<i64>) -> Option<RecordId> {
-        let in_units = |its: &mut Server| {
-            its.own_price = Some(Box::new(OwnPrice {
-                unit: UNITS.to_owned(),
-                thousandths_per_hour: 3600,
-                rate: None,
-            }));
-        };
         if let Some(hours) = hours {
             return Some(self.ran_as(name, (hours, 0), in_units));
         }
@@ -153,6 +155,15 @@ impl Rig {
         let id = random::record_id(now).expect("an ID");
         self.write(name, id, now, Body::Server(server));
         None
+    }
+
+    /// The same for one that was gone half a second after it started.
+    pub(crate) fn pays_in_units_and_blinks(&self, name: &str) -> RecordId {
+        self.ran_as(name, (0, 0), |its| {
+            in_units(its);
+            let half = SignedDuration::from_millis(500);
+            its.gone_at = its.started_at.map(|at| at + half);
+        })
     }
 
     /// The same as [`Self::ran`] at another price for an hour.

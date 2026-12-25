@@ -2,12 +2,13 @@
 //! them, and the bucket counts as what is in it again.
 
 use anyrig_base::{files, lock::Lock, steps};
-use anyrig_store::{BucketCopy, Pieces};
+use anyrig_store::{BucketCopy, Change, Pieces};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     kept::DAY,
 };
+use jiff::Timestamp;
 
 use crate::{Keeping, fresh, kept_of, seen::Seen};
 
@@ -71,19 +72,30 @@ impl Keeping<'_> {
             if copy.adds == 0 {
                 return Ok(());
             }
-            let mut record = fresh(write, &copy.bucket)?;
-            let most = kept_of(&record)?.known_bytes().saturating_add(copy.adds);
-            // Where nobody could count to the end, all that the copy could add counts as there.
-            let seen = match found {
-                Some(seen) if !seen.at_least => seen,
-                found => Seen {
-                    asked_at,
-                    bytes: found.map_or(most, |seen| seen.bytes.max(most)),
-                    at_least: true,
-                },
-            };
-            self.put_seen(write, &mut record, seen)
+            self.has_come(write, &copy.bucket, copy.adds, (asked_at, found))
         })
+    }
+
+    /// Takes over how large a bucket is, once nothing of what could come can come any more. Where nobody could count to
+    /// the end, all that could be added counts as there.
+    pub(crate) fn has_come(
+        &self,
+        write: &Change<'_>,
+        bucket: &RecordId,
+        adds: u64,
+        (asked_at, found): (Timestamp, Option<Seen>),
+    ) -> Result<(), Refusal> {
+        let mut record = fresh(write, bucket)?;
+        let most = kept_of(&record)?.known_bytes().saturating_add(adds);
+        let seen = match found {
+            Some(seen) if !seen.at_least => seen,
+            found => Seen {
+                asked_at,
+                bytes: found.map_or(most, |seen| seen.bytes.max(most)),
+                at_least: true,
+            },
+        };
+        self.put_seen(write, &mut record, seen)
     }
 
     /// Ends the copies of this bucket whose programs were killed, or that could not clean up after themselves.

@@ -140,6 +140,7 @@ impl Rig {
             not_running_since: None,
             request: None,
             group: None,
+            taking: anyrig_types::server::Taking::default(),
             job: None,
             from: None,
         };

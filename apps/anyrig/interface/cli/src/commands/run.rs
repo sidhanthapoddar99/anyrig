@@ -1,17 +1,11 @@
 //! `anyrig run`: one command on a server of its own, which is started for it and ended after it.
 
-use std::{
-    ffi::OsString,
-    io::IsTerminal,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{ffi::OsString, io::IsTerminal, path::PathBuf, sync::Arc};
 
 use anyrig_access::Picked;
 use anyrig_actions::{
     oneshot::{self, Finished, OneShot, STOPPING, Stage, Work},
     start::{Rental, Rented, cut_off},
-    strangers,
 };
 use anyrig_base::stop::Asked;
 use anyrig_lifecycle::Stop;
@@ -25,7 +19,6 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    ask::Consent,
     commands::{
         exec::{Executed, about, ends},
         pull::Fetched,
@@ -113,7 +106,7 @@ pub(crate) fn run(run: &Run, output: Output) -> Result<u8, Refusal> {
         return Ok(0);
     };
     if let Some(folder) = &run.push {
-        may_go_there(&renting, folder, consent)?;
+        renting.may_take(folder, consent)?;
     }
     let at_work = match run.keep {
         true => None,
@@ -129,23 +122,6 @@ pub(crate) fn run(run: &Run, output: Output) -> Result<u8, Refusal> {
         oneshot::is_over(&renting.engine, job);
     }
     done
-}
-
-/// Asks before the folder goes to a stranger's machine. It comes before anything is started, because a server that
-/// may not get its files costs money for nothing.
-fn may_go_there(renting: &Renting, folder: &Path, consent: Consent) -> Result<(), Refusal> {
-    let engine = &renting.engine;
-    let login = engine.login(&renting.account);
-    let Some(question) = engine.before_copy(login, folder)? else {
-        return Ok(());
-    };
-    let otherwise = "nothing was started";
-    if consent == Consent::Given {
-        let by_hand = "the same command in a terminal, without --yes and --json";
-        return Err(strangers::nobody_agreed(otherwise, by_hand));
-    }
-    consent.ask(&question.text, otherwise)?;
-    engine.agreed(&question)
 }
 
 /// Starts the server and does the work on it.
@@ -164,11 +140,14 @@ async fn at(renting: &Renting, agreed: Agreed, work: &Work, output: Output) -> R
         Some(cut_off(told.0.servers()))
     })?;
     let started = renting.start(&agreed, &stop, output).await?;
-    let [record] = started.servers.as_slice() else {
+    let [record] = started.started.servers.as_slice() else {
         return Err(Refusal::internal("A job has one server"));
     };
     let (id, name) = (record.id.clone(), clean(&record.name));
     let rental = renting.done(started, agreed)?;
+    if let Some(note) = rental.why_on_demand().filter(|_| !output.json) {
+        output.note(&note);
+    }
     let has_a_reader = !output.json && std::io::stderr().is_terminal();
     let line = Line::default();
     let hears = |stage: Stage<'_>| {

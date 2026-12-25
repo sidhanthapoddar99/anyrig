@@ -8,7 +8,7 @@ use crossterm::event::KeyCode::{Down, End, Enter, Esc, PageDown};
 use anyrig_actions::jobs::State;
 
 use super::{
-    samples::{self, looks, work},
+    samples::{self, alone, looks, work},
     stage::Stage,
 };
 use crate::app::{
@@ -135,6 +135,10 @@ fn what_the_providers_say_looks_as_it_was_kept() {
                 &run,
             );
         }
+        let mut jobs = stage("runs/jobs", Answer::Background(Ok(alone::jobs())));
+        check("jobs", &jobs);
+        jobs.key(Enter);
+        check("jobs-one", &jobs);
         let mut group = Stage::new(samples::full(), size, "servers/groups");
         group.key(Enter);
         check("group", &group);

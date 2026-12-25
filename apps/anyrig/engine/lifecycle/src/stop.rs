@@ -16,6 +16,8 @@ use anyrig_types::{
 pub struct Stop {
     asked: Asked,
     servers: OnceLock<Vec<RecordId>>,
+    /// Those that were tried after the first, when the provider had started none of them.
+    second: OnceLock<Vec<RecordId>>,
 }
 
 impl Stop {
@@ -24,9 +26,10 @@ impl Stop {
         self.asked.ask() == 1
     }
 
-    /// The servers that the start wrote down, at one moment. Until then nothing can have started.
+    /// The servers that the start wrote down last, at one moment. Until then nothing can have started.
     pub fn servers(&self) -> &[RecordId] {
-        self.servers.get().map_or(&[], Vec::as_slice)
+        let last = self.second.get().or(self.servers.get());
+        last.map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn is_asked(&self) -> bool {
@@ -34,7 +37,9 @@ impl Stop {
     }
 
     pub(crate) fn is_for(&self, servers: Vec<RecordId>) {
-        let _ = self.servers.set(servers);
+        if let Err(servers) = self.servers.set(servers) {
+            let _ = self.second.set(servers);
+        }
     }
 
     /// Done once it was asked for.

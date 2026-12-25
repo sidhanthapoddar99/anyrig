@@ -14,7 +14,8 @@ use anyrig_inventory::{
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
-    words::{cost, span},
+    server::Capacity,
+    words::{clean, cost, span},
 };
 use anyrig_usage::{Asked, of_servers, view::ServerUse};
 use jiff::Timestamp;
@@ -157,6 +158,31 @@ impl Answer for Listed {
                 .collect();
             table(columns, &rows)
         };
+        for one in &self.servers {
+            if let Some(at) = one.taking.notice {
+                let left = at.duration_since(self.read_at);
+                let when = if left.is_positive() {
+                    format!("in {}", span(left))
+                } else {
+                    "now".to_owned()
+                };
+                text.push_str(&format!(
+                    "\nIts provider takes {} back {when}. What runs on it ends with it.\n",
+                    clean(&one.name)
+                ));
+            }
+        }
+        let silent = self
+            .servers
+            .iter()
+            .filter(|one| one.capacity == Capacity::Spot && one.taking.gives_notice == Some(false));
+        let silent: Vec<_> = silent.map(|one| clean(&one.name)).collect();
+        if !silent.is_empty() {
+            text.push_str(&format!(
+                "\nNo warning comes before the provider takes this back: {}\n",
+                silent.join(", ")
+            ));
+        }
         let mut say = |many: usize, what: &str| {
             if many > 0 {
                 let line = if text.is_empty() { "" } else { "\n" };

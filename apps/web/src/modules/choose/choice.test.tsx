@@ -27,6 +27,7 @@ const chosen = (more: Partial<Chosen>): Chosen => ({
   why: "only-one",
   paid_by: null,
   paid_already: null,
+  falls_back: false,
   command: "anyrig up --type b8 --account birch --region here --for 4h",
   next: null,
   left_out: { counts: {}, cheapest: [], accounts: [] },
@@ -42,6 +43,7 @@ test("a machine goes into the form with the job that its price is for", () => {
   expect(drawn).toContain('href="/servers/start"');
   expect(drawn).not.toContain("Your own servers");
   expect(formOf(rented, job)).toEqual({ account: "birch", region: "here", server_type: "b8", capacity: "on-demand", ...job });
+  expect(formOf({ ...rented, capacity: "spot" }, job, "any")).toMatchObject({ capacity: "any" });
 });
 
 test("an own server stands beside the choice, and an account that is left out says how to allow it", () => {

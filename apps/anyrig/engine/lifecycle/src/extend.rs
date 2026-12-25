@@ -11,7 +11,7 @@ use anyrig_types::{
     record::Record,
     server::ServerState,
 };
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
     Lifecycle, end::another_computers, not_a_server, own_end::Made, reservation_mut,
@@ -27,6 +27,8 @@ pub struct Longer {
     /// The most it can cost until the later end, and how much more of the caps that is.
     pub most: Usd,
     pub adds: Usd,
+    /// What the saves of its jobs can cost more in that time. It is in both.
+    pub adds_saves: Usd,
     /// What is left of each cap that covers it.
     pub rooms: Vec<Room>,
 }
@@ -233,10 +235,15 @@ impl Lifecycle<'_> {
     /// Raises the reservation to the later end, in one change with the server's record. Only what that adds
     /// has to fit under the caps. When it does not, nothing is written.
     fn reserve_until(&self, record: Record, end: Timestamp) -> Result<Longer, Refusal> {
+        let had = record.server().map(|server| server.reserved_end);
         self.store.write(|write| {
             let records = write.list(false)?;
             let longer = self.longer(record, end, self.home.proofs()?, &records)?;
             let id = &longer.record.id;
+            let more = had.map(|had| end.duration_since(had)).unwrap_or_default();
+            if more > SignedDuration::ZERO {
+                write.saves_go_on(id, more)?;
+            }
             let mut reservation =
                 reservation_of(records.sound, id).ok_or_else(|| not_a_server(id))?;
             if let Some(body) = reservation_mut(&mut reservation) {
@@ -263,7 +270,16 @@ impl Lifecycle<'_> {
         let now = self.clock.now();
         let server = server_mut(&mut record)?;
         let old_end = server.proved_end.unwrap_or(server.reserved_end);
-        server.reserved_end = server.reserved_end.max(end);
+        let more = end.duration_since(server.reserved_end);
+        let mut adds_saves = Usd::ZERO;
+        if more > SignedDuration::ZERO {
+            // No cap could hold back what goes out of a server that runs already, so it is asked for here.
+            adds_saves = server.beside.saves.grows_by(more);
+            let saves = &mut server.beside.saves;
+            let most = saves.most.checked_add(adds_saves);
+            saves.most = most.unwrap_or(Usd::from_micros(u64::MAX));
+            server.reserved_end = end;
+        }
         let from = server.started_at.unwrap_or(now);
         self.check_longest(from, end)?;
         let most = cost_with(server, from, server.reserved_end)?;
@@ -279,6 +295,7 @@ impl Lifecycle<'_> {
             old_end,
             most,
             adds,
+            adds_saves,
             rooms,
         })
     }

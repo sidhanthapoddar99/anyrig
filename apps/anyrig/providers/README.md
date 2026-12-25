@@ -29,6 +29,14 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 - Google Cloud has signed headers too, but only a key of a service account can sign such an address. anyrig works with a person's login, which has none, and sends a small token that opens one object. So a plain address is used there.
 - Azure signs headers only with an address of the version 2026-04-06, and checks what was sent only by MD5 or CRC64 and never by SHA-256. So a plain address is used there too.
 
+## Spot
+
+- No Spot server may cost more than its price on demand, because the caps count that one. AWS gets it as the most with the start, and Azure is asked for `maxPrice` -1, which means the same there. Google Cloud takes no such number. A bid at Vast.ai is the price for all of its rental.
+- `notice_check` is a script that runs on the server itself, because no provider says it anywhere else in time. It ends with 0 and the time when one was announced, with 1 when none was, and with anything else when nobody can tell. AWS is asked every 5 seconds, Azure and Google Cloud every 10. A provider without one gives no warning, and the start says so before the yes.
+- `why_gone` answers `TakenBack` only when the provider's own record says that. Everything else is `CannotTell`, because a next server for the job depends on it. Colab never says why.
+- `stands_still_when_taken` is true for Vast.ai alone. An interruptible rental that was outbid is only paused, its disk bills on, and nothing on it can end it. So it starts only while the background service runs, which ends it at its next look.
+- AWS gives no Spot price of this very moment: its list is kept for a day.
+
 ## What a refusal may say
 
 - `contract/src/names.rs` takes account numbers, ARNs, project names, subscriptions, mail addresses and the names of buckets, also in an address, out of a refusal before it is kept or stands beside a price list, because it can be shown in a place that others see. Each crate has a test with the words of its own provider. The person's own name for the account stays.

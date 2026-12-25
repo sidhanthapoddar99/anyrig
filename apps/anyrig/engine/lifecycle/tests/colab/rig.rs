@@ -248,6 +248,7 @@ impl Rig {
         let fetch = Fetch {
             from: from.as_ref(),
             to: Some(to),
+            is_save: false,
         };
         self.on(id, async |host| host.pull(fetch, &progress, &asked).await)
             .await
@@ -302,5 +303,6 @@ pub(crate) fn request(server_type: &str) -> Request {
         job: None,
         room: None,
         from: None,
+        sends: None,
     }
 }

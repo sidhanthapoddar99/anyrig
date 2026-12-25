@@ -3,7 +3,7 @@
 
 use anyrig_actions::{
     ANY, covers,
-    form::{Field, Wrong, paid},
+    form::{Field, Wrong, how_paid},
 };
 use anyrig_inventory::view::Limit;
 use anyrig_types::words::clean;
@@ -54,7 +54,7 @@ fn row(field: Field, cx: &Cx<'_>) -> Item {
     } else if field == Field::Capacity {
         Line::from(vec![
             Words::styled("‹ ", dim),
-            Words::styled(paid(filling.capacity()), theme.style(Role::Accent)),
+            Words::styled(how_paid(filling.how()), theme.style(Role::Accent)),
             Words::styled(" ›", dim),
         ])
     } else if typed.trim().is_empty() {

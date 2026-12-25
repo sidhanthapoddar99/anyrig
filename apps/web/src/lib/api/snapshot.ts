@@ -17,6 +17,21 @@ export const ownPrice = z.object({
 
 /** The servers that one request started together, and the place of this one among them. */
 export const together = z.object({ id: z.string(), name: z.string(), number: z.number(), asked: z.number() });
+
+/** How a server came to its end. */
+export const endedHow = z.enum(["by-itself", "by-you", "taken-back", "went-early", "not-known"]);
+export type EndedHow = z.infer<typeof endedHow>;
+
+/** What is known of a provider taking a server back. It is left out where nothing is. */
+const taking = z.object({
+  /** What an hour costs right now. `price_per_hour` is the most. */
+  now_per_hour: maybe(usd).optional(),
+  gives_notice: maybe(z.boolean()).optional(),
+  /** Then it only stands still once it is taken back, and its disk bills on until anyrig ends it. */
+  stands_still: z.boolean().optional(),
+  notice: maybe(time).optional(),
+  ended_how: maybe(endedHow).optional(),
+});
 const gpus = z.object({ count: z.number(), model: maybe(z.string()), memory_mib: maybe(z.number()) });
 
 /** Null for what nobody knows. */
@@ -59,6 +74,7 @@ const server = z.object({
   is_end_unknown: z.boolean(),
   /** Without ssh there is no shell on it, and everything else works as always. */
   has_ssh: z.boolean(),
+  taking: taking.optional(),
   cost_so_far: maybe(usd),
   /** The same in words, with the units that it used. */
   cost: maybe(z.string()),

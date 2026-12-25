@@ -2,7 +2,7 @@
 
 use std::{cmp::Ordering, collections::BTreeSet};
 
-use anyrig_types::{money::Usd, server::Capacity};
+use anyrig_types::{money::Usd, server::Sends};
 use jiff::SignedDuration;
 
 use super::{Candidate, Choice, Costs, Credit, Job, LeftOut, NoneFits, Out, Pick, Why, World};
@@ -19,13 +19,15 @@ impl Costs {
         let all = |each: Usd| Usd::from_micros(each.micros().saturating_mul(servers));
         let least = one.least.unwrap_or(Usd::ZERO);
         let hours = |price: Usd| all(price.per_hour_for(time).unwrap_or(ENDLESS).max(least));
+        let add = |cost: Usd, more: Usd| cost.checked_add(more).unwrap_or(ENDLESS);
+        let each = one.traffic_out_per_gib;
         let traffic = match job.traffic_out_gib {
             None => Some(Usd::ZERO),
-            Some(gib) => one
-                .traffic_out_per_gib
-                .map(|each| all(Usd::from_micros(each.micros().saturating_mul(gib)))),
+            Some(gib) => each.map(|each| Usd::from_micros(each.micros().saturating_mul(gib))),
         };
-        let add = |cost: Usd, more: Usd| cost.checked_add(more).unwrap_or(ENDLESS);
+        let from = (one.place.provider.as_str(), one.place.region.as_str());
+        let traffic = traffic.zip(Sends::cost(&job.sends, from, each));
+        let traffic = traffic.map(|(said, saves)| all(add(said, saves)));
         let Some(price) = one.price_per_hour else {
             return Self {
                 expected: None,
@@ -34,11 +36,13 @@ impl Costs {
         };
         let now = match one.paid_for(job) {
             // The hours are on the bill already, whether something runs there or not.
-            Some(_) => Usd::ZERO,
-            None => hours(one.now_per_hour.unwrap_or(price)),
+            Some(_) => Some(Usd::ZERO),
+            // A price that nobody knows never makes a Spot server the cheapest.
+            None if one.is_spot() => one.now_per_hour.map(|now| hours(now.min(price))),
+            None => Some(hours(one.now_per_hour.unwrap_or(price))),
         };
         Self {
-            expected: traffic.map(|more| add(now, more)),
+            expected: now.zip(traffic).map(|(now, more)| add(now, more)),
             most: add(hours(price), traffic.unwrap_or(Usd::ZERO)),
         }
     }
@@ -103,7 +107,8 @@ fn is_meant(job: &Job, one: &Candidate, account: Option<&str>) -> bool {
 /// The credit that pays all of it by itself, and of several the one that expires first. They are never added
 /// up, because each has rules of its own.
 fn credit(world: &World, job: &Job, one: &Candidate, costs: &Costs) -> Option<Credit> {
-    // Without the price of the traffic nobody can say that a credit covers it.
+    // Without the price of the traffic nobody can say that a credit covers it. A Spot server without its price of
+    // this moment gets none either, because a credit would put it before the ones that are known.
     costs.expected?;
     let its = world.credits.iter();
     let its = its.filter(|its| its.account == one.place.account);
@@ -125,14 +130,10 @@ const fn group(pick: &Pick) -> u8 {
 fn by_name(a: &Candidate, b: &Candidate) -> Ordering {
     let name = |one: &Candidate| {
         let place = one.place.clone();
-        let is_spot = is_spot(one);
+        let is_spot = one.is_spot();
         (place.account, place.region, place.server_type, is_spot)
     };
     name(a).cmp(&name(b))
-}
-
-fn is_spot(one: &Candidate) -> bool {
-    one.place.capacity == Capacity::Spot
 }
 
 fn better(job: &Job, a: &Pick, b: &Pick) -> Ordering {
@@ -150,7 +151,7 @@ fn better(job: &Job, a: &Pick, b: &Pick) -> Ordering {
         .cmp(&group(b))
         .then_with(|| expires(a).cmp(&expires(b)))
         .then_with(|| cost(a).cmp(&cost(b)))
-        .then_with(|| is_spot(&a.candidate).cmp(&is_spot(&b.candidate)))
+        .then_with(|| a.candidate.is_spot().cmp(&b.candidate.is_spot()))
         .then_with(|| way(a).cmp(&way(b)))
         .then_with(|| by_name(&a.candidate, &b.candidate))
 }
@@ -214,6 +215,12 @@ pub fn choose(job: &Job, world: &World) -> Result<Choice, NoneFits> {
     };
     let mut others = picks.iter();
     let next = others.find(|pick| !is_same(&pick.candidate, &chosen.candidate));
+    // The first of those on demand is the best of them.
+    let falls_back = chosen.candidate.is_spot()
+        && picks
+            .iter()
+            .find(|pick| !pick.candidate.is_spot())
+            .is_some_and(|pick| is_same(&pick.candidate, &chosen.candidate));
     let credits: BTreeSet<_> = picks
         .iter()
         .filter_map(|pick| pick.paid_by.as_ref())
@@ -235,6 +242,7 @@ pub fn choose(job: &Job, world: &World) -> Result<Choice, NoneFits> {
     let accounts: BTreeSet<_> = places.clone().map(|its| &its.account).collect();
     let places: BTreeSet<_> = places.map(|its| (&its.account, &its.region)).collect();
     Ok(Choice {
+        falls_back,
         next: next.cloned(),
         in_many_regions: places.len() > accounts.len(),
         chosen,

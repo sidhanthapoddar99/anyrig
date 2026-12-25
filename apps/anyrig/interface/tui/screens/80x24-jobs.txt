@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Background jobs  What goes on without a terminal?
+│ 1     │ Commands   Copies   Background jobs   Pipelines ◇
+│       │ ╭───────────────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ Asked just now. r asks again.                                     │
+│▌3     │ │ ▲ Job rec_01m3250v004w1gf34w1gf34w1g cannot be read: it is of a   │
+│ 4     │ │ newer version                                                     │
+│       │ │ To fix it: Update anyrig: anyrig update                           │
+│       │ ╰───────────────────────────────────────────────────────────────────╯
+│ 5     │ ╭ Background jobs ─────────────────────────────── 2 columns hidden ─╮
+│ 6     │ │ STATE                 JOB             SERVER       TOOK  STARTED  │
+│       │ │▌● running             train           loom-spot  2h 00m  12:05    │
+│       │ │ ✗ ended with 3         ]0;mine sweep  loom-2     1h 50m  12:05    │
+│ 7     │ │ ? without a server:…  render          none       2h 00m  12:05    │
+│ 8   ↑ │ ╰───────────────────────────────────────────────────────────────────╯
+│ 9     │
+│       │
+│       │
+│ 0     │
+│ H  ▲1 │
+│ ?     │
+╰───────╯
+
+ Enter open   ↑↓ move   Tab next page   / find   s sort   ? help   q quit

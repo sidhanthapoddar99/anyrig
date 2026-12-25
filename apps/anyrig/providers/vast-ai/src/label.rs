@@ -1,5 +1,6 @@
 //! The one label of a rental. Vast.ai has no tags, so the label holds all that anyrig writes there:
-//! `anyrig/<record>/<pending or proved>/<latest end in seconds>/<project>`.
+//! `anyrig/<record>/<pending or proved>/<latest end in seconds>/<project>`. With a bid the third word is `bid-pending`
+//! or `bid-proved`, because such a rental can be paused and then never comes to its own end.
 //!
 //! It finds a rental again when the answer to its start was lost, and a person who reads the list on the web
 //! understands it. It is never a proof, because everybody on the account can write one.
@@ -10,6 +11,8 @@ use jiff::Timestamp;
 const FIRST: &str = "anyrig";
 const PENDING: &str = "pending";
 const PROVED: &str = "proved";
+const BID_PENDING: &str = "bid-pending";
+const BID_PROVED: &str = "bid-proved";
 /// Vast.ai takes 1024 letters for the whole label.
 const LONGEST_PROJECT: usize = 200;
 
@@ -17,6 +20,8 @@ const LONGEST_PROJECT: usize = 200;
 pub(crate) struct Label {
     pub(crate) tag: RecordId,
     pub(crate) pending: bool,
+    /// Whether it was asked for with a bid.
+    pub(crate) is_bid: bool,
     /// The latest end that it was given. It is written before the end inside is moved, so it is never too early,
     /// and what the rental may still cost is counted by it.
     pub(crate) end: Timestamp,
@@ -32,7 +37,7 @@ impl Label {
         }
     }
 
-    pub(crate) fn new(tag: &RecordId, end: Timestamp, project: Option<&str>) -> Self {
+    pub(crate) fn new(tag: &RecordId, is_bid: bool, end: Timestamp, project: Option<&str>) -> Self {
         // Without spaces at its ends, because the text has to come back exactly as it was sent.
         let project = project.map(|name| {
             let name: String = clean(name.trim()).chars().take(LONGEST_PROJECT).collect();
@@ -41,6 +46,7 @@ impl Label {
         Self {
             tag: tag.clone(),
             pending: true,
+            is_bid,
             end: whole_second(end),
             project: project.filter(|name: &String| !name.is_empty()),
         }
@@ -55,13 +61,17 @@ impl Label {
         if end.is_empty() || !end.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
+        let (pending, is_bid) = match *state {
+            PENDING => (true, false),
+            PROVED => (false, false),
+            BID_PENDING => (true, true),
+            BID_PROVED => (false, true),
+            _ => return None,
+        };
         Some(Self {
             tag: tag.parse().ok()?,
-            pending: match *state {
-                PENDING => true,
-                PROVED => false,
-                _ => return None,
-            },
+            pending,
+            is_bid,
             end: Timestamp::from_second(end.parse().ok()?).ok()?,
             project: (!project.is_empty()).then(|| (*project).to_owned()),
         })
@@ -71,7 +81,12 @@ impl Label {
         format!(
             "{FIRST}/{}/{}/{}/{}",
             self.tag,
-            if self.pending { PENDING } else { PROVED },
+            match (self.pending, self.is_bid) {
+                (true, false) => PENDING,
+                (false, false) => PROVED,
+                (true, true) => BID_PENDING,
+                (false, true) => BID_PROVED,
+            },
             self.end.as_second(),
             self.project.as_deref().unwrap_or_default()
         )
@@ -93,10 +108,15 @@ mod tests {
         let end = Timestamp::from_second(1_767_240_000).expect("a time");
         let long = "é".repeat(500);
         for project in [None, Some("web"), Some("a/b/c"), Some(&*long)] {
-            let label = Label::new(&tag, end, project);
-            let text = label.text();
-            assert!(text.len() < 1024, "{}", text.len());
-            assert_eq!(Label::read(&text), Some(label), "{project:?}");
+            for (pending, is_bid) in [(true, false), (false, false), (true, true), (false, true)] {
+                let label = Label {
+                    pending,
+                    ..Label::new(&tag, is_bid, end, project)
+                };
+                let text = label.text();
+                assert!(text.len() < 1024, "{}", text.len());
+                assert_eq!(Label::read(&text), Some(label), "{project:?}");
+            }
         }
     }
 
@@ -110,6 +130,7 @@ mod tests {
             format!("Anyrig/{id}/pending/1767240000/"),
             "anyrig/rec_0/pending/1767240000/".to_owned(),
             format!("anyrig/{id}/ready/1767240000/"),
+            format!("anyrig/{id}/bid-/1767240000/"),
             format!("anyrig/{id}/pending//"),
             format!("anyrig/{id}/pending/-5/"),
             format!("anyrig/{id}/pending/soon/"),

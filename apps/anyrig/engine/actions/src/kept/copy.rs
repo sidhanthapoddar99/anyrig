@@ -70,29 +70,67 @@ async fn leaves(
     Ok(price.map_or(Leaves::NotKnown, Leaves::At))
 }
 
-/// What the bytes of a copy cost on their way. Between a bucket and a server in the same region of one provider they
-/// cost nothing, and neither does what leaves this computer or a server of the person's own.
+/// Where a bucket lies.
+fn region_of(bucket: &Record) -> Result<&str, Refusal> {
+    let region = bucket.kept().map(|kept| kept.region.as_str());
+    region.ok_or_else(|| Refusal::internal("A bucket without its region"))
+}
+
+/// Where a rented server runs: its provider and its region.
+fn place_of(server: &Record) -> Option<(&str, &str)> {
+    let its = server.server()?;
+    Some((&server.account.provider, &its.region))
+}
+
+/// Whether the bucket lies in this region of this provider, where nothing between the two costs anything.
+fn is_near(bucket: &Record, to: (&str, &str)) -> Result<bool, Refusal> {
+    Ok((bucket.account.provider.as_str(), region_of(bucket)?) == to)
+}
+
+/// What a GiB costs that this server sends to this bucket. What leaves a server of the person's own costs nothing.
+pub async fn out_of_server(
+    engine: &Engine,
+    server: &Record,
+    bucket: &Record,
+) -> Result<Leaves, Refusal> {
+    let Some((its, place)) = server.server().zip(place_of(server)) else {
+        return Ok(Leaves::Free);
+    };
+    if is_near(bucket, place)? {
+        return Ok(Leaves::Free);
+    }
+    leaves(engine, server, &its.region, its.beside.traffic_each).await
+}
+
+/// What a GiB costs that a server reads from this bucket, by the provider and the region that it runs in. Without one
+/// it goes to a computer of the person's own.
+pub async fn out_of_bucket(
+    engine: &Engine,
+    bucket: &Record,
+    to: Option<(&str, &str)>,
+) -> Result<Leaves, Refusal> {
+    if let Some(to) = to
+        && is_near(bucket, to)?
+    {
+        return Ok(Leaves::Free);
+    }
+    leaves(engine, bucket, region_of(bucket)?, None).await
+}
+
+/// What the bytes of a copy cost on their way. What leaves this computer costs nothing.
 async fn traffic(
     engine: &Engine,
     bucket: &Record,
     server: Option<&Record>,
     into_bucket: bool,
 ) -> Result<Traffic, Refusal> {
-    let region = bucket.kept().map(|kept| kept.region.as_str());
-    let region = region.ok_or_else(|| Refusal::internal("A bucket without its region"))?;
-    let rented = server.and_then(|record| Some((record, record.server()?)));
-    let is_near = rented.is_some_and(|(record, its)| {
-        record.account.provider == bucket.account.provider && its.region == region
-    });
-    if is_near || into_bucket && server.is_none() {
+    if into_bucket && server.is_none() {
         return Ok(Traffic::default());
     }
     Ok(Traffic {
-        from_bucket: leaves(engine, bucket, region, None).await?,
-        from_server: match rented.filter(|_| into_bucket) {
-            Some((record, its)) => {
-                leaves(engine, record, &its.region, its.beside.traffic_each).await?
-            }
+        from_bucket: out_of_bucket(engine, bucket, server.and_then(place_of)).await?,
+        from_server: match server.filter(|_| into_bucket) {
+            Some(server) => out_of_server(engine, server, bucket).await?,
             None => Leaves::Free,
         },
     })

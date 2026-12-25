@@ -1,11 +1,11 @@
 //! What a start gives or would give, for one server and for several.
 
 use anyrig_lifecycle::{GroupQuote, Size, StartedGroup};
-use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, record::Record};
+use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, record::Record, words::clean};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{Missing, Outcome, Rented, RentedGroup};
+use super::{Missing, Outcome, Rented, RentedGroup, SpotFirst};
 use crate::{
     CapLeft, Engine, Settled,
     beforehand::Beforehand,
@@ -139,6 +139,31 @@ impl Rental {
         self
     }
 
+    /// With either capacity: what becomes of the wish for a spot server.
+    #[must_use]
+    pub(super) fn tries_spot(mut self, first: Option<SpotFirst>) -> Self {
+        match &mut self {
+            Self::One(one) => one.spot = first,
+            Self::Several(all) => {
+                // It is about all of them, and the lines about what they are come from the first.
+                if let Some(one) = all.servers.first_mut() {
+                    one.spot.clone_from(&first);
+                }
+                all.spot = first;
+            }
+        }
+        self
+    }
+
+    /// The same once it has started, with why it is no spot server.
+    #[must_use]
+    pub fn fell_back(self, why: Option<Refusal>) -> Self {
+        self.tries_spot(why.map(|why| SpotFirst {
+            now_per_hour: None,
+            why_not: Some(why),
+        }))
+    }
+
     /// The same with the reason for its place, when anyrig chose it.
     #[must_use]
     pub fn because(mut self, chosen: Option<&Chosen>) -> Self {
@@ -235,10 +260,27 @@ impl Rental {
 
     /// What came of it, in a few sentences.
     pub fn says(&self) -> String {
-        match self {
+        let says = match self {
             Self::One(one) => one.says(),
             Self::Several(all) => all.says(),
+        };
+        match self.why_on_demand() {
+            Some(why) if self.outcome() == Outcome::Started => format!("{says} {why}."),
+            _ => says,
         }
+    }
+
+    /// Why it is no spot server although one would have done. Nobody gets the dearer one without being told.
+    pub fn why_on_demand(&self) -> Option<String> {
+        let spot = match self {
+            Self::One(one) => &one.spot,
+            Self::Several(all) => &all.spot,
+        };
+        let why = spot.as_ref()?.why_not.as_ref()?;
+        let why = clean(why.message.trim_end_matches('.'));
+        Some(format!(
+            "It is on demand, because no spot server was to be had: {why}"
+        ))
     }
 
     /// How to go on with what it gave.

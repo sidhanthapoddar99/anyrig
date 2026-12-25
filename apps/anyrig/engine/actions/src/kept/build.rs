@@ -141,6 +141,7 @@ impl<'a> Build<'a> {
             capacity: Capacity::OnDemand,
             time: SHORTEST,
             traffic_out_gib: None,
+            sends: None,
             max_usd: None,
             key: None,
             job: None,

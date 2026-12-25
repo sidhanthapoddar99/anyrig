@@ -42,6 +42,8 @@ pub struct Taken {
     pub span: Span,
     /// Nothing when none is set.
     pub cap: Option<Usd>,
+    /// What the servers cost. A spot server that is gone counts with its price on demand, because its own price
+    /// may have risen while it ran.
     pub used: Usd,
     /// Set aside for the open servers and not spent yet. It counts whole, also the part that falls after
     /// the month, because a start has to find room for all of it.
@@ -218,7 +220,7 @@ impl Book<'_> {
             span,
             cap,
             used: sum(its()
-                .filter_map(|one| one.cost)
+                .filter_map(|one| one.counted)
                 .chain(said)
                 .map(|cost| cost.since(from))
                 .chain(kept_cost))?,
@@ -398,7 +400,7 @@ impl Doubt {
         // All that is set aside for a start counts until its result is known, so nothing is missing then.
         let is_counted = is_open && server.state == ServerState::Wanted;
         let is_past = server.gone_at.is_some_and(|gone| gone < from);
-        if one.cost.is_some() || is_counted || is_past {
+        if one.counted.is_some() || is_counted || is_past {
             return None;
         }
         Some(if is_open {

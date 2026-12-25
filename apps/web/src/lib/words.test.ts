@@ -10,12 +10,13 @@ import { figuresOf, MEASURES, rhythm, secondsOf, topOf, unseen } from "./measure
 import { OWN_SAYS } from "./own-state";
 import { projectText } from "./project";
 import { capPlaces, covers } from "./quote";
-import { CAPACITIES, FIELDS } from "./start-fields";
+import { CAPACITIES, FIELDS, HOWS } from "./start-fields";
 
 test("the form has the program's fields, in its order and with its words", () => {
   const ours = Object.entries(FIELDS).map(([field, says]) => ({ field, ...says }));
   expect(ours).toEqual(words.fields.map(({ field, title, help }) => ({ field, title, help })));
   expect(CAPACITIES).toEqual(Object.fromEntries(words.capacities.map(({ is, word }) => [is, word])));
+  expect(HOWS).toEqual(Object.fromEntries(words.hows.map(({ is, word }) => [is, word])));
 });
 
 test("work and its steps have the program's words", () => {

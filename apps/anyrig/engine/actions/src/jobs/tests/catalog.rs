@@ -4,7 +4,10 @@ use anyrig_fake::{ELSEWHERE, OFF, REGION};
 use anyrig_types::server::Capacity;
 
 use super::*;
-use crate::jobs::{JobSearch, Paid, PriceSearch, RegionSearch};
+use crate::{
+    jobs::{JobSearch, PriceSearch, RegionSearch},
+    start::How,
+};
 
 /// Fifty dollars a day, so that no cap decides.
 const MUCH: &str = "caps.day = 50";
@@ -142,7 +145,7 @@ fn a_choice_changes_nothing_and_a_start_takes_exactly_what_was_shown() {
         need: "cpus=32,mem=64G".to_owned(),
         account: "any".to_owned(),
         time: "1h".to_owned(),
-        capacity: Paid::Any,
+        capacity: How::Any,
         ..JobSearch::default()
     };
     let chosen = rig.jobs.choose(&search).expect("a choice");

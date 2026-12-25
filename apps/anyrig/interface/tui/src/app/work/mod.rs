@@ -30,6 +30,7 @@ use anyrig_actions::{
 };
 use anyrig_config::Project;
 use anyrig_inventory::samples::RunSamples;
+use anyrig_jobs::JobsShown;
 use anyrig_money::{Bills, Credits, Report, StillBilling};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use anyrig_usage::view::{RunReport, ServersUse};
@@ -103,6 +104,8 @@ pub(crate) enum Ask {
     /// What the newest runs used.
     Runs,
     Registries,
+    /// It looks at the servers of the background jobs. What was agreed to when one was started may follow.
+    Background,
 }
 
 /// What it says to that.
@@ -132,6 +135,7 @@ pub(crate) enum Answer {
     Runs(Result<Vec<RunReport>, Refusal>),
     KeptQuote(Result<KeptQuote, Refusal>),
     Registries(Result<Vec<Registry>, Refusal>),
+    Background(Result<JobsShown, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

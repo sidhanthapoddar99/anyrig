@@ -171,10 +171,10 @@ impl App {
                 if choose.waits_for == Some(number) =>
             {
                 choose.waits_for = None;
-                let paid = self.desk.form.capacity();
+                let will_do = self.desk.form.how().allowed();
                 match offers {
                     Ok(mut offers) => {
-                        offers.retain(|one| one.capacity == paid);
+                        offers.retain(|one| will_do.takes(one.capacity));
                         choose.offered(offers);
                     }
                     Err(wrong) => choose.refusal = Some(wrong.refusal),

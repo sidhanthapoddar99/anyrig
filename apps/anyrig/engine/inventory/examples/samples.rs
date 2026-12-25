@@ -14,7 +14,7 @@ use anyrig_types::{
     money::Usd,
     own::{Asked, Checked, OWN, OwnServer, Reach},
     record::{Body, Copy, CopyOutcome, Direction, RECORD_VERSION, Record, Reservation, Run},
-    server::{Account, Beside, Capacity, Server, ServerState},
+    server::{Account, Beside, Capacity, EndedHow, Server, ServerState, Taking},
     specs::{Gpus, Specs},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -362,6 +362,11 @@ impl Samples<'_> {
             group: None,
             job: None,
             from: None,
+            taking: Taking {
+                gives_notice: (machine == 5).then_some(true),
+                ended_how: times.gone.map(|_| EndedHow::ByItself),
+                ..Taking::default()
+            },
         };
         let mut put = |minutes: i64, name: &str, body: Body| -> Result<RecordId, Refusal> {
             let created_at = at(minutes);

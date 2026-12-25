@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     given,
-    start::{self, Wanted},
+    start::{self, How, Wanted},
 };
 
 /// One field of the form, under the name that it has there.
@@ -113,6 +113,18 @@ pub const fn paid(capacity: Capacity) -> &'static str {
     }
 }
 
+/// The same for what a form can ask for. With either, anyrig takes the cheaper one.
+pub const fn how_paid(how: How) -> &'static str {
+    match how {
+        How::OnDemand => paid(Capacity::OnDemand),
+        How::Spot => paid(Capacity::Spot),
+        How::Any => "whichever is cheaper",
+    }
+}
+
+/// Everything that a form can ask for there.
+pub const HOWS: [How; 3] = [How::OnDemand, How::Spot, How::Any];
+
 /// A refusal, and the field that has to change. Nothing when no field helps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wrong {
@@ -127,7 +139,8 @@ pub struct Form {
     pub account: String,
     pub server_type: String,
     pub region: String,
-    pub capacity: Option<Capacity>,
+    /// On demand when nobody said it.
+    pub capacity: Option<How>,
     /// Such as `3`.
     pub count: String,
     pub at_least: String,
@@ -254,7 +267,7 @@ impl Form {
             account: Some(account),
             server_type,
             region,
-            capacity: self.capacity.unwrap_or(Capacity::OnDemand),
+            how: self.capacity.unwrap_or_default(),
             time: read(Field::Time, &self.time, given::time)?,
             traffic_out_gib: read(Field::TrafficOut, &self.traffic_out, given::traffic)?,
             max_usd: read(Field::MaxUsd, &self.max_usd, given::dollars)?,

@@ -26,6 +26,17 @@ const RUNNERS: [&str; 3] = ["exec", "run", "cli"];
 /// 1 and 2, and nearly every other program uses those too.
 pub(crate) const NOT_THE_COMMAND: u8 = 125;
 
+/// Whether these words, which stand before the two dashes, name such a command. Waiting for a job is one too.
+fn is_a_runner<'w>(words: impl Iterator<Item = &'w OsString>) -> bool {
+    let mut names = words.filter(|word| !word.as_encoded_bytes().starts_with(b"-"));
+    let Some(first) = names.next() else {
+        return false;
+    };
+    let is_jobs = first == "jobs" || first == "job";
+    RUNNERS.iter().any(|one| first == *one)
+        || (is_jobs && names.next().is_some_and(|word| word == "wait"))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Output {
     pub(crate) json: bool,
@@ -39,9 +50,7 @@ impl Output {
         let own = || words.iter().skip(1).take_while(|word| *word != "--");
         Self {
             json: own().any(|word| word == "--json"),
-            is_exec: own()
-                .find(|word| !word.as_encoded_bytes().starts_with(b"-"))
-                .is_some_and(|word| RUNNERS.iter().any(|one| word == *one)),
+            is_exec: is_a_runner(own()),
         }
     }
 

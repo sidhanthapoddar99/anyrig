@@ -65,7 +65,9 @@ anyrig-money = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", 
 anyrig-actions = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-storage", "anyrig-money", "anyrig-catalog", "anyrig-provider-contract", "dev:anyrig-fake"]
 # What is run, rented together and used. Each owns its own tables, names no provider and
 # leaves every start and every end to the lifecycle, so that the rules about money stay in one place.
-anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
+# Work that goes on alone opens the engine as every way in does. So the next server of a job passes the same limits as
+# one that a person starts, and its saves are read and deleted where every other file of a bucket is.
+anyrig-jobs = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-catalog", "anyrig-storage", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
 anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-provider-contract", "dev:anyrig-fake"]
 # It opens the engine as every way in does, asks no second rule what fits a need, and shows the inventory's own
 # servers. The inventory cannot use it, so the program hands its notices in there. The money cannot either, because the
@@ -73,16 +75,17 @@ anyrig-fleets = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store",
 anyrig-usage = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-store", "anyrig-caps", "anyrig-inventory", "anyrig-access", "anyrig-lifecycle", "anyrig-catalog", "anyrig-actions", "anyrig-provider-contract", "dev:anyrig-fake"]
 # The background service. It looks at the open servers through the same rules as every other program, reads
 # the accounts from the config for their price lists, and knows neither a provider nor the web page. How busy the
-# servers are is seen right after such a look, so that nothing else needs a time of its own.
-anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions", "anyrig-provider-contract", "anyrig-usage"]
+# servers are is seen right after such a look, and the work that goes on alone too, so that nothing else needs a time
+# of its own.
+anyrig-watch = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-actions", "anyrig-provider-contract", "anyrig-jobs", "anyrig-usage"]
 anyrig-update = []
 anyrig-pages = []
 # The config says what each setting takes: a switch, a word of a list, hours or dollars. The answers about money
 # have the types of the crate that works them out, so no screen adds one up again. The catalog brings the words of a
 # need, which the person types there.
 # Its tests start, extend and end servers of the fake provider through the screen.
-anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-catalog", "anyrig-actions", "anyrig-usage", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
+anyrig-tui = ["anyrig-types", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-catalog", "anyrig-actions", "anyrig-jobs", "anyrig-usage", "anyrig-pages", "dev:anyrig-base", "dev:anyrig-fake"]
 # A page sends back the project file that it saw with a price, and the config says what stands in one. Its tests
 # start servers on the fake provider and look into the records afterwards.
-anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-actions", "anyrig-usage", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]
+anyrig-service = ["anyrig-types", "anyrig-base", "anyrig-config", "anyrig-inventory", "anyrig-money", "anyrig-actions", "anyrig-jobs", "anyrig-usage", "anyrig-pages", "dev:anyrig-fake", "dev:anyrig-store"]
 anyrig = ["*"]

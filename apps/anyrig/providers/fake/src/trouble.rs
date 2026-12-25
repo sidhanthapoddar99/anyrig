@@ -25,6 +25,7 @@ pub enum Operation {
     MarkProved,
     End,
     IsGone,
+    WhyGone,
     Quotas,
     Reservations,
     /// Every call over the link to a machine without ssh, and the opening of that link.

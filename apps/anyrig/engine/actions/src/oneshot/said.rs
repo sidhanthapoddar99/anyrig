@@ -80,7 +80,7 @@ impl Story<'_> {
         let cause = first.map_or(Cause::Stopped, |why| why.cause);
         let fix = match first {
             // What it says of the server is no longer true.
-            Some(_) if self.has_run() => "Start the job again when you need it".to_owned(),
+            Some(_) if self.has_run() => "Run it again when you need it".to_owned(),
             Some(why) => why.fix.clone(),
             None => "Ask again when you need it".to_owned(),
         };

@@ -14,8 +14,9 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::{LATE, ServerState},
+    server::{EndedHow, LATE, ServerState},
 };
+use jiff::Timestamp;
 use tokio::time::timeout;
 
 use crate::{AtWork, Lifecycle, not_a_server, one_look::Seen, own_end::Made, server_mut};
@@ -33,6 +34,8 @@ pub enum Outcome {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// The provider took it back, and its record is closed now.
+    TakenBack,
     /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
     WentEarly,
     /// Its provider does not show that it runs, so its own end would not come. It is named and left alone until
@@ -269,6 +272,11 @@ impl Lifecycle<'_> {
             && !self.provider.may_still_come(tag, region).await?)
     }
 
+    /// The same for one server, for whoever has to know whether it still runs. Nothing else is looked at.
+    pub async fn recover_one(&self, id: &RecordId, answer: Duration) -> Result<Outcome, Refusal> {
+        self.settle(id, &Seen::default(), answer).await
+    }
+
     /// Brings one open server in line with what its provider says, which gets this long to answer. One whose end
     /// passed long ago is ended.
     async fn settle(
@@ -309,19 +317,13 @@ impl Lifecycle<'_> {
                     self.is_gone(id, &provider_id, &parts).await
                 };
                 if self.in_time(answer, is_gone).await? {
-                    let outcome = if self.went_early(server_mut(&mut record)?) {
-                        Outcome::WentEarly
-                    } else {
-                        Outcome::HadEnded
-                    };
-                    let gone_at = self.latest_end(&mut record)?;
-                    self.close(&mut record, gone_at, None).await?;
-                    return Ok(outcome);
+                    let how = self.how_it_ended(server, &provider_id).await;
+                    return self.close_gone(&mut record, how).await;
                 }
                 let is_late = self.clock.now().duration_since(reserved) > LATE;
                 if is_late || is_left {
                     // Its own end did not work, or its job died, so nothing else will ever end it.
-                    return self.finish(&mut record).await.map(|_| Outcome::Ended);
+                    return self.finish_the_rest(&mut record).await;
                 }
                 if !has_proof {
                     // Said while there is time left to end it by hand.
@@ -333,15 +335,12 @@ impl Lifecycle<'_> {
                 if self.provider.abilities().bills_after_own_end {
                     let runs = async { Ok(self.provider.look(&provider_id).await?.is_some()) };
                     if !self.in_time(answer, runs).await? {
-                        return self.finish(&mut record).await.map(|_| Outcome::Ended);
+                        return self.finish_the_rest(&mut record).await;
                     }
                 }
-                // One without ssh cannot stand still. It is there, as its provider has just said, or it is gone.
-                if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
-                    && !self.is_linked()
-                    && !self.can_call(&mut record, &provider_id, answer).await?
-                {
-                    return Ok(Outcome::NotRunning(self.not_running(id, &provider_id)));
+                let still = self.if_it_stands_still(&mut record, &provider_id, answer);
+                if let Some(outcome) = still.await? {
+                    return Ok(outcome);
                 }
                 // A provider keeps an end in steps, and then it is up to one step sooner.
                 let is_moved = proved.is_none_or(|end| reserved.duration_since(end) >= self.step());
@@ -360,14 +359,7 @@ impl Lifecycle<'_> {
                         }
                         _ => self.in_time(answer, self.settled_end(made)).await?,
                     };
-                    let end = end.filter(|end| *end <= reserved);
-                    if let Some(end) = end.filter(|_| self.is_linked()) {
-                        self.settle_reservation(&mut record, end)?;
-                        return Ok(Outcome::Fine);
-                    }
-                    self.keep(&mut record, |server| {
-                        server.proved_end = end.or(server.proved_end)
-                    })?;
+                    self.take_over_end(&mut record, end.filter(|end| *end <= reserved))?;
                 }
                 Ok(Outcome::Fine)
             }
@@ -376,9 +368,64 @@ impl Lifecycle<'_> {
                 // that answers.
                 let asked = self.same_account(&record.account.account_id);
                 self.in_time(answer, asked).await?;
-                self.finish(&mut record).await.map(|_| Outcome::Ended)
+                self.finish_the_rest(&mut record).await
             }
         }
+    }
+
+    /// What becomes of a server that cannot end itself, because it does not run. Nothing for every other one.
+    async fn if_it_stands_still(
+        &self,
+        record: &mut Record,
+        provider_id: &str,
+        answer: Duration,
+    ) -> Result<Option<Outcome>, Refusal> {
+        // One without ssh cannot stand still. It is there, as its provider has just said, or it is gone.
+        if self.provider.abilities().own_end != OwnEnd::ByCallFromInside
+            || self.is_linked()
+            || self.can_call(record, provider_id, answer).await?
+        {
+            return Ok(None);
+        }
+        // One that was taken back goes on when the provider wants, or never, and its disk bills until then. A person
+        // was told so before the start.
+        if self.was_taken_back(provider_id).await {
+            return self.finish_the_rest(record).await.map(Some);
+        }
+        let why = self.not_running(&record.id, provider_id);
+        Ok(Some(Outcome::NotRunning(why)))
+    }
+
+    /// Writes down that a server is gone that nobody here ended, and how.
+    async fn close_gone(&self, record: &mut Record, how: EndedHow) -> Result<Outcome, Refusal> {
+        let gone_at = self.latest_end(record)?;
+        server_mut(record)?.taking.ended_how = Some(how);
+        self.close(record, gone_at, None).await?;
+        Ok(match how {
+            EndedHow::TakenBack => Outcome::TakenBack,
+            EndedHow::WentEarly => Outcome::WentEarly,
+            _ => Outcome::HadEnded,
+        })
+    }
+
+    /// The end that the server itself holds, once it was asked.
+    fn take_over_end(&self, record: &mut Record, end: Option<Timestamp>) -> Result<(), Refusal> {
+        match end.filter(|_| self.is_linked()) {
+            Some(end) => self.settle_reservation(record, end),
+            None => self.keep(record, |server| {
+                server.proved_end = end.or(server.proved_end)
+            }),
+        }
+    }
+
+    async fn finish_the_rest(&self, record: &mut Record) -> Result<Outcome, Refusal> {
+        self.finish(record).await?;
+        let how = record.server().and_then(|server| server.taking.ended_how);
+        Ok(if how == Some(EndedHow::TakenBack) {
+            Outcome::TakenBack
+        } else {
+            Outcome::Ended
+        })
     }
 
     /// Whether this server, which ends itself by a call from inside, still runs and can make that call. It writes

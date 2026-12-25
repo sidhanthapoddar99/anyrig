@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import { newKey } from "@/lib/api";
-import { CAPACITIES, EMPTY, type StartForm } from "@/lib/start-fields";
+import { EMPTY, HOWS, type How, type StartForm } from "@/lib/start-fields";
 
 /** For this tab alone, as long as it is open. A copy of the tab takes it along, key and all. */
 const KEPT = "anyrig.start";
@@ -20,7 +20,7 @@ const draft = z.object({
     account: text,
     server_type: text,
     region: text,
-    capacity: z.enum(Object.keys(CAPACITIES) as (keyof typeof CAPACITIES)[]).catch("on-demand"),
+    capacity: z.enum(Object.keys(HOWS) as How[]).catch("on-demand"),
     count: text,
     at_least: text,
     time: text,

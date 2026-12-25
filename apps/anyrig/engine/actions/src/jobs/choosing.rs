@@ -4,9 +4,8 @@
 
 use std::sync::PoisonError;
 
-use anyrig_catalog::choosing::Allowed;
 use anyrig_config::Config;
-use anyrig_types::{cause::Refusal, server::Capacity};
+use anyrig_types::cause::Refusal;
 
 use super::{Shared, look::need};
 use crate::{
@@ -16,6 +15,7 @@ use crate::{
     given,
     kept::find::of_project,
     lists::Asking,
+    start::How,
 };
 
 /// How many choices are remembered for the starts that may follow them.
@@ -24,6 +24,14 @@ const REMEMBERED: usize = 20;
 impl Form {
     fn is_open(&self) -> bool {
         self.account.trim() == ANY || self.server_type.contains('=')
+    }
+
+    /// Whether anyrig has something to decide before it can say a price.
+    fn needs_a_choice(&self, config: &Config) -> bool {
+        self.is_open()
+            || self.capacity == Some(How::Any)
+            || self.image.is_some()
+            || has_image(config)
     }
 
     fn wish(&self) -> Result<Wish, Wrong> {
@@ -50,9 +58,12 @@ impl Form {
             account: word(Field::Account, &self.account)?,
             region: word(Field::Region, &self.region)?,
             near: None,
-            capacity: Allowed::Only(self.capacity.unwrap_or(Capacity::OnDemand)),
+            capacity: self.capacity.unwrap_or_default().allowed(),
             time: read(Field::Time, &self.time, given::time)?,
             traffic_out_gib: read(Field::TrafficOut, &self.traffic_out, given::traffic)?,
+            sends: Vec::new(),
+            among: None,
+            but: Vec::new(),
             max_usd: read(Field::MaxUsd, &self.max_usd, given::dollars)?,
             key: None,
             size: None,
@@ -68,7 +79,7 @@ impl Shared {
     /// always goes through the choice, because the image decides where it can run and what its disk costs.
     pub(super) fn filled(&self, form: &Form) -> Result<(Form, Option<Chosen>), Wrong> {
         let config = self.config()?;
-        if !form.is_open() && form.image.is_none() && !has_image(&config) {
+        if !form.needs_a_choice(&config) {
             return Ok((form.clone(), None));
         }
         let engine = Engine::open(self.providers, self.home.clone(), config)?;
@@ -97,7 +108,7 @@ impl Shared {
             account,
             region,
             server_type,
-            capacity: machine.capacity,
+            capacity: chosen.how(),
             image,
             ..form.clone()
         };

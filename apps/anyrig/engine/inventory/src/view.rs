@@ -11,7 +11,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     money::Usd,
     record::{CopyOutcome, Direction, EndedBy},
-    server::{Capacity, Group, ServerState},
+    server::{Capacity, Group, ServerState, Taking},
     specs::Specs,
     units::OwnPrice,
 };
@@ -190,6 +190,9 @@ pub struct ServerView {
     /// may bill on.
     #[schemars(with = "Option<String>")]
     pub not_running_since: Option<Timestamp>,
+    /// Its price right now, and what is known of its provider taking it back.
+    #[serde(skip_serializing_if = "Taking::is_empty")]
+    pub taking: Taking,
     /// anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.
     pub cost_so_far: Option<Usd>,
     /// The same in words, with the units that it used. Nothing when it cannot be told.

@@ -28,6 +28,16 @@ fn spot(price: Usd, at: Timestamp) -> Usd {
     share(price, 40 + 3 * step)
 }
 
+/// What an hour of a Spot server costs now, where the same one on demand costs this. It is a third of that all the
+/// time, and only the wide cloud lets it change.
+pub(crate) fn now(cloud: &Cloud, price: Usd) -> Usd {
+    if cloud.is_wide {
+        spot(price, cloud.now)
+    } else {
+        Usd::from_micros(price.micros() / 3)
+    }
+}
+
 /// Everything that can be rented in this region now.
 pub(crate) fn offers(cloud: &Cloud, region: &str, is_dearer: bool) -> Vec<Offer> {
     offers_with(cloud, region, is_dearer, types::USUAL_GIB)
@@ -54,29 +64,29 @@ pub(crate) fn offers_with(cloud: &Cloud, region: &str, is_dearer: bool, gib: u32
             as_of: cloud.now,
             more: cloud.more(price.micros()),
         };
-        if cloud.is_wide {
-            let its = &on_demand;
+        let its = &on_demand;
+        if cloud.is_wide || cloud.spot.is_rented {
             // The fixed price is the most that a Spot server can cost here, as it is at a real provider.
             all.push(Offer {
                 capacity: Capacity::Spot,
                 more: More {
-                    now_per_hour: Some(spot(price, cloud.now)),
+                    now_per_hour: Some(now(cloud, price)),
                     ..its.more.clone()
                 },
                 ..its.clone()
             });
-            if its.specs.gpus.as_ref().is_some_and(|gpus| gpus.count > 0) {
-                all.push(Offer {
-                    server_type: format!("host-7-{}", its.server_type),
-                    price_per_hour: share(price, 70),
-                    more: More {
-                        until: Some(cloud.now + SignedDuration::from_hours(30)),
-                        host: Some("a stranger's machine, 99% reliable".to_owned()),
-                        ..cloud.more(share(price, 70).micros())
-                    },
-                    ..its.clone()
-                });
-            }
+        }
+        if cloud.is_wide && its.specs.gpus.as_ref().is_some_and(|gpus| gpus.count > 0) {
+            all.push(Offer {
+                server_type: format!("host-7-{}", its.server_type),
+                price_per_hour: share(price, 70),
+                more: More {
+                    until: Some(cloud.now + SignedDuration::from_hours(30)),
+                    host: Some("a stranger's machine, 99% reliable".to_owned()),
+                    ..cloud.more(share(price, 70).micros())
+                },
+                ..its.clone()
+            });
         }
         all.push(on_demand);
     }

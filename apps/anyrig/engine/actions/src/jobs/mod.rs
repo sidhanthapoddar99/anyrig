@@ -32,7 +32,7 @@ use anyrig_types::{
 };
 use jiff::Timestamp;
 
-pub use catalog::{JobSearch, Paid, PriceSearch, RegionSearch};
+pub use catalog::{JobSearch, PriceSearch, RegionSearch};
 pub use job::{Fact, Failure, Job, Kind, Left, State, Step, StepState};
 pub use kept::{KeptAct, KeptQuote, Seen as KeptSeen};
 pub use look::Search;
@@ -195,6 +195,7 @@ impl Jobs {
         let asked_for = work::Asked {
             account,
             request,
+            how: wanted.how,
             size: wanted.size,
             seen: most,
             chosen: self.0.chose(form),

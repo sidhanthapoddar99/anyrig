@@ -347,6 +347,16 @@
           "description": "Something is still kept at a provider and bills there.",
           "type": "string",
           "const": "things-kept"
+        },
+        {
+          "description": "The provider took the server back, and the work on it went with it.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
+          "description": "Nobody saw how the background job ended.",
+          "type": "string",
+          "const": "job-lost"
         }
       ]
     },
@@ -371,6 +381,10 @@
               "type": "null"
             }
           ]
+        },
+        "falls_back": {
+          "description": "Whether the same machine on demand takes its place when it is a Spot server that is gone by the start.",
+          "type": "boolean"
         },
         "left_out": {
           "$ref": "#/$defs/LeftOut"
@@ -444,6 +458,7 @@
         "machine",
         "reason",
         "why",
+        "falls_back",
         "left_out",
         "own_servers",
         "notes",

@@ -15,6 +15,7 @@ use anyrig_actions::{
     types::Listing,
 };
 use anyrig_inventory::{samples::RunSamples, view::RunView};
+use anyrig_jobs::JobsShown;
 use anyrig_money::{Bills, Credits, Report, StillBilling};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use anyrig_usage::view::{RunReport, ServersUse};
@@ -67,6 +68,7 @@ pub(crate) struct Looks {
     samples_asked: Option<(Timestamp, bool)>,
     pub(crate) usage: Look<ServersUse>,
     pub(crate) runs: Look<Vec<RunReport>>,
+    pub(crate) background: Look<JobsShown>,
 }
 
 impl Looks {
@@ -245,6 +247,7 @@ impl App {
                 (looks.runs.begins(begins, number), Ask::Runs)
             }
             ("storage", "registries") => (looks.registries.begins(again, number), Ask::Registries),
+            ("runs", "jobs") => (looks.background.begins(again, number), Ask::Background),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -304,6 +307,7 @@ impl App {
             Answer::Usage(said) => looks.usage.heard(number, said, now),
             Answer::Runs(said) => looks.runs.heard(number, said, now),
             Answer::Registries(said) => looks.registries.heard(number, said, now),
+            Answer::Background(said) => looks.background.heard(number, said, now),
             other => return Some(other),
         }
         None

@@ -9,7 +9,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::Account,
+    server::{Account, Capacity},
     words::{count, span},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -30,6 +30,24 @@ impl Lifecycle<'_> {
         let account = self.config.account_of(name, profile);
         let account = account.map_or(name, |(account, _)| account);
         Err(sign.refusal(name, account).into())
+    }
+
+    /// Refuses a Spot server that nothing would end after its provider took it back, before anybody agrees to it. It is
+    /// public, because a choice leaves such a one out for the same reason.
+    pub fn is_watched_enough(&self, capacity: Capacity) -> Result<(), Refusal> {
+        let needs_it = capacity == Capacity::Spot && self.provider.stands_still_when_taken();
+        if !needs_it || self.home.service_runs() {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::Unsupported,
+            format!(
+                "{} only pauses a spot server when it takes it back: its disk bills on, and its own end never comes. \
+                 So one starts only while anyrig's background service runs, which ends it then. It does not run now",
+                self.provider.name()
+            ),
+            "Start it with anyrig service start, and keep this computer on. Or ask for one on demand",
+        ))
     }
 
     /// Refuses what every start with this login would be refused for, whatever type it asks for: a sign of a block, too

@@ -14,6 +14,16 @@ export {
 } from "./actions";
 export { type AskedAccount, listQuotas, listReserved, type Quota, type ReservedOne } from "./allowed";
 export {
+  type BackgroundJob,
+  backgroundJob,
+  backgroundJobs,
+  backgroundOutput,
+  type JobList,
+  type JobShown,
+  stopBackgroundJob,
+  type Tail,
+} from "./background";
+export {
   type Chosen,
   chooseMachine,
   type JobSearch,
@@ -73,6 +83,7 @@ export {
   type Account,
   changeSetting,
   type Copy,
+  type EndedHow,
   type Field,
   type Group,
   type Kept,

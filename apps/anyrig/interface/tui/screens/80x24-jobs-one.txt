@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Background jobs › train
+│ 1     │ Commands   Copies   Background jobs   Pipelines ◇
+│       │ ╭ Job ──────────────────────────────────────────────────────────────╮
+│ 2  ●6 │ │ State               ● running                                     │
+│▌3     │ │ Command             sh -c train                                   │
+│ 4     │ │ Server              loom-spot                                     │
+│       │ │ Server before       lost-one, ended: taken back by its provider   │
+│       │ │ Started             Fri 25 Dec 2026, 12:05                        │
+│ 5     │ │ Last seen           Fri 25 Dec 2026, 14:05                        │
+│ 6     │ │ Saving works until  Fri 25 Dec 2026, 16:00                        │
+│       │ │ Server ends         Fri 25 Dec 2026, 16:05                        │
+│       │ │ Cost so far         $1.84                                         │
+│ 7     │ │ Output here         400 B of 5.0 kB                               │
+│ 8   ↑ │ │ Errors here         0 B of 0 B                                    │
+│ 9     │ │ Last save           14:00, 73.4 MB                                │
+│       │ │ Last line           epoch 7 of 20                                 │
+│       │ │ Record              rec_01m3250v007myktf9x7myktf9x                │
+│ 0     │ ╰───────────────────────────────────────────────────────────────────╯
+│ H  ▲1 │ ╭ In a terminal ────────────────────────────────────────────────────╮
+│ ?     │ │ Its output: anyrig jobs output rec_01m3250v007myktf9x7myktf9x     │
+╰───────╯  ↓ 5 lines below
+
+ ↑↓ move   Tab next page   Esc back   ← menu   ? help   q quit

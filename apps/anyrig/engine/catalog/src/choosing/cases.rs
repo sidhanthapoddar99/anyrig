@@ -3,6 +3,7 @@
 
 use anyrig_types::{
     cause::{Cause, Refusal},
+    server::{Capacity, Sends},
     specs::{Arch, Gpus, Specs},
 };
 use jiff::Timestamp;
@@ -54,6 +55,7 @@ fn rented(one: &Machine) -> Candidate {
         quota: None,
         is_session: false,
         distance_km: None,
+        gives_notice: true,
         is_home_region: true,
         barred: None,
     }
@@ -145,6 +147,7 @@ fn job() -> Job {
         servers: 1,
         at_least: 1,
         traffic_out_gib: None,
+        sends: Vec::new(),
         from: None,
     }
 }
@@ -209,7 +212,8 @@ const CASES: &[(u8, Change, &str)] = &[
             job.capacity = Allowed::Any;
         },
         "a8 in amber as Spot for about $0.60, because it is the cheapest that fits; next best is b8 in birch for \
-         $1.20.",
+         $1.20. As Spot an hour costs $0.15/h now, and it can rise to $0.40/h, the price on demand. So $1.60 is set \
+         aside. amber-cloud may take it back at any time and announces that shortly before.",
     ),
     (
         10,
@@ -324,6 +328,141 @@ fn a_spot_price_meets_a_cap_with_what_is_set_aside_for_it() {
         room.left = cents(159);
     }
     choose(&job, &world).expect_err("the cap holds what is set aside");
+}
+
+/// The Spot server of the world, which costs less than every other machine.
+fn spot(world: &mut World) -> &mut Candidate {
+    let mut all = world.candidates.iter_mut();
+    all.find(|one| one.is_spot()).expect("a Spot server")
+}
+
+/// A person who takes a Spot server hears both prices, and that it can go without a word.
+#[test]
+fn a_provider_that_gives_no_warning_is_named() {
+    let mut world = world();
+    no_credit(&mut world);
+    spot(&mut world).gives_notice = false;
+    let mut job = job();
+    job.capacity = Allowed::Only(Capacity::Spot);
+    let choice = choose(&job, &world).expect("a Spot server");
+    assert!(!choice.falls_back, "nobody allowed one on demand");
+    let text = says(&choice, &job, &world);
+    for part in [
+        "costs $0.15/h now",
+        "can rise to $0.40/h, the price on demand",
+        "$1.60 is set aside",
+        "amber-cloud may take it back at any time and gives no warning before it.",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert!(!text.contains("takes its place"), "{text}");
+}
+
+/// Its price on demand is the most that it can cost, and no reason to call it cheap.
+#[test]
+fn a_spot_price_that_nobody_knows_never_wins() {
+    let mut world = world();
+    no_credit(&mut world);
+    // Even its highest price would be the lowest one here.
+    let its = spot(&mut world);
+    (its.now_per_hour, its.price_per_hour) = (None, Some(cents(20)));
+    let mut job = job();
+    job.capacity = Allowed::Any;
+    let choice = choose(&job, &world).expect("one with a price");
+    assert_eq!(choice.chosen.candidate.place.server_type, "b8");
+    // A credit does not make it known.
+    world.credits = vec![credit("amber", 50, "2027-01-12")];
+    let choice = choose(&job, &world).expect("one with a price");
+    assert!(!choice.chosen.candidate.is_spot());
+    // Alone it is still to be had, and the sentence says what is missing.
+    job.capacity = Allowed::Only(Capacity::Spot);
+    let choice = choose(&job, &world).expect("the only one");
+    let text = says(&choice, &job, &world);
+    assert!(
+        text.contains("at most $0.80, because nobody knows its Spot price now")
+            && text.contains("Nobody knows what an hour costs as Spot now"),
+        "{text}"
+    );
+}
+
+/// A start can only turn to the same machine, so the person hears of it only when that is the best one on demand.
+#[test]
+fn a_spot_server_turns_to_the_same_one_on_demand_when_that_is_the_next_best() {
+    let mut world = world();
+    no_credit(&mut world);
+    let mut job = job();
+    job.capacity = Allowed::Any;
+    assert!(!choose(&job, &world).expect("a Spot server").falls_back);
+    for name in ["b8", "d8"] {
+        named(&mut world, name).barred = Some(Out::ProjectForbids);
+    }
+    let choice = choose(&job, &world).expect("a Spot server");
+    assert!(choice.falls_back);
+    let text = says(&choice, &job, &world);
+    assert!(
+        text.contains("the same one on demand takes its place"),
+        "{text}"
+    );
+}
+
+/// A price of the moment above the one on demand is never paid, because the start is bound to that one.
+#[test]
+fn a_spot_server_never_counts_more_than_on_demand() {
+    let mut world = world();
+    no_credit(&mut world);
+    spot(&mut world).now_per_hour = Some(cents(90));
+    let mut job = job();
+    job.capacity = Allowed::Only(Capacity::Spot);
+    let costs = choose(&job, &world).expect("a Spot server").chosen.costs;
+    assert_eq!((costs.expected, costs.most), (Some(cents(160)), cents(160)));
+}
+
+/// What the saves of a job send is in the number that is compared and in the one that meets the caps. In the bucket's
+/// own region they send for nothing.
+#[test]
+fn the_traffic_of_saves_is_compared_and_meets_the_caps() {
+    let mut world = world();
+    no_credit(&mut world);
+    let mut job = job();
+    job.sends = vec![Sends {
+        provider: "amber-cloud".to_owned(),
+        region: "here".to_owned(),
+        bytes: 100 << 30,
+    }];
+    let choice = choose(&job, &world).expect("one that sends for nothing");
+    assert_eq!(choice.chosen.candidate.place.server_type, "d8");
+    named(&mut world, "d8").barred = Some(Out::ProjectForbids);
+    let choice = choose(&job, &world).expect("the one beside its bucket");
+    let text = says(&choice, &job, &world);
+    assert!(
+        text.starts_with("a8 in amber for $1.60, because")
+            && text.contains("with the traffic of its saves"),
+        "{text}"
+    );
+    named(&mut world, "a8").barred = Some(Out::ProjectForbids);
+    named(&mut world, "d16").barred = Some(Out::ProjectForbids);
+    let choice = choose(&job, &world).expect("one that pays for its saves");
+    let costs = choice.chosen.costs;
+    assert_eq!(
+        (costs.expected, costs.most),
+        (Some(cents(1050)), cents(1050))
+    );
+    for room in world.rooms.values_mut() {
+        room.left = cents(1049);
+    }
+    choose(&job, &world).expect_err("the cap counts what the saves send");
+}
+
+/// It would bill on after it was taken back, and nobody would end it.
+#[test]
+fn a_spot_server_that_only_pauses_needs_the_background_service() {
+    let mut world = world();
+    spot(&mut world).barred = Some(Out::NeedsService);
+    let mut job = job();
+    job.capacity = Allowed::Only(Capacity::Spot);
+    let none = choose(&job, &world).expect_err("nobody would end it");
+    let refusal = none_fits(&none, &job, &world);
+    assert!(refusal.fix.contains("anyrig service start"), "{refusal:?}");
 }
 
 #[test]

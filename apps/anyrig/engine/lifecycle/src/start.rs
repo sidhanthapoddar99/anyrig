@@ -56,21 +56,10 @@ impl Lifecycle<'_> {
     /// Everything after the money is set aside.
     pub(crate) async fn run(&self, mut record: Record, stop: &Halt<'_>) -> Result<Record, Refusal> {
         steps::reached("start.recorded");
-        let written = Proof::before(&record, self.clock.now())
-            .ok_or_else(|| not_a_server(&record.id))
-            .and_then(|proof| proof.write(self.home).map(|()| proof));
-        let mut proof = match written {
-            Ok(proof) => proof,
+        let (mut proof, keys) = match self.proof_and_keys(&record).await {
+            Ok(both) => both,
             Err(why) => {
                 // The provider was not asked, so nothing can run.
-                self.close_unasked(&mut record).await?;
-                return Err(why);
-            }
-        };
-        steps::reached("start.proof-written");
-        let keys = match self.keys(&record.id).await {
-            Ok(keys) => keys,
-            Err(why) => {
                 self.close_unasked(&mut record).await?;
                 return Err(why);
             }
@@ -111,10 +100,20 @@ impl Lifecycle<'_> {
                 .await);
         }
         steps::reached("start.proved");
+        self.watch_for_notice(&mut record).await;
         if stop.is_asked() {
             return Err(self.end_stopped(&mut record).await);
         }
         Ok(record)
+    }
+
+    /// What has to lie on this computer before the provider is asked for the server.
+    async fn proof_and_keys(&self, record: &Record) -> Result<(Proof, Option<Keys>), Refusal> {
+        let proof = Proof::before(record, self.clock.now());
+        let proof = proof.ok_or_else(|| not_a_server(&record.id))?;
+        proof.write(self.home)?;
+        steps::reached("start.proof-written");
+        Ok((proof, self.keys(&record.id).await?))
     }
 
     /// The keys of a new server. Without ssh nobody logs in there, so there is none, and none that somebody could steal.
@@ -168,6 +167,7 @@ impl Lifecycle<'_> {
                 // agreed to are the units of this type.
                 most_per_hour: server.own_price.is_none().then_some(server.price_per_hour),
                 disk_gib: from.as_ref().and_then(|from| from.disk_gib),
+                is_watched: self.home.service_runs(),
                 image: from.map(|from| from.id),
                 ..Wishes::default()
             },

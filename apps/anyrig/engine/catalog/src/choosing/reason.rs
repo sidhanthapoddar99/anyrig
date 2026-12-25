@@ -46,13 +46,18 @@ fn names(one: &Candidate, job: &Job, with_region: bool) -> String {
     }
 }
 
-/// Such as "$1.80", "about $0.60", or that the traffic is missing in it.
+/// Such as "$1.80", "about $0.60", or that a price is missing in it.
 fn amount(pick: &Pick) -> String {
     let costs = &pick.costs;
+    let one = &pick.candidate;
     match costs.expected {
         Some(more) if pick.paid.is_some() => format!("{} more", cost(more)),
         Some(expected) if expected == costs.most => cost(expected),
         Some(expected) => format!("about {}", cost(expected)),
+        None if one.is_spot() && one.now_per_hour.is_none() => format!(
+            "at most {}, because nobody knows its Spot price now",
+            cost(costs.most)
+        ),
         None => format!(
             "at most {} without its traffic, whose price is not known",
             cost(costs.most)
@@ -81,6 +86,11 @@ fn why(choice: &Choice, job: &Job, is_whole: bool) -> String {
     let traffic = job
         .traffic_out_gib
         .map_or_else(String::new, |gib| format!(", with {gib} GiB sent out"));
+    let traffic = if job.sends.is_empty() {
+        traffic
+    } else {
+        traffic + ", with the traffic of its saves"
+    };
     match choice.why {
         Why::PaidAlready => {
             let its = choice.chosen.paid.as_ref();
@@ -140,6 +150,9 @@ pub fn says(choice: &Choice, job: &Job, world: &World) -> String {
             cost(chosen.costs.most)
         );
     }
+    if its.is_spot() {
+        text += &as_spot(choice, job);
+    }
     if its.is_session {
         text += " It is a session and no server: nobody can log in with ssh, and the provider may take it away at \
                  any time.";
@@ -155,6 +168,33 @@ pub fn says(choice: &Choice, job: &Job, world: &World) -> String {
     }
     if !missing.is_empty() {
         text += &format!(" Not compared: {}.", missing.join("; "));
+    }
+    text
+}
+
+/// What a person has to know of a Spot server: both prices, and that it can go at any moment.
+fn as_spot(choice: &Choice, job: &Job) -> String {
+    let (its, costs) = (&choice.chosen.candidate, &choice.chosen.costs);
+    let hour = |price_per_hour: Option<_>| price_per_hour.map_or_else(String::new, price);
+    let now = match its.now_per_hour {
+        Some(_) => format!("As Spot an hour costs {} now", hour(its.now_per_hour)),
+        None => "Nobody knows what an hour costs as Spot now".to_owned(),
+    };
+    let warns = if its.gives_notice {
+        "announces that shortly before"
+    } else {
+        "gives no warning before it"
+    };
+    let each = if job.servers > 1 { " for each" } else { "" };
+    let mut text = format!(
+        " {now}{each}, and it can rise to {}, the price on demand. So {} is set aside. {} may take it back at any \
+         time and {warns}.",
+        hour(its.price_per_hour),
+        cost(costs.most),
+        plain(&its.place.provider)
+    );
+    if choice.falls_back {
+        text += " When it is gone by the start, the same one on demand takes its place.";
     }
     text
 }
@@ -284,6 +324,10 @@ fn stopped(closest: &LeftOut, job: &Job) -> String {
         Out::NoSuchDisk(gib) => {
             format!("{its} is not sold with a disk of {gib} GiB, which the image needs")
         }
+        Out::NeedsService => format!(
+            "the provider of {its} only pauses a Spot server when it takes it back, so its disk bills on, and the \
+             background service that ends it then does not run"
+        ),
         Out::NoAnswer => format!("the provider of {its} did not answer"),
         Out::TooOld => format!("the price of {its} is old, and its provider did not answer"),
         Out::NoPrice => format!("nobody knows what {its} costs in dollars"),
@@ -353,6 +397,10 @@ fn help(out: &Out) -> (Cause, &'static str) {
         Out::NoSuchDisk(_) => (
             Cause::NoCapacity,
             "Take another type, or build the image on a server with a smaller disk",
+        ),
+        Out::NeedsService => (
+            Cause::Unsupported,
+            "Start it with anyrig service start, and keep this computer on. Or ask for one on demand",
         ),
         Out::Strangers | Out::Session => (Cause::NotOptedIn, "Name its account with --account"),
         Out::RegionOff => (

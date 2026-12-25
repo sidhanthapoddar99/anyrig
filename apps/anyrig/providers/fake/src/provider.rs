@@ -4,10 +4,10 @@ use std::ffi::OsString;
 
 use anyrig_provider_contract::{
     Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
-    Machine, Market, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool,
+    Machine, Market, NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool, WhyGone,
     link::{self, Identity, Link, SignIn},
 };
-use anyrig_types::{id::RecordId, money::Usd};
+use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
@@ -127,7 +127,28 @@ impl Provider for Fake {
         Ok(all)
     }
 
+    fn notice_check(&self) -> Option<NoticeCheck> {
+        self.with(|cloud| cloud.spot.is_rented)
+            .then_some(NoticeCheck {
+                check: "[ -s /etc/anyrig-fake-notice ] || exit 1; cat /etc/anyrig-fake-notice",
+                every: std::time::Duration::from_secs(1),
+            })
+    }
+
+    fn stands_still_when_taken(&self) -> bool {
+        self.with(|cloud| cloud.market.is_some())
+    }
+
+    async fn why_gone(&self, id: &str) -> Result<WhyGone, Failure> {
+        self.call(Operation::WhyGone, |cloud, _| cloud.why_gone(id))
+            .await
+    }
+
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
+        if order.capacity == Capacity::Spot && self.with(|cloud| cloud.spot.has_none_left) {
+            let what = "fake: no Spot server of that type is left";
+            return Err(Failure::new(FailureKind::NoCapacity, what));
+        }
         let beside = self.beside();
         self.call(Operation::Start, |cloud, trouble| {
             let running = cloud.running_of(&order.server_type);

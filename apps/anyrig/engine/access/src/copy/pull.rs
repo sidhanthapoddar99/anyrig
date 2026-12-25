@@ -8,7 +8,7 @@ use std::{
     ffi::OsStr,
     fs::{self, DirBuilder},
     io::{self, BufReader},
-    os::unix::fs::DirBuilderExt,
+    os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -59,6 +59,9 @@ pub struct Fetch<'f> {
     pub from: &'f OsStr,
     /// The new folder or file here. Without one it gets the name that it has on the server.
     pub to: Option<&'f Path>,
+    /// Whether it is the saved work of a job, which goes to another server later. What belongs to this one alone
+    /// then stays there.
+    pub is_save: bool,
 }
 
 /// A pull that is whole.
@@ -116,7 +119,8 @@ impl Host<'_> {
         }
         let most = most(&offered, &to)?;
         progress.expect(offered.bytes);
-        self.fetch(&offered, to, most, progress, asked).await
+        self.fetch(&offered, (to, fetch.is_save), most, progress, asked)
+            .await
     }
 
     /// Looks at what is there, once no push is moving files.
@@ -148,7 +152,7 @@ impl Host<'_> {
     async fn fetch(
         &self,
         offered: &Offered,
-        to: PathBuf,
+        (to, is_save): (PathBuf, bool),
         most: Most,
         progress: &Arc<Progress>,
         asked: &Asked,
@@ -160,7 +164,7 @@ impl Host<'_> {
         let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
         let secret = secret.concat();
         let access = self.access().await?;
-        let send = send(offered, &secret);
+        let send = send(offered, &secret, is_save);
         let mut session = tokio::select! {
             session = access.begin_step(&send) => session?,
             () = asked.reaches(1) => return Err(stopped()),
@@ -186,6 +190,7 @@ impl Host<'_> {
                     let unpack = Unpack {
                         root,
                         only,
+                        is_save,
                         secret,
                         most,
                         progress: &progress,
@@ -280,14 +285,37 @@ fn ready(
 /// The one step that makes the copy visible. It never replaces anything but an empty folder.
 fn put_in_place(beside: &Path, to: &Path, offered: &Offered) -> Result<(), Refusal> {
     let files = beside.join(FILES);
-    let done = if offered.is_folder {
-        fs::rename(files, to)
+    if offered.is_folder {
+        name_it(&files, to, true)
     } else {
-        let file = files.join(name_of(&offered.path));
+        name_it(&files.join(name_of(&offered.path)), to, false)
+    }
+}
+
+/// Gives a pull that is whole another name here, in one step. It never replaces anything but an empty folder. After a
+/// crash in the middle it can be done again.
+pub fn rename_pulled(from: &Path, to: &Path) -> Result<(), Refusal> {
+    let is_folder = fs::symlink_metadata(from).is_ok_and(|its| its.is_dir());
+    let id = |path: &Path| fs::symlink_metadata(path).map(|its| (its.dev(), its.ino()));
+    // Both names of one file stand there when a crash came between the two steps for a file.
+    let is_done = !is_folder && id(from).is_ok_and(|one| id(to).is_ok_and(|other| one == other));
+    if !is_done {
+        name_it(from, to, is_folder)?;
+    }
+    if !is_folder {
+        let _ = fs::remove_file(from);
+    }
+    Ok(())
+}
+
+fn name_it(from: &Path, to: &Path, is_folder: bool) -> Result<(), Refusal> {
+    let done = if is_folder {
+        fs::rename(from, to)
+    } else {
         // A second name is refused when something stands there, and a move is not.
-        match fs::hard_link(&file, to) {
+        match fs::hard_link(from, to) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !to.exists() => {
-                fs::rename(&file, to)
+                fs::rename(from, to)
             }
             done => done,
         }

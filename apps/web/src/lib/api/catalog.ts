@@ -100,6 +100,8 @@ export const chosen = z.object({
   paid_by: maybe(z.string()),
   /** The reservation that pays for it already, when it goes into a free place there. */
   paid_already: maybe(z.string()),
+  /** Whether the same machine on demand takes its place when it is a Spot server that is gone by the start. */
+  falls_back: z.boolean(),
   command: maybe(z.string()),
   next: maybe(alternative),
   left_out: z.object({

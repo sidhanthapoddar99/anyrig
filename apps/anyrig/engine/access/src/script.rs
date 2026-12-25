@@ -2,6 +2,7 @@
 //! there and no file is left.
 
 mod ending;
+mod left;
 
 use std::{
     ffi::{OsStr, OsString},
@@ -21,7 +22,7 @@ use crate::{counters::SHELL, samples::there};
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.
 const LONGEST: usize = 120 * 1024;
 /// The variable by which everything that a command started is found again.
-const VARIABLE: &str = "ANYRIG_RUN";
+pub(crate) const VARIABLE: &str = "ANYRIG_RUN";
 
 /// Where the scripts find what the kernel says of its processes. A test names another folder, such as an empty one,
 /// because a Mac has none.
@@ -47,6 +48,11 @@ const BORN: &str = r#"born() {
   fi
 }
 "#;
+
+/// The same words for another script that is to say when it began itself.
+pub(crate) fn knows_birth() -> String {
+    format!("{PROC}{BORN}")
+}
 
 /// Where a command runs, and for how long at most.
 #[derive(Clone, Copy, Debug, Default)]
@@ -79,6 +85,56 @@ pub(crate) fn run(
     command: &[OsString],
     around: Around<'_>,
 ) -> Result<String, Refusal> {
+    let mut script = opening(secret, around);
+    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add("b=$(born $$); m \"born $b\"\n");
+    add(
+        "[ -r \"$proc/self/stat\" ] || { [ \"$(uname -s)\" = Darwin ] && \
+         { caffeinate -i -w $$ </dev/null >/dev/null 2>&1 3>&- & } }\n",
+    );
+    if let Some(limit) = around.limit {
+        add(&start_watcher(run, limit, around.wait));
+    }
+    add(WAIT);
+    in_one_piece(&add_run(script, secret, run, command, around))
+}
+
+/// The script that leaves a command running on the server and ends itself. `body` starts it, and finds its words
+/// in `$@`. It speaks with the same marks as a command, and it begins at most once too.
+///
+/// The words of the command come over the input, as the line of [`words`]. This script goes as a word of a program,
+/// which everybody on both computers can read, and a later server gets it when nobody is there who typed them.
+pub(crate) fn leave(
+    secret: &str,
+    run: &RecordId,
+    around: Around<'_>,
+    body: &str,
+) -> Result<String, Refusal> {
+    let mut script = opening(secret, around);
+    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
+    add(WAIT);
+    add(&format!(
+        "IFS= read -r words || exit 1\nprintf '\\000{secret} out\\000'\n({VARIABLE}={run}; export {VARIABLE}\n\
+         eval \"set -- $(printf %b \"$words\")\"\nwords=\n{body}\n) 2>&3 3>&-\n\
+         c=$?; trap '' PIPE; m \"code $c\"; exit $c"
+    ));
+    in_one_piece(&script)
+}
+
+/// The words of a command as one line that [`leave`] reads.
+pub(crate) fn words(command: &[OsString]) -> Result<String, Refusal> {
+    let mut words = Vec::new();
+    add_words(&mut words, command);
+    let line = numbers(&words);
+    if line.len() > LONGEST {
+        return Err(too_long());
+    }
+    Ok(line + "\n")
+}
+
+/// How a script for a command begins. It says so and ends while a push moves files, and when the folder is not
+/// there. `born` is known from here on.
+fn opening(secret: &str, around: Around<'_>) -> Vec<u8> {
     let mut script = Vec::new();
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
     add(&head(secret));
@@ -100,26 +156,31 @@ pub(crate) fn run(
         // that it is at work, so one of the two always sees the other.
         script.extend_from_slice(busy.as_bytes());
     }
-    let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
-    add(BORN);
-    add("b=$(born $$); m \"born $b\"\n");
-    add(
-        "[ -r \"$proc/self/stat\" ] || { [ \"$(uname -s)\" = Darwin ] && \
-         { caffeinate -i -w $$ </dev/null >/dev/null 2>&1 3>&- & } }\n",
-    );
-    if let Some(limit) = around.limit {
-        add(&start_watcher(run, limit, around.wait));
+    script.extend_from_slice(BORN.as_bytes());
+    script
+}
+
+fn add_words(script: &mut Vec<u8>, command: &[OsString]) {
+    for word in command {
+        script.push(b' ');
+        script.extend(quoted(word.as_bytes()));
     }
-    add(WAIT);
-    let words = remote(&add_run(script, secret, run, command, around));
+}
+
+fn in_one_piece(script: &[u8]) -> Result<String, Refusal> {
+    let words = remote(script);
     if words.len() <= LONGEST {
         return Ok(words);
     }
-    Err(Refusal::new(
+    Err(too_long())
+}
+
+fn too_long() -> Refusal {
+    Refusal::new(
         Cause::Usage,
         "The command is too long to be sent to the server in one piece",
         "Put it into a file on the server, and run that",
-    ))
+    )
 }
 
 /// Adds the part that runs the command.
@@ -140,10 +201,7 @@ fn add_run(
         ""
     };
     add(&format!("({VARIABLE}={run}; export {VARIABLE}; set --"));
-    for word in command {
-        script.push(b' ');
-        script.extend(quoted(word.as_bytes()));
-    }
+    add_words(&mut script, command);
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
     add("; exec \"$@\") 2>&3 3>&-\nc=$?; ");
     add(end);
@@ -272,7 +330,15 @@ pub(crate) fn quoted(word: &[u8]) -> Vec<u8> {
 /// line breaks in its own way, so none of these stands there: they are written as numbers, and the plain
 /// shell turns them back.
 fn remote(script: &[u8]) -> String {
-    let mut line = "exec sh -c 'eval \"$(printf %b \"$1\")\"' sh '".to_owned();
+    format!(
+        "exec sh -c 'eval \"$(printf %b \"$1\")\"' sh '{}'",
+        numbers(script)
+    )
+}
+
+/// Everything but the plainest characters as numbers, for `printf %b`.
+fn numbers(script: &[u8]) -> String {
+    let mut line = String::new();
     for byte in script {
         match char::from(*byte) {
             plain @ ('a'..='z'
@@ -291,7 +357,6 @@ fn remote(script: &[u8]) -> String {
             _ => line.push_str(&format!("\\0{byte:03o}")),
         }
     }
-    line.push('\'');
     line
 }
 

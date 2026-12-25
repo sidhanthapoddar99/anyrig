@@ -1,13 +1,16 @@
 //! Ctrl+C in the middle of a start or an end, at every step that there is.
 
-use std::io::{BufRead, BufReader};
+use std::{
+    io::{BufRead, BufReader},
+    time::{Duration, Instant},
+};
 
 use anyrig_fake::{Operation, Trouble};
 use anyrig_types::cause::Cause;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 
-use crate::computer::{Computer, Paused, text};
+use crate::computer::{Computer, Paused, text, wait};
 
 const UP: [&str; 6] = ["up", "--type", "t3.small", "--name", "demo", "--yes"];
 
@@ -158,10 +161,20 @@ fn an_end_that_fails_after_ctrl_c_is_said_and_not_hidden() {
 #[test]
 fn a_program_that_is_stopped_gets_an_answer_too() {
     let computer = Computer::ready();
-    let paused = computer.until("start.pending", &["up", "--type", "t3.small", "--json"]);
+    let mut paused = computer.until("start.pending", &["up", "--type", "t3.small", "--json"]);
     signal(&paused, Signal::TERM);
     // It says nothing until its answer, so its second signal is what shows that both arrived.
     signal(&paused, Signal::INT);
+    // A busy system can hand both over at once and Ctrl+C first. Then the other one asks for nothing more, and only one
+    // more Ctrl+C is the second time.
+    let (sent_at, mut one_more) = (Instant::now(), true);
+    wait("its end", || {
+        if one_more && sent_at.elapsed() > Duration::from_secs(2) {
+            one_more = false;
+            signal(&paused, Signal::INT);
+        }
+        paused.process.try_wait().expect("asked")
+    });
     let (status, output) = paused.ends();
     assert_eq!(status.code(), stopped_code());
     assert_eq!(text(&output.stderr), "");

@@ -4,7 +4,7 @@ use anyrig_base::{
     proof::{Found, Made, Proof, unreadable},
     steps,
 };
-use anyrig_caps::{cost_of, cost_with, sum};
+use anyrig_caps::{cost_of, cost_so_far, sum};
 use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
@@ -12,7 +12,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, CopyOutcome, Record},
-    server::{LATE, Server, ServerState},
+    server::{EndedHow, LATE, SavesCost, Server, ServerState},
 };
 use jiff::Timestamp;
 
@@ -64,10 +64,13 @@ impl Lifecycle<'_> {
             self.close(record, gone_at, spent).await?;
             return Ok(Ended::Before);
         };
-        let is_there = self.is_there(&proof, &made).await?;
+        let runs = self.still_runs(&proof, &made).await?;
+        let is_there = runs || self.stays_there(&proof, &made).await?;
         let went_early = !is_there && self.went_early(server_mut(record)?);
+        let how = self.how_it_ends(record, &made.id, (runs, is_there)).await?;
         let now = self.clock.now();
         self.keep(record, |server| {
+            server.taking.ended_how = Some(how);
             server.is_end_unknown |= went_early;
             if is_there && now.duration_since(server.reserved_end) > LATE {
                 // Its own end did not work, so if this one breaks off, nobody can tell later how long it ran.
@@ -97,7 +100,9 @@ impl Lifecycle<'_> {
         let (id, parts) = (server.provider_id.clone(), server.parts.clone());
         if let Some(id) = &id {
             if self.is_gone(&record.id, id, &parts).await? {
+                let how = self.how_it_ended(server, id).await;
                 let gone_at = self.latest_end(record)?;
+                server_mut(record)?.taking.ended_how = Some(how);
                 self.close(record, gone_at, None).await?;
                 return Ok(Ended::Before);
             }
@@ -186,10 +191,34 @@ impl Lifecycle<'_> {
         let Some(made) = self.made(proof).await? else {
             return Ok(Ended::Before);
         };
-        let is_there = self.is_there(proof, &made).await?;
+        let is_there =
+            self.still_runs(proof, &made).await? || self.stays_there(proof, &made).await?;
         self.end_and_wait(&proof.server, &made.id, &made.parts)
             .await?;
         Ok(ended(is_there))
+    }
+
+    /// How a server of which nothing is left soon came to its end. It is written down before that, so it stays also
+    /// when this breaks off and another program ends the rest.
+    async fn how_it_ends(
+        &self,
+        record: &Record,
+        provider_id: &str,
+        (runs, is_there): (bool, bool),
+    ) -> Result<EndedHow, Refusal> {
+        let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
+        if let Some(known) = server.taking.ended_how {
+            return Ok(known);
+        }
+        if runs {
+            return Ok(EndedHow::ByYou);
+        }
+        Ok(match self.how_it_ended(server, provider_id).await {
+            EndedHow::TakenBack => EndedHow::TakenBack,
+            // It stood still and billed on, and it goes only now.
+            _ if is_there => EndedHow::ByYou,
+            how => how,
+        })
     }
 
     /// What the provider made for this proof. When the answer to the start was lost, it is looked for by its
@@ -219,12 +248,10 @@ impl Lifecycle<'_> {
         }
     }
 
-    /// Whether the server of this proof still costs money as a server. Where only a call from inside ends one, a
-    /// server that has stopped is still there, also past its end. Without ssh there is nothing that could only stop.
-    async fn is_there(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
-        if self.still_runs(proof, made).await? {
-            return Ok(true);
-        }
+    /// Whether the server of this proof, which does not run, still costs money as a server. Where only a call from
+    /// inside ends one, a server that has stopped is still there, also past its end. Without ssh there is nothing that
+    /// could only stop.
+    async fn stays_there(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
         let own_end = self.provider.abilities().own_end;
         let stays = own_end == OwnEnd::ByCallFromInside && !self.is_linked();
         Ok(stays && !self.is_gone(&proof.server, &made.id, &made.parts).await?)
@@ -355,11 +382,13 @@ impl Lifecycle<'_> {
         // A copy may have begun since the record was read.
         let copied = self.store.copied(&record.id)?;
         let server = server_mut(record)?;
-        server.beside.copied = copied;
+        // What the saves of its jobs cost stays apart, because only a later look at them tells it.
+        let never_had_a_job = server.job.is_some();
+        (server.beside.copied, server.beside.saves) = (copied, SavesCost::default());
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
             (None, Some(started_at)) => {
-                let ran = cost_with(server, started_at, gone_at)?;
+                let ran = cost_so_far(server, started_at, gone_at)?;
                 // What stayed of it has billed on until this moment.
                 let stayed = server.after_end_per_hour.filter(|_| now > gone_at);
                 let stayed = stayed.map(|hour| cost_of(hour, gone_at, now)).transpose()?;
@@ -375,6 +404,9 @@ impl Lifecycle<'_> {
         self.forget_job(record);
         self.store.write(|write| {
             write.put(record)?;
+            if never_had_a_job {
+                write.forget_saves_sent(&record.id)?;
+            }
             let open = write.list(true)?.sound;
             for mut work in open.iter().cloned() {
                 let ended_at = Some(gone_at.max(work.created_at));

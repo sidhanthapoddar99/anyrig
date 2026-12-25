@@ -11,9 +11,12 @@ use anyrig_types::{
     record::{Body, Record},
 };
 use jiff::Timestamp;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
+use self::out::{Out, copied};
 use crate::{Change, Records, Row, Store, failed};
+
+mod out;
 
 impl Change<'_> {
     /// Remembers how large it was at that moment.
@@ -32,11 +35,13 @@ impl Change<'_> {
     }
 }
 
-/// What the copies that have not ended yet can still add to each bucket.
+/// What the copies that have not ended yet can still add to each bucket, and the saves of the jobs that are open.
 fn coming(connection: &Connection) -> Result<BTreeMap<String, u64>, Refusal> {
     let read = || -> rusqlite::Result<Vec<(String, i64)>> {
-        let mut query =
-            connection.prepare("SELECT bucket, adds FROM kept_copies WHERE ended_at IS NULL")?;
+        let mut query = connection.prepare(
+            "SELECT bucket, adds FROM kept_copies WHERE ended_at IS NULL
+             UNION ALL SELECT bucket, adds FROM saves_coming",
+        )?;
         let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect()
     };
@@ -55,36 +60,12 @@ fn add_coming(record: &mut Record, coming: &BTreeMap<String, u64>) {
     }
 }
 
-/// What the copies into buckets have cost each server in traffic. Every one counts from its beginning, because nobody
-/// sees how much of a broken one was sent.
-fn copied(connection: &Connection) -> Result<BTreeMap<String, Usd>, Refusal> {
-    let read = || -> rusqlite::Result<Vec<(String, i64)>> {
-        let mut query = connection
-            .prepare("SELECT server, server_sent FROM kept_copies WHERE server_sent > 0 AND server IS NOT NULL")?;
-        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        rows.collect()
-    };
-    let mut copied = BTreeMap::<String, Usd>::new();
-    for (server, sent) in read().map_err(|e| failed("could not be read", &e))? {
-        let sum = copied.entry(server).or_default();
-        *sum = sum.checked_add(usd(sent)).unwrap_or(MOST);
-    }
-    Ok(copied)
-}
-
 /// More than any cap, for a sum that cannot be counted.
 const MOST: Usd = Usd::from_micros(u64::MAX);
 
 /// The table holds none below 0.
 fn usd(micros: i64) -> Usd {
     u64::try_from(micros).map_or(MOST, Usd::from_micros)
-}
-
-fn add_copied(record: &mut Record, copied: &BTreeMap<String, Usd>) {
-    let its = copied.get(record.id.as_str()).copied();
-    if let Body::Server(server) = &mut record.body {
-        server.beside.copied = its.unwrap_or_default();
-    }
 }
 
 /// One record with what its copies can still add, or have cost it.
@@ -95,7 +76,7 @@ pub(crate) fn with_copies(
     if let Some(Row::Sound(record)) = &mut row {
         match record.body {
             Body::Kept(_) => add_coming(record, &coming(connection)?),
-            Body::Server(_) => add_copied(record, &copied(connection)?),
+            Body::Server(_) => Out::read(connection)?.add_to(record),
             _ => {}
         }
     }
@@ -108,9 +89,9 @@ pub(crate) fn with_sizes(
     connection: &Connection,
     mut records: Records,
 ) -> Result<Records, Refusal> {
-    let copied = copied(connection)?;
+    let out = Out::read(connection)?;
     for record in &mut records.sound {
-        add_copied(record, &copied);
+        out.add_to(record);
     }
     if records.sound.iter().all(|record| record.kept().is_none()) {
         return Ok(records);
@@ -260,7 +241,7 @@ impl Change<'_> {
                 params![bucket.as_str(), now.as_millisecond()],
             )
             .map_err(|e| failed("could not close the copies of a bucket", &e))?;
-        for table in ["kept_files", "kept_pieces"] {
+        for table in ["kept_files", "kept_pieces", "saves_coming"] {
             self.transaction
                 .execute(
                     &format!("DELETE FROM {table} WHERE bucket = ?1"),
@@ -291,6 +272,33 @@ impl Change<'_> {
             )
             .map_err(|e| failed("could not forget the pieces of a file", &e))?;
         Ok(())
+    }
+
+    /// Writes down how much the saves of a job can still add to this bucket, and gives what stood there before. With
+    /// nothing no more come.
+    pub fn put_saves_coming(
+        &self,
+        bucket: &RecordId,
+        job: &RecordId,
+        adds: Option<u64>,
+    ) -> Result<u64, Refusal> {
+        let both = params![bucket.as_str(), job.as_str()];
+        let write = || -> rusqlite::Result<i64> {
+            let before = "SELECT adds FROM saves_coming WHERE bucket = ?1 AND job = ?2";
+            let before = self.transaction.query_row(before, both, |row| row.get(0));
+            let before = before.optional()?.unwrap_or(0);
+            let drop = "DELETE FROM saves_coming WHERE bucket = ?1 AND job = ?2";
+            self.transaction.execute(drop, both)?;
+            if let Some(adds) = adds {
+                self.transaction.execute(
+                    "INSERT INTO saves_coming (bucket, job, adds) VALUES (?1, ?2, ?3)",
+                    params![bucket.as_str(), job.as_str(), number(adds)],
+                )?;
+            }
+            Ok(before)
+        };
+        let before = write().map_err(|e| failed("could not keep what a job can save", &e))?;
+        Ok(u64::try_from(before).unwrap_or(0))
     }
 
     pub fn put_copy(&self, copy: &BucketCopy) -> Result<(), Refusal> {

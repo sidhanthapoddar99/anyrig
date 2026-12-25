@@ -14,7 +14,7 @@ export const filled = z.object({
   account: text,
   server_type: text,
   region: text,
-  capacity: maybe(z.enum(["on-demand", "spot"])),
+  capacity: maybe(z.enum(["on-demand", "spot", "any"])),
   count: text,
   at_least: text,
   time: text,

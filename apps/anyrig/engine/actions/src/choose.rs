@@ -19,9 +19,13 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::Record,
+    server::Sends,
     words::plain,
 };
 use jiff::SignedDuration;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use tokio::task::spawn_blocking;
 
 pub(crate) use told::quoted;
 pub use told::{Account, Alternative, Chosen, LeftOut, Machine, OwnServer, Skipped};
@@ -30,7 +34,7 @@ use crate::{
     Engine, Providers,
     lists::{ANY, Asking},
     project,
-    start::{Wanted, ended_meanwhile, usual_time},
+    start::{How, Wanted, ended_meanwhile, usual_time},
 };
 
 /// What a job needs, as far as somebody said it.
@@ -46,6 +50,12 @@ pub struct Wish {
     pub capacity: Allowed,
     pub time: Option<SignedDuration>,
     pub traffic_out_gib: Option<u64>,
+    /// What its saves can send to their buckets until its end.
+    pub sends: Vec<Sends>,
+    /// The logins that may pay. Every one in the config may when nobody said it.
+    pub among: Option<Vec<Pays>>,
+    /// The machines that a start did not get lately, so that another one is chosen.
+    pub but: Vec<Kind>,
     /// One more limit beside the caps.
     pub max_usd: Option<Usd>,
     pub key: Option<String>,
@@ -56,6 +66,29 @@ pub struct Wish {
     pub from: Option<RecordId>,
     /// What else the start is asked for, as options behind each command that is shown.
     pub more: String,
+}
+
+/// A login that somebody agreed to, whatever its account is called in the config by then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pays {
+    pub provider: String,
+    pub profile: String,
+}
+
+impl Pays {
+    pub fn is(&self, provider: &str, profile: &str) -> bool {
+        self.provider == provider && self.profile == profile
+    }
+}
+
+/// A kind of machine at one place, and who pays for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Kind {
+    #[serde(flatten)]
+    pub pays: Pays,
+    pub region: String,
+    pub server_type: String,
+    pub paid: How,
 }
 
 impl Wish {
@@ -117,6 +150,7 @@ pub fn choose(engine: &Engine, providers: Providers, wish: &Wish) -> Result<Chos
         servers: wish.size.map_or(1, |size| size.count),
         at_least: wish.size.map_or(1, |size| size.at_least),
         traffic_out_gib: wish.traffic_out_gib,
+        sends: wish.sends.clone(),
         from: from.as_ref().map(|from| from.source.clone()),
     };
     if let Some(named) = &job.account {
@@ -139,7 +173,30 @@ pub fn choose(engine: &Engine, providers: Providers, wish: &Wish) -> Result<Chos
     }
 }
 
+/// The same for work that waits for other things meanwhile. A choice waits for files and asks every provider itself, so
+/// it goes on a thread of its own.
+pub async fn choose_apart(
+    engine: Engine,
+    providers: Providers,
+    wish: Wish,
+) -> Result<Chosen, Refusal> {
+    let work = spawn_blocking(move || choose(&engine, providers, &wish));
+    let done = work.await;
+    done.map_err(|e| Refusal::internal(format!("The choice broke off: {e}")))?
+}
+
+/// The logins that somebody agrees to with this wish, for what may follow without another question.
+pub fn agreed(engine: &Engine, providers: Providers, wish: &Wish) -> Result<Vec<Pays>, Refusal> {
+    gather::agreed(engine, providers, wish)
+}
+
 impl Chosen {
+    /// How the chosen machine is asked for. Nothing for a server that the request key has already.
+    pub fn how(&self) -> Option<How> {
+        let its = self.machine.capacity.map(How::of);
+        its.map(|its| if self.falls_back { How::Any } else { its })
+    }
+
     /// Puts the choice into the request. What a person named stays, because only that was looked at. The start is
     /// refused when it could cost more than what was seen here, so a price that rose is asked for again. Where the
     /// request key has a server, nothing new may start at all, because nobody chose a place for it.
@@ -148,9 +205,7 @@ impl Chosen {
         wanted.account.clone_from(&machine.account);
         wanted.region.clone_from(&machine.region);
         wanted.server_type.clone_from(&machine.server_type);
-        if let Some(capacity) = machine.capacity {
-            wanted.capacity = capacity;
-        }
+        wanted.how = self.how().unwrap_or(wanted.how);
         let sets_aside = if self.has_server() {
             Some(Usd::ZERO)
         } else {

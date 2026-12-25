@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use anyrig_types::{
     cause::Refusal,
     money::Usd,
-    server::Capacity,
+    server::{Capacity, Sends},
     specs::{Arch, Specs},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -40,6 +40,8 @@ pub struct Job {
     pub at_least: u32,
     /// How much each server sends to the internet, when somebody said it.
     pub traffic_out_gib: Option<u64>,
+    /// What the saves of each server can send to their buckets. It costs nothing where the bucket lies.
+    pub sends: Vec<Sends>,
     /// What the servers start from. Nothing for the provider's plain system.
     pub from: Option<Source>,
 }
@@ -140,8 +142,10 @@ pub struct Candidate {
     /// The most that an hour can cost. This is what a cap sets aside. Nothing when nobody knows it, and then it is
     /// never chosen, because a zero would win every time.
     pub price_per_hour: Option<Usd>,
-    /// What an hour costs at this moment, where that is less.
+    /// What an hour costs at this moment, where that is less. Nothing for a Spot server means that nobody knows it.
     pub now_per_hour: Option<Usd>,
+    /// Whether its provider says beforehand that it takes a Spot server back.
+    pub gives_notice: bool,
     /// The least that a start costs, however short it is.
     pub least: Option<Usd>,
     pub traffic_out_per_gib: Option<Usd>,
@@ -185,6 +189,9 @@ pub enum Out {
     DoesNotFit,
     /// It is not sold with a disk of so many GiB, which the image of the job needs.
     NoSuchDisk(u32),
+    /// A Spot server that is taken back only stands still there, and nothing would end it, because the background
+    /// service does not run.
+    NeedsService,
     /// The provider gave no answer, and nothing is kept from before.
     NoAnswer,
     /// Its price is old, because the provider did not answer.
@@ -218,6 +225,7 @@ impl Out {
             Self::RegionOff => "region-off",
             Self::DoesNotFit => "does-not-fit",
             Self::NoSuchDisk(_) => "no-such-disk",
+            Self::NeedsService => "needs-service",
             Self::NoAnswer => "no-answer",
             Self::TooOld => "too-old",
             Self::NoPrice => "no-price",
@@ -242,7 +250,7 @@ impl Out {
             Self::DoesNotFit | Self::NoSuchDisk(_) => 5,
             Self::NoAnswer | Self::TooOld => 6,
             Self::NoPrice => 7,
-            Self::EndsTooSoon | Self::OnlySoMany(_) => 8,
+            Self::EndsTooSoon | Self::OnlySoMany(_) | Self::NeedsService => 8,
             Self::QuotaFull(_) => 9,
             Self::Refused => 10,
             Self::NoCap => 11,
@@ -257,7 +265,7 @@ impl Out {
             Self::NotBuilt => 1,
             Self::ImageElsewhere | Self::Strangers | Self::Session => 2,
             Self::RegionOff => 3,
-            Self::DoesNotFit | Self::NoSuchDisk(_) => 4,
+            Self::DoesNotFit | Self::NoSuchDisk(_) | Self::NeedsService => 4,
             Self::NoAnswer | Self::TooOld => 5,
             Self::NoPrice => 6,
             Self::EndsTooSoon => 7,
@@ -340,6 +348,10 @@ impl Candidate {
             && job.fits(self)
     }
 
+    pub(crate) fn is_spot(&self) -> bool {
+        self.place.capacity == Capacity::Spot
+    }
+
     /// What is paid for already, when all servers of the job get a place in it.
     pub(crate) fn paid_for(&self, job: &Job) -> Option<&Paid> {
         let its = self.paid.as_ref();
@@ -351,7 +363,7 @@ impl Candidate {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Costs {
     /// What it adds to the bill. Nothing when nobody knows the price, also when that is only the price of the traffic
-    /// that the job sends.
+    /// that the job sends, or the one of a Spot server at this moment.
     pub expected: Option<Usd>,
     /// The most that it can cost. Only this meets a cap or a credit, so what is paid for already is in it. The traffic
     /// is in it where its price is known.
@@ -408,6 +420,9 @@ pub struct LeftOut {
 pub struct Choice {
     pub chosen: Pick,
     pub why: Why,
+    /// The chosen Spot server may be gone by the start, and then the same machine on demand is the best of all that
+    /// are left on demand. So it can stand in without another choice.
+    pub falls_back: bool,
     /// The best that is left without the chosen type, region and account.
     pub next: Option<Pick>,
     /// What it would be if nobody had named the account. Nothing when it is the same.

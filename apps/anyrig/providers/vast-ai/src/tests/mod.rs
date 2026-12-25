@@ -4,7 +4,7 @@ mod rig;
 mod stand_in;
 
 use anyrig_base::{budget, clock::Clock, pace::Pace};
-use anyrig_provider_contract::{FailureKind, Order, Provider, Wishes};
+use anyrig_provider_contract::{FailureKind, Order, Provider, WhyGone, Wishes};
 use anyrig_types::{money::Usd, server::Capacity};
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
@@ -167,7 +167,7 @@ async fn a_wrong_rental_that_does_not_go_is_given_back_with_its_number_and_its_l
 async fn a_rental_with_a_later_end_uses_the_credit_until_then() {
     let rig = rig(world());
     let at = |hours: i64| Timestamp::from_second(STARTED + hours * 3600).expect("a time");
-    let label = crate::label::Label::new(&tag(), at(2), Some("web")).text();
+    let label = crate::label::Label::new(&tag(), false, at(2), Some("web")).text();
     rig.there.world().add_rental(5, &label);
     rig.there.world().add_rental(6, "");
     // At $0.3501 an hour, 20 hours and 2 are less than $10.50, and twice 20 are more.
@@ -219,7 +219,7 @@ async fn a_part_of_the_list_is_no_list() {
     for id in 1..=60 {
         rig.there.world().add_rental(id, "");
     }
-    let label = crate::label::Label::new(&tag(), order().end, None).text();
+    let label = crate::label::Label::new(&tag(), false, order().end, None).text();
     rig.there.world().add_rental(60, &label);
     let found = rig.vast.find(&tag(), "any").await.expect("three pages");
     assert_eq!(found[0].id, "60");
@@ -273,6 +273,51 @@ async fn too_many_requests_are_waited_for_and_a_wrong_key_is_not() {
     rig.there.world().too_many = 1000;
     let failure = rig.vast.account_id().await.expect_err("busy");
     assert_eq!(failure.kind, FailureKind::RateLimited);
+}
+
+/// With a bid, at the price of the lowest one that wins. One that was outbid stands still and cannot end itself, so it
+/// starts only while somebody watches it.
+#[tokio::test]
+async fn a_rental_with_a_bid_starts_only_while_it_is_watched() {
+    let spot = |is_watched| Order {
+        capacity: Capacity::Spot,
+        wishes: Wishes {
+            is_watched,
+            ..order().wishes
+        },
+        ..order()
+    };
+    let mut there = world();
+    there.offers[0]["min_bid"] = json!(0.3);
+    let rig = rig(there);
+    let refused = rig.vast.may_start(&spot(false)).await.expect_err("alone");
+    assert_eq!(refused[0].kind, FailureKind::Unsupported);
+    assert!(refused[0].message.contains("disk bills on"), "{refused:?}");
+    rig.vast.start(&spot(false)).await.expect_err("alone");
+    assert_eq!(rig.there.world().count(RENT), 0);
+
+    let machine = rig.vast.start(&spot(true)).await.expect("started");
+    let bid = |world: &World| {
+        let mut asked = world.asked.iter();
+        let (_, body) = asked.find(|(line, _)| line.starts_with(RENT))?;
+        Some(body["price"].clone())
+    };
+    assert_eq!(bid(&rig.there.world()), Some(json!(0.3)));
+    assert_eq!(rig.vast.ends_from_inside(&machine.id).await, Ok(true));
+    rig.vast.mark_proved(&machine.id).await.expect("marked");
+    assert_eq!(rig.vast.ends_from_inside(&machine.id).await, Ok(true));
+    assert!(rig.vast.stands_still_when_taken() && rig.vast.notice_check().is_none());
+
+    // Somebody bids more: it is there, does nothing, and bills for its disk.
+    let id = machine.id.parse().expect("a number");
+    rig.there.world().rentals.get_mut(&id).expect("there")["actual_status"] = json!("stopped");
+    assert_eq!(rig.vast.look(&machine.id).await, Ok(None));
+    assert_eq!(rig.vast.why_gone(&machine.id).await, Ok(WhyGone::TakenBack));
+    let since = rig.clock.now();
+    rig.clock.pass(SignedDuration::from_mins(10));
+    assert_eq!(rig.vast.is_gone(&machine.id, &[], since).await, Ok(false));
+    rig.vast.end(&machine.id, &[]).await.expect("ended");
+    assert_eq!(rig.vast.is_gone(&machine.id, &[], since).await, Ok(true));
 }
 
 /// Only a person asks for a second start. Every request that really goes out is counted, and a refusal is heard by

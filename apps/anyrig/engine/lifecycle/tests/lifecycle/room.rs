@@ -155,6 +155,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             group: None,
             job: None,
             from: None,
+            taking: anyrig_types::server::Taking::default(),
         }),
     );
     let mut damaged = vec![id.clone()];

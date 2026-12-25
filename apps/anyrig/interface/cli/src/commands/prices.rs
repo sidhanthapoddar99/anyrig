@@ -5,7 +5,7 @@ use anyrig_actions::{
     prices::{LIMIT, Prices as Past, Question, line, list},
 };
 use anyrig_base::home::Home;
-use anyrig_types::cause::Refusal;
+use anyrig_types::cause::{Cause, Refusal};
 
 use crate::{
     commands::{PROVIDERS, types::Age},
@@ -35,11 +35,18 @@ pub(crate) struct Prices {
 pub(crate) fn run(prices: &Prices, output: Output) -> Result<(), Refusal> {
     let home = Home::open()?;
     let config = super::looking_config(&home)?;
+    let capacity = prices.capacity.only().ok_or_else(|| {
+        Refusal::new(
+            Cause::Usage,
+            "The past of a price is the one of a single kind",
+            "Say --capacity spot or --capacity on-demand",
+        )
+    })?;
     let question = Question {
         what: prices.what.clone(),
         account: prices.account.clone(),
         region: prices.region.clone(),
-        capacity: prices.capacity.capacity(),
+        capacity,
         asking: prices.age.asking(),
     };
     output.answer(&list(PROVIDERS, &home, &config, &question, LIMIT)?)

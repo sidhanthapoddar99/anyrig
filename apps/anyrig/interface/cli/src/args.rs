@@ -8,10 +8,10 @@ use clap::{Parser, Subcommand};
 use crate::commands::{
     bucket::Bucket, choose::Choose, clean::Clean, cli::Cli, cost::Cost, credits::Credits,
     down::Down, exec::Exec, extend::Extend, forward::Forward, history::History, image::Image,
-    login::Login, prices::Prices, ps::Ps, pull::Pull, push::Push, quotas::Of, regions::Regions,
-    registry::Command as Registry, report::Report, run::Run, samples::Samples, server::Server,
-    service::ServiceCommand, snapshot::Snapshot, ssh::Ssh, status::Status, stop::Stop,
-    types::Types, unblock::Unblock, up::Up, usage::Usage,
+    jobs::JobsArgs, login::Login, prices::Prices, ps::Ps, pull::Pull, push::Push, quotas::Of,
+    regions::Regions, registry::Command as Registry, report::Report, run::Run, samples::Samples,
+    server::Server, service::ServiceCommand, snapshot::Snapshot, ssh::Ssh, status::Status,
+    stop::Stop, types::Types, unblock::Unblock, up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -50,8 +50,12 @@ pub(crate) enum Command {
     Ssh(Ssh),
     /// Run one command on a server. It prints what the command prints, and ends with its exit code
     Exec(Exec),
-    /// Run one command on a server of its own: start it, push, run, pull, and end it whatever happens
+    /// Run one command on a server of its own, and stay until it is done: start it, push, run, pull, and end it
+    /// whatever happens. For work that goes on without this terminal: anyrig jobs start
     Run(Box<Run>),
+    /// Work that goes on alone, also when this computer is off. Start a job, see, follow, wait for or stop it
+    #[command(alias = "job")]
+    Jobs(JobsArgs),
     /// End a command that was left running on a server, with everything it started. It asks first
     Stop(Stop),
     /// Reach a port inside a server from this computer, until you stop it with Ctrl+C

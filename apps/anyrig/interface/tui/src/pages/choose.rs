@@ -3,7 +3,8 @@
 use anyrig_actions::{
     choose::{Chosen, Machine, Skipped},
     given,
-    jobs::{JobSearch, Paid},
+    jobs::JobSearch,
+    start::How,
 };
 use anyrig_types::{
     money::Usd,
@@ -32,8 +33,8 @@ pub(crate) fn search(typed: &str) -> JobSearch {
             _ if let Some(("account", name)) = named => name.clone_into(&mut search.account),
             _ if let Some(("region", name)) = named => name.clone_into(&mut search.region),
             _ if let Some(("traffic", all)) = named => all.clone_into(&mut search.traffic_out),
-            "spot" => search.capacity = Paid::Spot,
-            "any" => search.capacity = Paid::Any,
+            "spot" => search.capacity = How::Spot,
+            "any" => search.capacity = How::Any,
             _ if word.contains('=') => {
                 if !search.need.is_empty() {
                     search.need.push(',');
@@ -144,7 +145,7 @@ mod tests {
     fn the_words_of_a_job_stand_in_any_order() {
         let job = search("4h cpus=8,mem=32G any gpu=1");
         assert_eq!(job.need, "cpus=8,mem=32G,gpu=1");
-        assert_eq!((job.time.as_str(), job.capacity), ("4h", Paid::Any));
+        assert_eq!((job.time.as_str(), job.capacity), ("4h", How::Any));
         assert_eq!(
             (job.account.as_str(), job.server_type.as_str()),
             ("any", "")

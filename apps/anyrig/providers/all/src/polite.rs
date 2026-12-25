@@ -236,6 +236,10 @@ impl Provider for Polite {
         self.inner.is_strangers_machine()
     }
 
+    fn stands_still_when_taken(&self) -> bool {
+        self.inner.stands_still_when_taken()
+    }
+
     fn notice_check(&self) -> Option<NoticeCheck> {
         self.inner.notice_check()
     }

@@ -2,8 +2,8 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
-use anyrig_types::{id::RecordId, money::Usd};
+use anyrig_provider_contract::{Failure, FailureKind, Machine, Order, WhyGone};
+use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +56,9 @@ pub(crate) struct Server {
     /// It stands still, and its disk bills on.
     #[serde(default)]
     is_stopped: bool,
+    /// What an hour of it costs as a Spot server. Nothing for one on demand.
+    #[serde(default)]
+    spot: Option<Usd>,
     /// What it asked for, or nothing for the usual one.
     #[serde(default)]
     disk_gib: Option<u32>,
@@ -64,7 +67,8 @@ pub(crate) struct Server {
 impl Server {
     /// What an hour of it costs.
     fn price(&self) -> Usd {
-        types::price_with(&self.server_type, self.disk_gib.unwrap_or_default())
+        let its = || types::price_with(&self.server_type, self.disk_gib.unwrap_or_default());
+        self.spot.unwrap_or_else(its)
     }
 
     fn machine(&self) -> Machine {
@@ -166,6 +170,8 @@ pub(crate) struct Cloud {
     /// What is left of what it pays with, and what it was asked about that.
     #[serde(default)]
     pub(crate) purse: Purse,
+    #[serde(default)]
+    pub(crate) spot: Spot,
     /// It also has Spot prices, single hosts and a second region.
     #[serde(default)]
     pub(crate) is_wide: bool,
@@ -178,6 +184,15 @@ pub(crate) struct Cloud {
     /// It does not say how large the disk of a server is.
     #[serde(default)]
     pub(crate) hides_disks: bool,
+}
+
+/// What it does with servers that it may take back.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Spot {
+    pub(crate) is_rented: bool,
+    pub(crate) has_none_left: bool,
+    /// The servers that it took back.
+    pub(crate) taken: Vec<String>,
 }
 
 impl Cloud {
@@ -216,6 +231,7 @@ impl Cloud {
             links_at: None,
             holds_none: false,
             purse: Purse::default(),
+            spot: Spot::default(),
             is_wide: false,
             beside: None,
             kept_gib: None,
@@ -327,6 +343,7 @@ impl Cloud {
             planned_end: Some(order.end),
             is_linked: self.is_linked,
             is_stopped: false,
+            spot: (order.capacity == Capacity::Spot).then(|| crate::market::now(self, price)),
             disk_gib,
         };
         let machine = server.machine();
@@ -464,6 +481,29 @@ impl Cloud {
             door.shut();
         }
         self.settle();
+    }
+
+    /// The provider takes the server back. Its disk goes with it, unless disks stay. A market only pauses a rental, and
+    /// its disk bills on.
+    pub(crate) fn take_back(&mut self, id: &str) {
+        if self.market.is_some() {
+            self.pause(id, true);
+        } else {
+            self.end_in_console(id);
+        }
+        self.spot.taken.push(id.to_owned());
+    }
+
+    pub(crate) fn why_gone(&self, id: &str) -> WhyGone {
+        if self.spot.taken.iter().any(|one| one == id) {
+            return WhyGone::TakenBack;
+        }
+        let its = self.servers.iter().find(|server| server.id == id);
+        if its.is_some_and(|server| server.gone_at.is_some()) {
+            WhyGone::Ended
+        } else {
+            WhyGone::CannotTell(None)
+        }
     }
 
     pub(crate) fn mark_proved(&mut self, id: &str) {

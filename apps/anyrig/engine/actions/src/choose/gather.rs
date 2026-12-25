@@ -8,17 +8,18 @@ use anyrig_catalog::{
     choosing::{Candidate, Closed, Job, Out, Place, Room, World},
     lists::{self, known_price},
 };
-use anyrig_provider_contract::link::Identity;
+use anyrig_provider_contract::{Provider, link::Identity};
 use anyrig_store::catalog::{ListKey, OfferRow};
 use anyrig_types::{
     cause::{Cause, Refusal},
     record::Record,
+    server::Capacity,
     words::plain,
 };
 use jiff::SignedDuration;
 
 use super::{
-    Chosen, Machine, Wish, allowance, credits,
+    Chosen, Machine, Pays, Wish, allowance, credits,
     nearer::{Nearer, nearer},
     source::Origin,
 };
@@ -136,19 +137,45 @@ pub(super) fn closed(named: &Named, out: Out, why: &Refusal) -> Closed {
 
 /// Which accounts may be the answer, from what their providers are and what the records say. Nobody is asked about one
 /// that is closed: the project does not allow it, this version cannot rent there, it has the machines of strangers or
-/// gives sessions and nobody named it, or it lets no server more be started. For the others it says whether they give
-/// sessions.
+/// gives sessions and nobody named it, or it lets no server more be started. For the others it says what holds for each
+/// of their machines.
 fn open(
     engine: &Engine,
     providers: Providers,
     named: &Named,
     (job, from): (&Job, Option<&Origin>),
-) -> Result<bool, Closed> {
+) -> Result<Its, Closed> {
     let (name, account) = named;
     if let Err(wrong) = project::may_pay(&engine.config, name, account) {
         return Err(closed(named, Out::ProjectForbids, &wrong.refusal));
     }
     from.map_or(Ok(()), |from| from.may_lie_at(named))?;
+    let is_named = job.account.as_ref().is_some_and(|its| its.account == *name);
+    let (provider, is_session) = rents(engine, providers, named, is_named)?;
+    from.map_or(Ok(()), |from| from.lies_at(named, &*provider))?;
+    let takes = engine.life(&*provider);
+    let time = job.end.duration_since(job.start);
+    let takes = run(takes.takes_a_start(&account.profile, job.at_least, time));
+    takes.map_err(|why| closed(named, Out::Refused, &why))?;
+    Ok(Its {
+        is_session,
+        gives_notice: provider.notice_check().is_some(),
+        may_be_spot: engine
+            .life(&*provider)
+            .is_watched_enough(Capacity::Spot)
+            .is_ok(),
+    })
+}
+
+/// The provider of an account that rents servers, and whether they are sessions. One with sessions or with the machines
+/// of strangers is refused unless somebody named it.
+fn rents(
+    engine: &Engine,
+    providers: Providers,
+    named: &Named,
+    is_named: bool,
+) -> Result<(Box<dyn Provider>, bool), Closed> {
+    let (name, account) = named;
     let provider = providers.of(account, &engine.home).map_err(|why| {
         let out = if (providers.is_built)(&account.provider) {
             Out::NoAnswer
@@ -157,7 +184,6 @@ fn open(
         };
         closed(named, out, &why)
     })?;
-    from.map_or(Ok(()), |from| from.lies_at(named, &*provider))?;
     let title = (providers.title)(&account.provider);
     let (abilities, is_session) = (
         provider.abilities(),
@@ -174,7 +200,6 @@ fn open(
         );
         return Err(closed(named, Out::NotBuilt, &why));
     }
-    let is_named = job.account.as_ref().is_some_and(|its| its.account == *name);
     if is_session && !is_named {
         let why = Refusal::new(
             Cause::NotOptedIn,
@@ -202,11 +227,40 @@ fn open(
         );
         return Err(closed(named, Out::Strangers, &why));
     }
-    let takes = engine.life(&*provider);
-    let time = job.end.duration_since(job.start);
-    let takes = run(takes.takes_a_start(&account.profile, job.at_least, time));
-    takes.map_err(|why| closed(named, Out::Refused, &why))?;
-    Ok(is_session)
+    Ok((provider, is_session))
+}
+
+/// The logins that somebody agrees to with this wish: the one that they or their config named, or without a name every
+/// one that a choice may take. An account that is added later is none of them.
+pub(super) fn agreed(
+    engine: &Engine,
+    providers: Providers,
+    wish: &Wish,
+) -> Result<Vec<Pays>, Refusal> {
+    let config = &engine.config;
+    let only = wish.named(config).map(|its| its.account);
+    let mut all = meant(config, only.as_deref())?;
+    all.retain(|named| {
+        let is_named = only.is_some();
+        project::may_pay(config, &named.0, &named.1).is_ok()
+            && rents(engine, providers, named, is_named).is_ok()
+    });
+    let pays = |(_, account): Named| Pays {
+        provider: account.provider,
+        profile: account.profile,
+    };
+    Ok(all.into_iter().map(pays).collect())
+}
+
+/// What holds for every machine of an account.
+#[derive(Clone, Copy, Debug)]
+struct Its {
+    /// It lends sessions.
+    is_session: bool,
+    /// Something says beforehand that a Spot server is taken back.
+    gives_notice: bool,
+    /// Somebody ends a Spot server that was taken back, where it only stands still then.
+    may_be_spot: bool,
 }
 
 /// The room under the caps for each account, as a start finds it. Where every start would be refused, its refusal
@@ -258,11 +312,16 @@ fn rooms<'a>(
 
 fn candidate(
     (name, account): &Named,
-    is_session: bool,
+    its: Its,
     row: OfferRow,
     km: Option<u32>,
     is_fresh: bool,
 ) -> Candidate {
+    let needs_service = row.capacity == Capacity::Spot && !its.may_be_spot;
+    let barred = [
+        needs_service.then_some(Out::NeedsService),
+        (!is_fresh).then_some(Out::TooOld),
+    ];
     Candidate {
         is_home_region: account.region.as_ref() == Some(&row.region),
         price_per_hour: known_price(&row),
@@ -275,6 +334,7 @@ fn candidate(
         },
         specs: row.specs,
         now_per_hour: row.now,
+        gives_notice: its.gives_notice,
         least: row.least,
         traffic_out_per_gib: row.traffic_out,
         after_end_per_hour: row.after_end,
@@ -284,17 +344,17 @@ fn candidate(
         // Only the account itself can say these two, and it is asked once it is known who could run the job.
         paid: None,
         quota: None,
-        is_session,
+        is_session: its.is_session,
         distance_km: km,
-        barred: (!is_fresh).then_some(Out::TooOld),
+        barred: barred.into_iter().flatten().next(),
     }
 }
 
 /// Who is asked about this job.
 struct Whom {
     asked: Vec<Named>,
-    /// The accounts of these that lend sessions.
-    sessions: Vec<String>,
+    /// What holds for the machines of each of these.
+    its: BTreeMap<String, Its>,
 }
 
 /// The accounts that may have something for this job. What is left of the caps, and who is closed, goes into the world.
@@ -306,15 +366,19 @@ fn whom(
     world: &mut World,
 ) -> Result<Whom, Refusal> {
     let config = &engine.config;
-    let accounts = meant(config, None)?;
-    let mut sessions = Vec::new();
+    let mut accounts = meant(config, None)?;
+    if let Some(among) = &wish.among {
+        accounts.retain(|(_, account)| {
+            let mut among = among.iter();
+            among.any(|one| one.is(&account.provider, &account.profile))
+        });
+    }
+    let mut all_its = BTreeMap::new();
     let mut asked = Vec::new();
     for named in accounts {
         match open(engine, providers, &named, (job, from)) {
-            Ok(is_session) => {
-                if is_session {
-                    sessions.push(named.0.clone());
-                }
+            Ok(its) => {
+                all_its.insert(named.0.clone(), its);
                 asked.push(named);
             }
             Err(closed) => world.closed.push(closed),
@@ -340,7 +404,10 @@ fn whom(
             }
         }
     }
-    Ok(Whom { asked, sessions })
+    Ok(Whom {
+        asked,
+        its: all_its,
+    })
 }
 
 /// Asks everybody that could have something for this job.
@@ -362,7 +429,7 @@ pub(super) fn gather(
         limit: types::LIMIT,
     };
     let mut world = World::default();
-    let Whom { asked, sessions } = whom(engine, providers, wish, (job, from), &mut world)?;
+    let Whom { asked, its } = whom(engine, providers, wish, (job, from), &mut world)?;
     let regions: Vec<_> = wish.region.iter().cloned().collect();
     let near = wish.near.as_deref();
     // When somebody named the account, the others only show what it would be without that. For them the kept lists
@@ -407,7 +474,8 @@ pub(super) fn gather(
     }
     let far = Far::of(&around, near)?;
     for got in all {
-        let Some(named) = asked.iter().find(|(name, _)| *name == got.account) else {
+        let named = asked.iter().find(|(name, _)| *name == got.account);
+        let Some((named, its)) = named.zip(its.get(&got.account).copied()) else {
             continue;
         };
         let is_meant = meant.is_none_or(|its| its == got.account);
@@ -420,8 +488,16 @@ pub(super) fn gather(
         if let Some(why) = got.old.as_ref().filter(|_| is_meant) {
             notes.push(format!("{}: an old list. {why}.", got.account));
         }
-        let is_session = sessions.contains(&got.account);
-        let offers = got.list.map(|list| list.offers).unwrap_or_default();
+        let mut offers = got.list.map(|list| list.offers).unwrap_or_default();
+        offers.retain(|row| {
+            let mut but = wish.but.iter();
+            !but.any(|one| {
+                one.pays.is(&named.1.provider, &named.1.profile)
+                    && one.region == row.region
+                    && one.server_type == row.server_type
+                    && one.paid.allowed().takes(row.capacity)
+            })
+        });
         let priced = match from {
             None => offers.into_iter().map(|row| (row, None)).collect(),
             Some(from) => match from.with_disk(engine, named, offers) {
@@ -437,7 +513,7 @@ pub(super) fn gather(
             .candidates
             .extend(priced.into_iter().map(|(row, barred)| {
                 let km = far.km(&got.provider, &row.region);
-                let mut one = candidate(named, is_session, row, km, got.is_fresh);
+                let mut one = candidate(named, its, row, km, got.is_fresh);
                 one.barred = barred.or(one.barred);
                 one
             }));

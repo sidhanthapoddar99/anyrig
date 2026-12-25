@@ -76,7 +76,7 @@ pub(super) fn nearer(
              --account {} --region {}{paid}",
             plain(&region),
             plain(&offer.server_type),
-            price(offer.price),
+            price(offer.now.unwrap_or(offer.price)),
             quoted(&named.0),
             quoted(&region)
         );

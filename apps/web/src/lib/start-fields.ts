@@ -39,9 +39,12 @@ export type FieldName = keyof typeof FIELDS;
 export type TextField = Exclude<FieldName, "capacity">;
 
 export const CAPACITIES = { "on-demand": "on demand", spot: "spot" } as const;
-export type Capacity = keyof typeof CAPACITIES;
 
-export type StartForm = Record<TextField, string> & { capacity: Capacity };
+/** What a form can ask for there. With `any`, anyrig takes the cheaper one of the two. */
+export const HOWS = { ...CAPACITIES, any: "whichever is cheaper" } as const;
+export type How = keyof typeof HOWS;
+
+export type StartForm = Record<TextField, string> & { capacity: How };
 
 export const EMPTY: StartForm = {
   account: "",

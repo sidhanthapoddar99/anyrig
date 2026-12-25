@@ -14,15 +14,16 @@ const known = (micros: number | null) => (micros === null ? "not known" : money(
 /** What the job is besides its machine. The price was worked out for it, so it goes into the form too. */
 export type JobOf = Pick<StartForm, "time" | "traffic_out">;
 
-/** The form of a new server for this machine. */
-export function formOf({ account, region, server_type, capacity }: Machine, job: JobOf): Partial<StartForm> | null {
+/** The form of a new server for this machine. `or` is there when the same one on demand will do too. */
+export function formOf(machine: Machine, job: JobOf, or: "any" | null = null): Partial<StartForm> | null {
+  const { account, region, server_type, capacity } = machine;
   if (!account || !region || !server_type || !capacity) return null;
-  return { account, region, server_type, capacity, ...job };
+  return { account, region, server_type, capacity: or ?? capacity, ...job };
 }
 
 /** Puts the machine into the form of a new server. Nothing starts there without a yes. */
-function ToForm({ machine, job, look }: { machine: Machine; job: JobOf; look: "main" | "line" }) {
-  const form = formOf(machine, job);
+function ToForm({ machine, job, look, or }: { machine: Machine; job: JobOf; look: "main" | "line"; or?: "any" | null }) {
+  const form = formOf(machine, job, or);
   if (!form) return null;
   return (
     <PageLink to="/servers/start" className={buttonLook({ look })} onClick={() => changeForm(form)}>
@@ -58,7 +59,7 @@ export function Choice({ chosen, job }: { chosen: Chosen; job: JobOf }) {
         />
         {command && <CopyText text={command} what="the command" />}
         <div>
-          <ToForm machine={machine} job={job} look="main" />
+          <ToForm machine={machine} job={job} look="main" or={chosen.falls_back ? "any" : null} />
         </div>
       </Part>
       {next && (

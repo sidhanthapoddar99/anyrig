@@ -315,13 +315,59 @@ fn a_server_that_ended_behind_its_request_key_starts_nothing_new() {
     let life = engine.life(&*provider);
     let started = crate::run(unseen(
         &life,
-        request,
+        &request,
         None,
+        wanted.how,
         &anyrig_lifecycle::Stop::default(),
     ));
     let why = chosen.failed(&engine, started.expect_err("nothing new"), None);
     assert!(why.message.contains("ended"), "{why:?}");
     assert_eq!(rig.fake.starts(), 1);
+}
+
+/// What a person agrees to for the servers that may follow holds only the logins that a choice would take now. One of
+/// strangers or of sessions is among them only when they named it, and a later server is chosen among no others.
+#[test]
+fn later_servers_run_only_at_the_logins_that_somebody_agreed_to() {
+    let engine = |rig: &Rig| {
+        let config =
+            anyrig_config::Config::read(&rig.home.config(), PROVIDERS.names).expect("a config");
+        let providers = Providers { open, ..PROVIDERS };
+        Engine::open(providers, rig.home.clone(), config).expect("an engine")
+    };
+    let agreed = |rig: &Rig, account: &str| {
+        let wish = crate::choose::Wish {
+            account: Some(account.to_owned()),
+            ..form_wish()
+        };
+        let providers = Providers { open, ..PROVIDERS };
+        let all = crate::choose::agreed(&engine(rig), providers, &wish).expect("logins");
+        all.into_iter().map(|one| one.profile).collect::<Vec<_>>()
+    };
+    for makes_it_special in [
+        |far: &Fake| far.be_a_market(Market::default()),
+        |far: &Fake| drop(far.work_over_a_link()),
+    ] {
+        let (rig, far) = two();
+        assert_eq!(agreed(&rig, "any"), ["far", "p"]);
+        makes_it_special(&far);
+        assert_eq!(agreed(&rig, "any"), ["p"]);
+        assert_eq!(agreed(&rig, "far"), ["far"]);
+    }
+    // The other one is cheaper by now, and still nobody agreed to it.
+    let (rig, _) = two();
+    rig.fake.raise_price();
+    let wish = crate::choose::Wish {
+        among: Some(vec![crate::choose::Pays {
+            provider: "fake".to_owned(),
+            profile: "p".to_owned(),
+        }]),
+        asking: crate::Asking::Now,
+        ..form_wish()
+    };
+    let providers = Providers { open, ..PROVIDERS };
+    let chosen = crate::choose::choose(&engine(&rig), providers, &wish).expect("a choice");
+    assert_eq!(account(&chosen), "work");
 }
 
 fn form_wish() -> crate::choose::Wish {
@@ -334,6 +380,9 @@ fn form_wish() -> crate::choose::Wish {
         capacity: anyrig_catalog::choosing::Allowed::Any,
         time: Some(SignedDuration::from_hours(2)),
         traffic_out_gib: None,
+        sends: Vec::new(),
+        among: None,
+        but: Vec::new(),
         max_usd: None,
         key: None,
         size: None,

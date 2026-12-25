@@ -110,7 +110,7 @@ pub(crate) fn run(types: &Types, output: Output) -> Result<(), Refusal> {
         account: types.account.clone(),
         regions: types.region.clone(),
         near: types.near.clone(),
-        capacity: types.capacity.map(How::capacity),
+        capacity: types.capacity.and_then(How::only),
         find: types.find.clone(),
         need: types.need.clone(),
         sort: types.sort.sort(),

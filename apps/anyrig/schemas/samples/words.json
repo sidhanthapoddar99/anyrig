@@ -110,6 +110,20 @@
       "title": "Most to pay"
     }
   ],
+  "hows": [
+    {
+      "is": "on-demand",
+      "word": "on demand"
+    },
+    {
+      "is": "spot",
+      "word": "spot"
+    },
+    {
+      "is": "any",
+      "word": "whichever is cheaper"
+    }
+  ],
   "need": "cpus=8,mem=32G",
   "own_servers": [
     {

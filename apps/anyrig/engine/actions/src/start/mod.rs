@@ -1,5 +1,6 @@
 //! A start: what is asked for, what that would do and cost, and what came of it.
 
+mod any;
 mod one;
 mod rental;
 mod several;
@@ -13,17 +14,16 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
-    server::Capacity,
     words::count,
 };
 use jiff::SignedDuration;
 
+pub use any::{How, Seen, SpotFirst, look_at, unseen};
 pub use one::{Outcome, Rented};
 pub use rental::Rental;
 pub use several::{Missing, RentedGroup};
 
 use crate::{
-    beforehand,
     choose::quoted,
     form::{Field, Wrong},
     given,
@@ -41,7 +41,7 @@ pub struct Wanted {
     pub account: Option<String>,
     pub server_type: Option<String>,
     pub region: Option<String>,
-    pub capacity: Capacity,
+    pub how: How,
     pub time: Option<SignedDuration>,
     /// How much each server sends to the internet, so that money is set aside for that too.
     pub traffic_out_gib: Option<u64>,
@@ -135,18 +135,6 @@ pub async fn agreed(
             why
         }
     })
-}
-
-/// A start that nobody looked at first, as a program asks for one. What has no room under a quota is refused before
-/// the provider is asked for a server.
-pub async fn unseen(
-    life: &Lifecycle<'_>,
-    mut request: Request,
-    size: Option<Size>,
-    stop: &Stop,
-) -> Result<StartedGroup, Refusal> {
-    beforehand::quote(life, &mut request, size).await?;
-    life.start_group(&request, size, stop).await
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.
@@ -249,9 +237,10 @@ impl Wanted {
             profile: account.profile.clone(),
             server_type,
             region,
-            capacity: self.capacity,
+            capacity: self.how.capacity(),
             time: self.time.unwrap_or_else(|| usual_time(config)),
             traffic_out_gib: self.traffic_out_gib,
+            sends: None,
             max_usd: self.max_usd,
             key: self.key.clone(),
             job: None,
@@ -341,7 +330,7 @@ pub(crate) fn account<'c>(
 }
 
 /// How long a server runs when nobody says. A project can only make it shorter.
-pub(crate) fn usual_time(config: &Config) -> SignedDuration {
+pub fn usual_time(config: &Config) -> SignedDuration {
     let hours = config.project.as_ref().and_then(|project| project.hours);
     let hours = hours.map_or(config.defaults.hours, |most| {
         most.min(config.defaults.hours)

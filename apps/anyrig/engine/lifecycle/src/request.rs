@@ -10,7 +10,9 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
-    server::{Account, Beside, Capacity, Group, RequestKey, Server, ServerState},
+    server::{
+        Account, Beside, Capacity, Group, RequestKey, SavesCost, Sends, Server, ServerState, Taking,
+    },
     specs::Specs,
     words::count,
 };
@@ -41,6 +43,9 @@ pub struct Request {
     /// How much each of the servers sends to the internet, when somebody said it. Its price is set aside too, where the
     /// provider names one.
     pub traffic_out_gib: Option<u64>,
+    /// What the saves of its job can send to their buckets until its end. It is counted beside the reservation, because
+    /// each look at the job lowers it.
+    pub sends: Option<JobSends>,
     /// Refuse when the server could cost more than this until its end.
     pub max_usd: Option<Usd>,
     /// Asking again with the same key gives the same server back.
@@ -51,6 +56,13 @@ pub struct Request {
     pub room: Option<Full>,
     /// The image or snapshot of this computer that it starts from. Without one it is the provider's plain system.
     pub from: Option<RecordId>,
+}
+
+/// The job that a server is started for, and what it can send from there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobSends {
+    pub job: RecordId,
+    pub to: Vec<Sends>,
 }
 
 /// A limit of the provider's own that has room for so many servers, and no more.
@@ -172,6 +184,7 @@ impl Lifecycle<'_> {
             ));
         }
         self.has_room_for(servers_of(size))?;
+        self.is_watched_enough(request.capacity)?;
         self.first_end(self.clock.now(), request.time)?;
         if !self.is_linked() {
             anyrig_access::check_tools()?;
@@ -247,6 +260,7 @@ impl Lifecycle<'_> {
         // One moment counts for all of them, or their steps would not count from the same one.
         let end = self.first_end(now, request.time)?;
         let own_price = own_price(offer)?.map(Box::new);
+        let is_spot = request.capacity == Capacity::Spot;
         let ids = (0..servers_of(size)).map(|_| random::record_id(now));
         let mut ids: Vec<_> = ids.collect::<Result<_, _>>()?;
         // Every list of records goes by their IDs, and there the first of a group should stand first too.
@@ -286,7 +300,7 @@ impl Lifecycle<'_> {
                 price_per_hour: offer.price_per_hour,
                 own_price: own_price.clone(),
                 after_end_per_hour: offer.more.after_end_per_hour,
-                beside: beside(offer, request),
+                beside: beside(offer, request, self.provider.name()),
                 reserved_end: end,
                 proved_end: None,
                 started_at: None,
@@ -306,6 +320,16 @@ impl Lifecycle<'_> {
                 }),
                 job: request.job.clone(),
                 from: request.from.clone(),
+                taking: Taking {
+                    now_per_hour: offer
+                        .more
+                        .now_per_hour
+                        .filter(|now| *now < offer.price_per_hour),
+                    gives_notice: (is_spot && self.provider.notice_check().is_none())
+                        .then_some(false),
+                    stands_still: is_spot && self.provider.stands_still_when_taken(),
+                    ..Taking::default()
+                },
             }),
         };
         Ok((1..).zip(ids).map(one).collect())
@@ -318,14 +342,22 @@ fn no_server() -> Refusal {
 
 /// What this offer costs beside its hours, for what is asked for. An amount that is too large to count becomes the
 /// largest there is, so that no cap lets it through.
-fn beside(offer: &Offer, request: &Request) -> Beside {
-    let traffic = offer.more.traffic_out_per_gib.zip(request.traffic_out_gib);
+fn beside(offer: &Offer, request: &Request, provider: &str) -> Beside {
+    let each = offer.more.traffic_out_per_gib;
+    let traffic = each.zip(request.traffic_out_gib);
+    let sends = request.sends.as_ref();
+    let from = (provider, request.region.as_str());
+    let saves = sends.and_then(|sends| Sends::cost(&sends.to, from, each));
     Beside {
         least: offer.more.least,
         traffic_gib: request.traffic_out_gib,
         traffic: traffic.map(|(each, gib)| Usd::from_micros(each.micros().saturating_mul(gib))),
         traffic_each: offer.more.traffic_out_per_gib,
         copied: Usd::ZERO,
+        saves: SavesCost {
+            most: saves.unwrap_or_default(),
+            ..SavesCost::default()
+        },
     }
 }
 

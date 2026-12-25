@@ -15,6 +15,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, Record, Reservation},
+    server::SavesCost,
     words::count,
 };
 use jiff::SignedDuration;
@@ -109,7 +110,8 @@ impl Lifecycle<'_> {
                     Body::Reservation(its) if its.server == one.id => Some(its.amount),
                     _ => None,
                 };
-                records.sound.iter().find_map(of_it)
+                let amount = records.sound.iter().find_map(of_it)?;
+                amount.checked_add(beyond(one))
             };
             let most = servers.iter().map(set_aside);
             return Ok(GroupQuote {
@@ -243,7 +245,7 @@ impl Lifecycle<'_> {
                         id: random::record_id(record.created_at)?,
                         body: Body::Reservation(Reservation {
                             server: record.id.clone(),
-                            amount,
+                            amount: amount.less(beyond(record)),
                             spent: None,
                         }),
                         ..record.clone()
@@ -304,6 +306,13 @@ impl Lifecycle<'_> {
             let fit = self.fit(self.home.proofs()?, &mut records, wanted, size, request)?;
             for record in wanted[..fit.count].iter().chain(&fit.reservations) {
                 write.put(record)?;
+            }
+            if let (Some(sends), [record]) = (&request.sends, &wanted[..fit.count]) {
+                let saves = SavesCost {
+                    most: beyond(record),
+                    ..SavesCost::default()
+                };
+                write.put_saves_sent(&record.id, &sends.job, saves)?;
             }
             Ok(Reserved::New(fit))
         })
@@ -405,6 +414,12 @@ impl Lifecycle<'_> {
         let fix = format!("End each of them now: anyrig down {}. {fix}", left[0]);
         Refusal::new(Cause::CannotTell, says, fix)
     }
+}
+
+/// What counts beside the reservation of a server.
+fn beyond(record: &Record) -> Usd {
+    let server = record.server();
+    server.map_or(Usd::ZERO, |its| its.beside.copied_beyond())
 }
 
 /// Lets go of locks for IDs that were never written down. Nobody has seen them and nobody else can hold their

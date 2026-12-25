@@ -18,6 +18,7 @@ import { money } from "@/lib/money";
 import { costOf, hourOf } from "@/lib/server-money";
 import { endOf, serverSays } from "@/lib/server-state";
 import { useNow } from "@/lib/stores/clock";
+import { endedHow, warningOf } from "@/lib/taking";
 import { UseOfServer } from "./components/use";
 
 const NOT_KNOWN = "not known";
@@ -97,6 +98,9 @@ function EndAndCost({ server }: { server: Server }) {
         [proved && isPast ? "Had to end" : "Ends by itself", server.open ? end : null],
         [server.open ? "Cost so far" : "Cost", costOf(server)],
         ["Price per hour", hourOf(server)],
+        ["Taken back", server.taking?.notice ? <Moment key="taken" at={server.taking.notice} /> : null],
+        ["Warning before it is taken back", warningOf(server)],
+        ["Ended", endedHow(server)],
         [
           "Money set aside",
           server.open ? (

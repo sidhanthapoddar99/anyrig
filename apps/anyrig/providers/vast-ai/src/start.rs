@@ -43,7 +43,8 @@ impl VastAi {
         };
         let taken = self.checked(order).await;
         let taken = taken.map_err(|mut all| nothing_started(all.remove(0)))?;
-        let label = Label::new(&order.tag, order.end, order.project.as_deref());
+        let is_bid = order.capacity == Capacity::Spot;
+        let label = Label::new(&order.tag, is_bid, order.end, order.project.as_deref());
         let body = request(order, &taken, &label);
         let path = format!("/api/v0/asks/{}/", taken.listed.number);
         let answer = self.caller.ask(RENT, &path, Some(&body)).await?;
@@ -77,7 +78,7 @@ impl VastAi {
     }
 
     async fn checked(&self, order: &Order) -> Result<Taken, Vec<Failure>> {
-        let mut against = self.cannot_do(order);
+        let mut against = Self::cannot_do(order);
         let taken = match self.offer_of(order).await {
             Ok(taken) => taken,
             Err(why) => {
@@ -141,16 +142,17 @@ impl VastAi {
         Err(Failure::new(FailureKind::NoCapacity, why).with_fix("Look again: anyrig types vast-ai"))
     }
 
-    fn cannot_do(&self, order: &Order) -> Vec<Failure> {
+    fn cannot_do(order: &Order) -> Vec<Failure> {
         let mut all = Vec::new();
-        let mut add = |why: &str| all.push(Failure::new(FailureKind::Unsupported, why));
         let wishes = &order.wishes;
-        if order.capacity == Capacity::Spot && !self.spot_starts {
-            add(
-                "A rental at Vast.ai that was outbid is only paused: its timer stands still, its disk bills \
-                 on, and it cannot end itself. So anyrig starts none as Spot",
-            );
+        if order.capacity == Capacity::Spot && !wishes.is_watched {
+            let why = "A rental at Vast.ai that was outbid is only paused: its timer stands still, its disk bills on, \
+                       and it cannot end itself. Only the background service of anyrig ends it then, and that one \
+                       does not run";
+            let failure = Failure::new(FailureKind::Unsupported, why);
+            all.push(failure.with_fix("Start it: anyrig service start"));
         }
+        let mut add = |why: &str| all.push(Failure::new(FailureKind::Unsupported, why));
         if order.capacity == Capacity::OnDemand && wishes.bid.is_some() {
             add("A bid at Vast.ai is only for Spot");
         }

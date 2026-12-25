@@ -5,7 +5,7 @@ use anyrig_inventory::{
     view::ServerView,
 };
 use anyrig_types::{
-    server::Capacity,
+    server::{Capacity, EndedHow},
     words::{self, clean},
 };
 
@@ -100,8 +100,31 @@ fn state(server: &ServerView, cx: &Cx<'_>) -> Block {
         };
         let ran = words::span(gone.duration_since(server.begin()));
         items.push(Item::Fact("Ran for", format!("{most}{ran}"), Role::Text));
+        items.extend(server.taking.ended_how.map(|how| {
+            let role = match how {
+                EndedHow::ByItself | EndedHow::ByYou => Role::Text,
+                EndedHow::TakenBack | EndedHow::WentEarly => Role::Warn,
+                EndedHow::NotKnown => Role::Dim,
+            };
+            Item::Fact("Ended", how.words().to_owned(), role)
+        }));
     } else {
         items.extend(its_end(server, cx));
+        items.extend(server.taking.notice.map(|at| {
+            let words = format!("{}. What runs on it ends with it", whole(at));
+            Item::Fact("Taken back", words, Role::Bad)
+        }));
+        if server.capacity == Capacity::Spot && server.taking.notice.is_none() {
+            let role = match server.taking.gives_notice {
+                Some(true) => Role::Text,
+                _ => Role::Warn,
+            };
+            items.push(Item::Fact(
+                "Warning",
+                server.taking.warning().to_owned(),
+                role,
+            ));
+        }
     }
     Block::Boxed(Boxed::new("State", items))
 }
@@ -135,7 +158,11 @@ fn money(server: &ServerView, cx: &Cx<'_>) -> Block {
     let unknown = || ("not known".to_owned(), Role::Dim);
     let known = |amount| (sum(amount, false), Role::Text);
     let cost = server.cost.clone().map(|cost| (cost, Role::Text));
-    let (cost, role) = cost.unwrap_or_else(unknown);
+    let (mut cost, role) = cost.unwrap_or_else(unknown);
+    if server.taking.now_per_hour.is_some() && server.cost_so_far.is_some() {
+        // Nobody tells anyrig when the price of a spot server moves.
+        cost += ", at the price of its start";
+    }
     let label = if server.open { "Cost so far" } else { "Cost" };
     let mut items = vec![Item::Fact(label, cost, role)];
     let standing = Standing::of(server, cx.now);

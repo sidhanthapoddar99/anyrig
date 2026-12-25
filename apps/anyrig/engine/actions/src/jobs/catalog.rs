@@ -1,6 +1,5 @@
 //! What a screen asks of the catalog: regions, old prices, and where to run a job. It starts nothing.
 
-use anyrig_catalog::choosing::Allowed;
 use anyrig_types::{cause::Refusal, server::Capacity};
 use serde::Deserialize;
 
@@ -16,6 +15,7 @@ use crate::{
     kept::find::of_project,
     prices::{self, Prices},
     regions::{self, Regions},
+    start::How,
     types,
 };
 
@@ -40,26 +40,6 @@ pub struct PriceSearch {
     pub refresh: bool,
 }
 
-/// How a job may be paid for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Paid {
-    #[default]
-    OnDemand,
-    Spot,
-    Any,
-}
-
-impl Paid {
-    pub const fn allowed(self) -> Allowed {
-        match self {
-            Self::OnDemand => Allowed::Only(Capacity::OnDemand),
-            Self::Spot => Allowed::Only(Capacity::Spot),
-            Self::Any => Allowed::Any,
-        }
-    }
-}
-
 /// What a job needs, as somebody typed it. An empty field was left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -72,7 +52,7 @@ pub struct JobSearch {
     /// A region, or `any`.
     pub region: String,
     pub near: String,
-    pub capacity: Paid,
+    pub capacity: How,
     /// Such as `4h`.
     pub time: String,
     /// Such as `100G`.
@@ -95,6 +75,9 @@ impl JobSearch {
             capacity: self.capacity.allowed(),
             time: read(Field::Time, &self.time, rules::time)?,
             traffic_out_gib: read(Field::TrafficOut, &self.traffic_out, rules::traffic)?,
+            sends: Vec::new(),
+            among: None,
+            but: Vec::new(),
             max_usd: None,
             key: None,
             size: None,

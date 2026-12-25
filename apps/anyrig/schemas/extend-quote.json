@@ -304,6 +304,16 @@
           "description": "Something is still kept at a provider and bills there.",
           "type": "string",
           "const": "things-kept"
+        },
+        {
+          "description": "The provider took the server back, and the work on it went with it.",
+          "type": "string",
+          "const": "taken-back"
+        },
+        {
+          "description": "Nobody saw how the background job ended.",
+          "type": "string",
+          "const": "job-lost"
         }
       ]
     },
@@ -342,6 +352,17 @@
         "adds": {
           "description": "How much more is set aside for it.",
           "$ref": "#/$defs/Usd"
+        },
+        "adds_for_saves": {
+          "description": "What of that is for the saves that its jobs can send in that time. Nothing when none of them costs any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "caps": {
           "description": "What is left of each cap that covers it.",

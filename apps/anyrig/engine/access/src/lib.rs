@@ -14,6 +14,7 @@
 //! - What the command printed, its code and a broken connection are told apart by marks that the server
 //!   sends, never by a guess from `ssh`'s own code.
 
+mod background;
 mod carry;
 mod clean;
 mod connection;
@@ -29,9 +30,11 @@ mod left;
 mod link;
 mod look;
 mod marks;
+mod notice;
 mod own;
 mod run;
 mod samples;
+mod save;
 mod script;
 mod session;
 mod shell;
@@ -45,11 +48,16 @@ use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
 
+pub use background::{
+    Followed, Following, JobLook, Launch, Launched, Look, SaveSeen, Standing, Step, StoppedJob,
+    hash_of, inside_the_folder,
+};
 pub use carry::{Carrier, Errand, Found, Listing, Moved, may_be_copied};
 pub use clean::{Cleaned, Folder, Kept as KeptFolder};
 pub use container::{Container, Pass};
 pub use copy::{
-    Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
+    Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush,
+    rename_pulled, settle_copies,
 };
 pub use end::{boot, container_boot};
 pub use forward::{Forward, Ports};
@@ -59,6 +67,9 @@ pub use look::{Load, Looker};
 pub use own::{check::Checkup, scan::first_look};
 pub use run::{Ends, NotRun, Ran, Wanted, settle_runs};
 pub use samples::Sampling;
+pub use save::{
+    Gate, Opened, PIECE, Restored, SAYS_ENDED, SavePlace, Saver, Wire, object, open_save,
+};
 pub use tools::check as check_tools;
 pub use way::{Known, Login, Own, not_confirmed};
 

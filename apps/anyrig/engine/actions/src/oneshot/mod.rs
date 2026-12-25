@@ -128,6 +128,7 @@ impl Work {
             let fetch = Fetch {
                 from,
                 to: to.as_deref(),
+                is_save: false,
             };
             let to = fetch.place()?;
             if let Some(other) = wishes.iter().find(|one| one.to == to) {
@@ -232,10 +233,18 @@ impl OneShot<'_> {
     async fn all(&self, id: &RecordId, ends: Ends) -> Got {
         let mut got = Got::default();
         steps::reached("job.started");
-        if let Err(not) = self.push_and_run(id, ends, &mut got).await {
+        if let Err(mut not) = self.push_and_run(id, ends, &mut got).await {
             let has_run = not.printed.is_some();
+            if let Ok(record) = self.record(id) {
+                not.why = self.engine.or_taken_back(&record, not.why).await;
+            }
+            // Nothing can come back from a server that its provider took.
+            let is_gone = not.why.cause == Cause::TakenBack;
+            if is_gone {
+                not.happened.clone_from(&not.why.message);
+            }
             got.not = Some(not);
-            if !has_run {
+            if is_gone || !has_run {
                 return got;
             }
         }
@@ -332,6 +341,7 @@ impl OneShot<'_> {
         let fetch = Fetch {
             from: &wish.from,
             to: Some(&wish.to),
+            is_save: false,
         };
         let host = self.engine.host(&record);
         let pulled = host.pull(fetch, progress, self.asked).await?;

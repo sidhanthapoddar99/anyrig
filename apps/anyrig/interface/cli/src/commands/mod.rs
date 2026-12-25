@@ -16,6 +16,7 @@ pub(crate) mod extend;
 pub(crate) mod forward;
 pub(crate) mod history;
 pub(crate) mod image;
+pub(crate) mod jobs;
 pub(crate) mod kept;
 pub(crate) mod last;
 pub(crate) mod login;
@@ -51,6 +52,7 @@ use anyrig_actions::{Engine, Providers};
 use anyrig_base::home::Home;
 use anyrig_config::{CLOCKS, Config, Place};
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
+use anyrig_jobs::Jobs;
 use anyrig_types::{cause::Refusal, words::Times};
 use jiff::tz::TimeZone;
 
@@ -103,10 +105,11 @@ fn inventory_of(home: Home, place: Option<Place>) -> Inventory {
     }
 }
 
-/// Wakes the background service when a server is open. For the screens, which stay open for long.
+/// Wakes the background service when a server or a job is open. For the screens, which stay open for long.
 fn watch(home: &Home) {
     if let Ok(engine) = Engine::to_look(PROVIDERS, home.clone()) {
         engine.watch();
+        Jobs::of(&engine).watch();
     }
 }
 

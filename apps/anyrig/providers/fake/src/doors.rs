@@ -5,9 +5,12 @@
 //! each one goes by the keys that the server has at that moment, and nothing goes on once the test is over.
 
 use std::{
-    fs,
+    fs::{self, Permissions},
     net::{TcpListener, TcpStream},
-    os::{fd::OwnedFd, unix::process::CommandExt},
+    os::{
+        fd::OwnedFd,
+        unix::{fs::PermissionsExt, process::CommandExt},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -152,7 +155,10 @@ impl Door {
 
     pub(crate) fn make_home(&self) {
         for name in [HOME, PROGRAMS] {
-            files::private_folder(&self.folder.join(name)).expect("a folder of the server");
+            let folder = self.folder.join(name);
+            // A command that is just ending on the server before may have made it again, and with other permissions.
+            let _ = fs::set_permissions(&folder, Permissions::from_mode(0o700));
+            files::private_folder(&folder).expect("a folder of the server");
         }
         // Without a file of its own, zsh asks a new person how it should be set up.
         for name in [".zshrc", ".profile"] {
@@ -203,6 +209,11 @@ ForceCommand {IN_ITS_HOME}
     pub(crate) fn shut(&self) {
         let _ = fs::remove_file(self.folder.join(CONFIG));
         self.inside().stop_container();
+        let home = self.folder.join(HOME);
+        if home.join(".anyrig/jobs").exists() {
+            // A job goes on without a connection, and ends with its server.
+            end_all(carrying(&format!("HOME={}", home.display())));
+        }
         let _ = fs::remove_dir_all(&self.folder);
     }
 }
@@ -407,7 +418,11 @@ fn connect(stream: TcpStream, door: &Path) -> Option<Connection> {
 
 /// Ends what a test has left behind these doors.
 pub(crate) fn end_commands(folder: &Path) {
-    for process in commands(folder) {
+    end_all(commands(folder));
+}
+
+fn end_all(processes: Vec<i32>) {
+    for process in processes {
         if let Some(process) = Pid::from_raw(process) {
             let _ = kill_process(process, Signal::KILL);
         }
@@ -417,7 +432,10 @@ pub(crate) fn end_commands(folder: &Path) {
 /// What runs behind these doors now, by its process ID. Only Linux says what a program carries. Elsewhere such a
 /// command has to end by itself.
 pub(crate) fn commands(folder: &Path) -> Vec<i32> {
-    let mark = format!("{VARIABLE}={}", folder.display());
+    carrying(&format!("{VARIABLE}={}", folder.display()))
+}
+
+fn carrying(mark: &str) -> Vec<i32> {
     let all = fs::read_dir("/proc").into_iter().flatten().flatten();
     all.filter_map(|one| {
         let process = one.file_name().to_str()?.parse().ok()?;
