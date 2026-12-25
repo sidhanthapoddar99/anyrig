@@ -20,8 +20,9 @@ use crate::{
     find,
     form::{Field, Form, Wrong, read},
     given, run,
+    share::Heard,
     start::Rental,
-    types::{Offered, sort},
+    types::{self, Offered, sort},
 };
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
@@ -96,7 +97,7 @@ impl Jobs {
         let wanted = form.wanted(&config)?;
         let ((account, request), size) = (wanted.request(&config)?, wanted.size);
         let login = &config.accounts[&account];
-        let provider = (self.0.providers.open)(&login.provider, &login.profile, self.0.home.root());
+        let provider = (self.0.providers.open)(&login.provider, &login.profile, &self.0.home);
         let provider = provider.map_err(Wrong::told)?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), config)?;
         run(async {
@@ -147,13 +148,15 @@ impl Jobs {
         };
         let (account, request) = named.wanted(&config)?.request(&config)?;
         let login = &config.accounts[&account];
-        let provider = (self.0.providers.open)(&login.provider, &login.profile, self.0.home.root());
-        let provider = provider.map_err(Wrong::told)?;
-        let offers = run(async {
-            let offers = provider.offers(&request.region).await;
-            offers.map_err(|failure| Wrong::told(failure.into()))
-        })?;
-        let its = offers.into_iter();
+        let (providers, home) = (self.0.providers, &self.0.home);
+        let heard = types::offers(providers, home, login, &request.region, types::LIMIT);
+        let Heard { answer, old } = heard.map_err(Wrong::told)?;
+        if let Some(why) = old {
+            // There is no place here to say how old it is, and a price stands beside each type.
+            let fix = "Wait a minute, then look again, or type the type yourself";
+            return Err(Wrong::told(Refusal::new(Cause::RateLimited, why, fix)));
+        }
+        let its = answer.into_iter();
         let its = its.map(|offer| Offered::of(&account, &login.provider, offer));
         let fits = |one: &Offered| {
             let need = need.as_ref();

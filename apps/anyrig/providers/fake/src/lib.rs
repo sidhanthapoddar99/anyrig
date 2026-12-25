@@ -39,6 +39,8 @@ const FILE: &str = "fake-cloud.json";
 #[derive(Clone, Debug)]
 pub struct Fake {
     file: PathBuf,
+    /// The login that it was opened with, and nothing for a test that looks from outside.
+    profile: Option<String>,
 }
 
 /// What a test sees when it looks at the cloud from outside.
@@ -80,12 +82,21 @@ impl Fake {
     pub fn at(folder: &Path) -> Self {
         let fake = Self {
             file: folder.join(FILE),
+            profile: None,
         };
         let _lock = fake.lock();
         if !fake.file.exists() {
             fake.save(&Cloud::new());
         }
         fake
+    }
+
+    /// The same cloud, for a program that opens it with this login. Every login sees every server, and only the
+    /// records say whose it is.
+    #[must_use]
+    pub fn with_login(mut self, profile: &str) -> Self {
+        self.profile = Some(profile.to_owned());
+        self
     }
 
     fn lock(&self) -> Lock {
@@ -108,7 +119,9 @@ impl Fake {
         let bytes = files::read_private(&self.file)
             .expect("the fake cloud can be read")
             .expect("it exists");
-        let mut cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+        let mut cloud: Cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+        // What went on inside the servers since the last call.
+        cloud.settle();
         let result = act(&mut cloud);
         cloud.settle();
         self.save(&cloud);
@@ -274,6 +287,36 @@ impl Fake {
         self.with(|cloud| cloud.bill(Some(project)))
     }
 
+    /// From now on it says "too many requests" to every call of this number: 2 is every second one, 1 is each
+    /// one, and 0 is none.
+    pub fn be_crowded(&self, every: usize) {
+        self.count();
+        self.with(|cloud| cloud.crowd = every);
+    }
+
+    /// From now on it counts what it is asked.
+    pub fn count(&self) {
+        self.with(|cloud| cloud.calls = Some(cloud.calls.take().unwrap_or_default()));
+    }
+
+    /// From now on it says nothing about whether this server is gone, or says it again.
+    pub fn keep_quiet_about(&self, id: &str, is_quiet: bool) {
+        self.with(|cloud| {
+            cloud.quiet.retain(|one| one != id);
+            if is_quiet {
+                cloud.quiet.push(id.to_owned());
+            }
+        });
+    }
+
+    /// How often it was asked this since then.
+    pub fn calls(&self, on: Operation) -> usize {
+        self.with(|cloud| {
+            let calls = cloud.calls.as_ref();
+            calls.and_then(|calls| calls.get(&on)).copied().unwrap_or(0)
+        })
+    }
+
     /// How often anyrig asked for a start.
     pub fn starts(&self) -> usize {
         self.with(|cloud| cloud.starts)
@@ -282,8 +325,16 @@ impl Fake {
 
 #[async_trait]
 impl Clock for Fake {
+    /// Once the folder of the cloud is gone, the computer's own time. It only reads, because the folder may go at
+    /// any moment.
     fn now(&self) -> Timestamp {
-        self.with(|cloud| cloud.now)
+        let lock = Lock::wait(&self.file.with_extension("lock"));
+        let bytes = lock.and_then(|_lock| files::read_private(&self.file));
+        let cloud = bytes.ok().flatten().map(|bytes| {
+            let cloud: Cloud = serde_json::from_slice(&bytes).expect("the fake cloud is JSON");
+            cloud.now
+        });
+        cloud.unwrap_or_else(Timestamp::now)
     }
 
     async fn sleep(&self, time: SignedDuration) {

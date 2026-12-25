@@ -42,7 +42,10 @@ const GROUPS: [(&str, &[Example]); 5] = [
             ("ps", "anyrig ps"),
             ("history", "anyrig history --since 7d"),
             ("samples", "anyrig samples --csv"),
+            ("cost", "anyrig cost"),
             ("tui", "anyrig tui spending"),
+            ("web", "anyrig web"),
+            ("service", "anyrig service"),
             ("serve", "anyrig serve"),
         ],
     ),
@@ -50,6 +53,7 @@ const GROUPS: [(&str, &[Example]); 5] = [
         "Set anyrig up, and keep it new",
         &[
             ("config", "anyrig config show"),
+            ("cli", "anyrig cli -- sts get-caller-identity"),
             ("update", "anyrig update"),
             ("uninstall", "anyrig uninstall"),
         ],
@@ -134,8 +138,8 @@ Exit codes:
 /// What a person needs to know before a server is started for one command.
 const JOB: &str = "\
 The server ends whatever happens: after the command, also when it failed, and after Ctrl+C or a closed
-terminal, which bring nothing back. When anyrig itself is killed, its next start ends the server, and else the
-server ends by itself as every other one.
+terminal, which bring nothing back. When anyrig itself is killed, the background service ends the server, or the
+next command that changes something, and else the server ends by itself as every other one.
 Results come back before that, also those of a command that failed. When they cannot be brought back, the
 server stays up until its own end, so that nothing is lost that was paid for. anyrig then says how to fetch
 them and how to end it, and exits with a code of its own.
@@ -152,6 +156,18 @@ server itself is looked at, so whatever else runs there counts too.
   A second that nobody saw is shown as such, and never as a number.
   A run of more than two hours keeps one sample for every 2 seconds, then for every 4, and so on. What is in use
   is then the most of that time, and all else the average.";
+
+/// What a person needs to know before they go past anyrig.
+const RAW: &str = "\
+It runs the provider's own program, such as aws, with the profile and the region of the account in config.toml.
+Keys and profiles that this shell has set for that program do not reach it.
+
+A command that starts a server is refused, because nothing would end that server: anyrig up starts one that ends
+by itself. Where anyrig cannot tell what a command does, it is refused as well. --force runs both.
+
+Exit codes:
+  The program's own one. When anyrig fails or refuses it is one of its own, from 10 to 99, as anyrig --help
+  lists them, and 125 in place of 1 and 2.";
 
 const TEMPLATE: &str = "\
 {about}
@@ -186,6 +202,7 @@ pub(crate) fn command() -> Command {
                 "exec" => format!("\n\n{CODES}"),
                 "samples" => format!("\n\n{SAMPLES}"),
                 "run" => format!("\n\n{JOB}"),
+                "cli" => format!("\n\n{RAW}"),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {

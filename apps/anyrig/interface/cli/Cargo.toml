@@ -24,6 +24,7 @@ anyrig-store.workspace = true
 anyrig-tui.workspace = true
 anyrig-types.workspace = true
 anyrig-update.workspace = true
+anyrig-watch.workspace = true
 clap.workspace = true
 jiff.workspace = true
 rustix.workspace = true

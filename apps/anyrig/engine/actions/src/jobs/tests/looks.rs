@@ -31,7 +31,7 @@ fn cloud(profile: &str, home: &Path) -> Fake {
 }
 
 const BOTH: Providers = Providers {
-    open: |_, profile, home| Ok(Box::new(cloud(profile, home))),
+    open: |_, profile, home| Ok(Box::new(cloud(profile, home.root()))),
     ..PROVIDERS
 };
 

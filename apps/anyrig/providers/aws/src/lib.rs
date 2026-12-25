@@ -19,14 +19,16 @@ mod server;
 mod sign;
 mod start;
 mod tags;
+mod tool;
 mod types;
 mod xml;
 
-use std::{path::PathBuf, time::Duration};
+use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{clock::Clock, pace::Pace};
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Does, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Tool,
 };
 use anyrig_types::id::RecordId;
 use async_trait::async_trait;
@@ -63,6 +65,8 @@ pub struct Settings {
     pub clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub patience: Duration,
+    /// Told at once when AWS says so, because the calls of every other program count there too.
+    pub pace: Option<Pace>,
 }
 
 pub struct Aws {
@@ -78,6 +82,7 @@ impl Aws {
                 login: Login::new(settings.profile, settings.logins, settings.renewing),
                 clock: settings.clock,
                 patience: settings.patience,
+                pace: settings.pace,
             },
             prices: settings.prices,
         }
@@ -186,5 +191,13 @@ impl Provider for Aws {
 
     async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure> {
         Ok(self.caller.is_gone(Id::read(id)?, parts, since).await?)
+    }
+
+    fn tool(&self, region: Option<&str>) -> Option<Tool> {
+        Some(tool::tool(&self.caller.login.profile, region))
+    }
+
+    fn does(&self, words: &[OsString]) -> Does {
+        tool::does(words)
     }
 }

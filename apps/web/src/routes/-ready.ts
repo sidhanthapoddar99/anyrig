@@ -15,6 +15,7 @@ import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
+import { Service } from "@/modules/service";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
 import { ThisComputer } from "@/modules/this-computer";
@@ -40,5 +41,6 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "settings/in-force": InForce,
   "settings/project": ProjectFile,
   "health/problems": Problems,
+  "health/service": Service,
   "help/help": Help,
 };

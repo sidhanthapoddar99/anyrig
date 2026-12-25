@@ -2,7 +2,7 @@
 //! and is ended.
 //!
 //! - The server is ended whatever happens, also when the command fails or somebody stops the job. When this
-//!   program is killed, the next recovery ends it, because nobody holds the job's lock any more.
+//!   program is killed, the next recovery ends it, in the background service or in the next command, because nobody holds the job's lock any more.
 //! - The results come back before the end, also those of a command that failed.
 //! - Results that cannot be brought back are the one reason to leave the server up. They were paid for and
 //!   are lost with it, and the money until its own end was agreed to and is set aside. So it stays until that
@@ -151,6 +151,24 @@ pub fn begin(engine: &Engine) -> Result<AtWork, Refusal> {
     AtWork::begin(&engine.home, random::record_id(engine.now())?)
 }
 
+/// Lets go of the job once its program is about to end. While an open server still names it, its file stays for
+/// whoever looks: the lock is free from now on, and so that server is ended.
+pub fn is_over(engine: &Engine, job: AtWork) {
+    let its = |record: &Record| {
+        record
+            .server()
+            .is_some_and(|its| its.job.as_ref() == Some(&job.id))
+    };
+    // When nobody can tell, the file stays too. It is empty and does no harm.
+    let is_done = engine
+        .store
+        .list(true)
+        .is_ok_and(|open| !open.sound.iter().any(its));
+    if is_done {
+        let _ = job.is_done(&engine.home);
+    }
+}
+
 impl OneShot<'_> {
     /// Does the work on this server, and ends it. What it gives back is only true of a job whose server is
     /// gone, or stays because that was asked for.
@@ -181,7 +199,11 @@ impl OneShot<'_> {
             let left = if self.work.keeps {
                 None
             } else {
-                self.engine.life(self.provider).leave_running(id).err()
+                self.engine
+                    .life(self.provider)
+                    .leave_running(id)
+                    .await
+                    .err()
             };
             return Err(story.left_up(left));
         }

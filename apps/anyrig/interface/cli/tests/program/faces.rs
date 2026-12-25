@@ -105,7 +105,8 @@ fn by_a_page(computer: &Computer) -> Life {
 /// The terminal UI on the form, which it has filled in, up to its question.
 fn asks_to_start(computer: &Computer) -> Pty {
     let pty = Pty::start(&computer.command(&["tui", "servers/start"]), SIZE, true);
-    pty.wait_for("read just now", 0);
+    // Its version comes with the first numbers, however old a busy computer lets those become.
+    pty.wait_for(crate::VERSION, 0);
     let words = |text: &str| format!("{ENTER}{text}{ENTER}");
     let typed = [
         DOWN.to_owned(),

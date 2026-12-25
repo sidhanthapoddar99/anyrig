@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Problems  What is wrong, and how do I fix it?
-│ Overview           1 │ Problems   Background service ◇   Records check ◇   Backups ◇
+│ Overview           1 │ Problems   Background service   Records check ◇   Backups ◇
 │                      │ ╭ Problem 1 of 1 ────────────────────────────────────────────────────────────── cannot-tell ─╮
 │ Work                 │ │ ▲ old-crawler is past its end, and nothing says that it is gone. It may still cost money   │
 │ Servers         ●6 2 │ │ To fix it: Look for i-012b3c4d in the provider's own console, and end it there             │

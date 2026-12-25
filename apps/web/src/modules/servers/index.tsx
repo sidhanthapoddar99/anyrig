@@ -6,6 +6,7 @@ import { Empty } from "@/components/empty";
 import { Jobs } from "@/components/list/jobs";
 import { OpenServers, PastServers } from "@/components/list/servers";
 import { Page } from "@/components/page";
+import { NotWatched } from "@/components/not-watched";
 import { Unread } from "@/components/unread";
 import { Button, buttonLook } from "@/components/ui/button";
 import type { Server } from "@/lib/api";
@@ -50,6 +51,7 @@ export function RunningServers({ page }: PageProps) {
         </Empty>
       )}
       {servers.length > 0 && <Running servers={servers} />}
+      <NotWatched />
       <Jobs />
     </Page>
   );

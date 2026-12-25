@@ -16,6 +16,7 @@ mod runs;
 mod samples;
 mod server;
 mod servers;
+mod service;
 pub(crate) mod settings;
 pub(crate) mod spending;
 pub(crate) mod start;
@@ -123,6 +124,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("settings", "in-force") => settings::in_force(cx),
         ("settings", "project") => project::project(cx),
         ("settings", page) => settings::fields(page, cx),
+        ("health", "service") => service::service(cx),
         ("health", _) => problems::problems(cx),
         _ => overview::overview(cx),
     }
@@ -173,6 +175,13 @@ fn asked<T>(look: &Look<T>, now: &str, cx: &Cx<'_>) -> Vec<Item> {
         ));
     }
     items
+}
+
+/// Says that a list is an old one, and why, when it is.
+fn old(account: &str, why: Option<&str>) -> Option<Item> {
+    let account = anyrig_types::words::clean(account);
+    let words = why.map(|why| format!("▲ The list of {account} is an old one. {why}"));
+    words.map(|words| Item::Words(words, Role::Warn))
 }
 
 /// The error in the config file, when there is one. Caps and accounts are then not known, which is not the

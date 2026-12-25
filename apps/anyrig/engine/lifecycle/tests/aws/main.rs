@@ -12,6 +12,8 @@ mod groups;
 mod inside;
 #[path = "../lifecycle/keys.rs"]
 mod keys;
+#[path = "../lifecycle/looks.rs"]
+mod looks;
 #[path = "../lifecycle/own_server.rs"]
 mod own_server;
 #[path = "../lifecycle/plans.rs"]

@@ -1,10 +1,15 @@
-//! Cleaning up after a program that stopped halfway. It runs before anything new is started.
+//! Comparing the records with what the provider says, and cleaning up after a program that stopped halfway. It
+//! runs before anything that a person asks for changes something, and again and again in the service.
+
+use std::time::Duration;
 
 use anyrig_base::{
     lock::Lock,
     proof::{Found, Proof, unreadable},
+    together::together,
 };
-use anyrig_store::Row;
+use anyrig_provider_contract::OwnEnd;
+use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -13,8 +18,9 @@ use anyrig_types::{
 };
 
 use jiff::SignedDuration;
+use tokio::time::timeout;
 
-use crate::{Lifecycle, not_a_server, own_end::Made};
+use crate::{AtWork, Lifecycle, not_a_server, own_end::Made};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +29,8 @@ pub enum Outcome {
     Fine,
     /// Another program is at work on it.
     Busy,
+    /// The provider said nothing, or refused to answer, so nobody knows how it stands. Nothing was changed.
+    NoAnswer(Refusal),
     /// Its start or its end had stopped halfway. It was ended and is gone.
     Ended,
     /// It had ended by itself, and its record is closed now.
@@ -40,30 +48,57 @@ pub struct Recovered {
     pub outcome: Outcome,
 }
 
+/// How far recovery goes.
+#[derive(Clone, Copy, Debug)]
+pub struct Look<'a> {
+    /// How long it waits for the provider's answer about one server.
+    pub answer: Duration,
+    /// Servers that somebody is about to end anyway.
+    pub without: &'a [RecordId],
+}
+
+impl Outcome {
+    /// Whether the provider was no help, or something is wrong with the server or its record.
+    fn of_a_refusal(why: Refusal) -> Self {
+        match why.cause {
+            Cause::Unreachable
+            | Cause::RateLimited
+            | Cause::NoLogin
+            | Cause::LoginExpired
+            | Cause::NotAllowed => Self::NoAnswer(why),
+            _ => Self::Unsettled(why),
+        }
+    }
+}
+
 impl Lifecycle<'_> {
-    /// Looks at every open server of this provider and this login that this computer owns. One that cannot be settled
-    /// never stops the others.
-    pub async fn recover(&self) -> Result<Vec<Recovered>, Refusal> {
+    /// Looks at every open server of this provider and this login that this computer owns, all of them at once.
+    /// One that cannot be settled never stops the others, and neither does one that the provider says nothing
+    /// about.
+    pub async fn recover(&self, look: Look<'_>) -> Result<Vec<Recovered>, Refusal> {
         let records = self.store.list(true)?;
-        let mut recovered = Vec::new();
-        for record in records.sound {
-            if record.server().is_none()
-                || record.owner != *self.node
-                || !self.is_ours(&record.account.provider, &record.account.profile)
-            {
-                continue;
-            }
-            let outcome = match self.settle(&record.id).await {
+        let ours = records.sound.iter().filter(|record| {
+            record.server().is_some()
+                && record.owner == *self.node
+                && !look.without.contains(&record.id)
+                && self.is_ours(&record.account.provider, &record.account.profile)
+        });
+        let settled = ours.map(|record| async {
+            let outcome = match self.settle(&record.id, look.answer).await {
                 // Its proof is still there too, so it is tried again below and named there.
-                Err(why) if why.cause == Cause::KeyLeft => continue,
-                outcome => outcome.unwrap_or_else(Outcome::Unsettled),
+                Err(why) if why.cause == Cause::KeyLeft => return None,
+                outcome => outcome.unwrap_or_else(Outcome::of_a_refusal),
             };
-            recovered.push(Recovered {
+            Some(Recovered {
                 id: record.id.to_string(),
                 outcome,
-            });
-        }
-        for damaged in records.damaged {
+            })
+        });
+        let settled = together(settled.collect()).await;
+        let mut recovered: Vec<_> = settled.into_iter().flatten().collect();
+        // The record of a command, of a copy or of money that was set aside can end no server.
+        let servers = records.damaged.into_iter();
+        for damaged in servers.filter(Damaged::may_be_a_server) {
             let refusal = Refusal::new(
                 Cause::RecordDamaged,
                 format!("Record {} cannot be read: {}", damaged.id, damaged.why),
@@ -74,17 +109,49 @@ impl Lifecycle<'_> {
                 outcome: Outcome::Unsettled(refusal),
             });
         }
-        for id in self.home.proofs()? {
-            let outcome = match self.settle_proof(&id).await {
+        let proofs = self.home.proofs()?;
+        let left = proofs.iter().filter(|id| !look.without.contains(id));
+        let left = left.map(|id| async {
+            let settled = self.settle_proof(id, look.answer).await;
+            let outcome = match settled {
                 Err(why) if why.cause == Cause::KeyLeft => Some(Outcome::KeyLeft(why)),
-                outcome => outcome.unwrap_or_else(|why| Some(Outcome::Unsettled(why))),
+                outcome => outcome.unwrap_or_else(|why| Some(Outcome::of_a_refusal(why))),
             };
-            if let Some(outcome) = outcome {
-                let id = id.to_string();
-                recovered.push(Recovered { id, outcome });
-            }
-        }
+            outcome.map(|outcome| Recovered {
+                id: id.to_string(),
+                outcome,
+            })
+        });
+        let left = together(left.collect()).await;
+        recovered.extend(left.into_iter().flatten());
         Ok(recovered)
+    }
+
+    /// The provider's answer to a question that changes nothing, when it comes in time.
+    async fn in_time<T>(
+        &self,
+        answer: Duration,
+        question: impl Future<Output = Result<T, Refusal>>,
+    ) -> Result<T, Refusal> {
+        let answered = timeout(answer, question).await.unwrap_or_else(|_| {
+            Err(Refusal::new(
+                Cause::Unreachable,
+                format!(
+                    "{} did not answer within {} seconds",
+                    self.provider.name(),
+                    answer.as_secs().max(1)
+                ),
+                "Check this computer's network, then try again",
+            ))
+        });
+        answered.map_err(|why| match why.cause {
+            // A question whose answer was lost changed nothing, so it is as if nobody had been asked.
+            Cause::CannotTell => Refusal {
+                cause: Cause::Unreachable,
+                ..why
+            },
+            _ => why,
+        })
     }
 
     /// Whether the open provider, with its login, is the one that this server was started with.
@@ -95,11 +162,15 @@ impl Lifecycle<'_> {
 
     /// A proof whose record is closed is removed, and the key with it. One that no record belongs to is what
     /// is left after the database was lost: its server may be in use, so it is named and never ended here.
-    async fn settle_proof(&self, id: &RecordId) -> Result<Option<Outcome>, Refusal> {
+    async fn settle_proof(
+        &self,
+        id: &RecordId,
+        answer: Duration,
+    ) -> Result<Option<Outcome>, Refusal> {
         if self.store.get(id)?.is_some_and(|row| row.is_open()) {
             return Ok(None);
         }
-        let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
+        let Some(_lock) = Lock::try_take_to_look(&self.home.lock(id.as_str()))? else {
             return Ok(Some(Outcome::Busy));
         };
         match self.store.get(id)? {
@@ -116,8 +187,11 @@ impl Lifecycle<'_> {
         if !self.is_ours(&proof.provider, &proof.profile) {
             return Ok(None);
         }
-        self.same_account(&proof.account_id).await?;
-        if self.is_over(&proof).await? {
+        let is_over = async {
+            self.same_account(&proof.account_id).await?;
+            self.is_over(&proof).await
+        };
+        if self.in_time(answer, is_over).await? {
             self.forget(id).await?;
             return Ok(Some(Outcome::HadEnded));
         }
@@ -138,8 +212,8 @@ impl Lifecycle<'_> {
                 .is_empty())
     }
 
-    async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
-        let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
+    async fn settle(&self, id: &RecordId, answer: Duration) -> Result<Outcome, Refusal> {
+        let Some(_lock) = Lock::try_take_to_look(&self.home.lock(id.as_str()))? else {
             return Ok(Outcome::Busy);
         };
         // Read again under the lock: the program that held it may just have finished.
@@ -152,16 +226,23 @@ impl Lifecycle<'_> {
         match (server.state, server.provider_id.clone()) {
             (ServerState::Gone, _) => Ok(Outcome::HadEnded),
             (ServerState::Proved, Some(provider_id)) => {
-                self.same_account(&record.account.account_id).await?;
+                let is_left = match &server.job {
+                    Some(job) => AtWork::is_left(self.home, job)?,
+                    None => false,
+                };
                 let (parts, reserved, proved) =
                     (server.parts.clone(), server.reserved_end, server.proved_end);
-                if self.is_gone(id, &provider_id, &parts).await? {
+                let is_gone = async {
+                    self.same_account(&record.account.account_id).await?;
+                    self.is_gone(id, &provider_id, &parts).await
+                };
+                if self.in_time(answer, is_gone).await? {
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None).await?;
                     return Ok(Outcome::HadEnded);
                 }
                 let is_late = self.clock.now().duration_since(reserved) > LATE;
-                if is_late || self.is_left_by_its_job(server)? {
+                if is_late || is_left {
                     // Its own end did not work, or its job died, so nothing else will ever end it.
                     return self.finish(&mut record).await.map(|_| Outcome::Ended);
                 }
@@ -180,7 +261,11 @@ impl Lifecycle<'_> {
                         provider_id: &provider_id,
                         parts: &parts,
                     };
-                    let end = self.settled_end(made).await?;
+                    let end = match self.provider.abilities().own_end {
+                        // It is the server that settles this, over ssh, and that has limits of its own.
+                        OwnEnd::ByTimerInside => self.settled_end(made).await?,
+                        _ => self.in_time(answer, self.settled_end(made)).await?,
+                    };
                     let end = end.filter(|end| *end <= reserved);
                     self.keep(&mut record, |server| {
                         server.proved_end = end.or(server.proved_end)
@@ -188,7 +273,13 @@ impl Lifecycle<'_> {
                 }
                 Ok(Outcome::Fine)
             }
-            _ => self.finish(&mut record).await.map(|_| Outcome::Ended),
+            _ => {
+                // What follows changes something, and nothing cuts that off. So it begins only with a provider
+                // that answers.
+                let asked = self.same_account(&record.account.account_id);
+                self.in_time(answer, asked).await?;
+                self.finish(&mut record).await.map(|_| Outcome::Ended)
+            }
         }
     }
 }

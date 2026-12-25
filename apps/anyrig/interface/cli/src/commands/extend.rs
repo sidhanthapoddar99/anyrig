@@ -1,7 +1,7 @@
 //! `anyrig extend`: a later end for a server that runs.
 
 use anyrig_actions::{
-    Engine,
+    Engine, Login,
     extend::{Extended, cut_off, later},
     find, given,
 };
@@ -41,7 +41,20 @@ pub(crate) fn run(extend: &Extend, output: Output) -> Result<(), Refusal> {
     let home = Home::open()?;
     let config = super::config(&home)?;
     let engine = Engine::open(PROVIDERS, home, config)?;
-    let server = find::one(&engine, &extend.server)?;
+    let mut server = find::one(&engine, &extend.server)?;
+    if consent.is_some() {
+        let pays = Login {
+            provider: &server.provider,
+            profile: &server.profile,
+        };
+        for one in anyrig_actions::run(engine.look_first(pays))? {
+            if !output.json {
+                output.note(&one.text());
+            }
+        }
+        // It may have ended by itself.
+        server = find::one(&engine, server.id.as_str())?;
+    }
     let end = later(&engine, &server, extend.time)?;
     let provider = engine.provider(&server.provider, &server.profile)?;
     let life = engine.life(&*provider);

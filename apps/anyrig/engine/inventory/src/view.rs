@@ -44,6 +44,7 @@ pub struct Snapshot {
     pub settings: Settings,
     /// The project file that is in force in the folder where this anyrig was started.
     pub project: Option<Project>,
+    pub service: ServiceView,
     /// What needs a person. Empty when all is well.
     pub problems: Vec<Problem>,
 }
@@ -55,6 +56,41 @@ pub struct Problem {
     pub refusal: Refusal,
     /// The server it is about, when it is one of `servers`.
     pub server: Option<RecordId>,
+}
+
+/// The background service of this home, which watches the open servers while no terminal is open.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ServiceView {
+    pub runs: bool,
+    /// The same in words, and why it does not run.
+    pub says: String,
+    /// What a person should know: servers are open and it does not run.
+    pub note: Option<String>,
+    pub process: Option<u32>,
+    pub version: Option<String>,
+    #[schemars(with = "Option<String>")]
+    pub started_at: Option<Timestamp>,
+    #[schemars(with = "Option<String>")]
+    pub ended_at: Option<Timestamp>,
+    /// Where it serves the web page, while it does.
+    pub page: Option<String>,
+    /// The file with what it did.
+    pub log: String,
+    pub work: Vec<WorkView>,
+}
+
+/// One kind of work that the service does again and again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct WorkView {
+    pub title: String,
+    #[schemars(with = "Option<String>")]
+    pub last: Option<Timestamp>,
+    /// Nothing while there is nothing to do or the service does not run.
+    #[schemars(with = "Option<String>")]
+    pub next: Option<Timestamp>,
+    /// What came of it.
+    pub says: String,
+    pub is_well: bool,
 }
 
 /// This computer.

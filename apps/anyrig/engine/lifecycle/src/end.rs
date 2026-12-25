@@ -35,7 +35,7 @@ impl Lifecycle<'_> {
     /// counts as ended. It reads only this server's record, so another damaged record never stops it. Without
     /// a record, as after the database was lost, the proof alone is enough.
     pub async fn end(&self, id: &RecordId) -> Result<Ended, Refusal> {
-        let _lock = self.lock(id.as_str())?;
+        let _lock = self.lock(id.as_str()).await?;
         match self.store.get(id)? {
             None => self.end_unrecorded(id).await,
             Some(Row::Damaged(damaged)) => self.end_damaged(id, &damaged).await,

@@ -10,10 +10,13 @@
 mod ask;
 mod engine;
 mod room;
+mod settle;
+mod share;
 #[cfg(test)]
 mod testing;
 
 pub mod accounts;
+pub mod cost;
 pub mod end;
 pub mod everything;
 pub mod extend;
@@ -25,7 +28,9 @@ pub mod need;
 pub mod oneshot;
 pub mod project;
 pub mod start;
+pub mod tool;
 pub mod types;
 
-pub use engine::{Engine, Open, Providers, Settled, Settling, run};
+pub use engine::{Engine, Opener, Providers, run};
 pub use room::{CapLeft, covers};
+pub use settle::{Login, Open, Settled, Settling};

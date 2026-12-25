@@ -331,6 +331,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn what_cannot_be_ended_is_named() {
+        // One of its own, because the same test may run in another checkout and would find this program.
         let id = a_run();
         let mut sleep = Command::new("sleep");
         let sleep = sleep.arg("100").env(VARIABLE, id.as_str()).spawn();

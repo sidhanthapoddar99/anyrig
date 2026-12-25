@@ -149,7 +149,7 @@ impl Lifecycle<'_> {
             let mut locks = Vec::new();
             for one in &wanted {
                 let path = self.home.lock(one.id.as_str());
-                locks.push((path, self.lock(one.id.as_str())?));
+                locks.push((path, self.lock(one.id.as_str()).await?));
             }
             let first = if stop.is_asked() {
                 Err(nothing_started())

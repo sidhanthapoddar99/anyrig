@@ -259,7 +259,7 @@ fn a_mistake_is_refused_before_anything_is_copied() {
 
 /// The next command never runs with files of a copy that is not whole, and says what to do.
 #[test]
-fn a_push_whose_anyrig_was_killed_is_whole_or_refused() {
+pub(crate) fn a_push_whose_anyrig_was_killed_is_whole_or_refused() {
     for (step, is_whole) in [
         ("push.recorded", false),
         ("push.sending", false),
@@ -283,6 +283,15 @@ fn kill_a_push(step: &str, is_whole: bool, has_a_copy: bool) {
         .until(step, &["push", "demo", &project.app()]);
     let open = project.copies().remove(0);
     assert_eq!(open["outcome"], Value::Null, "{step}");
+    let folder = project.there("work/.app.anyrig");
+    if step == "push.sending" {
+        wait("its work on the server", || {
+            let its = names(&folder);
+            its.iter()
+                .any(|name| name.starts_with("new-"))
+                .then_some(())
+        });
+    }
     if step == "push.sent" {
         // All of it is on its way to the server, and nobody will be there to read the answer.
         let list = project.there("work/.app.anyrig/last");
@@ -293,6 +302,11 @@ fn kill_a_push(step: &str, is_whole: bool, has_a_copy: bool) {
         });
     }
     drop(paused);
+    // The server puts away what the killed one left, and the next push would be refused while it does.
+    wait("the end of its work", || {
+        let is_over = !folder.exists() || names(&folder) == ["last", "node"];
+        is_over.then_some(())
+    });
     let what = format!("{step}, with a copy: {has_a_copy}");
     let new = if has_a_copy { "two" } else { "one" };
     let (expected, outcome) = if is_whole {
@@ -326,7 +340,7 @@ fn kill_a_push(step: &str, is_whole: bool, has_a_copy: bool) {
 }
 
 #[test]
-fn a_pull_whose_anyrig_was_killed_leaves_nothing_behind() {
+pub(crate) fn a_pull_whose_anyrig_was_killed_leaves_nothing_behind() {
     for (step, is_there) in [
         ("pull.recorded", false),
         ("pull.unpacked", false),

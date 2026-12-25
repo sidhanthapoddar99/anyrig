@@ -6,6 +6,7 @@ import { Days } from "@/components/chart/days";
 import { Runs } from "@/components/list/runs";
 import { OpenServers } from "@/components/list/servers";
 import { Page, Part } from "@/components/page";
+import { NotWatched } from "@/components/not-watched";
 import { Unread } from "@/components/unread";
 import { buttonLook } from "@/components/ui/button";
 import type { Job } from "@/lib/api";
@@ -71,6 +72,7 @@ export function Overview({ page }: PageProps) {
           <Part title="Open servers" side={<More to="/servers/running" />}>
             <Unread />
             {open.length > 0 && <OpenServers servers={open} />}
+            <NotWatched />
             {open_servers === 0 && <p className="text-fg-2">No server runs now.</p>}
           </Part>
           <Part title="Cost of each day" side={<More to="/spending/cost" />}>

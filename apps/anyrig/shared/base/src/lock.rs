@@ -2,7 +2,8 @@
 //! free lock proves that nobody is at work any more.
 
 use std::{
-    fs::{File, OpenOptions, TryLockError},
+    fs::{self, File, OpenOptions, TryLockError},
+    io::Write,
     os::unix::fs::OpenOptionsExt,
     path::Path,
     time::{Duration, Instant},
@@ -14,17 +15,25 @@ use crate::files::{FILE_MODE, refusal};
 
 /// How often a lock is tried again.
 const BETWEEN_TRIES: Duration = Duration::from_millis(50);
+/// What stands in the file of a lock that is held for a look and for no work.
+const LOOK: &str = "look";
+/// The longest time that a look has to say so once it holds the lock.
+const SAYS_SO: Duration = Duration::from_millis(200);
 
 /// Held until it is dropped. The file stays: removing it would let two programs hold one lock each.
 #[derive(Debug)]
 pub struct Lock {
     file: File,
+    is_look: bool,
 }
 
 impl Drop for Lock {
     /// Frees the lock itself and does not leave that to closing the file: a program that is being started
     /// at this moment holds a copy of every open file until it runs, and would keep the lock with it.
     fn drop(&mut self) {
+        if self.is_look {
+            let _ = self.file.set_len(0);
+        }
         let _ = self.file.unlock();
     }
 }
@@ -44,9 +53,51 @@ impl Lock {
     pub fn try_take(path: &Path) -> Result<Option<Self>, Refusal> {
         let file = Self::open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Some(Self { file })),
+            Ok(()) => Ok(Some(Self {
+                file,
+                is_look: false,
+            })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(e)) => Err(refusal(path, "locked", &e)),
+        }
+    }
+
+    /// Whether nobody holds it. Any number may ask at the same moment, and none takes another for a holder.
+    pub fn is_free(path: &Path) -> Result<bool, Refusal> {
+        match Self::open(path)?.try_lock_shared() {
+            Ok(()) => Ok(true),
+            Err(TryLockError::WouldBlock) => Ok(false),
+            Err(TryLockError::Error(e)) => Err(refusal(path, "locked", &e)),
+        }
+    }
+
+    /// Takes the lock to look at something and to clean it up. Whoever has work to do there waits for it, in
+    /// [`Self::after_a_look`], because a service does this again and again and a person did not ask for it.
+    pub fn try_take_to_look(path: &Path) -> Result<Option<Self>, Refusal> {
+        let Some(mut lock) = Self::try_take(path)? else {
+            return Ok(None);
+        };
+        lock.is_look = true;
+        lock.file
+            .set_len(0)
+            .and_then(|()| lock.file.write_all(LOOK.as_bytes()))
+            .map_err(|e| refusal(path, "written", &e))?;
+        Ok(Some(lock))
+    }
+
+    /// Takes the lock, and waits up to `most` while it is held only for a look. Nothing when somebody is at
+    /// work with it. What a killed look left in the file says nothing, because its lock is free.
+    pub async fn after_a_look(path: &Path, most: Duration) -> Result<Option<Self>, Refusal> {
+        let start = Instant::now();
+        loop {
+            if let Some(lock) = Self::try_take(path)? {
+                return Ok(Some(lock));
+            }
+            let is_look = fs::read_to_string(path).is_ok_and(|text| text == LOOK);
+            if start.elapsed() >= if is_look { most } else { SAYS_SO } {
+                return Ok(None);
+            }
+            tokio::time::sleep(BETWEEN_TRIES).await;
         }
     }
 
@@ -78,7 +129,10 @@ impl Lock {
     pub fn wait(path: &Path) -> Result<Self, Refusal> {
         let file = Self::open(path)?;
         file.lock().map_err(|e| refusal(path, "locked", &e))?;
-        Ok(Self { file })
+        Ok(Self {
+            file,
+            is_look: false,
+        })
     }
 }
 
@@ -87,6 +141,56 @@ mod tests {
     use std::{process::Command, thread};
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_look_is_waited_for_and_work_is_not() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("one.lock");
+        let most = Duration::from_secs(20);
+        let work = Lock::try_take(&path).expect("it opens").expect("free");
+        let began = Instant::now();
+        let waited = Lock::after_a_look(&path, most).await.expect("it opens");
+        assert!(waited.is_none());
+        assert!(began.elapsed() < most / 2, "work is not waited for");
+        drop(work);
+
+        let look = Lock::try_take_to_look(&path).expect("it opens");
+        let look = look.expect("free");
+        let holder = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            drop(look);
+        });
+        let taken = Lock::after_a_look(&path, most).await.expect("it opens");
+        assert!(taken.is_some(), "it waits for the look");
+        holder.join().expect("it ended");
+        assert_eq!(
+            fs::read(&path).expect("read"),
+            b"",
+            "the look took its word"
+        );
+    }
+
+    #[test]
+    fn asking_whether_a_lock_is_free_takes_it_from_nobody() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("one.lock");
+        let is_free = || Lock::is_free(&path).expect("it opens");
+        assert!(is_free(), "nobody ever had it");
+        let held = Lock::try_take(&path).expect("it opens").expect("free");
+        assert!(!is_free() && !is_free());
+        drop(held);
+        thread::scope(|scope| {
+            let all: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| (0..200).all(|_| is_free())))
+                .collect();
+            for one in all {
+                assert!(
+                    one.join().expect("no panic"),
+                    "they take each other for a holder"
+                );
+            }
+        });
+    }
 
     #[test]
     fn a_dropped_lock_is_free_while_other_programs_start() {

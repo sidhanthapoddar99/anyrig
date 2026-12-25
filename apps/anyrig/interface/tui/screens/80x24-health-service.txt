@@ -1,0 +1,24 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
+╭───────╮ Background service  Is anyrig watching while no terminal is open?
+│ 1     │ Problems   Background service   Records check ◇   Backups ◇
+│       │ ╭ Background service ───────────────────────────────────────────────╮
+│ 2  ●6 │ │ ● It runs                                                         │
+│ 3     │ │ Every server ends by itself, whether the service runs or not. It  │
+│ 4     │ │ only looks sooner.                                                │
+│       │ │                                                                   │
+│       │ │ Process         4711                                              │
+│ 5     │ │ Version         0.1.0                                             │
+│ 6     │ │ Started         12:29                                             │
+│       │ │ What it did     /home/sample/.anyrig/service/log                  │
+│       │ │ Stop it         anyrig service stop                               │
+│ 7     │ ╰───────────────────────────────────────────────────────────────────╯
+│ 8   ↑ │ ╭ What it works on ─────────────────────────────── 1 column hidden ─╮
+│ 9     │ │ WORK                         LAST DONE   RESULT                   │
+│       │ │▌Watch the open servers       3m 00s ago  All stand as recorded    │
+│       │ │ Finish what stopped halfway  not yet     Nothing was left halfway │
+│ 0     │ │ Keep the prices fresh        35m ago     1 list up to date        │
+│▌H  ▲1 │ ╰───────────────────────────────────────────────────────────────────╯
+│ ?     │
+╰───────╯
+
+ ↑↓ move   Tab next page   / find   s sort   Esc back   ? help   q quit

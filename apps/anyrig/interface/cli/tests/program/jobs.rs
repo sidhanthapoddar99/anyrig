@@ -19,7 +19,7 @@ use crate::{
 
 const JOB: [&str; 6] = ["run", "--type", "t3.small", "--name", "demo", "--yes"];
 /// The points in the middle of each of the five steps, and one behind it.
-const STEPS: [&str; 10] = [
+pub(crate) const STEPS: [&str; 10] = [
     "start.pending",
     "job.started",
     "push.sending",
@@ -33,13 +33,13 @@ const STEPS: [&str; 10] = [
 ];
 
 /// The words of a job that pushes the folder `src`, runs this and pulls `out`.
-fn job(script: &str) -> Vec<&str> {
+pub(crate) fn job(script: &str) -> Vec<&str> {
     let rest = ["--push", "src", "--pull", "out", "--", "sh", "-c", script];
     [&JOB[..], &rest].concat()
 }
 
 /// A computer with a file to push.
-fn computer() -> Computer {
+pub(crate) fn computer() -> Computer {
     let computer = Computer::ready();
     fs::create_dir(computer.work().join("src")).expect("made");
     fs::write(computer.work().join("src/in"), "it").expect("written");
@@ -74,7 +74,7 @@ fn read(path: &Path) -> String {
 }
 
 #[test]
-fn it_pushes_runs_pulls_and_ends_and_gives_the_commands_own_code() {
+pub(crate) fn it_pushes_runs_pulls_and_ends_and_gives_the_commands_own_code() {
     let computer = computer();
     for (number, exit) in [0, 1, 2, 42, 125].into_iter().enumerate() {
         let into = format!("results-{number}");
@@ -161,7 +161,7 @@ fn what_cannot_go_well_starts_nothing() {
 }
 
 #[test]
-fn ctrl_c_at_any_step_ends_the_server() {
+pub(crate) fn ctrl_c_at_any_step_ends_the_server() {
     for step in STEPS {
         for by in [Signal::INT, Signal::HUP] {
             let computer = computer();
@@ -278,7 +278,7 @@ fn a_kept_server_stays_and_says_until_when() {
 /// What was paid for is not thrown away: the server stays until its own end, and the money for that is set
 /// aside already.
 #[test]
-fn results_that_cannot_come_back_keep_the_server_up() {
+pub(crate) fn results_that_cannot_come_back_keep_the_server_up() {
     let computer = computer();
     // The command itself puts something in the way here, while the job is at work.
     let there = computer.work().join("out");
@@ -378,4 +378,31 @@ fn a_server_that_is_ended_by_hand_ends_its_job() {
     let said = text(&output.stderr);
     assert_eq!(output.status.code(), code(Cause::ConnectionLost), "{said}");
     is_over(&computer);
+}
+
+/// Nobody knows then what still costs money, so the job does not begin, and nothing of it stays here.
+#[test]
+fn while_the_provider_gives_no_answer_no_job_begins() {
+    let computer = computer();
+    computer.up("other", &[]);
+    let cloud = computer.cloud();
+    let quiet = cloud.left()[0].id.clone();
+    cloud.keep_quiet_about(&quiet, true);
+    let files = || {
+        fs::read_dir(computer.home().join("locks"))
+            .expect("read")
+            .count()
+    };
+    let before = files();
+    for _ in 0..2 {
+        let output = computer.run(&job("mkdir out"));
+        let said = text(&output.stderr);
+        assert_eq!(output.status.code(), code(Cause::Unreachable), "{said}");
+        assert!(said.contains("so nothing was changed"), "{said}");
+    }
+    assert_eq!(cloud.starts(), 1);
+    assert_eq!(files(), before, "a job that never began leaves no lock");
+    cloud.keep_quiet_about(&quiet, false);
+    let output = computer.run(&job("mkdir out"));
+    assert!(output.status.success(), "{}", text(&output.stderr));
 }

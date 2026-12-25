@@ -128,6 +128,9 @@ impl Answer for Shown {
                 ),
                 (None, None) => format!("{}: no types in {region}\n", one.account),
             };
+            if let Some(why) = &one.old {
+                text += &format!("{}: an old list. {why}\n", one.account);
+            }
         }
         text
     }

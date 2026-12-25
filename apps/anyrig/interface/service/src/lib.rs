@@ -80,6 +80,20 @@ impl App {
     pub fn jobs(&self) -> Jobs {
         self.jobs.clone()
     }
+
+    /// Who looks at it, for whoever closes a page that nobody looks at.
+    pub fn audience(&self) -> Audience {
+        Audience(self.pulse.clone())
+    }
+}
+
+/// The pages that are open in some browser.
+pub struct Audience(Pulse);
+
+impl Audience {
+    pub fn is_there(&self) -> bool {
+        self.0.pages() > 0
+    }
 }
 
 /// `GET /api/pages`: the menu, and what each page is for.
@@ -116,8 +130,17 @@ struct Change {
 }
 
 /// Takes the port, on this computer's own address only. Port 0 takes any free one.
-pub fn listen(port: u16) -> io::Result<TcpListener> {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+pub fn listen(port: u16) -> Result<TcpListener, Refusal> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|e| {
+        let what = match e.kind() {
+            io::ErrorKind::AddrInUse => {
+                format!("Port {port} is taken. Another program answers there already")
+            }
+            _ => format!("Port {port} cannot be used: {e}"),
+        };
+        let fix = "Give another one with --port, or leave --port out for any free one";
+        Refusal::new(Cause::Usage, what, fix)
+    })
 }
 
 /// Answers until `stop` is done, and then finishes the answers it has begun, however long the other side

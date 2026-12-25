@@ -4,6 +4,7 @@
 mod before;
 mod computer;
 mod copies;
+mod cost;
 mod faces;
 mod groups;
 mod jobs;
@@ -18,9 +19,12 @@ mod refusals;
 #[cfg(target_os = "linux")]
 mod samples;
 mod served;
+mod service;
 mod shell;
 mod stopped;
+mod tool;
 mod uninstall;
+mod web;
 mod work;
 
 use std::{
@@ -28,7 +32,6 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
     os::unix::fs::PermissionsExt,
-    path::Path,
     process::{Child, ChildStdout, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -36,7 +39,7 @@ use std::{
 };
 
 use anyrig_types::cause::Cause;
-use computer::{Computer, copy, text, write_config};
+use computer::{Computer, replace, text, write_config};
 use serde_json::{Value, json};
 
 const VERSION: &str = include_str!("../../../../VERSION").trim_ascii();
@@ -441,11 +444,4 @@ fn a_restart_keeps_the_open_page_and_never_lets_go_of_the_port() {
             .any(|name| name.to_string_lossy().contains("sign-in")),
         "{names:?}"
     );
-}
-
-/// What an update does: a new file takes the program's name.
-fn replace(program: &Path) {
-    let new = program.with_file_name("new");
-    copy(program, &new);
-    fs::rename(new, program).expect("replaced");
 }

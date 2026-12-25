@@ -1,7 +1,8 @@
 //! The server of a job, which ends it once its work is done.
 //!
 //! While the job is at work its program holds a lock. The system frees the lock when the program dies, so a
-//! free one says that nobody is left to end the server, and the next recovery does it.
+//! free one says that nobody is left to end the server, and the next recovery does it, in the background service or
+//! in whichever command comes first.
 
 use anyrig_base::{files, home::Home, lock::Lock};
 use anyrig_store::Row;
@@ -9,7 +10,6 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::Server,
 };
 
 use crate::{Lifecycle, not_a_server};
@@ -30,6 +30,11 @@ impl AtWork {
         Ok(Self { id, lock })
     }
 
+    /// Whether the program of this job died before it had ended its server.
+    pub fn is_left(home: &Home, job: &RecordId) -> Result<bool, Refusal> {
+        Lock::is_free(&home.lock(job.as_str()))
+    }
+
     /// Once no open server belongs to it any more.
     pub fn is_done(self, home: &Home) -> Result<(), Refusal> {
         drop(self.lock);
@@ -39,8 +44,8 @@ impl AtWork {
 
 impl Lifecycle<'_> {
     /// From now on the server belongs to no job, and runs until its own end.
-    pub fn leave_running(&self, id: &RecordId) -> Result<Record, Refusal> {
-        let _lock = self.lock(id.as_str())?;
+    pub async fn leave_running(&self, id: &RecordId) -> Result<Record, Refusal> {
+        let _lock = self.lock(id.as_str()).await?;
         let Some(Row::Sound(record)) = self.store.get(id)? else {
             return Err(not_a_server(id));
         };
@@ -54,15 +59,6 @@ impl Lifecycle<'_> {
         }
         self.keep(&mut record, |server| server.job = None)?;
         Ok(record)
-    }
-
-    /// Whether the program of its job died before it had ended the server.
-    pub(crate) fn is_left_by_its_job(&self, server: &Server) -> Result<bool, Refusal> {
-        let Some(job) = &server.job else {
-            return Ok(false);
-        };
-        let lock = Lock::try_take(&self.home.lock(job.as_str()))?;
-        Ok(lock.is_some())
     }
 
     /// Removes the lock of its job, once the server is gone and nobody asks for it again. One that stays is only

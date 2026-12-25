@@ -6,8 +6,9 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    run::Run, samples::Samples, ssh::Ssh, status::Status, types::Types, up::Up,
+    cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend, history::History, ps::Ps,
+    pull::Pull, push::Push, run::Run, samples::Samples, service::ServiceCommand, ssh::Ssh,
+    status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -52,10 +53,14 @@ pub(crate) enum Command {
     History(History),
     /// Show what a server did while a command ran on it: CPU, memory, disks, network and GPUs
     Samples(Samples),
+    /// Write down what a past server did cost when its record is damaged, so that the caps can be told again
+    Cost(Cost),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
+    /// Run the provider's own command line with an account of yours. It starts no server unless you force it
+    Cli(Cli),
     /// Look at the settings
     Config {
         #[command(subcommand)]
@@ -67,7 +72,18 @@ pub(crate) enum Command {
         #[arg(default_value = "overview", hide_default_value = true)]
         page: String,
     },
-    /// Open the web page on this computer, until you stop it with Ctrl+C
+    /// Open the web page in your browser, signed in. The background service answers it
+    Web {
+        /// The port to answer on. Any free one when left out
+        #[arg(long)]
+        port: Option<u16>,
+    },
+    /// Show whether the background service runs and what it does. It watches while no terminal is open
+    Service {
+        #[command(subcommand)]
+        command: Option<ServiceCommand>,
+    },
+    /// Answer the web page from this terminal, until you stop it with Ctrl+C
     Serve {
         /// The port to answer on. Any free one when left out
         #[arg(long, default_value_t = 0, hide_default_value = true)]

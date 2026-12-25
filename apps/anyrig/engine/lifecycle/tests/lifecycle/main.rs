@@ -5,6 +5,7 @@ mod crashes;
 mod failures;
 mod groups;
 mod keys;
+mod looks;
 mod own_server;
 mod plans;
 mod project;

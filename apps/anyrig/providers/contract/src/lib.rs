@@ -2,14 +2,17 @@
 //! ask which provider they talk to: what a provider cannot do, it says in its [`Abilities`].
 
 mod failure;
+mod tool;
 
-use std::fmt;
+use std::{ffi::OsString, fmt};
 
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity, specs::Specs};
 use async_trait::async_trait;
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 pub use failure::{Failure, FailureKind};
+pub use tool::{Does, Tool};
 
 /// How a server of this provider ends when nobody does anything more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,7 +71,7 @@ pub struct Address {
 }
 
 /// One type of server that can be started in a region, with its price.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
     pub server_type: String,
     pub region: String,
@@ -134,7 +137,7 @@ pub struct Machine {
 }
 
 /// What somebody pays for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Thing {
     Server,
     /// A disk that no server holds. It bills until somebody deletes it.
@@ -143,7 +146,7 @@ pub enum Thing {
 
 /// Something on the account that can cost money, whoever made it. It is only ever looked at: nothing here is
 /// a proof, because everybody on the account can write a tag.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seen {
     pub thing: Thing,
     pub id: String,
@@ -243,6 +246,17 @@ pub trait Provider: Send + Sync {
     /// the server was started, or asked for: where a new server can take a while to show, "there is none"
     /// says nothing soon after that.
     async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure>;
+
+    /// The provider's own command line with this login, in this region or in the login's own one. `None` where
+    /// there is no such program.
+    fn tool(&self, _region: Option<&str>) -> Option<Tool> {
+        None
+    }
+
+    /// What these words for that program do.
+    fn does(&self, _words: &[OsString]) -> Does {
+        Does::CannotTell
+    }
 
     /// The refusal of a call that this provider's [`Abilities`] rule out.
     fn cannot(&self, what: &str) -> Failure {

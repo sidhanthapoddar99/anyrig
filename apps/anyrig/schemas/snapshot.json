@@ -1082,6 +1082,75 @@
         "is_of_a_job"
       ]
     },
+    "ServiceView": {
+      "description": "The background service of this home, which watches the open servers while no terminal is open.",
+      "type": "object",
+      "properties": {
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "log": {
+          "description": "The file with what it did.",
+          "type": "string"
+        },
+        "note": {
+          "description": "What a person should know: servers are open and it does not run.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "description": "Where it serves the web page, while it does.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "process": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "runs": {
+          "type": "boolean"
+        },
+        "says": {
+          "description": "The same in words, and why it does not run.",
+          "type": "string"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "work": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkView"
+          }
+        }
+      },
+      "required": [
+        "runs",
+        "says",
+        "log",
+        "work"
+      ]
+    },
     "Setting": {
       "description": "One value in force, and where it came from.",
       "type": "object",
@@ -1375,6 +1444,9 @@
             "$ref": "#/$defs/ServerView"
           }
         },
+        "service": {
+          "$ref": "#/$defs/ServiceView"
+        },
         "settings": {
           "$ref": "#/$defs/Settings"
         },
@@ -1396,6 +1468,7 @@
         "accounts",
         "own_servers",
         "settings",
+        "service",
         "problems"
       ]
     },
@@ -1482,6 +1555,40 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "WorkView": {
+      "description": "One kind of work that the service does again and again.",
+      "type": "object",
+      "properties": {
+        "is_well": {
+          "type": "boolean"
+        },
+        "last": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "description": "Nothing while there is nothing to do or the service does not run.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "says": {
+          "description": "What came of it.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "says",
+        "is_well"
+      ]
     }
   }
 }

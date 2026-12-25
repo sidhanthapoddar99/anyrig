@@ -6,7 +6,7 @@ use anyrig_types::{id::RecordId, words};
 use super::{
     Cx, View, cost_cell, jobs, project_cell,
     server::{account, order, role},
-    time_cell,
+    service, time_cell,
 };
 use crate::{
     theme::Role,
@@ -17,7 +17,8 @@ const NONE_RUN: &str = "anyrig has no open server.";
 const NONE_READABLE: &str = "No open server can be read. Press H to see what to do.";
 
 pub(super) fn running(cx: &Cx<'_>) -> View {
-    View::table(open(cx), cx, jobs::list(cx).into_iter().collect())
+    let after = service::note(cx).into_iter().chain(jobs::list(cx));
+    View::table(open(cx), cx, after.collect())
 }
 
 /// Every server that may still cost money.

@@ -60,6 +60,11 @@ impl Pulse {
     pub(crate) fn beat(&self) {
         self.0.send_replace(());
     }
+
+    /// How many pages wait for the next beat.
+    pub(crate) fn pages(&self) -> usize {
+        self.0.receiver_count()
+    }
 }
 
 pub(crate) async fn live(State(app): State<Arc<App>>) -> Response {
@@ -114,7 +119,7 @@ pub(crate) async fn watch_the_home(app: Arc<App>) {
     let mut before = None;
     loop {
         sleep(BETWEEN_LOOKS).await;
-        if app.pulse.0.receiver_count() == 0 {
+        if app.pulse.pages() == 0 {
             continue;
         }
         let now = read(app.clone(), |inventory| Ok(inventory.home().mark())).await;

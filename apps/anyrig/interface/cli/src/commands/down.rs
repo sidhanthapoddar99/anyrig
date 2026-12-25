@@ -76,7 +76,10 @@ pub(crate) fn run(down: &Down, output: Output) -> Result<(), Refusal> {
     anyrig_actions::run(async {
         let ids: Vec<_> = servers.iter().map(|server| server.id.clone()).collect();
         signals::watch(output, move || Some(end::cut_off(&ids)))?;
-        let ends = end::all(&engine, &servers, &|_, _| {}).await;
+        let (ends, settled) = end::all(&engine, &servers, &|_, _| {}).await;
+        for one in settled.iter().filter(|_| !output.json) {
+            output.note(&one.text());
+        }
         output.answer(&Downed::of(servers, ends, &unknown)?)
     })
 }

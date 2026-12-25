@@ -49,7 +49,7 @@ impl Story<'_> {
         ));
         if let Some(why) = not_left {
             says.push(format!(
-                "But the next start of anyrig ends it, because {}",
+                "But anyrig ends it soon, because {}",
                 sentence(&why.message)
             ));
         }

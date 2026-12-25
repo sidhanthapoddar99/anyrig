@@ -18,6 +18,7 @@ fn the_types_are_asked_for_once_and_found_by_name_and_by_need() {
     let mut bench = Bench::new(SIZE, "catalog/types");
     bench.fake.rent_more_types();
     // The first answer came before there were more.
+    bench.a_while_later();
     bench.keys("r");
     assert_eq!(asked(&bench, &Ask::Types), 2);
     for words in [
@@ -121,6 +122,7 @@ fn an_old_answer_stays_beside_the_reason_why_there_is_no_new_one() {
     let mut bench = Bench::new(SIZE, "catalog/types");
     bench.stage.shows("t3.small");
     bench.stage.shows("work: 1 type in nowhere-1");
+    bench.a_while_later();
     // Both accounts are asked, so both have it.
     bench.fake.make_trouble(Operation::Offers, Trouble::Offline);
     bench.fake.make_trouble(Operation::Offers, Trouble::Offline);

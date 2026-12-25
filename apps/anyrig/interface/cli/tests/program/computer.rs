@@ -2,6 +2,7 @@
 //! test reaches the real ones or the network.
 
 use std::{
+    cell::Cell,
     fs,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
@@ -10,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anyrig_base::lock::Lock;
 use anyrig_fake::{Doors, Fake};
 use anyrig_types::{cause::Cause, record::Record};
 use serde_json::{Value, json};
@@ -39,9 +41,25 @@ const DOORS: usize = 6;
 /// Far longer than anything here takes, so only a real hang ends there.
 const LIMIT: Duration = Duration::from_secs(20);
 
+thread_local! {
+    static IS_WATCHED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs a test in which the background service runs beside every program.
+pub(crate) fn watched<T>(test: impl FnOnce() -> T) -> T {
+    IS_WATCHED.set(true);
+    let done = test();
+    IS_WATCHED.set(false);
+    done
+}
+
 pub(crate) struct Computer {
     /// Answers ssh for its servers. It has to end before its folder goes.
     pub(crate) doors: Option<Doors>,
+    /// The background service runs for as long as this is held, and not without it.
+    pub(crate) tether: Option<Lock>,
+    /// How many seconds the service stays without anything to watch.
+    pub(crate) lingers: u32,
     pub(crate) dir: tempfile::TempDir,
     pub(crate) program: PathBuf,
 }
@@ -54,11 +72,40 @@ impl Computer {
         }
         let program = dir.path().join("bin/anyrig");
         copy(Path::new(env!("CARGO_BIN_EXE_anyrig")), &program);
+        let tether = IS_WATCHED.get().then(|| {
+            let lock = Lock::try_take(&dir.path().join("tether")).expect("it opens");
+            lock.expect("nobody else has it")
+        });
         Self {
             doors: None,
+            tether,
+            lingers: 60,
             dir,
             program,
         }
+    }
+
+    /// One that can start servers and has the background service.
+    pub(crate) fn watched() -> Self {
+        watched(Self::ready)
+    }
+
+    /// The process IDs of its services, also of one that only starts another. Only Linux tells them here.
+    pub(crate) fn services(&self) -> Vec<u32> {
+        let mut found = Vec::new();
+        for one in fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let id = one
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<u32>().ok());
+            let line = fs::read(one.path().join("cmdline")).unwrap_or_default();
+            let mut words = line.split(|byte| *byte == 0);
+            let is_ours = words.next() == Some(self.program.as_os_str().as_encoded_bytes())
+                && words.next() == Some(b"service")
+                && words.next() == Some(b"run");
+            found.extend(id.filter(|_| is_ours));
+        }
+        found
     }
 
     /// One that can start servers at the fake provider.
@@ -97,6 +144,21 @@ impl Computer {
         let started = self.result(&[&words, more].concat());
         assert_eq!(started["outcome"], "started", "{started}");
         started["id"].as_str().expect("an ID").to_owned()
+    }
+
+    /// The few seconds are over in which an answer is good for the next one who asks.
+    pub(crate) fn a_while_later(&self) {
+        for file in fs::read_dir(self.home().join("answers")).expect("a folder") {
+            let file = file.expect("a file").path();
+            let mut kept: Value =
+                serde_json::from_slice(&fs::read(&file).expect("read")).expect("JSON");
+            let past = |at: &mut Value| *at = json!(at.as_u64().map_or(0, |at| at - 60_000));
+            past(&mut kept["at"]);
+            if kept["good"] != Value::Null {
+                past(&mut kept["good"][0]);
+            }
+            fs::write(&file, kept.to_string()).expect("written");
+        }
     }
 
     /// Breaks the server's record, as a fault on the disk would.
@@ -173,6 +235,10 @@ impl Computer {
             .env("ANYRIG_HOME", self.home())
             .env("ANYRIG_RELEASES", self.dir.path().join("releases"))
             .stdin(Stdio::null());
+        if self.tether.is_some() {
+            command.env("ANYRIG_TEST_TETHER", self.dir.path().join("tether"));
+            command.env("ANYRIG_TEST_LINGER", self.lingers.to_string());
+        }
         command
     }
 
@@ -248,6 +314,23 @@ impl Computer {
         let store = anyrig_store::Store::open(&home).expect("a database");
         store.write(|write| write.put(&record)).expect("written");
         record.id.to_string()
+    }
+}
+
+impl Drop for Computer {
+    /// Its folder goes only once no service uses it any more, and a service that stays fails the test.
+    fn drop(&mut self) {
+        if self.tether.take().is_none() {
+            return;
+        }
+        let end = Instant::now() + LIMIT;
+        while !self.services().is_empty() {
+            if Instant::now() > end {
+                assert!(thread::panicking(), "a service outlived its test");
+                return;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
     }
 }
 
@@ -344,4 +427,11 @@ pub(crate) fn copy(from: &Path, to: &Path) {
             .expect("cp starts")
             .success()
     );
+}
+
+/// What an update does: a new file takes the program's name.
+pub(crate) fn replace(program: &Path) {
+    let new = program.with_file_name("new");
+    copy(program, &new);
+    fs::rename(new, program).expect("replaced");
 }

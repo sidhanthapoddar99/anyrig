@@ -37,12 +37,13 @@ impl Cost {
         record: &Record,
         server: &Server,
         reservation: Option<&Reservation>,
+        said: Option<Usd>,
         now: Timestamp,
     ) -> Option<Self> {
         let from = server.started_at.unwrap_or(record.created_at);
         let to = server.gone_at.unwrap_or(now).max(from);
         let amount = if server.state == ServerState::Gone {
-            reservation?.spent?
+            reservation.and_then(|its| its.spent).or(said)?
         } else if server.started_at.is_none() {
             // The provider may have been asked. What it started, and when, is not known. A start that is
             // still at work has cost nothing worth counting.
@@ -56,6 +57,15 @@ impl Cost {
             cost_of(server.price_per_hour, from, to).ok()?
         };
         Some(Self { amount, from, to })
+    }
+
+    /// All of it at one moment, when nobody knows how long the server ran.
+    pub(crate) const fn at(moment: Timestamp, amount: Usd) -> Self {
+        Self {
+            amount,
+            from: moment,
+            to: moment,
+        }
     }
 
     /// The part of it that fell before `moment`.

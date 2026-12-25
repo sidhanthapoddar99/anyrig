@@ -33,7 +33,7 @@ fn check(name: &str, stage: &Stage) {
     );
 }
 
-const PAGES: [&str; 15] = [
+const PAGES: [&str; 16] = [
     "overview",
     "servers/running",
     "servers/past",
@@ -47,6 +47,7 @@ const PAGES: [&str; 15] = [
     "settings/limits",
     "settings/project",
     "health",
+    "health/service",
     "help",
     "nodes/sharing",
 ];
@@ -72,6 +73,13 @@ fn a_new_computer_a_wrong_file_and_what_is_opened_look_as_they_were_kept() {
         "120x40-wrong-file",
         &Stage::new(samples::wrong_file(), (120, 40), "settings/limits"),
     );
+    for (size, name) in [((80, 24), "80x24"), ((120, 40), "120x40")] {
+        for page in ["health/service", "servers", "overview"] {
+            let stage = Stage::new(samples::wrong_file(), size, page);
+            let page = page.replace('/', "-");
+            check(&format!("{name}-{page}-not-watched"), &stage);
+        }
+    }
     let mut stage = Stage::new(samples::full(), (120, 40), "servers");
     stage.key(Enter);
     check("120x40-server", &stage);

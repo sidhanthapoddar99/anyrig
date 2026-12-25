@@ -115,12 +115,8 @@ pub(crate) fn run(run: &Run, output: Output) -> Result<u8, Refusal> {
         let agreed = renting.agree(consent, output, show, &more).await?;
         at(&renting, agreed, &work, output).await
     });
-    // Its server is gone, or stays on purpose. One that nobody could end is still found by its record, and the
-    // lock is free for whoever looks, because this program ends now.
-    if done.is_ok()
-        && let Some(job) = at_work
-    {
-        let _ = job.is_done(&renting.engine.home);
+    if let Some(job) = at_work {
+        oneshot::is_over(&renting.engine, job);
     }
     done
 }

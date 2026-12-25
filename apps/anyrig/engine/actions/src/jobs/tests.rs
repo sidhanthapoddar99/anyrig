@@ -19,10 +19,12 @@ use jiff::SignedDuration;
 
 use super::{Job, Jobs, Search, State, StepState};
 use crate::{
+    Providers,
     form::{Field, Form},
     testing::PROVIDERS,
 };
 
+mod first;
 mod groups;
 mod looks;
 mod projects;
@@ -41,6 +43,10 @@ struct Rig {
 
 impl Rig {
     fn new(caps: &str) -> Self {
+        Self::with(caps, PROVIDERS)
+    }
+
+    fn with(caps: &str, providers: Providers) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let home = Home::at(&folder.path().join("home")).expect("a home");
         let account =
@@ -50,10 +56,18 @@ impl Rig {
         let fake = Fake::at(home.root());
         Self {
             _doors: fake.answer_ssh(4),
-            jobs: Jobs::new(PROVIDERS, home.clone(), Some(place(&home)), || {}),
+            jobs: Jobs::new(providers, home.clone(), Some(place(&home)), || {}),
             fake,
             home,
             _folder: folder,
+        }
+    }
+
+    /// The time in which an answer is shared is over.
+    fn a_while_later(&self) {
+        let folder = self.home.answer("any").with_file_name("");
+        for file in std::fs::read_dir(folder).expect("read") {
+            std::fs::remove_file(file.expect("read").path()).expect("deleted");
         }
     }
 
@@ -453,7 +467,12 @@ fn the_types_of_an_account_come_with_their_prices() {
     };
     assert_eq!(rig.jobs.offers(&elsewhere).expect("a list"), []);
 
+    // What a provider said a moment ago is good for the next one who looks, and it is asked once.
+    rig.fake.count();
     rig.fake.rent_more_types();
+    let same = rig.jobs.offers(&Search::default()).expect("a list");
+    assert_eq!((same.len(), rig.fake.calls(Operation::Offers)), (1, 0));
+    rig.a_while_later();
     let all = rig.jobs.offers(&Search::default()).expect("a list").len();
     let need = |need: &str| Search {
         need: need.to_owned(),

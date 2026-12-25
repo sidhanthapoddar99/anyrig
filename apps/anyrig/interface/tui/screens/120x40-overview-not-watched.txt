@@ -1,0 +1,40 @@
+ ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
+╭──────────────────────╮ Overview  What runs, what does it cost, and what needs me?
+│▌Overview           1 │ ╭ Running ───────────────────────────────────╮ ╭ Last 24 hours ──────────────────────────────╮
+│                      │ │ ● 6 servers                                │ │ $0.00                                       │
+│ Work                 │ │ $4.95032/h                                 │ │ cap not known                               │
+│ Servers         ●6 2 │ ╰────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
+│ Runs               3 │ ╭ This month ────────────────────────────────╮ ╭ Needs attention ────────────────────────────╮
+│ Storage            4 │ │ $0.00                                      │ │ ▲ 2 problems                                │
+│                      │ │ cap not known                              │ │ press H to see more                         │
+│ Money                │ ╰────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
+│ Spending           5 │ ╭ Running ──────────────────────────────────────────────────────────────── 3 columns hidden ─╮
+│ Catalog            6 │ │ STATE            NAME         TYPE              AGE   TIME LEFT       COST    PER HOUR     │
+│                      │ │▌▲ past its end   old-crawler  c7a.8xlarge    8h 20m        none     $13.69  $1.64224/h     │
+│ Connect              │ │ ◑ ending         data-pack    n2-standard-8  4h 01m        none      $1.72   $0.4278/h     │
+│ Accounts           7 │ │ ● running        atlas-train  1x RTX 4090    6h 52m      9m 00s      $2.61     $0.38/h     │
+│ Nodes            ↑ 8 │ │ ● running        loom-bench   c7a.8xlarge    1h 36m      2h 24m      $2.63  $1.64224/h     │
+│ Integrations       9 │ │ ◐ no end proved  tile-render  n2-standard-8  1m 00s  not proved      $0.01   $0.4278/h     │
+│                      │ │ ◌ asked for      ci-linux     1x RTX 4090        0s  not proved  not known     $0.38/h     │
+│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Settings           0 │ ╭ Nobody watches ────────────────────────────────────────────────────────────────────────────╮
+│ Health          ▲2 H │ │ The background service does not run, so nobody watches while no terminal is open. Each     │
+│ Help               ? │ │ server still ends by itself. Start it: anyrig service start                                │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│                      │ ╭ Cost per day ─────────────────────────────────────────────────────────────── 30 days, UTC ─╮
+│                      │ │ $20.00 │                                                                                   │
+│                      │ │        │                                                                                   │
+│                      │ │        │                                                                                   │
+│                      │ │ $10.00 │▇   ▅ ▄ ▂                                                                          │
+│                      │ │        │█   █ █ █   █ ▇ ▆   ▄ ▃ ▂                                 ▇                        │
+│                      │ │        │█   █ █ █   █ █ █   █ █ █   █ ▇ ▆   ▄ ▃ ▂               ▅ █                        │
+│                      │ │  $0.00 │█   █ █ █   █ █ █   █ █ █   █ █ █   █ █ █   █ ▇ ▆   ▄ ▃ █ █                        │
+│                      │ │        ╰────────────────────────────────────────────────────────────                       │
+│ 24 hours       $0.00 │ │         26 Nov    1 Dec   5 Dec   9 Dec   13 Dec    18 Dec    25 Dec                       │
+│ spent, cap not known │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Month          $0.00 │ ╭ Last commands ─────────────────────────────────────────────────────────────────────────────╮
+│ spent, cap not known │ │ RESULT         COMMAND                    SERVER        PROJECT       TOOK    STARTED      │
+│ Now       $4.95032/h │ │ ● running      cargo bench --workspace    loom-bench    loom        1h 32m    12:33        │
+╰──────────────────────╯  ↓ 4 lines below
+
+ Enter open   x end   Space pick   ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

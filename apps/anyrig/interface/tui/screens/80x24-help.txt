@@ -19,6 +19,6 @@
 │ 0     │ │ Enter                 change the selected field of a new server   │
 │ H  ▲1 │ │ Enter                 show the whole start once more, and ask     │
 │▌?     │ │ c                     stop a start, and end what it started       │
-╰───────╯  ↓ 72 lines below
+╰───────╯  ↓ 78 lines below
 
  ↑↓ move   Esc back   ← menu   PgUp PgDn a screen   ? help   q quit

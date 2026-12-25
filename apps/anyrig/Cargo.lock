@@ -76,6 +76,7 @@ dependencies = [
  "anyrig-tui",
  "anyrig-types",
  "anyrig-update",
+ "anyrig-watch",
  "clap",
  "jiff",
  "rusqlite",
@@ -125,6 +126,7 @@ dependencies = [
  "jiff",
  "schemars",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
@@ -280,6 +282,7 @@ dependencies = [
  "anyrig-types",
  "async-trait",
  "jiff",
+ "serde",
 ]
 
 [[package]]
@@ -291,6 +294,10 @@ dependencies = [
  "anyrig-fake",
  "anyrig-provider-contract",
  "anyrig-types",
+ "async-trait",
+ "jiff",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -370,6 +377,21 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "anyrig-watch"
+version = "0.0.0"
+dependencies = [
+ "anyrig-actions",
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-types",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

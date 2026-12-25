@@ -28,7 +28,7 @@ pub(crate) fn stopped_code() -> Option<i32> {
 }
 
 #[test]
-fn ctrl_c_ends_what_was_started_at_every_step() {
+pub(crate) fn ctrl_c_ends_what_was_started_at_every_step() {
     for (step, asked) in [
         ("up.agreed", 0),
         ("start.recorded", 0),
@@ -170,9 +170,7 @@ fn a_program_that_is_stopped_gets_an_answer_too() {
 }
 
 #[test]
-fn an_end_and_an_extension_that_are_stopped_say_what_is_not_known() {
-    let computer = Computer::ready();
-    let id = computer.up("demo", &[]);
+pub(crate) fn an_end_and_an_extension_that_are_stopped_say_what_is_not_known() {
     for (step, words, says) in [
         (
             "extend.reserved",
@@ -190,14 +188,19 @@ fn an_end_and_an_extension_that_are_stopped_say_what_is_not_known() {
             "may still cost money",
         ),
     ] {
+        let computer = Computer::ready();
+        let id = computer.up("demo", &[]);
         let paused = computer.until(step, words);
         signal(&paused, Signal::INT);
         let (status, output) = paused.ends();
         let said = text(&output.stderr);
         assert_eq!(status.code(), stopped_code(), "{step}: {said}");
         assert!(said.contains(says) && said.contains(&id), "{step}: {said}");
-        assert_eq!(computer.result(&["ps"])["open_servers"], 1, "{step}");
+        // A service beside it may have finished the end by now.
+        if computer.tether.is_none() {
+            assert_eq!(computer.result(&["ps"])["open_servers"], 1, "{step}");
+        }
+        computer.result(&["down", &id]);
+        assert_eq!(computer.cloud().left(), [], "{step}");
     }
-    computer.result(&["down", "demo"]);
-    assert_eq!(computer.cloud().left(), []);
 }

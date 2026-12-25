@@ -164,8 +164,26 @@ export const project = z.object({
 
 const setting = z.object({ key: z.string(), value: z.unknown(), line: maybe(z.number()), money: z.boolean() });
 
+/** The background service that watches the servers. No server's end depends on it. */
+const service = z.object({
+  runs: z.boolean(),
+  says: z.string(),
+  /** What a person should know: servers are open and it does not run. */
+  note: maybe(z.string()),
+  process: maybe(z.number()),
+  version: maybe(z.string()),
+  started_at: maybe(time),
+  ended_at: maybe(time),
+  page: maybe(z.string()),
+  log: z.string(),
+  work: z.array(
+    z.object({ title: z.string(), last: maybe(time), next: maybe(time), says: z.string(), is_well: z.boolean() }),
+  ),
+});
+
 export const snapshot = z.object({
   read_at: time,
+  service,
   computer: z.object({
     id: z.string(),
     name: z.string(),
@@ -206,6 +224,7 @@ export type Account = z.infer<typeof account>;
 export type Field = z.infer<typeof field>;
 export type Project = z.infer<typeof project>;
 export type Setting = z.infer<typeof setting>;
+export type Work = Snapshot["service"]["work"][number];
 
 /** Nobody asks for it: the service tells it whenever something changed. */
 export const snapshotQuery = queryOptions<Snapshot>({

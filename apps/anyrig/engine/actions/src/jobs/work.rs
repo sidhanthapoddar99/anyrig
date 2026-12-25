@@ -17,7 +17,7 @@ use super::{
     handle::{Failed, Finished, Handle},
 };
 use crate::{
-    Engine, end,
+    Engine, Login, Settled, end,
     extend::Extended,
     find::Server,
     form::Wrong,
@@ -51,15 +51,13 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
     handle.at(0);
     let home = handle.shared.home.clone();
     let login = &config.accounts[&account];
-    let provider = (handle.shared.providers.open)(&login.provider, &login.profile, home.root());
+    let provider = (handle.shared.providers.open)(&login.provider, &login.profile, &home);
     let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
     let engine = Engine::open(handle.shared.providers, home, config);
     let engine = engine.map_err(|why| nothing(why.into()))?;
     let done = run(async {
-        let settled = engine.settle().await?;
-        if !settled.is_empty() {
-            handle.change(|job| job.notes = settled.iter().map(|one| one.text()).collect());
-        }
+        let settled = engine.look_first(engine.login(&account)).await?;
+        notes(handle, &settled);
         let quote = engine.life(&*provider);
         let quote = quote.quote_group(&request, size).await?;
         let heard = start::Heard::of(quote.servers.len());
@@ -99,6 +97,14 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
         facts: Fact::all(rented.next()),
         servers: rented.servers(),
     })
+}
+
+/// Says what was found out about other servers.
+fn notes(handle: &Handle, settled: &[Settled]) {
+    if !settled.is_empty() {
+        let notes = settled.iter().map(Settled::text);
+        handle.change(|job| job.notes.extend(notes));
+    }
 }
 
 /// Refuses what could cost more than the person saw when they agreed.
@@ -195,6 +201,11 @@ pub(super) fn extend(
     let engine = opened.map_err(|why| still_runs(name, id, None, why))?;
     let work = || {
         let server = crate::find::one(&engine, id.as_str())?;
+        let pays = Login {
+            provider: &server.provider,
+            profile: &server.profile,
+        };
+        notes(handle, &run(engine.look_first(pays))?);
         let provider = engine.provider(&server.provider, &server.profile)?;
         let life = engine.life(&*provider);
         is_as_seen(life.quote_extension(id, until)?.most, seen)?;
@@ -275,10 +286,11 @@ pub(super) fn end(handle: &Handle, servers: Vec<Server>) -> Result<Finished, Fai
         };
         Ok::<_, Refusal>(end::all(&engine, &servers, &heard).await)
     });
-    let ends = ends.map_err(|why| Failed {
+    let (ends, settled) = ends.map_err(|why| Failed {
         wrong: why.into(),
         left: may_run(ids.clone()),
     })?;
+    notes(handle, &settled);
     let ended = ids.clone();
     let failed = ids.into_iter().zip(&ends);
     let failed =

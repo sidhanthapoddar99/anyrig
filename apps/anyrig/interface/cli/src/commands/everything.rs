@@ -38,6 +38,9 @@ pub(crate) fn text(all: &[Holding], now: Timestamp) -> String {
         if !its.regions.is_empty() {
             text += &format!("{}: looked in {}\n", its.account, its.regions.join(", "));
         }
+        if let Some(why) = &its.old {
+            text += &format!("{}: an old list. {why}\n", its.account);
+        }
         if let Some(why) = &its.problem {
             text += &format!(
                 "{}: not seen, so there may be more. {}. To fix it: {}\n",

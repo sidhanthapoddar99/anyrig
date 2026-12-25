@@ -11,9 +11,9 @@ use anyrig_config::{Config, Place};
 use anyrig_fake::{Doors, Fake, NAME, REGION, TYPE};
 use anyrig_inventory::{
     Inventory, Program,
-    view::{ProviderView, Snapshot},
+    view::{ProviderView, ServiceView, Snapshot},
 };
-use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered, Request};
+use anyrig_lifecycle::{Lifecycle, Look, Outcome, PATIENCE, Recovered, Request};
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
 use anyrig_types::{
@@ -98,6 +98,7 @@ impl Rig {
                 tried: true,
             }],
             newer: |_| None,
+            service: |_| ServiceView::default(),
         };
         let clock = Box::new(self.fake.clone());
         Inventory::new(self.home.clone(), program, clock, self.zone.clone())
@@ -186,7 +187,15 @@ impl Rig {
     }
 
     pub(crate) async fn recover(&self) -> Vec<Outcome> {
-        let recovered = self.life().recover().await.expect("recovery runs");
+        let look = Look {
+            answer: std::time::Duration::from_secs(30),
+            without: &[],
+        };
+        self.recover_within(look).await
+    }
+
+    pub(crate) async fn recover_within(&self, look: Look<'_>) -> Vec<Outcome> {
+        let recovered = self.life().recover(look).await.expect("recovery runs");
         recovered
             .into_iter()
             .map(|Recovered { outcome, .. }| outcome)

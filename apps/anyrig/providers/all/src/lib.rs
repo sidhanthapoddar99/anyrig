@@ -1,11 +1,18 @@
 //! The list of providers. Only the program's own faces use it, so nothing else ever learns a provider's
 //! name.
 
-use std::path::Path;
+mod polite;
 
-use anyrig_base::clock::{Clock, SystemClock};
+use std::{path::Path, time::Duration};
+
+use anyrig_base::{
+    clock::{Clock, SystemClock},
+    home::Home,
+    pace::Pace,
+};
 use anyrig_provider_contract::Provider;
 use anyrig_types::cause::{Cause, Refusal};
+use polite::Polite;
 
 #[cfg(all(feature = "fake", not(debug_assertions)))]
 compile_error!("The fake provider is for tests only, and this is a release build");
@@ -24,8 +31,14 @@ pub const NAMES: &[&str] = &[
 ];
 
 /// How long one request is asked again while a provider says that there are too many.
-#[cfg(feature = "aws")]
-const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
+#[cfg_attr(not(any(feature = "aws", feature = "fake")), expect(dead_code))]
+const PATIENCE: Duration = Duration::from_secs(if HAS_FAKE { 2 } else { 60 });
+
+/// How long a provider may take to say how one server stands. The fake one answers at once or never.
+pub const ANSWER: Duration = Duration::from_secs(if HAS_FAKE { 5 } else { 30 });
+
+/// Whether this program holds the fake provider, which only a program for tests does.
+pub const HAS_FAKE: bool = cfg!(feature = "fake");
 
 /// What people call a provider.
 pub fn title(name: &str) -> &str {
@@ -76,25 +89,41 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
     Box::new(SystemClock)
 }
 
-/// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps nothing
-/// but its public price list, and the fake one keeps its cloud there.
+/// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps its public
+/// price list, and the fake one keeps its cloud there. Whichever it is, it is asked politely.
+pub fn open(name: &str, profile: &str, home: &Home) -> Result<Box<dyn Provider>, Refusal> {
+    let (inner, patience) = alone(name, profile, home)?;
+    Ok(Box::new(Polite {
+        inner,
+        pace: Pace::of(home, name, profile),
+        patience,
+    }))
+}
+
+/// The provider as it is, and how long a call is to be made again for it.
 #[cfg_attr(not(feature = "aws"), allow(unused_variables))]
-pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
+fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, Duration), Refusal> {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
-        return Ok(Box::new(anyrig_fake::Fake::at(home)));
+        return Ok((
+            Box::new(anyrig_fake::Fake::at(home.root()).with_login(profile)),
+            PATIENCE,
+        ));
     }
     #[cfg(feature = "aws")]
     if name == anyrig_aws::NAME {
-        return Ok(Box::new(anyrig_aws::Aws::new(anyrig_aws::Settings {
+        let aws = anyrig_aws::Aws::new(anyrig_aws::Settings {
             profile: profile.to_owned(),
             logins: None,
             place: anyrig_aws::Place::Aws,
-            prices: home.join("prices"),
-            renewing: home.join("locks").join("aws-sign-in.lock"),
-            clock: clock(home),
+            prices: home.prices(),
+            renewing: home.lock("aws-sign-in"),
+            clock: clock(home.root()),
             patience: PATIENCE,
-        })));
+            pace: Some(Pace::of(home, name, profile)),
+        });
+        // It makes its calls again by itself, because it knows more of them than whether they were too many.
+        return Ok((Box::new(aws), Duration::ZERO));
     }
     Err(Refusal::new(
         Cause::Unsupported,
@@ -116,8 +145,9 @@ mod tests {
     fn without_the_feature_there_is_no_aws() {
         assert!(!is_built("aws"));
         assert_eq!(policy("aws"), None);
-        let home = Path::new("/nonexistent");
-        let refusal = open("aws", "work", home).err().expect("refused");
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let refusal = open("aws", "work", &home).err().expect("refused");
         assert_eq!(refusal.cause, Cause::Unsupported);
         assert_eq!(
             refusal.message,
@@ -130,7 +160,9 @@ mod tests {
     #[test]
     fn with_the_feature_aws_can_be_opened() {
         assert!(is_built("aws") && policy("aws").is_some());
-        let aws = open("aws", "work", Path::new("/nonexistent"));
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let aws = open("aws", "work", &home);
         let aws = aws.as_ref().map(|aws| (aws.name(), aws.profile()));
         assert_eq!(aws.map_err(|why| &why.message), Ok(("aws", Some("work"))));
     }

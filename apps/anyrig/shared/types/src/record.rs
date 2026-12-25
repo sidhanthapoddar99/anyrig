@@ -49,6 +49,7 @@ pub enum Body {
     Run(Run),
     Copy(Copy),
     Reservation(Reservation),
+    Statement(Statement),
 }
 
 /// One command run on a server.
@@ -116,6 +117,36 @@ pub struct Reservation {
     pub spent: Option<Usd>,
 }
 
+/// What a past server did cost, as a person read it at its provider, because anyrig's own record of that is
+/// lost or cannot be read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Statement {
+    /// The record whose cost this is. Its ID may be damaged too, so it is any text.
+    pub of: String,
+    /// The latest moment that the server can have cost something.
+    #[schemars(with = "String")]
+    pub until: Timestamp,
+    /// Everything that was said, oldest first.
+    pub said: Vec<Said>,
+}
+
+/// One amount that a person said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Said {
+    pub amount: Usd,
+    /// Who said it, by their name on the computer.
+    pub by: String,
+    #[schemars(with = "String")]
+    pub at: Timestamp,
+}
+
+impl Statement {
+    /// The highest one counts, so that no later one ever lowers a cost.
+    pub fn amount(&self) -> Option<Usd> {
+        self.said.iter().map(|one| one.amount).max()
+    }
+}
+
 impl Record {
     /// The word in the database's `kind` column.
     pub const fn kind(&self) -> &'static str {
@@ -124,6 +155,7 @@ impl Record {
             Body::Run(_) => "run",
             Body::Copy(_) => "copy",
             Body::Reservation(_) => "reservation",
+            Body::Statement(_) => "statement",
         }
     }
 
@@ -134,6 +166,7 @@ impl Record {
             Body::Run(run) => run.ended_at.is_none(),
             Body::Copy(copy) => copy.ended_at.is_none(),
             Body::Reservation(reservation) => reservation.spent.is_none(),
+            Body::Statement(_) => false,
         }
     }
 

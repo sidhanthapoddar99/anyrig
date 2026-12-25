@@ -1,7 +1,10 @@
 //! The fake cloud behind the interface that every provider fills in.
 
+use std::ffi::OsString;
+
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Does, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Tool,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -44,6 +47,10 @@ impl Fake {
 impl Provider for Fake {
     fn name(&self) -> &'static str {
         NAME
+    }
+
+    fn profile(&self) -> Option<&str> {
+        self.profile.as_deref()
     }
 
     fn abilities(&self) -> Abilities {
@@ -164,7 +171,31 @@ impl Provider for Fake {
         parts: &[String],
         _since: Timestamp,
     ) -> Result<bool, Failure> {
+        if self.with(|cloud| cloud.quiet.iter().any(|one| one == id)) {
+            std::future::pending::<()>().await;
+        }
         self.call(Operation::IsGone, |cloud, _| cloud.is_gone(id, parts))
             .await
+    }
+
+    fn tool(&self, region: Option<&str>) -> Option<Tool> {
+        let region = region.unwrap_or("its-own");
+        Some(Tool {
+            program: "fake-cloud",
+            before: vec!["--in".to_owned(), region.to_owned()],
+            variables: "FAKE_CLOUD_",
+            kept: &["FAKE_CLOUD_CONFIG"],
+            set: &[("FAKE_CLOUD_ASKS", "no")],
+            install: "nowhere",
+        })
+    }
+
+    fn does(&self, words: &[OsString]) -> Does {
+        match words.first().and_then(|word| word.to_str()) {
+            Some("rent") => Does::Starts,
+            Some("list") => Does::StartsNothing,
+            Some("--in") => Does::ChoosesAnother,
+            _ => Does::CannotTell,
+        }
     }
 }

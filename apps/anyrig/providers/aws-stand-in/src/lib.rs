@@ -205,6 +205,7 @@ pub fn settings(fake: &Fake, home: &Path) -> Settings {
         renewing: home.with_file_name("aws-sign-in.lock"),
         clock: Box::new(fake.clone()),
         patience: Duration::from_millis(400),
+        pace: None,
     }
 }
 

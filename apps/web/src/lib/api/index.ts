@@ -47,5 +47,6 @@ export {
   type Snapshot,
   snapshotQuery,
   type Spending,
+  type Work,
 } from "./snapshot";
 export { otherVersion } from "./version";

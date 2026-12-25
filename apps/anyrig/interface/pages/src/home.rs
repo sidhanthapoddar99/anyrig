@@ -77,22 +77,11 @@ pub(crate) const HEALTH: Section = Section {
             "Problems",
             "What is wrong, and how do I fix it?",
         ),
-        Page {
-            id: "service",
-            title: "Background service",
-            question: "Is anyrig watching while no terminal is open?",
-            state: State::Planned(Plan {
-                phase: 1,
-                says: &[
-                    "A small service will watch your servers and finish clean-ups while no terminal is open.",
-                    "A server's own end never depends on it: each server ends itself.",
-                ],
-                parts: &[Part::Table {
-                    title: "What it works on",
-                    columns: &["Work", "Last done", "Next", "Result"],
-                }],
-            }),
-        },
+        ready(
+            "service",
+            "Background service",
+            "Is anyrig watching while no terminal is open?",
+        ),
         Page {
             id: "checks",
             title: "Records check",

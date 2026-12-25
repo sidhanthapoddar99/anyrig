@@ -33,3 +33,25 @@ enum Doing<F: Future> {
     Work(Pin<Box<F>>),
     Done(F::Output),
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::{sync::oneshot, time::timeout};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_first_one_waits_and_the_others_go_on() {
+        let (say, heard) = oneshot::channel();
+        let first: Pin<Box<dyn Future<Output = u8>>> =
+            Box::pin(async { heard.await.expect("a word") });
+        let second: Pin<Box<dyn Future<Output = u8>>> = Box::pin(async {
+            say.send(1).expect("somebody waits");
+            2
+        });
+        let both = timeout(Duration::from_secs(20), together(vec![first, second])).await;
+        assert_eq!(both.expect("the first one held up the second"), [1, 2]);
+    }
+}

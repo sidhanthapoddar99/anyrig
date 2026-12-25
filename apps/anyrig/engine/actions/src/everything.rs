@@ -19,8 +19,9 @@ use serde::Serialize;
 
 use crate::{
     Providers,
-    ask::{Ask, at_once},
+    ask::{Ask, at_once, within},
     run,
+    share::{Heard, Question, ask_once},
 };
 
 /// How long one region of an account may take. All of them are asked at the same time.
@@ -39,6 +40,8 @@ pub struct Holding {
     pub things: Vec<Held>,
     /// Why there may be more: what the first region without an answer said.
     pub problem: Option<Refusal>,
+    /// Why this is an old answer, and how old.
+    pub old: Option<String>,
 }
 
 impl Holding {
@@ -253,9 +256,17 @@ pub fn list(
         regions.iter().map(move |region| {
             let whom = format!("{title} for account {name} in {region}");
             let (home, region, account) = (home.clone(), region.clone(), (*account).clone());
-            let ask: Ask<Vec<Seen>> = Box::new(move || {
-                let provider = (providers.open)(&account.provider, &account.profile, home.root())?;
-                run(async { Ok(provider.everything(&region).await?) })
+            let ask: Ask<Heard<Vec<Seen>>> = Box::new(move || {
+                let question = Question {
+                    list: "everything",
+                    provider: &account.provider,
+                    profile: &account.profile,
+                    region: &region,
+                };
+                ask_once(&home, question, || {
+                    let provider = (providers.open)(&account.provider, &account.profile, &home)?;
+                    run(within(limit, provider.everything(&region)))
+                })
             });
             (whom, ask)
         })
@@ -270,10 +281,12 @@ pub fn list(
                 format!("Set accounts.{name}.region in config.toml"),
             )
         });
+        let mut old = None;
         for (region, answer) in asked.into_iter().zip(&mut answers) {
             match answer {
                 Ok(its) => {
-                    seen.extend(its.into_iter().map(|one| (region.clone(), one)));
+                    old = old.or(its.old);
+                    seen.extend(its.answer.into_iter().map(|one| (region.clone(), one)));
                     regions.push(region);
                 }
                 Err(why) => {
@@ -318,6 +331,7 @@ pub fn list(
             unseen,
             things,
             problem,
+            old,
         }
     };
     Ok(accounts.into_iter().map(holding).collect())

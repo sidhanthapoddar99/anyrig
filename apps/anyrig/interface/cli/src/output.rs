@@ -19,17 +19,17 @@ pub(crate) trait Answer: Serialize {
     fn text(&self) -> String;
 }
 
-/// The commands that end with the code of a command on a server.
-const RUNNERS: [&str; 2] = ["exec", "run"];
+/// The commands that end with the code of another program: a command on a server, or a provider's own.
+const RUNNERS: [&str; 3] = ["exec", "run", "cli"];
 
-/// What `anyrig exec` and `anyrig run` end with when anyrig itself was asked wrongly or is broken. Its own codes for that are
+/// What those end with when anyrig itself was asked wrongly or is broken. Its own codes for that are
 /// 1 and 2, and nearly every other program uses those too.
 pub(crate) const NOT_THE_COMMAND: u8 = 125;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Output {
     pub(crate) json: bool,
-    /// The exit code is that of a command on a server, unless anyrig itself fails.
+    /// The exit code is that of another program, unless anyrig itself fails.
     pub(crate) is_exec: bool,
 }
 

@@ -4,10 +4,15 @@ use std::{cell::RefCell, fs, os::unix::fs::PermissionsExt, path::Path};
 
 use anyrig_base::{files, home::Home};
 use anyrig_fake::{Doors, Fake, Operation, TYPE, Trouble};
+use anyrig_lifecycle::Request;
 use anyrig_types::server::Capacity;
 
 use super::*;
-use crate::{start::Wanted as Start, testing::PROVIDERS};
+use crate::{
+    Settling,
+    start::Wanted as Start,
+    testing::{PROVIDERS, slow_down},
+};
 
 struct Rig {
     // Before the folder, because the doors live in it.
@@ -38,11 +43,8 @@ impl Rig {
         self.folder.path()
     }
 
-    /// Runs this in a job that brings `out` back, and tells `hears` of each stage by its name.
-    async fn job(&self, script: &str, hears: &dyn Fn(&str)) -> Result<Finished, Refusal> {
-        let engine = &self.engine;
-        let provider = engine.provider("fake", "p").expect("a provider");
-        let at_work = begin(engine).expect("a hold");
+    /// What this job asks for.
+    fn request(&self, job: &AtWork) -> Request {
         let start = Start {
             account: None,
             server_type: Some(TYPE.to_owned()),
@@ -57,9 +59,19 @@ impl Rig {
             labels: Vec::new(),
             size: None,
         };
-        let (_, mut request) = start.request(&engine.config).expect("a request");
-        request.job = Some(at_work.id.clone());
-        let started = engine.life(&*provider).start(&request).await;
+        let (_, request) = start.request(&self.engine.config).expect("a request");
+        Request {
+            job: Some(job.id.clone()),
+            ..request
+        }
+    }
+
+    /// Runs this in a job that brings `out` back, and tells `hears` of each stage by its name.
+    async fn job(&self, script: &str, hears: &dyn Fn(&str)) -> Result<Finished, Refusal> {
+        let engine = &self.engine;
+        let provider = engine.provider("fake", "p").expect("a provider");
+        let at_work = begin(engine).expect("a hold");
+        let started = engine.life(&*provider).start(&self.request(&at_work)).await;
         let work = Work {
             push: None,
             command: ["sh", "-c", script].map(OsString::from).to_vec(),
@@ -133,7 +145,7 @@ async fn a_pull_that_never_works_leaves_the_server_to_its_own_end() {
     );
     assert_eq!(rig.fake.left().len(), 1);
     // The hold of the job is free by now, and still no recovery ends the server.
-    let settled = rig.engine.settle().await.expect("settled");
+    let settled = rig.engine.settle(&[]).await.expect("settled");
     assert!(settled.is_empty(), "{settled:?}");
     assert_eq!(rig.fake.left().len(), 1);
 }
@@ -148,5 +160,30 @@ async fn an_end_that_fails_is_tried_again() {
     };
     let done = rig.job("mkdir out", &hears).await;
     assert_eq!(done.expect("it ends").cost, Usd::parse("0.36"));
+    assert_eq!(rig.fake.left(), []);
+}
+
+/// Its server costs money and nobody needs it any more, so its end is no mere look.
+#[tokio::test]
+async fn the_server_of_a_dead_job_is_ended_even_while_the_provider_asks_to_slow_down() {
+    let rig = Rig::new();
+    let provider = rig.engine.provider("fake", "p").expect("a provider");
+    let at_work = begin(&rig.engine).expect("a hold");
+    let life = rig.engine.life(&*provider);
+    let started = life.start(&rig.request(&at_work)).await;
+    let id = started.expect("it starts").record.id;
+    slow_down(&rig.engine.home);
+    let looks = async || {
+        let settled = rig.engine.settle(&[]).await.expect("settled");
+        let [one] = settled.as_slice() else {
+            panic!("{settled:?}");
+        };
+        assert_eq!(one.id, id.as_str());
+        one.outcome
+    };
+    assert_eq!(looks().await, Settling::NoAnswer, "the job is at work");
+    assert_eq!(rig.fake.left().len(), 1);
+    drop(at_work);
+    assert_eq!(looks().await, Settling::Ended);
     assert_eq!(rig.fake.left(), []);
 }

@@ -1,0 +1,117 @@
+//! The work itself. Each piece runs on a thread of its own, so a provider that takes its time holds up no answer.
+
+use std::{thread, time::Duration};
+
+use anyrig_actions::{
+    Engine, Open, Providers, Settled, Settling, run,
+    types::{self, Filter},
+};
+use anyrig_base::home::Home;
+use anyrig_config::Config;
+use anyrig_types::{cause::Refusal, words::count};
+use tokio::sync::oneshot;
+
+/// How long the price list of one account may take.
+const PRICES: Duration = Duration::from_secs(90);
+
+/// What came of looking at the open servers.
+pub(crate) struct Looked {
+    pub(crate) settled: Vec<Settled>,
+    pub(crate) open: Vec<Open>,
+}
+
+/// What came of asking for the prices: how many lists there are, and what is wrong with the others.
+pub(crate) struct Priced {
+    pub(crate) lists: usize,
+    pub(crate) problems: Vec<String>,
+}
+
+/// Does the work on a thread of its own.
+pub(crate) fn beside<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> oneshot::Receiver<T> {
+    let (say, said) = oneshot::channel();
+    thread::spawn(move || say.send(work()));
+    said
+}
+
+/// Compares every open server with what its provider says, and finishes what stopped halfway.
+pub(crate) fn servers(providers: Providers, home: &Home) -> Result<Looked, Refusal> {
+    let engine = Engine::to_look(providers, home.clone())?;
+    let settled = run(engine.settle(&[]))?;
+    let open = engine.still_open()?;
+    Ok(Looked { settled, open })
+}
+
+/// What is open, by the records alone.
+pub(crate) fn still_open(providers: Providers, home: &Home) -> Result<Vec<Open>, Refusal> {
+    Engine::to_look(providers, home.clone())?.still_open()
+}
+
+/// Asks for the types and prices of every account, so that the next person who wants them has them at once.
+pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusal> {
+    let mut config = Config::read(&home.config(), providers.names)?;
+    config
+        .accounts
+        .retain(|_, account| account.region.is_some() && (providers.is_built)(&account.provider));
+    if config.accounts.is_empty() {
+        return Ok(Priced {
+            lists: 0,
+            problems: Vec::new(),
+        });
+    }
+    let listing = types::list(providers, home, &config, &Filter::default(), PRICES)?;
+    let problems = listing.asked.iter().filter_map(|one| {
+        let why = one.problem.as_ref().map(|why| why.message.as_str());
+        let why = why.or(one.old.as_deref())?;
+        Some(format!("{}: {}", one.account, why.trim_end_matches('.')))
+    });
+    let problems: Vec<_> = problems.collect();
+    Ok(Priced {
+        lists: listing.asked.len() - problems.len(),
+        problems,
+    })
+}
+
+impl Looked {
+    /// What was finished, one line each.
+    pub(crate) fn finished(&self) -> Vec<String> {
+        self.of(|outcome| matches!(outcome, Settling::Ended | Settling::HadEnded))
+    }
+
+    /// What could not be settled, one line each.
+    pub(crate) fn problems(&self) -> Vec<String> {
+        self.of(|outcome| !matches!(outcome, Settling::Ended | Settling::HadEnded))
+    }
+
+    fn of(&self, which: fn(Settling) -> bool) -> Vec<String> {
+        let its = self.settled.iter().filter(|one| which(one.outcome));
+        its.map(|one| sentence(&one.text())).collect()
+    }
+
+    pub(crate) fn says(&self) -> String {
+        match (self.problems().first(), self.open.len()) {
+            (Some(problem), _) => problem.clone(),
+            // Without a number, because more may have been started since.
+            (None, 0) => "No server was open".to_owned(),
+            (None, _) => "All stand as recorded".to_owned(),
+        }
+    }
+}
+
+impl Priced {
+    pub(crate) fn says(&self) -> String {
+        match (self.problems.as_slice(), self.lists) {
+            ([], 0) => "No account has a region".to_owned(),
+            ([], lists) => format!("{} up to date", count(lists, "list")),
+            (problems, _) => sentence(&problems.join(". ")),
+        }
+    }
+}
+
+/// With a capital letter.
+fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_uppercase().to_string());
+    first.unwrap_or_default() + letters.as_str()
+}

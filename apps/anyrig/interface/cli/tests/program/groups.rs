@@ -28,7 +28,7 @@ fn names(answer: &Value) -> Vec<&str> {
 }
 
 #[test]
-fn a_whole_life_of_a_group() {
+pub(crate) fn a_whole_life_of_a_group() {
     let computer = Computer::ready();
     let words = [&THREE[..], &["--key", "k", "--label", "kind=ci"]].concat();
     let plan = computer.result(&[&words[..], &["--dry-run"]].concat());
@@ -129,7 +129,7 @@ fn a_number_without_sense_is_refused() {
 }
 
 #[test]
-fn ctrl_c_ends_the_whole_group() {
+pub(crate) fn ctrl_c_ends_the_whole_group() {
     let computer = Computer::ready();
     let paused = computer.until("start.pending", &[&THREE[..], &["--yes"]].concat());
     signal(&paused, Signal::INT);
@@ -138,4 +138,55 @@ fn ctrl_c_ends_the_whole_group() {
     assert_eq!(output.status.code(), stopped_code(), "{said}");
     assert_eq!(computer.cloud().left(), [], "{said}");
     assert_eq!(computer.result(&["status"])["open_servers"], 0);
+}
+
+/// Also one that would do with fewer: whoever asks for it cannot know what the silent server still costs.
+#[test]
+fn while_the_provider_gives_no_answer_none_of_a_group_starts() {
+    let computer = Computer::ready();
+    computer.up("other", &[]);
+    let cloud = computer.cloud();
+    let quiet = cloud.left()[0].id.clone();
+    cloud.keep_quiet_about(&quiet, true);
+    let words = [&THREE[..], &["--at-least", "1", "--key", "k", "--yes"]].concat();
+    let error = computer.refused(&words, Cause::Unreachable);
+    let says = error["message"].as_str().expect("text");
+    assert!(says.contains("so nothing was changed"), "{says}");
+    assert_eq!(cloud.starts(), 1);
+    assert_eq!(computer.result(&["ps"])["open_servers"], 1);
+
+    // The others of a group end all the same, and only the silent one is left.
+    cloud.keep_quiet_about(&quiet, false);
+    assert_eq!(names(&computer.result(&words)).len(), 3);
+    cloud.keep_quiet_about(&quiet, true);
+    let down = computer.result(&["down", "--label", "group=demo", "--many"]);
+    assert_eq!(down["servers"].as_array().map(Vec::len), Some(3));
+    let left = cloud.left();
+    assert_eq!((left.len(), &left[0].id), (1, &quiet));
+}
+
+/// All of them ask at once, so they are refused at once too. That slows this home down once and not once for each,
+/// and a start that is asked for again is still one server.
+#[test]
+fn too_many_requests_to_a_group_count_once_and_start_no_extra_server() {
+    let computer = Computer::ready();
+    let cloud = computer.cloud();
+    for _ in 0..3 {
+        cloud.make_trouble(Operation::Start, Trouble::TooManyRequests);
+    }
+    let started = computer.result(&THREE);
+    assert_eq!(names(&started).len(), 3);
+    assert_eq!(cloud.left().len(), 3);
+    assert_eq!(started["caps"][0]["left"], 10_000_000 - 4_320_000);
+    let answers = std::fs::read_dir(computer.home().join("answers")).expect("a folder");
+    let mut paces = answers
+        .map(|one| one.expect("a file").path())
+        .filter(|path| {
+            let name = path.file_name().and_then(|name| name.to_str());
+            name.is_some_and(|name| name.starts_with("pace-"))
+        });
+    let pace = std::fs::read(paces.next().expect("it was told")).expect("read");
+    let pace: Value = serde_json::from_slice(&pace).expect("JSON");
+    // Each word that counts doubles the pause, so three would make it four seconds.
+    assert!(pace["pause"].as_u64().expect("a number") < 4_000, "{pace}");
 }

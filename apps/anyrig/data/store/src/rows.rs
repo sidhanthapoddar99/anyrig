@@ -36,9 +36,10 @@ impl Damaged {
         self.may_hold_a_cost() && self.kind != "reservation"
     }
 
-    /// Whether some cost, or money set aside, may be missing with it.
+    /// Whether some cost, or money set aside, may be missing with it. Without a statement that can be read, the
+    /// cost that it was about is not known again.
     pub fn may_hold_a_cost(&self) -> bool {
-        !matches!(self.kind.as_str(), "run" | "copy")
+        !matches!(self.kind.as_str(), "run" | "copy" | "statement")
     }
 }
 

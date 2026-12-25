@@ -6,8 +6,8 @@ pub(crate) mod work;
 
 use anyrig_config::{FIELDS, Project, Setting};
 use anyrig_inventory::view::{
-    AccountView, Computer, Day, Limit, OwnServerView, Problem, ProviderView, SettingView, Settings,
-    Share, Snapshot, Span, Spending,
+    AccountView, Computer, Day, Limit, OwnServerView, Problem, ProviderView, ServiceView,
+    SettingView, Settings, Share, Snapshot, Span, Spending, WorkView,
 };
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -93,7 +93,46 @@ pub(crate) fn empty() -> Snapshot {
         project: None,
         own_servers: Vec::new(),
         settings: settings(&[]),
+        service: ServiceView {
+            says: "It has not run here yet. It starts by itself with the first server".to_owned(),
+            log: "/home/sample/.anyrig/service/log".to_owned(),
+            ..ServiceView::default()
+        },
         problems: Vec::new(),
+    }
+}
+
+/// The background service while it watches.
+fn watching() -> ServiceView {
+    let work = |title: &str, last: Option<i64>, next: i64, says: &str| WorkView {
+        title: title.to_owned(),
+        last: last.map(at),
+        next: Some(at(next)),
+        says: says.to_owned(),
+        is_well: true,
+    };
+    ServiceView {
+        runs: true,
+        says: "It runs".to_owned(),
+        process: Some(4711),
+        version: Some("0.1.0".to_owned()),
+        started_at: Some(at(-96)),
+        work: vec![
+            work(
+                "Watch the open servers",
+                Some(-3),
+                2,
+                "All stand as recorded",
+            ),
+            work(
+                "Finish what stopped halfway",
+                None,
+                2,
+                "Nothing was left halfway",
+            ),
+            work("Keep the prices fresh", Some(-35), 25, "1 list up to date"),
+        ],
+        ..empty().service
     }
 }
 
@@ -144,6 +183,7 @@ pub(crate) fn settings(set: &[(&str, Value, usize)]) -> Settings {
 /// Something of everything, also of what goes wrong.
 pub(crate) fn full() -> Snapshot {
     let mut snapshot = empty();
+    snapshot.service = watching();
     snapshot.computer.newer = Some("0.2.0".to_owned());
     snapshot.servers = SERVERS.map(server).into();
     snapshot.open_servers = snapshot.servers.iter().filter(|it| it.open).count();
@@ -244,6 +284,14 @@ pub(crate) fn wrong_file() -> Snapshot {
     snapshot.accounts.clear();
     snapshot.own_servers.clear();
     snapshot.limits = empty().limits;
+    snapshot.service = ServiceView {
+        note: Some(
+            "The background service does not run, so nobody watches while no terminal is open. Each server still \
+             ends by itself. Start it: anyrig service start"
+                .to_owned(),
+        ),
+        ..empty().service
+    };
     let refusal = Refusal::new(
         Cause::Config,
         format!("{FILE}:3: unknown field `dya`, expected one of `day`, `month`, `hours`"),

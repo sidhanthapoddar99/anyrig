@@ -141,7 +141,7 @@ impl Kind {
         }
         let login = &config.accounts[&account];
         // Before the first record, so that a provider that is not built yet leaves nothing behind.
-        let provider = (PROVIDERS.open)(&login.provider, &login.profile, home.root())?;
+        let provider = (PROVIDERS.open)(&login.provider, &login.profile, &home)?;
         let then = then()?;
         let engine = Engine::open(PROVIDERS, home, config)?;
         let request = self.request(wanted, &engine, &engine.life(&*provider), &region, output)?;
@@ -213,7 +213,7 @@ impl Renting {
         Ok((quote, plan))
     }
 
-    /// Settles what earlier programs had left, shows a person what would start, and asks. `show` gets the
+    /// Compares the records with what the providers say, shows a person what would start, and asks. `show` gets the
     /// plan, and `more` stands below it.
     pub(crate) async fn agree(
         &self,
@@ -222,7 +222,10 @@ impl Renting {
         show: impl Fn(&str),
         more: &str,
     ) -> Result<Agreed, Refusal> {
-        let settled = self.engine.settle().await?;
+        let settled = self
+            .engine
+            .look_first(self.engine.login(&self.account))
+            .await?;
         if output.json {
             steps::reached("up.agreed");
             return Ok(Agreed {
