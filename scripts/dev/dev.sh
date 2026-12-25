@@ -63,7 +63,7 @@ if (( build )); then
     (( ${#apps[@]} )) || die "no app here has a build step (app_build_cmd in scripts/dev/_apps.sh)"
   fi
   for a in "${apps[@]}"; do
-    [[ -n $(app_build_cmd "$a") ]] || die "$a has no build step; it reloads its own source"
+    [[ -n $(app_build_cmd "$a") ]] || die "$a has no build step: it reloads by itself, or its start command builds it"
   done
 fi
 # no apps named: pick in a terminal (same widget as `ctl up`), else every app

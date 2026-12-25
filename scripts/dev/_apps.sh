@@ -11,19 +11,23 @@ app_port()  { case "$1" in
   service)   port_of API_PORT ;;
   web)       port_of WEB_APP_PORT ;;
   *)         die "unknown app '$1' — one of: $(app_names | join_sp)" ;; esac; }
+# Where the build of the program writes and its start reads. A target folder set in the shell wins. The build
+# names the folder too, so a Cargo config cannot move it away from the start.
+service_target() { printf '%s' "${CARGO_TARGET_DIR:-apps/anyrig/target}"; }
 # The service runs in a home of its own, so development never reads or changes the real ~/.anyrig.
 app_cmd()   { case "$1" in
-  service)   printf 'env ANYRIG_HOME=%q cargo run --manifest-path apps/anyrig/Cargo.toml -p anyrig -- serve --port %q' \
-               "${DATA_DIR:-$CTL_ROOT/data}/dev-home" "$(app_port service)" ;;
+  service)   printf 'env ANYRIG_HOME=%q %q serve --port %q' \
+               "${DATA_DIR:-$CTL_ROOT/data}/dev-home" "$(service_target)/debug/anyrig" "$(app_port service)" ;;
   web)       printf 'bun --cwd apps/web run dev' ;;
   *)         die "unknown app '$1'" ;; esac; }
 
 # app_build_cmd APP — the build of an app that must compile before it runs; prints nothing for an app that
 # reloads its own source. `ctl dev` runs it once before a start, and `ctl dev --build` runs it after the
 # edits are done. Nothing watches the source, because a compile on every edit wears the disk and builds
-# half-finished work.
+# half-finished work. app_cmd starts the program this build wrote, never `cargo run`: that would compile
+# again after the old app was stopped, and an edit that does not compile would leave the app down.
 app_build_cmd() { case "$1" in
-  service) printf 'cargo build --manifest-path apps/anyrig/Cargo.toml -p anyrig' ;;
+  service) printf 'cargo build --manifest-path apps/anyrig/Cargo.toml -p anyrig --bin anyrig --target-dir %q' "$(service_target)" ;;
 esac; }
 
 app_tools() { case "$1" in

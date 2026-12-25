@@ -45,6 +45,8 @@ Rules
             (generated files and SQL left out), unless AGENTS.md records 'size-cap <path>'
   pointers  no code or script names a skill page (references/NN_*.md) or a tracker issue
             (data/issues/<date>-…), unless AGENTS.md records 'doc-pointer <path>' as an exception
+  conflicts no text file git sees holds a merge conflict marker (<<<<<<< or >>>>>>> at a line start),
+            unless AGENTS.md records 'conflict-marker <path>' as an exception
   releases  each .github/workflows/release-*.yml names, in its env, a PART, a TAG_PREFIX and a
             RELEASE kind (npm crate pypi image files desktop), with no <placeholder> left and a DIR that exists ·
             every action in .github/workflows/ is pinned to a full commit, because a tag can be moved
@@ -252,6 +254,22 @@ while IFS= read -r -d '' f && IFS=: read -r line _; do
   fail "$f:$line names a doc page or tracker issue — write the rule into the comment instead"
 done < "$scan_hits"
 pass "no code or script names a doc page or tracker issue"
+
+step "conflict markers"
+# A half-resolved merge can be staged and committed, and a Markdown or config file with markers breaks no
+# build. ======= is not read, because it also underlines a Markdown heading, and a conflict always has the
+# other two. A file that holds one on purpose is recorded as 'conflict-marker <path>' under the exceptions.
+if [[ $(git rev-parse --is-inside-work-tree 2>/dev/null) != true ]]; then say "  not a git checkout — nothing to read"
+else
+  # git grep exits 1 when nothing matches, and more when it could not finish.
+  git grep -nIE --untracked --null --no-color --no-column -e '^(<<<<<<<|>>>>>>>) ' > "$scan_hits" || [[ $? == 1 ]] \
+    || fail "git grep did not finish, so the conflict marker rule did not either"
+  while IFS= read -r -d '' f && IFS= read -r -d '' line && IFS= read -r _; do
+    exception_recorded "conflict-marker $f" && continue
+    fail "$f:$line holds a merge conflict marker — finish the merge, or record 'conflict-marker $f' in AGENTS.md"
+  done < "$scan_hits"
+  pass "no file holds a merge conflict marker"
+fi
 
 step "releases"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../release/_workflows.sh"
