@@ -41,6 +41,11 @@ pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
             "can each account start a server, and what is missing",
         ),
         ("anyrig types", "the machines you can rent, cheapest first"),
+        (
+            "anyrig quotas",
+            "how much each provider lets you rent at once",
+        ),
+        ("anyrig reserved", "what you have paid for already"),
         ("anyrig up", "start a server that ends by itself"),
         ("anyrig ps", "the open servers"),
         (

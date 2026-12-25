@@ -1,7 +1,7 @@
 //! The fake cloud behind the interface that every provider fills in.
 
 use anyrig_provider_contract::{
-    Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
+    Abilities, Address, Failure, FailureKind, Machine, Market, Offer, Order, OwnEnd, Provider, Seen,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -16,12 +16,14 @@ use crate::{
 
 impl Fake {
     /// Runs one call, with whatever trouble waits for it.
-    async fn call<T>(
+    pub(crate) async fn call<T>(
         &self,
         on: Operation,
         act: impl FnOnce(&mut Cloud, Option<Trouble>) -> T + Send,
     ) -> Result<T, Failure> {
+        self.spend(on).await;
         let answer = self.with(|cloud| {
+            cloud.limits.allows(cloud.now, on)?;
             let trouble = cloud.trouble(on)?;
             if trouble == Some(Trouble::NeverAnswers) {
                 return Ok(None);
@@ -110,9 +112,11 @@ impl Provider for Fake {
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
         self.call(Operation::Start, |cloud, trouble| {
-            cloud.start(order, trouble)
+            let running = cloud.running_of(&order.server_type);
+            cloud.limits.may_start(&order.server_type, running)?;
+            Ok(cloud.start(order, trouble))
         })
-        .await
+        .await?
     }
 
     async fn find(&self, tag: &RecordId, _region: &str) -> Result<Vec<Machine>, Failure> {
@@ -121,6 +125,15 @@ impl Provider for Fake {
 
     async fn look(&self, id: &str) -> Result<Option<Machine>, Failure> {
         self.call(Operation::Look, |cloud, _| cloud.look(id)).await
+    }
+
+    async fn look_many(&self, _region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        self.call(Operation::LookMany, |cloud, _| cloud.look_many(ids))
+            .await
+    }
+
+    fn market(&self) -> Option<&dyn Market> {
+        Some(self)
     }
 
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure> {

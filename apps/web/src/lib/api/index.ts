@@ -12,10 +12,12 @@ export {
   start,
   stopJob,
 } from "./actions";
+export { type AskedAccount, listQuotas, listReserved, type Quota, type ReservedOne } from "./allowed";
 export { asServiceError, type Refusal, ServiceError } from "./client";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {
   type Asked,
+  type Called,
   type Checked,
   checkAccounts,
   everything,

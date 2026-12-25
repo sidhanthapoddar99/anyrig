@@ -26,7 +26,7 @@ use std::{
 };
 
 use anyrig_aws::{Aws, Logins, Place, Settings};
-use anyrig_base::clock::Clock;
+use anyrig_base::{budget::Budget, clock::Clock};
 use anyrig_fake::{Fake, REGION};
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
@@ -205,6 +205,7 @@ pub fn settings(fake: &Fake, home: &Path) -> Settings {
         renewing: home.with_file_name("aws-sign-in.lock"),
         clock: Box::new(fake.clone()),
         patience: Duration::from_millis(400),
+        calls: Some(Budget::of(home, "aws", PROFILE)),
     }
 }
 

@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use super::{Fact, Jobs, Search, Shared};
 use crate::{
-    CapLeft, Engine, end,
+    CapLeft, Engine, beforehand, end,
     extend::{Extended, later},
     find,
     form::{Field, Form, Wrong, read},
@@ -105,7 +105,10 @@ impl Jobs {
             let most = quote
                 .most
                 .ok_or_else(|| Refusal::internal("Nobody can tell what this start costs"))?;
-            let plan = Rented::planned(quote, account, &engine)?;
+            let beforehand = beforehand::ask(&life, &quote, 1)
+                .await
+                .map_err(Wrong::told)?;
+            let plan = Rented::planned(quote, beforehand, account, &engine)?;
             Ok(StartQuote {
                 facts: Fact::all(plan.numbers(CapLeft::short)),
                 all: Fact::all(plan.all(CapLeft::short)),

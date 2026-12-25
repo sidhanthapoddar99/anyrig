@@ -107,8 +107,23 @@ fn what_the_providers_say_never_overflows() {
             long(&mut one.state);
             long(&mut one.id);
         }
+        let (mut quotas, mut reserved) = (looks::quotas(), looks::reserved());
+        for one in &mut quotas.quotas {
+            long(&mut one.name);
+            long(&mut one.region);
+            long(&mut one.used_says);
+            one.more.as_mut().map(long);
+        }
+        for one in &mut reserved.reserved {
+            long(&mut one.id);
+            long(&mut one.kind);
+            one.server_type.as_mut().map(long);
+        }
+        reserved.asked[0].old.as_mut().map(long);
         [
             ("catalog/types", Answer::Types(Ok(types))),
+            ("catalog/quotas", Answer::Quotas(Ok(quotas))),
+            ("catalog/reserved", Answer::Reserved(Ok(reserved))),
             ("accounts/cloud", Answer::Accounts(Ok(accounts))),
             ("servers/all", Answer::Everything(Ok(all))),
         ]

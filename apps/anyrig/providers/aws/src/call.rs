@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use anyrig_base::{clock::Clock, random};
+use anyrig_base::{budget::Budget, clock::Clock, random};
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
 use roxmltree::{Document, Node};
@@ -29,6 +29,7 @@ pub(crate) struct Caller {
     pub(crate) clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub(crate) patience: Duration,
+    pub(crate) calls: Option<Budget>,
 }
 
 /// When a request may be asked again.
@@ -165,10 +166,14 @@ impl Caller {
         headers.push(("content-type", content.to_owned()));
         let (mut pause, mut waited) = (PAUSE.min(self.patience / 8), Duration::ZERO);
         loop {
+            self.spend(place.0, right, &body).await;
             let refused = match self.ask_once(place, right, headers.clone(), &body).await {
                 Ok(answer) => return Ok(answer),
                 Err(refused) => refused,
             };
+            if refused.failure.kind == FailureKind::RateLimited {
+                self.too_many(place.0, right, &body).await;
+            }
             let is_worth_it = refused.failure.kind == FailureKind::RateLimited
                 || refused.is_busy && again == Again::WhenBusy;
             if !is_worth_it || waited >= self.patience {

@@ -13,7 +13,7 @@ import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
 import typesSchema from "../../../../anyrig/schemas/types.json";
 import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
-import { checked, held, holding, listing, offered, specs } from "./looks";
+import { called, checked, held, holding, listing, offered, specs } from "./looks";
 import { menu } from "./menu";
 import { project, snapshot } from "./snapshot";
 
@@ -65,6 +65,7 @@ test.each([
   ["Offered", typesSchema, offered.shape],
   ["Asked", typesSchema, listing.shape.asked.element.shape],
   ["Checked", accountsSchema, checked.shape],
+  ["Called", accountsSchema, called.shape],
   ["Holding", everythingSchema, holding.shape],
   ["Held", everythingSchema, held.shape],
   ["EndQuote", endQuoteSchema, endQuote.shape],

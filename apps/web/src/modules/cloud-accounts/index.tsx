@@ -12,6 +12,7 @@ import { useProviderTitle, useSnapshot } from "@/lib/hooks/use-snapshot";
 import { limitOf, SPAN, spent } from "@/lib/limits";
 import { price } from "@/lib/money";
 import type { PageProps } from "@/lib/page-props";
+import { Calls } from "./components/calls";
 import { Providers } from "./components/providers";
 import { Ready, State } from "./components/ready";
 
@@ -75,6 +76,7 @@ export function CloudAccounts({ page }: PageProps) {
         </Empty>
       )}
       {accounts.length > 0 && <Ready look={look} />}
+      <Calls said={look.said} />
       <Part title="Add an account">
         <p className="text-fg-2">
           Put these lines into <code className="font-mono text-xs wrap-anywhere">{settings.file}</code> and change them to

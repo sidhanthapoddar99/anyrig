@@ -27,6 +27,8 @@ const COMMANDS: [string, string][] = [
   ["anyrig serve", "Opens this page, and prints a link to sign in"],
   ["anyrig status", "Says whether each account can start a server, and what is missing"],
   ["anyrig types", "Lists the machines you can rent, cheapest first"],
+  ["anyrig quotas", "Shows how much each provider lets you rent at once"],
+  ["anyrig reserved", "Lists what you have paid for already"],
   ["anyrig up", "Shows the price, asks, and starts a server that ends by itself"],
   ["anyrig ps", "Lists the open servers"],
   ["anyrig ps --all", "Shows what costs money on the accounts, whoever started it"],

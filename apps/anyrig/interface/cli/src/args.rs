@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    quotas::Of, ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -52,6 +52,10 @@ pub(crate) enum Command {
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
+    /// Show how many servers each account may have at once, and how many it has
+    Quotas(Of),
+    /// List what your accounts have paid for already, such as savings plans. anyrig never buys any
+    Reserved(Of),
     /// Look at the settings
     Config {
         #[command(subcommand)]

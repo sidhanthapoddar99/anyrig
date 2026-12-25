@@ -166,15 +166,22 @@ impl Engine {
     /// Cleans up what a program that stopped halfway has left, at every provider this version can use and with
     /// every login that a server was started with. It gives back what a person should know of.
     pub async fn settle(&self) -> Result<Vec<Settled>, Refusal> {
-        let mut settled: Vec<Settled> = Vec::new();
+        let (mut settled, mut rests) = (Vec::new(), Vec::new());
         for name in self.providers.names {
             if !(self.providers.is_built)(name) {
                 continue;
             }
             for profile in self.profiles(name)? {
                 let provider = self.provider(name, &profile)?;
-                settled.extend(self.settle_one(&*provider).await?);
+                let (ended, rest) = self.life(&*provider).recover_ends().await?;
+                settled.extend(ended.into_iter().filter_map(Settled::of));
+                rests.push((provider, rest));
             }
+        }
+        // A look at one login may have to wait, and by now no end stands behind it.
+        for (provider, rest) in rests {
+            let others = self.life(&*provider).recover_rest(rest).await?;
+            settled.extend(others.into_iter().filter_map(Settled::of));
         }
         // Every one of them names what nobody can read, and once is enough.
         let mut seen = BTreeSet::new();
@@ -202,25 +209,6 @@ impl Engine {
             profiles.insert(String::new());
         }
         Ok(profiles)
-    }
-
-    async fn settle_one(&self, provider: &dyn Provider) -> Result<Vec<Settled>, Refusal> {
-        let settled = |one: Recovered| {
-            let (outcome, problem) = match one.outcome {
-                Outcome::Fine | Outcome::Busy => return None,
-                Outcome::Ended => (Settling::Ended, None),
-                Outcome::HadEnded => (Settling::HadEnded, None),
-                Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
-                Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
-            };
-            Some(Settled {
-                id: one.id,
-                outcome,
-                problem,
-            })
-        };
-        let all = self.life(provider).recover().await?;
-        Ok(all.into_iter().filter_map(settled).collect())
     }
 }
 
@@ -257,6 +245,22 @@ impl View {
 }
 
 impl Settled {
+    /// `None` for one that nobody has to hear of.
+    fn of(one: Recovered) -> Option<Self> {
+        let (outcome, problem) = match one.outcome {
+            Outcome::Fine | Outcome::Busy => return None,
+            Outcome::Ended => (Settling::Ended, None),
+            Outcome::HadEnded => (Settling::HadEnded, None),
+            Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
+            Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
+        };
+        Some(Self {
+            id: one.id,
+            outcome,
+            problem,
+        })
+    }
+
     /// One line for a person.
     pub fn text(&self) -> String {
         let id = &self.id;

@@ -19,6 +19,7 @@ use serde::Serialize;
 
 use crate::{
     CapLeft, Engine, Settled,
+    beforehand::{self, Beforehand},
     engine::View,
     find,
     form::{Field, Wrong},
@@ -76,6 +77,8 @@ pub struct Rented {
     pub most_it_can_cost: Option<Usd>,
     /// What is left of each cap that covers it, with its money set aside. Empty when nothing new starts.
     pub caps: Vec<CapLeft>,
+    /// What the account's quotas and reservations say about a plan. Empty for a server that is there.
+    pub beforehand: Beforehand,
     /// The other open servers with the same name, so that only an ID tells them apart.
     pub same_name: Vec<RecordId>,
     /// What earlier programs had left halfway. A plan settles nothing.
@@ -127,6 +130,18 @@ pub async fn agreed(
             why
         }
     })
+}
+
+/// A start that nobody looked at first, as a program asks for one. What has no room under a quota is refused before
+/// the provider is asked for the server.
+pub async fn unseen(
+    life: &Lifecycle<'_>,
+    request: &Request,
+    stop: &Stop,
+) -> Result<Started, Refusal> {
+    let quote = life.quote(request).await?;
+    beforehand::ask(life, &quote, 1).await?;
+    life.start_until(request, stop).await
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.
@@ -251,10 +266,16 @@ fn made_up(server_type: &str) -> Result<String, Refusal> {
 }
 
 impl Rented {
-    pub fn planned(quote: Quote, account: String, engine: &Engine) -> Result<Self, Refusal> {
+    pub fn planned(
+        quote: Quote,
+        beforehand: Beforehand,
+        account: String,
+        engine: &Engine,
+    ) -> Result<Self, Refusal> {
         let id = quote.is_reused.then(|| quote.record.id.clone());
         Ok(Self {
             id,
+            beforehand,
             proved_end: None,
             most_it_can_cost: quote.most,
             caps: quote.rooms.into_iter().map(CapLeft::from).collect(),
@@ -308,6 +329,7 @@ impl Rented {
             reserved_end: server.reserved_end,
             most_it_can_cost: None,
             caps: Vec::new(),
+            beforehand: Beforehand::default(),
             settled: Vec::new(),
             requester: record.requester,
             view: engine.view(),
@@ -352,6 +374,15 @@ impl Rented {
                 .map(|file| ("Project file", file.clone())),
         );
         lines.extend(self.numbers(say));
+        let Beforehand {
+            quota, reservation, ..
+        } = &self.beforehand;
+        lines.extend(quota.iter().map(|says| ("Quota", says.clone())));
+        lines.extend(
+            reservation
+                .iter()
+                .map(|says| ("Paid already", says.clone())),
+        );
         if let Some(what) = self.same_name() {
             lines.push(("Same name", what));
         }

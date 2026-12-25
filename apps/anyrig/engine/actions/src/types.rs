@@ -1,10 +1,11 @@
 //! Which types of server the accounts can have, what each has and what it costs.
 
+mod choice;
+
 use std::time::Duration;
 
 use anyrig_base::home::Home;
 use anyrig_config::Config;
-use anyrig_lifecycle::Lifecycle;
 use anyrig_provider_contract::Offer;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -16,6 +17,8 @@ use anyrig_types::{
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
+
+pub use choice::{Choice, Wish, cheapest};
 
 use crate::{
     Providers,
@@ -219,55 +222,4 @@ pub(crate) fn no_account(config: &Config, name: &str) -> Refusal {
             format!("Use one of: {}", names.join(", "))
         },
     )
-}
-
-/// Where a need is looked for, and the request key that the start has.
-pub struct Wish<'a> {
-    pub need: &'a Need,
-    pub region: &'a str,
-    pub capacity: Capacity,
-    pub key: Option<&'a str>,
-}
-
-/// The cheapest type that certainly has all of it. When the request key has a server already, and that one has
-/// it too, it is that server's type, so that a request that comes again is the same request.
-pub async fn cheapest(life: &Lifecycle<'_>, wish: Wish<'_>) -> Result<String, Refusal> {
-    let mut offers = life.provider.offers(wish.region).await?;
-    let known = offers.len();
-    offers.retain(|offer| {
-        offer.capacity == wish.capacity && wish.need.fits(&offer.specs, offer.price_per_hour)
-    });
-    offers.sort_by(|a, b| {
-        let by_price = a.price_per_hour.cmp(&b.price_per_hour);
-        by_price.then_with(|| a.server_type.cmp(&b.server_type))
-    });
-    if let Some(key) = wish.key {
-        let open = life.store.list(true)?.sound;
-        let its = open.iter().filter(|record| record.requester == *life.node);
-        let mut its = its.filter_map(|record| record.server());
-        let its = its.find(|server| server.request.as_ref().is_some_and(|its| its.key == key));
-        if let Some(server) = its
-            && offers
-                .iter()
-                .any(|offer| offer.server_type == server.server_type)
-        {
-            return Ok(server.server_type.clone());
-        }
-    }
-    let first = offers.into_iter().next();
-    first.map(|offer| offer.server_type).ok_or_else(|| {
-        let how = match wish.capacity {
-            Capacity::OnDemand => "on demand",
-            Capacity::Spot => "as spot",
-        };
-        Refusal::new(
-            Cause::WrongRegion,
-            format!(
-                "None of the {known} offers in {} is certain to have {} {how}",
-                wish.region,
-                wish.need.text()
-            ),
-            "Ask for less, or look in another region: anyrig types --region <region>",
-        )
-    })
 }

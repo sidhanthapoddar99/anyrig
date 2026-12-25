@@ -6,10 +6,10 @@ use std::{
 };
 
 use anyrig_actions::{
-    Engine, given,
+    Engine, beforehand, given,
     need::Need,
     project::is_as_seen,
-    start::{Outcome, Rented, STOPPING, Wanted, agreed, cut_off, says},
+    start::{Outcome, Rented, STOPPING, Wanted, agreed, cut_off, says, unseen},
     types::{Wish, cheapest},
 };
 use anyrig_base::{home::Home, steps};
@@ -38,7 +38,8 @@ pub(crate) struct Up {
     #[arg(long = "type", value_name = "TYPE", value_parser = given::word)]
     server_type: Option<String>,
     /// What it needs instead of a type: cpus=32,mem=64G. It takes the cheapest type that certainly has all of
-    /// it. See what fits: anyrig types --need cpus=32,mem=64G
+    /// it, or before that one with a free place in a reservation of the account. See what fits: anyrig types
+    /// --need cpus=32,mem=64G
     #[arg(long, conflicts_with = "server_type")]
     need: Option<Need>,
     /// The account in config.toml that pays. The default is defaults.account
@@ -114,7 +115,12 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         false => Some(Consent::of(up.yes, output)?),
     };
     let engine = Engine::open(PROVIDERS, home, config)?;
-    let request = up.request(&engine, &engine.life(&*provider), &region, output)?;
+    let request = up.request(
+        &engine,
+        &engine.life(&*provider),
+        (&account, &region),
+        output,
+    )?;
     let say = |progress| {
         if !output.json {
             output.note(says(progress));
@@ -127,7 +133,8 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
     anyrig_actions::run(async {
         let Some(consent) = consent else {
             let quote = life.quote(&request).await?;
-            output.answer(&Rented::planned(quote, account, &engine)?)?;
+            let beforehand = beforehand::ask(&life, &quote, 1).await?;
+            output.answer(&Rented::planned(quote, beforehand, account, &engine)?)?;
             if !output.json {
                 output.note("this was a dry run, so nothing was started");
             }
@@ -140,7 +147,8 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
                 output.note(&one.text());
             }
             let quote = life.quote(&request).await?;
-            let plan = Rented::planned(quote.clone(), account.clone(), &engine)?;
+            let beforehand = beforehand::ask(&life, &quote, 1).await?;
+            let plan = Rented::planned(quote.clone(), beforehand, account.clone(), &engine)?;
             output.print(&plan.text());
             if !quote.is_reused {
                 consent.ask("Start it?", "nothing was started")?;
@@ -157,7 +165,7 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
         signals::watch(output, move || interrupted(&told, output))?;
         let started = match agreed_to {
             Some(quote) => agreed(&life, request, &quote, &stop).await?,
-            None => life.start_until(&request, &stop).await?,
+            None => unseen(&life, &request, &stop).await?,
         };
         output.answer(&Rented::done(started, account, settled, &engine)?)
     })
@@ -196,26 +204,23 @@ impl Up {
         &self,
         engine: &Engine,
         life: &Lifecycle<'_>,
-        region: &str,
+        (account, region): (&str, &str),
         output: Output,
     ) -> Result<Request, Refusal> {
         let mut wanted = self.wanted();
         if let Some(need) = &self.need {
             let wish = Wish {
                 need,
+                profile: &engine.config.accounts[account].profile,
                 region,
                 capacity: wanted.capacity,
                 key: self.key.as_deref(),
             };
-            let its = cheapest(life, wish);
-            let its = anyrig_actions::run(its)?;
+            let its = anyrig_actions::run(cheapest(life, wish))?;
             if !output.json {
-                output.note(&format!(
-                    "{its} is the cheapest type in {region} with {}",
-                    need.text()
-                ));
+                output.note(&its.says);
             }
-            wanted.server_type = Some(its);
+            wanted.server_type = Some(its.server_type);
         }
         let request = wanted.request(&engine.config);
         Ok(request.map_err(|wrong| wrong.refusal)?.1)

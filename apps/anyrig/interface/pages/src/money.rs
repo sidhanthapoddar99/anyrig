@@ -175,20 +175,11 @@ pub(crate) const CATALOG: Section = Section {
                 }],
             }),
         },
-        Page {
-            id: "quotas",
-            title: "Quotas",
-            question: "How much does each provider let me rent?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "What each account may use at once, how much of it is in use, and how to ask for more.",
-                ],
-                parts: &[Part::Table {
-                    title: "Quotas",
-                    columns: &["Account", "Region", "What", "In use", "Allowed"],
-                }],
-            }),
-        },
+        ready(
+            "quotas",
+            "Quotas",
+            "How much does each provider let me rent?",
+        ),
+        ready("reserved", "Reserved", "What have I paid for already?"),
     ],
 };

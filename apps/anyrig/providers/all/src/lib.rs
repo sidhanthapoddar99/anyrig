@@ -1,11 +1,18 @@
 //! The list of providers. Only the program's own faces use it, so nothing else ever learns a provider's
 //! name.
 
+mod limits;
+mod thrifty;
+
 use std::path::Path;
 
-use anyrig_base::clock::{Clock, SystemClock};
+use anyrig_base::{
+    budget::Budget,
+    clock::{Clock, SystemClock},
+};
 use anyrig_provider_contract::Provider;
 use anyrig_types::cause::{Cause, Refusal};
+use thrifty::Thrifty;
 
 #[cfg(all(feature = "fake", not(debug_assertions)))]
 compile_error!("The fake provider is for tests only, and this is a release build");
@@ -88,12 +95,22 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
 }
 
 /// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps nothing
-/// but its public price list, and the fake one keeps its cloud there.
+/// but its public price list and how often it was called, and the fake one keeps its cloud there. Whichever it is,
+/// each call to it says what it is made for.
+pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
+    Ok(Box::new(Thrifty {
+        inner: alone(name, profile, home)?,
+        calls: Budget::of(home, name, profile),
+        clock: clock(home),
+    }))
+}
+
+/// The provider as it is.
 #[allow(
     unused_variables,
     reason = "a program without any provider uses neither"
 )]
-pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
+fn alone(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
         return Ok(Box::new(anyrig_fake::Fake::at(home)));
@@ -108,6 +125,7 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
             renewing: home.join("locks").join("aws-sign-in.lock"),
             clock: clock(home),
             patience: PATIENCE,
+            calls: Some(Budget::of(home, name, profile)),
         })));
     }
     #[cfg(feature = "google-cloud")]

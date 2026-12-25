@@ -163,6 +163,14 @@ fn looks() -> Router<Arc<App>> {
             post(|app, body| act(app, body, |jobs, search: Search| Ok(jobs.types(&search)?))),
         )
         .route(
+            "/api/quotas",
+            post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.quotas()?))),
+        )
+        .route(
+            "/api/reserved",
+            post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.reserved()?))),
+        )
+        .route(
             "/api/everything",
             post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.everything()?))),
         )

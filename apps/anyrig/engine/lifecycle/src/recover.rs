@@ -4,7 +4,7 @@ use anyrig_base::{
     lock::Lock,
     proof::{Found, Proof, unreadable},
 };
-use anyrig_store::Row;
+use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -14,7 +14,7 @@ use anyrig_types::{
 
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, not_a_server, own_end::Made};
+use crate::{Lifecycle, not_a_server, own_end::Made, together::Seen};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,29 +40,39 @@ pub struct Recovered {
     pub outcome: Outcome,
 }
 
+/// What is left to look at once everything that has to end was settled.
+#[derive(Debug)]
+pub struct Rest(Records);
+
 impl Lifecycle<'_> {
     /// Looks at every open server of this provider and this login that this computer owns. One that cannot be settled
     /// never stops the others.
     pub async fn recover(&self) -> Result<Vec<Recovered>, Refusal> {
-        let records = self.store.list(true)?;
-        let mut recovered = Vec::new();
-        for record in records.sound {
-            if record.server().is_none()
-                || record.owner != *self.node
-                || !self.is_ours(&record.account.provider, &record.account.profile)
-            {
-                continue;
-            }
-            let outcome = match self.settle(&record.id).await {
-                // Its proof is still there too, so it is tried again below and named there.
-                Err(why) if why.cause == Cause::KeyLeft => continue,
-                outcome => outcome.unwrap_or_else(Outcome::Unsettled),
-            };
-            recovered.push(Recovered {
-                id: record.id.to_string(),
-                outcome,
-            });
-        }
+        let (mut recovered, rest) = self.recover_ends().await?;
+        recovered.extend(self.recover_rest(rest).await?);
+        Ok(recovered)
+    }
+
+    /// The first part of it: every server whose end is near or over, and every start or end that stopped halfway.
+    /// Nothing in here waits for the plan of calls. Whoever has several logins does this part for all of them before
+    /// the other part for any.
+    pub async fn recover_ends(&self) -> Result<(Vec<Recovered>, Rest), Refusal> {
+        let mut records = self.store.list(true)?;
+        let ours = records.sound.into_iter().filter(|record| {
+            record.server().is_some()
+                && record.owner == *self.node
+                && self.is_ours(&record.account.provider, &record.account.profile)
+        });
+        let (well, ending) = ours.partition(|record| self.can_be_well(record));
+        records.sound = well;
+        let recovered = self.settle_all(ending, &Seen::default()).await;
+        Ok((recovered, Rest(records)))
+    }
+
+    /// The other part: one look at all that should be well, and what nobody can read or no record belongs to.
+    pub async fn recover_rest(&self, Rest(records): Rest) -> Result<Vec<Recovered>, Refusal> {
+        let seen = self.look_at_all(&records.sound).await;
+        let mut recovered = self.settle_all(records.sound, &seen).await;
         for damaged in records.damaged {
             let refusal = Refusal::new(
                 Cause::RecordDamaged,
@@ -85,6 +95,22 @@ impl Lifecycle<'_> {
             }
         }
         Ok(recovered)
+    }
+
+    async fn settle_all(&self, records: Vec<Record>, seen: &Seen) -> Vec<Recovered> {
+        let mut recovered = Vec::new();
+        for record in records {
+            let outcome = match self.settle(&record.id, seen).await {
+                // Its proof is still there too, so it is tried again with the proofs and named there.
+                Err(why) if why.cause == Cause::KeyLeft => continue,
+                outcome => outcome.unwrap_or_else(Outcome::Unsettled),
+            };
+            recovered.push(Recovered {
+                id: record.id.to_string(),
+                outcome,
+            });
+        }
+        recovered
     }
 
     /// Whether the open provider, with its login, is the one that this server was started with.
@@ -138,7 +164,7 @@ impl Lifecycle<'_> {
                 .is_empty())
     }
 
-    async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
+    async fn settle(&self, id: &RecordId, seen: &Seen) -> Result<Outcome, Refusal> {
         let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
             return Ok(Outcome::Busy);
         };
@@ -147,7 +173,14 @@ impl Lifecycle<'_> {
             return Ok(Outcome::Busy);
         };
         let mut record: Record = *record;
-        let has_proof = self.proof_of(&record)?.is_some();
+        let proof = self.proof_of(&record)?;
+        let machine = seen.of(&record);
+        if let Some(proof) = &proof
+            && machine.is_some_and(|machine| self.stands_well(&record, proof, machine))
+        {
+            return Ok(Outcome::Fine);
+        }
+        let has_proof = proof.is_some();
         let server = record.server().ok_or_else(|| not_a_server(id))?;
         match (server.state, server.provider_id.clone()) {
             (ServerState::Gone, _) => Ok(Outcome::HadEnded),

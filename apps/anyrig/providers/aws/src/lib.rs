@@ -12,6 +12,7 @@ compile_error!("This build asks only this computer. It is for tests, and this is
 mod call;
 mod end;
 mod http;
+mod limits;
 mod login;
 mod price;
 mod refused;
@@ -24,7 +25,7 @@ mod xml;
 
 use std::{path::PathBuf, time::Duration};
 
-use anyrig_base::clock::Clock;
+use anyrig_base::{budget::Budget, clock::Clock};
 use anyrig_provider_contract::{
     Abilities, Address, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
 };
@@ -63,6 +64,8 @@ pub struct Settings {
     pub clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub patience: Duration,
+    /// What all programs of this home count their calls in. Without one nothing waits before AWS refuses.
+    pub calls: Option<Budget>,
 }
 
 pub struct Aws {
@@ -78,6 +81,7 @@ impl Aws {
                 login: Login::new(settings.profile, settings.logins, settings.renewing),
                 clock: settings.clock,
                 patience: settings.patience,
+                calls: settings.calls,
             },
             prices: settings.prices,
         }

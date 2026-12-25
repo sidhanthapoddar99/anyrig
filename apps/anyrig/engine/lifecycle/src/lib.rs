@@ -24,6 +24,7 @@ mod recover;
 mod request;
 mod start;
 mod stop;
+mod together;
 
 use std::time::Duration;
 
@@ -45,7 +46,7 @@ use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 pub use end::Ended;
 pub use extend::Longer;
 pub use reach::Progress;
-pub use recover::{Outcome, Recovered};
+pub use recover::{Outcome, Recovered, Rest};
 pub use request::{Quote, Request, SHORTEST};
 pub use start::Started;
 pub use stop::Stop;

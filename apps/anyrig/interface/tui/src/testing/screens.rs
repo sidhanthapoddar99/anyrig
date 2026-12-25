@@ -109,6 +109,12 @@ fn what_the_providers_say_looks_as_it_was_kept() {
         all.key(Down);
         all.key(Enter);
         check("everything-one", &all);
+        let mut quotas = stage("catalog/quotas", Answer::Quotas(Ok(looks::quotas())));
+        check("quotas", &quotas);
+        quotas.key(Enter);
+        check("quotas-one", &quotas);
+        let reserved = Answer::Reserved(Ok(looks::reserved()));
+        check("reserved", &stage("catalog/reserved", reserved));
         for page in ["settings/project", "servers/start", "spending/limits"] {
             let stage = Stage::new(samples::in_a_project(), size, page);
             check(&format!("project-{}", page.replace('/', "-")), &stage);

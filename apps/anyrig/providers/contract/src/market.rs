@@ -3,6 +3,7 @@
 use anyrig_types::{money::Usd, server::Capacity};
 use async_trait::async_trait;
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::{Failure, FailureKind};
 
@@ -20,7 +21,7 @@ pub struct Region {
 }
 
 /// How many the account may have of something at once.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Quota {
     /// The provider's own name of it.
     pub name: String,
@@ -39,7 +40,7 @@ pub struct Quota {
 }
 
 /// Machines the account has already paid for. anyrig looks at them and never buys one.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reservation {
     pub id: String,
     /// The provider's own word, such as `savings plan`.

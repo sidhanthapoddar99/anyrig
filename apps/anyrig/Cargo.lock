@@ -130,6 +130,7 @@ dependencies = [
  "jiff",
  "schemars",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
@@ -490,6 +491,10 @@ dependencies = [
  "anyrig-provider-contract",
  "anyrig-types",
  "anyrig-vast-ai",
+ "async-trait",
+ "jiff",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

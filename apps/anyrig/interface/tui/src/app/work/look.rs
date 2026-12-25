@@ -1,7 +1,9 @@
 //! What a page asks the providers when it opens. It changes nothing there, and each answer stays until the person
 //! asks again.
 
-use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
+use anyrig_actions::{
+    accounts::Checked, everything::Holding, quota::Limits, reserved, types::Listing,
+};
 use anyrig_types::cause::Refusal;
 use jiff::Timestamp;
 
@@ -20,6 +22,8 @@ pub(crate) struct Look<T> {
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
+    pub(crate) quotas: Look<Limits>,
+    pub(crate) reserved: Look<reserved::Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
     pub(crate) everything: Look<Vec<Holding>>,
 }
@@ -78,6 +82,8 @@ impl App {
         let looks = &mut self.desk.looks;
         let (begins, ask) = match page {
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
+            ("catalog", "quotas") => (looks.quotas.begins(again, number), Ask::Quotas),
+            ("catalog", "reserved") => (looks.reserved.begins(again, number), Ask::Reserved),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
             _ => return Vec::new(),
@@ -94,6 +100,8 @@ impl App {
         let (looks, now) = (&mut self.desk.looks, self.now);
         match answer {
             Answer::Types(said) => looks.types.heard(number, said, now),
+            Answer::Quotas(said) => looks.quotas.heard(number, said, now),
+            Answer::Reserved(said) => looks.reserved.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
             other => return Some(other),

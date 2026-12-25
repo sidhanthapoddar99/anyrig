@@ -5,7 +5,9 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::{DISK_PRICE, Held, Operation, Trouble, doors::Door, trouble::lost_answer, types};
+use crate::{
+    DISK_PRICE, Held, Operation, Trouble, doors::Door, limits::Limits, trouble::lost_answer, types,
+};
 
 mod others;
 
@@ -84,6 +86,8 @@ pub(crate) struct Cloud {
     /// It rents more than the one type.
     #[serde(default)]
     pub(crate) rents_more: bool,
+    #[serde(default)]
+    pub(crate) limits: Limits,
 }
 
 impl Cloud {
@@ -104,6 +108,7 @@ impl Cloud {
             has_timers_inside: false,
             ids: None,
             rents_more: false,
+            limits: Limits::default(),
         }
     }
 
@@ -185,6 +190,19 @@ impl Cloud {
 
     pub(crate) fn look(&self, id: &str) -> Option<Machine> {
         self.visible().find(|s| s.id == id).map(Server::machine)
+    }
+
+    pub(crate) fn look_many(&self, ids: &[String]) -> Vec<Machine> {
+        self.visible()
+            .filter(|s| ids.contains(&s.id))
+            .map(Server::machine)
+            .collect()
+    }
+
+    /// How many servers of this type the open account runs.
+    pub(crate) fn running_of(&self, server_type: &str) -> u64 {
+        let its = |s: &&Server| s.server_type == server_type;
+        self.visible().filter(its).count() as u64
     }
 
     pub(crate) fn held(&self) -> Vec<Held> {

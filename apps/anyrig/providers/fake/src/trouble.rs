@@ -15,12 +15,16 @@ pub enum Operation {
     Start,
     Find,
     Look,
+    /// Several servers in one question.
+    LookMany,
     Address,
     ProveEnd,
     MoveEnd,
     MarkProved,
     End,
     IsGone,
+    Quotas,
+    Reservations,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

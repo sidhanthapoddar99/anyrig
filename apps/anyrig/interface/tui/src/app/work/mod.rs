@@ -15,6 +15,8 @@ use anyrig_actions::{
     everything::Holding,
     form::{Field, Form, Wrong},
     jobs::{EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    quota::Limits,
+    reserved,
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
@@ -55,8 +57,10 @@ pub(crate) enum Ask {
     },
     Stop(String),
     Forget(String),
-    /// These three change nothing.
+    /// These change nothing.
     Types,
+    Quotas,
+    Reserved,
     Accounts,
     Everything,
 }
@@ -71,6 +75,8 @@ pub(crate) enum Answer {
     Begun(Result<Box<Job>, Wrong>),
     Told(Result<(), Refusal>),
     Types(Result<Listing, Refusal>),
+    Quotas(Result<Limits, Refusal>),
+    Reserved(Result<reserved::Listing, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
 }

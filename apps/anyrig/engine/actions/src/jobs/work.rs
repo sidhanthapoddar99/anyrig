@@ -17,7 +17,7 @@ use super::{
     handle::{Failed, Finished, Handle},
 };
 use crate::{
-    Engine, end,
+    Engine, beforehand, end,
     extend::Extended,
     find::Server,
     form::Wrong,
@@ -68,6 +68,7 @@ pub(super) fn start(
                 Refusal::internal("What this server can cost at most is not known")
             })?;
             is_as_seen(most, seen)?;
+            beforehand::ask(&life, &quote, 1).await?;
         }
         steps::reached("up.agreed");
         let started = start::agreed(&life, request, &quote, &handle.stop).await?;

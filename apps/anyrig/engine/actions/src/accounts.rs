@@ -17,6 +17,7 @@ use serde::Serialize;
 use crate::{
     Providers,
     ask::{Ask, at_once},
+    calls::{self, Called},
     run,
 };
 
@@ -45,6 +46,8 @@ pub struct Checked {
     pub asked_about: Option<String>,
     /// What is missing or could not be found out, each with what to do about it.
     pub missing: Vec<Refusal>,
+    /// How many calls anyrig made with this login, for each limit that the provider publishes.
+    pub calls: Vec<Called>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -133,6 +136,12 @@ pub fn check(providers: Providers, home: &Home, config: &Config, limit: Duration
         one.asked_about = said.asked_about;
         one.missing.splice(0..0, said.missing);
     }
+    // After the question, so that its own calls are in the count.
+    let counted = calls::read(home, &*(providers.clock)(home.root()));
+    for one in &mut all {
+        let is_its = |call: &&Called| call.provider == one.provider && call.profile == one.profile;
+        one.calls = counted.iter().filter(is_its).cloned().collect();
+    }
     all
 }
 
@@ -164,6 +173,7 @@ pub fn unasked(providers: Providers, config: &Config) -> Vec<Checked> {
             may_start: None,
             asked_about: None,
             missing,
+            calls: Vec::new(),
         }
     };
     config.accounts.iter().map(one).collect()

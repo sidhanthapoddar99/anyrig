@@ -72,7 +72,7 @@ impl Home {
     }
 
     /// Every folder that is always there.
-    fn folders(&self) -> [PathBuf; 6] {
+    fn folders(&self) -> [PathBuf; 7] {
         [
             self.node(),
             self.locks(),
@@ -80,6 +80,7 @@ impl Home {
             self.servers(),
             self.all_keys(),
             self.runs(),
+            self.answers(),
         ]
     }
 
@@ -156,10 +157,25 @@ impl Home {
         self.run(run).join("stderr")
     }
 
+    /// How many calls every program of the home `root` made at each provider. The folder is there from the first
+    /// call on.
+    pub fn calls_in(root: &Path) -> PathBuf {
+        root.join("calls")
+    }
+
     /// The sign-in that a running service leaves for the program that takes its place in the same process.
     /// It is there only for that moment.
     pub fn web_sign_in(&self, process: u32) -> PathBuf {
         self.root.join(format!("{WEB_SIGN_IN}{process}"))
+    }
+
+    fn answers(&self) -> PathBuf {
+        self.root.join("answers")
+    }
+
+    /// What a provider answered to one question, for the next program that asks the same.
+    pub fn answer(&self, question: &str) -> PathBuf {
+        self.answers().join(format!("{question}.json"))
     }
 
     /// What anyrig remembers about its own updates.
@@ -207,6 +223,9 @@ impl Home {
             (self.backups(), "anyrig-version-", ".db"),
             (self.servers(), "rec_", PROOF),
             (self.root.clone(), WEB_SIGN_IN, ""),
+            (self.answers(), "", ".json"),
+            (Self::calls_in(&self.root), "", ".json"),
+            (Self::calls_in(&self.root), "", ".lock"),
         ] {
             for path in inside(&folder)? {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -223,7 +242,8 @@ impl Home {
                 }
             }
         }
-        for folder in self.folders().into_iter().chain([self.root.clone()]) {
+        let last = [Self::calls_in(&self.root), self.root.clone()];
+        for folder in self.folders().into_iter().chain(last) {
             if inside(&folder)?.is_empty() {
                 gone(&folder, fs::remove_dir)?;
             }

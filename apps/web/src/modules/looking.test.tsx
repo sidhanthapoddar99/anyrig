@@ -150,6 +150,18 @@ test("everything on the accounts is only for looking, whoever started it", () =>
 });
 
 test("an account shows whether it is ready, what is missing and how to fix it", () => {
+  const call = {
+    provider: "aws",
+    profile: "p",
+    region: "us-west-2",
+    name: "searches",
+    last_minute: 212,
+    at_once: 50,
+    each_minute: 600,
+    holds_until: "2026-01-01T00:00:12Z",
+    refused_at: null,
+    says: "looking around waits for 12s more",
+  };
   const checked: Checked = {
     account: "main",
     provider: "aws",
@@ -162,10 +174,12 @@ test("an account shows whether it is ready, what is missing and how to fix it", 
     may_start: false,
     asked_about: "t3.nano",
     missing: [lapsed],
+    calls: [call],
   };
   const text = draw(<CloudAccounts page={page} />, home(), [[["accounts"], [checked]]]);
   expect(text).toContain("main: not ready The login opens account 123456789012.");
   expect(text).toContain("It was asked about a t3.nano, and nothing was started. The login has expired Log in again");
+  expect(text).toContain("searches us-west-2 212 600 looking around waits for 12s more");
   expect(text).toContain("AWS aws Built, never tried for real");
   expect(text).toContain("Vast.ai vast Soon");
   expect(text).not.toContain("Works");

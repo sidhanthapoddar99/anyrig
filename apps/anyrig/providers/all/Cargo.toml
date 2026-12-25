@@ -35,6 +35,12 @@ anyrig-akash = { workspace = true, optional = true }
 anyrig-google-colab = { workspace = true, optional = true }
 anyrig-own-servers = { workspace = true, optional = true }
 anyrig-fake = { workspace = true, optional = true }
+async-trait.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true
