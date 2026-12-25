@@ -95,9 +95,13 @@ impl Host<'_> {
         self.end()?;
         self.settle_runs()?;
         let mut record = self.plan(wanted)?;
-        let access = self.access().await?;
-        let begun = self.begin_run(&access, wanted, &record.id);
-        let (mut session, runs_in) = tokio::select! {
+        // The first contact with a machine can take its time as well.
+        let begun = async {
+            let access = self.access().await?;
+            let (session, folder) = self.begin_run(&access, wanted, &record.id).await?;
+            Ok::<_, Refusal>((access, session, folder))
+        };
+        let (access, mut session, runs_in) = tokio::select! {
             begun = begun => begun?,
             // Its script goes when the connection to it does, because the word to begin never comes.
             () = asked.reaches(1) => return Err(Refusal::new(
@@ -342,7 +346,10 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
                 }
                 Event::At(_) | Event::NoFolder | Event::Moving => {}
             },
-            code = session.carrier.ends(), if carried.is_none() => carried = Some(code),
+            code = session.carrier.ends(), if carried.is_none() => {
+                seen.is_whole &= !session.carrier.has_lost(code);
+                carried = Some(code);
+            }
             () = asked.reaches(asks + 1) => {
                 asks += 1;
                 if asks == 1 {

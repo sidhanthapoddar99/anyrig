@@ -22,10 +22,12 @@ pub enum Standing {
     Gone,
     /// It is gone, and nobody saw it go after its end.
     GoneUnseen,
+    /// It was gone before its end, and nobody here had ended it.
+    GoneEarly,
 }
 
 impl Standing {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Running,
         Self::Starting,
         Self::Asked,
@@ -33,12 +35,20 @@ impl Standing {
         Self::PastItsEnd,
         Self::Gone,
         Self::GoneUnseen,
+        Self::GoneEarly,
     ];
 
     pub fn of(server: &ServerView, now: Timestamp) -> Self {
         let past = server.end() <= now;
         match server.state {
-            ServerState::Gone if server.is_end_unknown => Self::GoneUnseen,
+            ServerState::Gone if server.is_end_unknown => {
+                let is_early = server.gone_at.is_some_and(|gone| gone < server.end());
+                if is_early {
+                    Self::GoneEarly
+                } else {
+                    Self::GoneUnseen
+                }
+            }
             ServerState::Gone => Self::Gone,
             ServerState::Ending => Self::Ending,
             _ if past => Self::PastItsEnd,
@@ -58,6 +68,7 @@ impl Standing {
             Self::Running => "● running",
             Self::Gone => "○ gone",
             Self::GoneUnseen => "○ ended, time not known",
+            Self::GoneEarly => "○ gone before its end",
         }
     }
 
@@ -80,6 +91,10 @@ impl Standing {
             Self::GoneUnseen => {
                 "The provider says that it is gone. Nobody saw it end at its time, so its cost is the most that it \
                  can be."
+            }
+            Self::GoneEarly => {
+                "The provider says that it is gone, and it went before its end. Nobody here ended it, so what it did \
+                 may not be finished. Nobody saw when it went, so its cost is the most that it can be."
             }
         }
     }

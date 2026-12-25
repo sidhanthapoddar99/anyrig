@@ -16,6 +16,7 @@ pub(crate) mod ssh;
 pub(crate) mod status;
 pub(crate) mod tui;
 pub(crate) mod types;
+pub(crate) mod unblock;
 pub(crate) mod uninstall;
 pub(crate) mod up;
 pub(crate) mod update;

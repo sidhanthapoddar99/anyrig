@@ -22,8 +22,11 @@ test("each state of a server has its word, and what is not normal says what it m
 });
 
 test("a server that nobody saw end says so, and that its cost is the most it can be", () => {
-  const says = serverSays({ state: "gone", proved_end: before, reserved_end: before, is_end_unknown: true } as Server, now);
-  expect(says).toMatchObject({ label: "Ended, time not known", means: expect.stringContaining("the most") });
+  const unseen = (gone_at: string) =>
+    serverSays({ state: "gone", proved_end: before, reserved_end: before, is_end_unknown: true, gone_at } as Server, now);
+  expect(unseen(before)).toMatchObject({ label: "Ended, time not known", means: expect.stringContaining("the most") });
+  const early = unseen("2026-12-25T10:59:59Z");
+  expect(early).toMatchObject({ label: "Gone before its end", means: expect.stringContaining("Nobody here ended it") });
 });
 
 test("a server past its end never looks as if it simply runs", () => {

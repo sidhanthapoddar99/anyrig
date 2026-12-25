@@ -107,7 +107,8 @@ pub struct ServerView {
     pub reserved_end: Timestamp,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
-    /// It was found gone after its end, and nobody saw it go. `gone_at` is then the latest that it can have been.
+    /// It was found gone, and nobody here ended it or saw it go. `gone_at` is then the latest that it can have been, and
+    /// before its end it means that something else ended it.
     pub is_end_unknown: bool,
     /// Whether ssh reaches it. Without that there is no shell on it, and everything else works as always.
     pub has_ssh: bool,

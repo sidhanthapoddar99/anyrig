@@ -1,0 +1,16 @@
+{
+  "scopes": {
+    "openid": "To see which account it is",
+    "https://www.googleapis.com/auth/userinfo.email": "To see which account it is",
+    "https://www.googleapis.com/auth/cloud-platform": "To count the requests against your own project",
+    "https://www.googleapis.com/auth/colaboratory": "To start, use and end sessions"
+  },
+  "once": [
+    "In your own Google Cloud project, open APIs & Services, then Clients, and make a client of the type Desktop app. Save its file as ~/.config/gcloud-colab.client.json. On the page Audience, look at the publishing status: in Testing the login ends after 7 days",
+    "Sign in with that client, also when gcloud has a login already: CLOUDSDK_CONFIG=~/.config/gcloud-colab gcloud auth application-default login --client-id-file=$HOME/.config/gcloud-colab.client.json --scopes=openid,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/colaboratory",
+    "CLOUDSDK_CONFIG=~/.config/gcloud-colab gcloud config set project <project>",
+    "Turn Colab's API on for that project: https://console.cloud.google.com/apis/library/colaboratory.googleapis.com",
+    "Install colab, Google's own command, because only it says how many units are left: https://github.com/googlecolab/google-colab-cli"
+  ],
+  "note": "The commands are for the profile colab. Another profile stands in its place, and the profile default means gcloud's usual folder. The login stays with gcloud"
+}

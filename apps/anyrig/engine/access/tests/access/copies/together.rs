@@ -16,7 +16,8 @@ use crate::rig::Heard;
 #[tokio::test]
 async fn being_told_to_stop_leaves_nothing() {
     let copies = Copies::with_a_copy().await;
-    fs::write(copies.here("app/big"), vec![7; 9_000_000]).expect("written");
+    // More than the link and the streams between can hold, so that the server cannot have all of it at the stop.
+    fs::write(copies.here("app/big"), vec![7; 24_000_000]).expect("written");
     fs::create_dir_all(copies.there("out")).expect("made");
     fs::write(copies.there("out/big"), vec![7; 9_000_000]).expect("written");
     let begun = copies.there("../begun");

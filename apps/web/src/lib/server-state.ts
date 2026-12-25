@@ -25,13 +25,20 @@ export function serverSays(server: Server, now: number): ServerSays {
   const end = endOf(server);
   switch (server.state) {
     case "gone":
-      return server.is_end_unknown
-        ? {
-            label: "Ended, time not known",
-            tone: "plain",
-            means: "Nobody saw it end at its time, so its cost is the most that it can be.",
-          }
-        : { label: "Gone", tone: "plain", means: null };
+      if (!server.is_end_unknown) return { label: "Gone", tone: "plain", means: null };
+      if (server.gone_at !== null && Date.parse(server.gone_at) < Date.parse(end.at)) {
+        return {
+          label: "Gone before its end",
+          tone: "warn",
+          means:
+            "Nobody here ended it, so what it did may not be finished. Nobody saw when it went, so its cost is the most that it can be.",
+        };
+      }
+      return {
+        label: "Ended, time not known",
+        tone: "plain",
+        means: "Nobody saw it end at its time, so its cost is the most that it can be.",
+      };
     case "ending":
       return {
         label: "Ending",

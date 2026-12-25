@@ -59,6 +59,7 @@ impl Lifecycle<'_> {
     /// Says what a start would do and refuses what a start would refuse. It writes nothing, and asks the
     /// provider only for its prices. All of it can be different a moment later, so the start asks again.
     pub async fn quote(&self, request: &Request) -> Result<Quote, Refusal> {
+        self.check_block(&request.profile).await?;
         let (price, own_price) = self.price(request).await?;
         let proofs = self.home.proofs()?;
         let records = self.store.list(false)?;

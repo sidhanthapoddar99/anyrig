@@ -9,3 +9,6 @@ mod refusals;
 mod rig;
 mod runs;
 mod stops;
+
+/// Whether the servers of these tests have no ssh, and anyrig works on them over the provider's own connection.
+const IS_LINKED: bool = false;

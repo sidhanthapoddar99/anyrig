@@ -22,6 +22,9 @@ async-trait.workspace = true
 anyrig-base = { workspace = true, features = ["step-points"] }
 anyrig-aws-stand-in.workspace = true
 anyrig-fake.workspace = true
+anyrig-google-colab = { workspace = true, features = ["only-here"] }
+anyrig-google-colab-stand-in.workspace = true
+anyrig-http.workspace = true
 anyrig-inventory.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

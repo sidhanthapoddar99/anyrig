@@ -3,6 +3,7 @@
 
 mod actions;
 mod live;
+mod overdue;
 mod page;
 mod sign_in;
 
@@ -47,6 +48,7 @@ pub struct App {
     version: Version,
     inventory: Inventory,
     sign_in: Arc<SignIn>,
+    providers: Providers,
     jobs: Jobs,
     pulse: Pulse,
     /// True once the service stops, so that no open page holds it up.
@@ -65,6 +67,7 @@ impl App {
         let beat = pulse.clone();
         Self {
             version,
+            providers,
             jobs: Jobs::new(providers, inventory.home().clone(), place, move || {
                 beat.beat()
             }),
@@ -132,6 +135,7 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let app = Arc::new(app);
     let watching = tokio::spawn(live::watch_the_home(app.clone()));
+    let looking = tokio::spawn(overdue::watch_the_ends(app.clone()));
     let stopped = app.clone();
     let served = axum::serve(listener, router(app))
         .with_graceful_shutdown(async move {
@@ -140,6 +144,7 @@ pub async fn run(
         })
         .await;
     watching.abort();
+    looking.abort();
     served
 }
 

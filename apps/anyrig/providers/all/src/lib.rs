@@ -72,14 +72,24 @@ pub fn policy(name: &str) -> Option<&'static str> {
     if name == anyrig_aws::NAME {
         return Some(anyrig_aws::POLICY);
     }
+    #[cfg(feature = "google-colab")]
+    if name == anyrig_google_colab::NAME {
+        return Some(anyrig_google_colab::POLICY);
+    }
     let _ = name;
     None
 }
 
-/// The clock that the whole program goes by. It is the computer's own. Only a home with a fake cloud has
-/// another one, because the servers in that cloud live by its time, which a test moves.
+/// The clock that the whole program goes by. It is the computer's own. Only a home with a fake cloud or with a
+/// stand-in for a real one has another, because the servers there live by its time, which a test moves.
 #[cfg_attr(not(feature = "fake"), allow(unused_variables))]
 pub fn clock(home: &Path) -> Box<dyn Clock> {
+    // Only a test puts a stand-in there. The fake cloud is there as soon as somebody has asked for it, as a clean-up
+    // does, so it comes second.
+    #[cfg(feature = "fake")]
+    if anyrig_google_colab_stand_in::StandIn::is_at(home) {
+        return Box::new(anyrig_google_colab_stand_in::SharedClock::at(home));
+    }
     #[cfg(feature = "fake")]
     if anyrig_fake::Fake::is_at(home) {
         return Box::new(anyrig_fake::Fake::at(home));
@@ -87,13 +97,20 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
     Box::new(SystemClock)
 }
 
-/// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps nothing
-/// but its public price list, and the fake one keeps its cloud there.
+/// Opens the provider `name` with the login `profile` of its own config. `client` is the file of the person's own OAuth
+/// client, for the ones whose sign-in goes through one. In `home` a real one keeps nothing
+/// but its public price list, and among the locks what it has to know after a crash, and never a login. The fake
+/// one keeps its cloud there.
 #[allow(
     unused_variables,
-    reason = "a program without any provider uses neither"
+    reason = "a program without any provider uses none of them"
 )]
-pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
+pub fn open(
+    name: &str,
+    profile: &str,
+    client: Option<&Path>,
+    home: &Path,
+) -> Result<Box<dyn Provider>, Refusal> {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
         return Ok(Box::new(anyrig_fake::Fake::at(home)));
@@ -148,9 +165,13 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
     }
     #[cfg(feature = "google-colab")]
     if name == anyrig_google_colab::NAME {
+        let (place, programs) = colab_of(home);
         return anyrig_google_colab::open(anyrig_google_colab::Settings {
             profile: profile.to_owned(),
-            place: anyrig_http::Place::Real,
+            // Without one it is looked for beside the folder of gcloud that the profile names.
+            client_file: client.map(Path::to_owned),
+            programs,
+            place,
             home: home.to_owned(),
             clock: clock(home),
         });
@@ -174,6 +195,25 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
     ))
 }
 
+/// Where Google Colab answers, and the programs with the login there. A build for tests knows a stand-in that a test
+/// opened in this home, and otherwise it reaches nobody.
+#[cfg(feature = "google-colab")]
+#[cfg_attr(not(feature = "fake"), allow(unused_variables))]
+fn colab_of(home: &Path) -> (anyrig_http::Place, anyrig_google_colab::Programs) {
+    #[cfg(feature = "fake")]
+    if anyrig_google_colab_stand_in::StandIn::is_at(home) {
+        use anyrig_google_colab_stand_in::StandIn;
+
+        let [gcloud, colab] = StandIn::programs_at(home).map(Some);
+        let place = anyrig_http::Place::At(StandIn::at(home));
+        return (place, anyrig_google_colab::Programs { gcloud, colab });
+    }
+    (
+        anyrig_http::Place::Real,
+        anyrig_google_colab::Programs::default(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,7 +225,7 @@ mod tests {
         assert!(!is_built("aws"));
         assert_eq!(policy("aws"), None);
         let home = Path::new("/nonexistent");
-        let refusal = open("aws", "work", home).err().expect("refused");
+        let refusal = open("aws", "work", None, home).err().expect("refused");
         assert_eq!(refusal.cause, Cause::Unsupported);
         assert_eq!(
             refusal.message,
@@ -198,7 +238,7 @@ mod tests {
     #[test]
     fn with_the_feature_aws_can_be_opened() {
         assert!(is_built("aws") && policy("aws").is_some());
-        let aws = open("aws", "work", Path::new("/nonexistent"));
+        let aws = open("aws", "work", None, Path::new("/nonexistent"));
         let aws = aws.as_ref().map(|aws| (aws.name(), aws.profile()));
         assert_eq!(aws.map_err(|why| &why.message), Ok(("aws", Some("work"))));
     }

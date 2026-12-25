@@ -23,6 +23,8 @@ pub enum Operation {
     IsGone,
     /// Every call over the link to a machine without ssh, and the opening of that link.
     Link,
+    /// A read of a file over that link.
+    LinkRead,
     /// The question whether a start can still bring a server.
     MayStillCome,
 }

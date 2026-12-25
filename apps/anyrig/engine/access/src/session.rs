@@ -87,6 +87,12 @@ impl Carrier {
         }
     }
 
+    /// Whether something that was printed can be missing, although the script said how it ended. Over a link each of
+    /// the two streams comes for itself, so the one with that word can be here long before the other.
+    pub(crate) fn has_lost(&self, code: Option<u8>) -> bool {
+        matches!(self, Self::Link(_)) && code.is_none()
+    }
+
     fn said(&self) -> String {
         match self {
             Self::Ssh(_, log) => {

@@ -59,7 +59,7 @@ impl Copies {
 
     /// A path in the home of the server's user.
     pub(crate) fn there(&self, path: &str) -> PathBuf {
-        self.rig.doors.home().join(path)
+        self.rig.home_there().join(path)
     }
 
     /// Files of the project `app`, by their path and their content.
@@ -140,7 +140,7 @@ impl Copies {
 
     /// Puts a program before the system's own one on the server. `$real` is the one that it stands for.
     pub(crate) fn program(&self, name: &str, script: &str) {
-        let path = self.rig.doors.programs().join(name);
+        let path = self.rig.programs_there().join(name);
         let real = ["/usr/bin", "/bin"].map(|folder| Path::new(folder).join(name));
         let real = real
             .into_iter()
@@ -152,7 +152,7 @@ impl Copies {
     }
 
     pub(crate) fn no_program(&self, name: &str) {
-        fs::remove_file(self.rig.doors.programs().join(name)).expect("removed");
+        fs::remove_file(self.rig.programs_there().join(name)).expect("removed");
     }
 }
 

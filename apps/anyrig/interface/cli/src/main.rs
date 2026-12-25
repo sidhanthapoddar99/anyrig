@@ -85,6 +85,7 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::History(history)) => told(commands::history::run(&history, output), output),
         Some(Command::Status(status)) => told(commands::status::run(&status, output), output),
         Some(Command::Login(login)) => told(commands::login::run(&login, output), output),
+        Some(Command::Unblock(unblock)) => told(commands::unblock::run(&unblock, output), output),
         Some(Command::Types(types)) => told(commands::types::run(&types, output), output),
         Some(Command::Config {
             command: ConfigCommand::Show,

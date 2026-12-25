@@ -265,7 +265,7 @@ pub fn list(
             let whom = format!("{title} for account {name} in {region}");
             let (home, region, account) = (home.clone(), region.clone(), (*account).clone());
             let ask: Ask<Vec<Seen>> = Box::new(move || {
-                let provider = (providers.open)(&account.provider, &account.profile, home.root())?;
+                let provider = providers.of(&account, &home)?;
                 run(async { Ok(provider.everything(&region).await?) })
             });
             (whom, ask)

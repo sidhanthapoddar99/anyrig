@@ -22,6 +22,8 @@ use tokio_rustls::{
     rustls::{ClientConfig, RootCertStore, crypto::ring, pki_types::ServerName},
 };
 
+/// Who asks, as a provider sees it. An honest name with a version is what lets it tell anyrig from another program.
+pub const AGENT: &str = concat!("anyrig/", include_str!("../../../VERSION")).trim_ascii();
 const CONNECT: Duration = Duration::from_secs(10);
 const ANSWER: Duration = Duration::from_secs(60);
 /// More than the largest page of any call here.
@@ -100,18 +102,22 @@ impl Client {
     }
 
     pub async fn send(&self, request: Request) -> Result<Answer, Lost> {
-        let never =
-            |why: String| Lost::NeverSent(format!("{} cannot be reached: {why}", request.host));
-        let stream = self.connect(&request.host);
-        let stream = match timeout(CONNECT, stream).await {
-            Ok(stream) => stream.map_err(never)?,
-            Err(_) => return Err(never("it does not answer".to_owned())),
-        };
+        let stream = self.open(&request.host).await?;
         let host = request.host.clone();
         let lost = |why: String| Lost::MaybeRead(format!("{host} gave no whole answer: {why}"));
         match timeout(ANSWER, exchange(stream, request)).await {
             Ok(answer) => answer.map_err(lost),
             Err(_) => Err(lost("it took too long".to_owned())),
+        }
+    }
+
+    /// A connection on which nothing was said yet, for a protocol that goes on after its first request, such as
+    /// a WebSocket. It reaches the same places as a request, and no others.
+    pub async fn open(&self, host: &str) -> Result<Box<dyn Stream>, Lost> {
+        let never = |why: String| Lost::NeverSent(format!("{host} cannot be reached: {why}"));
+        match timeout(CONNECT, self.connect(host)).await {
+            Ok(stream) => stream.map_err(never),
+            Err(_) => Err(never("it does not answer".to_owned())),
         }
     }
 
@@ -138,7 +144,8 @@ impl Client {
     }
 }
 
-trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+/// A connection to whoever answers, with TLS or, to a stand-in, without.
+pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
 
 fn may_reach(address: IpAddr) -> bool {
@@ -184,7 +191,7 @@ async fn exchange(stream: Box<dyn Stream>, request: Request) -> Result<Answer, S
         .method(request.method)
         .uri(request.path)
         .header(header::HOST, request.host)
-        .header(header::USER_AGENT, "anyrig");
+        .header(header::USER_AGENT, AGENT);
     for (name, value) in request.headers {
         sent = sent.header(name, value);
     }

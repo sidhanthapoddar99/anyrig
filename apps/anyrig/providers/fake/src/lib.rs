@@ -25,7 +25,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
 pub use doors::{Doors, PROMPT};
-pub use linked::{UNIT, UNITS};
+pub use linked::{Machines, UNIT, UNITS};
 pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
@@ -186,6 +186,11 @@ impl Fake {
     /// The next call of `on` runs into `trouble`. Several on one operation happen one after another.
     pub fn make_trouble(&self, on: Operation, trouble: Trouble) {
         self.with(|cloud| cloud.troubles.push((on, trouble)));
+    }
+
+    /// How many troubles still wait for such a call.
+    pub fn waiting(&self, on: Operation) -> usize {
+        self.with(|cloud| cloud.troubles.iter().filter(|(one, _)| *one == on).count())
     }
 
     pub fn pass_time(&self, time: SignedDuration) {

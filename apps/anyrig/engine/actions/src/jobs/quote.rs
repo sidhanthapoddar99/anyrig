@@ -83,7 +83,7 @@ impl Jobs {
         let config = self.0.config()?;
         let (account, request) = form.wanted(&config)?.request(&config)?;
         let login = &config.accounts[&account];
-        let provider = (self.0.providers.open)(&login.provider, &login.profile, self.0.home.root());
+        let provider = self.0.providers.of(login, &self.0.home);
         let provider = provider.map_err(Wrong::told)?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), config)?;
         run(async {
@@ -132,7 +132,7 @@ impl Jobs {
         };
         let (account, request) = named.wanted(&config)?.request(&config)?;
         let login = &config.accounts[&account];
-        let provider = (self.0.providers.open)(&login.provider, &login.profile, self.0.home.root());
+        let provider = self.0.providers.of(login, &self.0.home);
         let provider = provider.map_err(Wrong::told)?;
         let offers = run(async {
             let offers = offers(&*provider, &request.region, &config).await;

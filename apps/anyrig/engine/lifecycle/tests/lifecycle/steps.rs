@@ -1,7 +1,9 @@
 //! What a start, an extend and an end do when nothing goes wrong, and what they refuse.
 
+use anyrig_base::clock::Clock;
 use anyrig_fake::{PRICE, REGION};
-use anyrig_lifecycle::Outcome;
+use anyrig_inventory::standing::Standing;
+use anyrig_lifecycle::{Ended, Outcome};
 use anyrig_types::{cause::Cause, money::Usd, record::Body, server::ServerState};
 use jiff::SignedDuration;
 
@@ -132,4 +134,32 @@ async fn an_unknown_region_type_or_server_is_refused() {
         Cause::NotFound
     );
     assert_eq!(rig.fake.starts(), 0);
+}
+
+#[tokio::test]
+async fn a_server_that_went_before_its_end_says_so_and_costs_the_most_it_can() {
+    // Found by the next command, and by a person who ends it.
+    for by_hand in [false, true] {
+        let rig = Rig::new();
+        let id = rig.start(&request()).await;
+        rig.fake.pass_time(SignedDuration::from_mins(90));
+        let provider_id = rig.server(&id).provider_id.expect("an ID");
+        rig.fake.end_in_console(&provider_id);
+        rig.fake.finish_deletions();
+        rig.fake.pass_time(SignedDuration::from_mins(30));
+        if by_hand {
+            let ended = rig.life().end(&id).await;
+            assert_eq!(ended.expect("gone"), Ended::Before);
+        } else {
+            assert_eq!(rig.recover().await, [Outcome::WentEarly]);
+        }
+        rig.assert_settled();
+        let server = rig.server(&id);
+        assert!(server.is_end_unknown);
+        assert!(server.gone_at < server.proved_end);
+        assert_eq!(rig.spent(), Usd::from_micros(PRICE.micros() * 2));
+        let shown = &rig.snapshot().servers[0];
+        let standing = Standing::of(shown, rig.fake.now());
+        assert_eq!(standing, Standing::GoneEarly);
+    }
 }

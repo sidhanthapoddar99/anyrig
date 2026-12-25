@@ -2,6 +2,8 @@
 //! an empty folder of releases of its own, so none reaches the real ones or the network.
 
 mod before;
+#[cfg(feature = "google-colab")]
+mod colab;
 mod computer;
 mod copies;
 mod faces;

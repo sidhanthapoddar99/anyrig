@@ -43,7 +43,7 @@ pub(super) fn start(
     handle.at(0);
     let home = handle.shared.home.clone();
     let login = &config.accounts[account];
-    let provider = (handle.shared.providers.open)(&login.provider, &login.profile, home.root());
+    let provider = handle.shared.providers.of(login, &home);
     let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
     let engine = Engine::open(handle.shared.providers, home, config);
     let engine = engine.map_err(|why| nothing(why.into()))?;

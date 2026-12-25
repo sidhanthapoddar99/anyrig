@@ -99,7 +99,7 @@ async fn the_second_word_gives_up_at_once_and_says_what_may_run() {
     let mut told = Instant::now();
     let ran = run_until_up(&rig, "echo up; sleep 100", &asked, async || {
         // Nobody on the server can hear the first one.
-        rig.doors.freeze();
+        rig.freeze();
         asked.ask();
         tokio::time::sleep(Duration::from_millis(100)).await;
         told = Instant::now();
@@ -119,7 +119,7 @@ async fn a_server_that_does_not_answer_is_not_said_to_have_ended_it() {
     rig.limits.connect = Duration::from_millis(500);
     let asked = Asked::default();
     let ran = run_until_up(&rig, "echo up; sleep 100", &asked, async || {
-        rig.doors.freeze();
+        rig.freeze();
         asked.ask();
     });
     let refusal = ran.await.expect_err("stopped");
@@ -129,13 +129,16 @@ async fn a_server_that_does_not_answer_is_not_said_to_have_ended_it() {
 
 #[tokio::test]
 async fn told_before_it_began_nothing_runs() {
-    let rig = Rig::with(Some(Trouble::Silent)).await;
+    let trouble = (!crate::IS_LINKED).then_some(Trouble::Silent);
+    let rig = Rig::with(trouble).await;
+    rig.freeze();
     let asked = Asked::default();
     let ran = rig.run_with(&["true"], None, Ends::default(), &asked);
     let told = async {
-        while rig.doors.taken() == 0 {
+        while !crate::IS_LINKED && rig.doors.taken() == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
+        tokio::time::sleep(Duration::from_millis(50)).await;
         asked.ask();
     };
     let (ran, ()) = tokio::join!(ran, told);

@@ -4,7 +4,7 @@
 //! reads what it says or what is typed there.
 
 use anyrig_base::home::Home;
-use anyrig_config::Config;
+use anyrig_config::{Account, Config};
 use anyrig_provider_contract::{Provider, link::SignIn};
 use anyrig_types::cause::{Cause, Refusal};
 
@@ -29,9 +29,7 @@ impl Login {
         config: &Config,
         name: &str,
     ) -> Result<Self, Refusal> {
-        let (provider, profile) = whose(providers.names, config, name)?;
-        let title = (providers.title)(&provider).to_owned();
-        let provider = (providers.open)(&provider, &profile, home.root())?;
+        let (title, provider) = open(providers, home, config, name)?;
         if let Some(sign_in) = provider.sign_in() {
             return Ok(Self {
                 title,
@@ -54,10 +52,31 @@ impl Login {
     }
 }
 
-/// The provider and the profile that this name means. An account's name goes first, because it says more.
-fn whose(names: &[&str], config: &Config, name: &str) -> Result<(String, String), Refusal> {
+/// Opens the login that this name means, and says what people call its provider.
+pub(crate) fn open(
+    providers: Providers,
+    home: &Home,
+    config: &Config,
+    name: &str,
+) -> Result<(String, Box<dyn Provider>), Refusal> {
+    let (provider, account) = whose(providers.names, config, name)?;
+    let title = (providers.title)(provider).to_owned();
+    let provider = match account {
+        Some(account) => providers.of(account, home)?,
+        None => (providers.open)(provider, USUAL, None, home.root())?,
+    };
+    Ok((title, provider))
+}
+
+/// The provider and the account that this name means, and no account when the config has none for that provider. An
+/// account's name goes first, because it says more.
+fn whose<'c>(
+    names: &[&str],
+    config: &'c Config,
+    name: &'c str,
+) -> Result<(&'c str, Option<&'c Account>), Refusal> {
     if let Some(account) = config.accounts.get(name) {
-        return Ok((account.provider.clone(), account.profile.clone()));
+        return Ok((&account.provider, Some(account)));
     }
     if !names.contains(&name) {
         return Err(Refusal::new(
@@ -71,10 +90,8 @@ fn whose(names: &[&str], config: &Config, name: &str) -> Result<(String, String)
         .iter()
         .filter(|(_, account)| account.provider == name);
     let its: Vec<_> = its.collect();
-    let profile = its
-        .first()
-        .map_or(USUAL, |(_, account)| account.profile.as_str());
-    if its.iter().any(|(_, account)| account.profile != profile) {
+    // No two accounts share a login, so two accounts are two logins.
+    if its.len() > 1 {
         let accounts: Vec<_> = its.iter().map(|(account, _)| account.as_str()).collect();
         return Err(Refusal::new(
             Cause::Usage,
@@ -82,13 +99,11 @@ fn whose(names: &[&str], config: &Config, name: &str) -> Result<(String, String)
             format!("Name the account: {}", accounts.join(", ")),
         ));
     }
-    Ok((name.to_owned(), profile.to_owned()))
+    Ok((name, its.first().map(|(_, account)| *account)))
 }
 
 #[cfg(test)]
 mod tests {
-    use anyrig_config::Account;
-
     use super::*;
 
     /// Signing in to the wrong login would hand an account of somebody else to anyrig, so a doubt is a question.
@@ -101,12 +116,17 @@ mod tests {
             day: None,
             month: None,
             units: None,
+            client_file: None,
         };
         let names = ["cloud", "other"];
         let mut config = Config::default();
-        let is = |config: &Config, name: &str| whose(&names, config, name).map_err(|why| why.cause);
-        let login = |profile: &str| Ok(("cloud".to_owned(), profile.to_owned()));
-        assert_eq!(is(&config, "cloud"), login("default"));
+        let is = |config: &Config, name: &str| match whose(&names, config, name) {
+            Ok(("cloud", account)) => Ok(account.map(|account| account.profile.clone())),
+            Ok((other, _)) => panic!("{other} is another one"),
+            Err(why) => Err(why.cause),
+        };
+        let login = |profile: &str| Ok(Some(profile.to_owned()));
+        assert_eq!(is(&config, "cloud"), Ok(None));
         config.accounts.insert("mine".to_owned(), account("a"));
         assert_eq!(is(&config, "cloud"), login("a"));
         config.accounts.insert("work".to_owned(), account("b"));

@@ -7,6 +7,9 @@
 SIZE = 8 * 1024 * 1024  # of one file with a part of a stream
 WAITING = 64  # such files that nobody has fetched yet. Then the script waits, as it does over a slow connection
 PIECE = 48 * 1024  # of one line that is handed over
+MUCH = 256 * 1024  # unread bytes of one stream. From there on its files are named and not printed
+FILES = 8  # of one stream that are named at once
+TURN = 300  # seconds that one call follows a script. Then the other side asks again, which shows that it is there
 WORD = 600  # seconds without a word or more input. Then the input ends, and a script without a word ends too
 ALONE = 120  # seconds without anybody who follows a step of anyrig's own. Then it ends as with a cut connection
 
@@ -59,7 +62,8 @@ def guard(folder, text, words):
 
 # What the program does that stays beside the script until both of its streams have ended.
 #
-# What the other side sends lies in `inbox`, a folder of its own. It comes as files and not with a call.
+# What goes over as files and not with a call lies in `inbox`, a folder of its own: what the other side sends, and
+# what the script prints, because that can be much.
 def hold(there, inbox, is_command, end):
     with open(path(there, "line")) as file:
         line = file.read()
@@ -79,12 +83,17 @@ def hold(there, inbox, is_command, end):
     def is_left():
         if is_there(path(inbox, "closed")):
             return True
-        if is_command:
-            return False
-        try:
-            return time.time() - os.stat(path(there, "seen")).st_mtime > ALONE
-        except OSError:
-            return True
+        return not is_command and not is_followed()
+
+    # A call that follows says it here, and whoever fetches a file, and calls nothing meanwhile, says it in `inbox`. Only
+    # that it changes counts, because the clock of a machine can be set.
+    last = [None, time.monotonic()]
+
+    def is_followed():
+        now = [changed(path(there, "seen")), changed(path(inbox, "seen"))]
+        if now != last[0]:
+            last[:] = now, time.monotonic()
+        return time.monotonic() - last[1] <= ALONE
 
     def feed():
         at, since = 0, time.monotonic()
@@ -124,7 +133,7 @@ def hold(there, inbox, is_command, end):
             pass
 
     def keep(stream, name):
-        at, size, file = 0, 0, open(path(there, "%s.0" % name), "wb")
+        at, size, file = 0, 0, open(path(inbox, "%s.0" % name), "wb")
         while True:
             ready, _, _ = select.select([stream], [], [], 1)
             if is_left():
@@ -142,9 +151,9 @@ def hold(there, inbox, is_command, end):
                 if size == SIZE:
                     file.close()
                     at, size = at + 1, 0
-                    while is_there(path(there, "%s.%d" % (name, at - WAITING))) and not is_left():
+                    while is_there(path(inbox, "%s.%d" % (name, at - WAITING))) and not is_left():
                         time.sleep(0.2)
-                    file = open(path(there, "%s.%d" % (name, at)), "wb")
+                    file = open(path(inbox, "%s.%d" % (name, at)), "wb")
         file.close()
         # A script that goes on writing ends now, as it would in a pipe.
         stream.close()
@@ -163,7 +172,13 @@ def hold(there, inbox, is_command, end):
         one.join()
     code = script.wait()
     write(path(there, "code"), str(code if code >= 0 else 128 - code).encode())
-    clear(inbox)
+    # What it printed stays until somebody has fetched it. What it did not read is of no use any more.
+    for name in os.listdir(inbox):
+        if name == "closed" or name.startswith("in."):
+            try:
+                os.remove(path(inbox, name))
+            except OSError:
+                pass
 
 
 # Starts a script that waits for its word. It answers once the script is there.
@@ -171,10 +186,10 @@ def begin(folder, inbox, name, line, is_command, end, text):
     runs = path(folder, "runs")
     os.makedirs(runs, 0o700, exist_ok=True)
     os.makedirs(os.path.dirname(inbox), 0o700, exist_ok=True)
-    sweep(runs, os.path.dirname(inbox))
     there = path(runs, name)
     # The name is new for each try, so a call that comes twice starts nothing the second time.
     os.mkdir(there, 0o700)
+    sweep(runs, os.path.dirname(inbox), changed(there))
     os.mkdir(inbox, 0o700)
     with open(path(there, "line"), "w") as file:
         file.write(line)
@@ -194,18 +209,28 @@ def begin(folder, inbox, name, line, is_command, end, text):
 
 
 # Removes the runs whose code somebody has fetched. Not at once, because that answer may have been lost, and
-# then somebody asks for it again. What came late for a run that is gone goes too.
-def sweep(runs, inboxes):
+# then somebody asks for it again. One that ended while nobody followed it any more is of no use after an hour. What
+# came late for a run that is gone goes too.
+def sweep(runs, inboxes, now):
+    def is_old(name, seconds):
+        at = changed(name)
+        return at is not None and now - at > seconds
+
     for name in os.listdir(runs):
         there = path(runs, name)
-        try:
-            if time.time() - os.stat(path(there, "fetched")).st_mtime > 600:
-                clear(there)
-        except OSError:
-            pass
+        if is_old(path(there, "fetched"), 600) or is_old(path(there, "code"), 3600) and is_old(path(there, "seen"), 3600):
+            clear(there)
     for name in os.listdir(inboxes):
         if not is_there(path(runs, name)):
             clear(path(inboxes, name))
+
+
+# When this file was written last. Nothing when there is none.
+def changed(name):
+    try:
+        return os.stat(name).st_mtime
+    except OSError:
+        return None
 
 
 def clear(there):
@@ -217,16 +242,37 @@ def clear(there):
         pass
 
 
-# Hands over what the script has printed from these two places on, until `most` bytes are out or it has ended.
-# With `first` it stops at the first mark, which has a zero byte at both ends.
-def follow(there, places, most, first):
+# The files with what one stream has printed from this place on, when that is much: for each the place and how many
+# bytes there are. A file that is still being written has only those that stand in it now.
+def files(inbox, name, place):
+    found, begin = [], place
+    while len(found) < FILES:
+        try:
+            size = os.stat(path(inbox, "%s.%d" % (name, place // SIZE))).st_size - place % SIZE
+        except OSError:
+            break
+        if size <= 0:
+            break
+        found.append((place, size))
+        place += size
+        if place % SIZE:
+            break
+    return found if place - begin >= MUCH else []
+
+
+# Hands over what the script has printed from these two places on, until `most` bytes are out, the script has ended or
+# the turn is over. With `first` it stops at the first mark, which has a zero byte at both ends. With `far` it only
+# names the files where there is much, and the other side fetches them, because what is printed goes slowly.
+#
+# It never follows for ever. When whoever called it is gone, nobody asks again, and the script is alone.
+def follow(there, inbox, places, most, first, far):
     names, sent, zeros, pause = ("out", "err"), 0, 0, 0.01
     for name, place in zip(names, places):
         for at in range(place // SIZE - 1, -1, -1):
-            if not is_there(path(there, "%s.%d" % (name, at))):
+            if not is_there(path(inbox, "%s.%d" % (name, at))):
                 break
-            os.remove(path(there, "%s.%d" % (name, at)))
-    seen = 0
+            os.remove(path(inbox, "%s.%d" % (name, at)))
+    seen, begun = 0, time.monotonic()
     while True:
         if time.monotonic() - seen > 5 or not seen:
             os.utime(path(there, "seen"))
@@ -234,13 +280,17 @@ def follow(there, places, most, first):
             # Whoever follows a script that prints nothing knows by this that the connection still stands.
             say("still")
         # Looked at first: what was printed before the code is all there then.
-        has_ended, moved = is_there(path(there, "code")), False
+        has_ended, moved, named = is_there(path(there, "code")), False, False
         for which, name in enumerate(names):
-            for _ in range(16):
+            much = files(inbox, name, places[which]) if far else []
+            for place, size in much:
+                say("file", which, place, size)
+                named = True
+            for _ in range(0 if much else 16):
                 place = places[which]
                 piece = b""
                 try:
-                    with open(path(there, "%s.%d" % (name, place // SIZE)), "rb") as file:
+                    with open(path(inbox, "%s.%d" % (name, place // SIZE)), "rb") as file:
                         file.seek(place % SIZE)
                         piece = file.read(PIECE)
                 except OSError:
@@ -251,10 +301,10 @@ def follow(there, places, most, first):
                 places[which] += len(piece)
                 sent, moved = sent + len(piece), True
                 zeros += piece.count(b"\0") if which else 0
+        if named or sent >= most or first and zeros >= 2 or time.monotonic() - begun > TURN:
+            return say("more")
         if moved:
             pause = 0.01
-            if sent >= most or first and zeros >= 2:
-                return say("more")
             continue
         if has_ended:
             with open(path(there, "fetched"), "w"):

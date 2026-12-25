@@ -136,7 +136,10 @@ impl Session {
                     }
                     Event::At(_) | Event::NoFolder | Event::Moving => {}
                 },
-                _ = self.carrier.ends(), if !has_ended => has_ended = true,
+                code = self.carrier.ends(), if !has_ended => {
+                    is_whole &= !self.carrier.has_lost(code);
+                    has_ended = true;
+                }
             }
         }
         has_code && is_whole

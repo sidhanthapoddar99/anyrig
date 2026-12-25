@@ -146,7 +146,7 @@ async fn a_folder_is_entered_first_and_a_missing_one_stops_it() {
     let odd = odd.display().to_string();
     assert_eq!(run(&odd).await, Ok(format!("{odd}\n")));
     let home = run("~").await.expect("the home");
-    assert!(home.contains("fake-doors"), "{home}");
+    assert_eq!(Path::new(home.trim()), rig.home_there());
     let inside = Path::new(home.trim()).join("a folder");
     fs::create_dir(&inside).expect("made");
     let inside = format!("{}\n", inside.display());
@@ -188,7 +188,7 @@ async fn each_run_is_written_down_with_its_output_for_nobody_else() {
 async fn what_the_login_says_is_no_output_of_the_command() {
     let rig = Rig::new().await;
     let home = rig.run(&["sh", "-c", "printf %s \"$HOME\""]).await.1;
-    assert!(home.contains("fake-doors"), "{home}");
+    assert_eq!(Path::new(&home), rig.home_there());
     for name in [".zshenv", ".bashrc"] {
         let greeting = "echo hello; echo hello >&2\n";
         fs::write(Path::new(&home).join(name), greeting).expect("written");

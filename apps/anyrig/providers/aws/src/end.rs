@@ -33,7 +33,7 @@ impl Caller {
         let action = "DescribeInstanceAttribute";
         let said = match self.ec2(id.region, action, &params, Again::WhenBusy).await {
             Ok(said) => said,
-            Err(no) if no.code == "InvalidInstanceID.NotFound" => return Ok(false),
+            Err(no) if &*no.code == "InvalidInstanceID.NotFound" => return Ok(false),
             Err(other) => return Err(other),
         };
         let (about, when_off) = said.read(|root| {
@@ -82,7 +82,7 @@ impl Caller {
                     return Err(Failure::new(FailureKind::NoAnswer, why));
                 }
             }
-            Err(no) if no.code == "InvalidInstanceID.NotFound" => {}
+            Err(no) if &*no.code == "InvalidInstanceID.NotFound" => {}
             Err(other) => return Err(other.into()),
         }
         self.delete_what_stays(id.region, parts).await
@@ -100,7 +100,7 @@ impl Caller {
                     .await
                 {
                     Ok(_) => {}
-                    Err(no) if no.code == "InvalidVolume.NotFound" => {}
+                    Err(no) if &*no.code == "InvalidVolume.NotFound" => {}
                     Err(no) => return Err(self.disk_stays(region, disk, &no.failure)),
                 }
             }

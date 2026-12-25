@@ -197,7 +197,7 @@ pub fn list(
                     format!("Give one with --region, or set accounts.{name}.region in config.toml"),
                 )
             })?;
-            let provider = (providers.open)(&account.provider, &account.profile, home.root())?;
+            let provider = providers.of(&account, &home)?;
             run(async { Ok(offers(&*provider, &region, &config).await?) })
         });
         (whom, ask)

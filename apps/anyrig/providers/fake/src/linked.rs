@@ -15,7 +15,7 @@ use jiff::{SignedDuration, civil::date};
 use crate::{
     Fake,
     cloud::Cloud,
-    link::{FakeLink, Machine, is_the_timer},
+    link::{self, FakeLink, Machine, is_the_timer},
 };
 
 /// What its account pays with then, and what one of them is worth.
@@ -27,12 +27,26 @@ pub(crate) fn id_of(tag: &RecordId) -> String {
     format!("anyrig-{tag}")
 }
 
+/// The machines without ssh. Their programs run on this computer for real, and none of them may outlive the test.
+#[must_use = "the machines stop when this is dropped"]
+pub struct Machines(PathBuf);
+
+impl Drop for Machines {
+    fn drop(&mut self) {
+        for one in std::fs::read_dir(&self.0).into_iter().flatten().flatten() {
+            Machine::of(&self.0, &one.file_name().to_string_lossy()).shut();
+        }
+    }
+}
+
 impl Fake {
     /// From now on no ssh reaches its machines. Each has an ID made out of its record's, nobody says when it
-    /// started, a program inside ends it, and the account pays in units.
-    pub fn work_over_a_link(&self) {
+    /// started, a program inside ends it, and the account pays in units. The machines run for as long as the result
+    /// lives.
+    pub fn work_over_a_link(&self) -> Machines {
         std::fs::create_dir_all(self.machines()).expect("a folder for the machines");
         self.with(|cloud| cloud.is_linked = true);
+        Machines(self.machines())
     }
 
     /// From now on nobody says what its units are worth.
@@ -50,6 +64,26 @@ impl Fake {
         self.with(|cloud| cloud.limits = [at_once, an_hour, a_day, hours].map(Some));
     }
 
+    /// Every connection to a machine breaks, and none is made any more until [`Fake::mend_links`].
+    pub fn cut_links(&self) {
+        link::set(&self.machines(), false, true);
+    }
+
+    /// No connection to a machine says a word any more, and none ends.
+    pub fn silence_links(&self) {
+        link::set(&self.machines(), true, false);
+    }
+
+    pub fn mend_links(&self) {
+        link::set(&self.machines(), false, false);
+    }
+
+    /// The programs that begin on a machine from now on count this much faster how long they wait. Its clock stays that
+    /// of the cloud.
+    pub fn hurry(&self, id: &str, times: u32) {
+        self.machine(id).hurry(times);
+    }
+
     /// Whether the cloud says that it has not finished with a start.
     pub fn leave_a_start_open(&self, is_open: bool) {
         self.with(|cloud| cloud.is_start_open = is_open);
@@ -57,7 +91,17 @@ impl Fake {
 
     /// Somebody ends the program that ends the machine.
     pub fn kill_timer(&self, id: &str) {
-        self.machine(id).stop(is_the_timer);
+        let _ = self.machine(id).stop(is_the_timer);
+    }
+
+    /// The home of whoever works on a linked machine.
+    pub fn home_on(&self, id: &str) -> PathBuf {
+        self.machine(id).home()
+    }
+
+    /// A program in here is found on a linked machine before the system's own.
+    pub fn programs_on(&self, id: &str) -> PathBuf {
+        self.machine(id).programs()
     }
 
     /// The clock of a linked machine is off by this much from now on.

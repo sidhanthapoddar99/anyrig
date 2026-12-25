@@ -11,8 +11,6 @@
 mod call;
 mod contact;
 mod end;
-mod feed;
-mod follow;
 mod run;
 
 use std::{fmt, sync::Arc, time::Duration};
@@ -24,6 +22,7 @@ use anyrig_types::{
 };
 
 pub(crate) use self::{
+    call::no_answer,
     end::{Found, no_end, started_again},
     run::Follower,
 };

@@ -1,6 +1,11 @@
 //! One script on a machine that no ssh reaches, from its start to its code. It takes the place of `ssh` in a
 //! [`Session`], and everything above that is the same for both.
 
+mod feed;
+mod fetch;
+mod follow;
+mod lines;
+
 use std::{
     fs::File,
     io,
@@ -10,7 +15,7 @@ use std::{
 };
 
 use anyrig_base::random;
-use anyrig_provider_contract::link::{FOLDER, INBOX, Part};
+use anyrig_provider_contract::link::{FOLDER, INBOX};
 use anyrig_types::cause::Refusal;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio::{
@@ -20,12 +25,16 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+use self::{
+    feed::feed,
+    fetch::Range,
+    follow::{WAITS, follow, hand_on},
+    lines::{Item, MOST, Places, Stopped},
+};
 use super::{
     BOTH, Over,
     call::{ask, code, strange},
     contact::END,
-    feed::feed,
-    follow::{Item, Places, Stopped, WAITS, follow, hand_on},
 };
 use crate::{
     Access,
@@ -33,10 +42,6 @@ use crate::{
 };
 
 const RUN: &str = include_str!("run.py");
-/// How much one call fetches before the next one begins. Until then all of it can wait here in memory.
-const MOST: usize = 16 * 1024 * 1024;
-/// How long a script is followed again and again while the connection stays broken.
-const LONGEST: Duration = Duration::from_mins(2);
 /// What a step may print that runs beside a command.
 const ASIDE: usize = 64 * 1024;
 
@@ -65,11 +70,13 @@ struct Carried {
     over: Arc<Over>,
     /// The folder of this run there.
     there: String,
-    /// The folder there that takes the files which this side sends for it.
+    /// The folder there with the files that go over: what this side sends for it, and what it prints.
     inbox: String,
     input: Option<pipe::Receiver>,
     out: [Option<pipe::Sender>; 2],
     said: Arc<Mutex<String>>,
+    /// How long the script is followed again and again while no call gets through.
+    lost: Duration,
 }
 
 impl Access {
@@ -117,7 +124,8 @@ impl Access {
             format!("{BOTH}\n{RUN}"),
         );
         let begin = code(RUN, "begin", &words).map_err(Failed::ForGood)?;
-        let first = code("", "follow", &(&there, [0, 0], MOST, true)).map_err(Failed::ForGood)?;
+        let first = (&there, &inbox, [0, 0], MOST, true, false);
+        let first = code("", "follow", &first).map_err(Failed::ForGood)?;
         // The second call only adds its last line, because the functions are there by then.
         let first = first.lines().last().unwrap_or_default().to_owned();
         let begin = format!("{begin}{first}\n");
@@ -140,6 +148,7 @@ impl Access {
                 Some(sender(to_err).map_err(cannot)?),
             ],
             said: said.clone(),
+            lost: self.limits.lost,
         };
         let (here, gone) = oneshot::channel();
         let task = tokio::spawn(carried.carry(begin, gone));
@@ -154,7 +163,7 @@ impl Access {
             _here: here,
         };
         let session = Session::over(streams, Carrier::Link(follower), secret);
-        session.waits(&self.server, super::ANSWER).await
+        session.waits(&self.server, self.limits.question).await
     }
 
     /// Runs one script to its end beside everything else, and gives what it printed. Nothing when it went wrong.
@@ -165,7 +174,7 @@ impl Access {
         most: Duration,
     ) -> Result<String, Refusal> {
         let code = code(RUN, "aside", &(script, most.as_secs(), ASIDE))?;
-        let said = ask(&over.link, &over.server, &code, super::ANSWER + most).await?;
+        let said = ask(&over.link, &over.server, &code, self.limits.question + most).await?;
         let line = said.trim_ascii().rsplit(|byte| *byte == b'\n').next();
         let read: Option<(i32, String)> = serde_json::from_slice(line.unwrap_or_default()).ok();
         let text = read
@@ -186,7 +195,7 @@ impl Carried {
         let handing_on = hand_on(from, out, &left);
         let following = self.follow_all(&begin, &to);
         let feeding = async {
-            if let Err(why) = feed(&self.over, &self.inbox, input).await {
+            if let Err(why) = feed(&self.over, &self.inbox, input, self.lost).await {
                 self.say(why);
                 return;
             }
@@ -219,7 +228,7 @@ impl Carried {
                 taken(to).await;
                 return Some(code);
             }
-            Ok(Stopped::More) => {}
+            Ok(Stopped::More(_)) => {}
             // Nobody has heard yet that the script waits, so another one may take its place.
             Err(why) => {
                 self.say(why);
@@ -227,22 +236,39 @@ impl Carried {
             }
         }
         let (mut since, mut waits) = (Instant::now(), WAITS.into_iter());
+        let mut range = Range::default();
         loop {
             taken(to).await;
             let before = places;
-            let code = code(RUN, "follow", &(&self.there, places, MOST, false)).ok()?;
-            match follow(&self.over, &code, &mut places, to).await {
-                Ok(Stopped::Code(code)) => {
+            let words = (
+                &self.there,
+                &self.inbox,
+                places,
+                MOST,
+                false,
+                range.is_open(),
+            );
+            let code = code(RUN, "follow", &words).ok()?;
+            let stopped = match follow(&self.over, &code, &mut places, to).await {
+                Ok(Stopped::More(files)) => {
+                    let fetched = self.fetch(&files, &mut range, &mut places, to).await;
+                    fetched.map(|()| None)
+                }
+                Ok(Stopped::Code(code)) => Ok(Some(code)),
+                Err(why) => Err(why),
+            };
+            match stopped {
+                Ok(Some(code)) => {
                     taken(to).await;
                     return Some(code);
                 }
-                Ok(Stopped::More) => (since, waits) = (Instant::now(), WAITS.into_iter()),
+                Ok(None) => (since, waits) = (Instant::now(), WAITS.into_iter()),
                 Err(why) => {
                     self.say(why);
                     if places != before {
                         (since, waits) = (Instant::now(), WAITS.into_iter());
                     }
-                    if since.elapsed() > LONGEST {
+                    if since.elapsed() > self.lost {
                         return None;
                     }
                     sleep(waits.next().unwrap_or(WAITS[WAITS.len() - 1])).await;
@@ -253,15 +279,8 @@ impl Carried {
 
     /// Tells the machine that nobody reads along any more.
     async fn close(&self) {
-        let path = format!("{}/closed", self.inbox);
         for wait in WAITS {
-            if self
-                .over
-                .link
-                .put(&path, Part::Whole, b"closed")
-                .await
-                .is_ok()
-            {
+            if self.put("closed").await.is_ok() {
                 return;
             }
             sleep(wait).await;

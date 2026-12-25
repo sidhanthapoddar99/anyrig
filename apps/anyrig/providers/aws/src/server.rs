@@ -187,7 +187,7 @@ impl Caller {
             .await;
         let said = match answer {
             Ok(said) => said,
-            Err(no) if no.code == "InvalidInstanceID.NotFound" => {
+            Err(no) if &*no.code == "InvalidInstanceID.NotFound" => {
                 return Ok(Known::Nothing(no.date));
             }
             Err(other) => return Err(other),

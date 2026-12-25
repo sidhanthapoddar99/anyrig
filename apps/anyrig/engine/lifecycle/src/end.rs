@@ -12,7 +12,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, CopyOutcome, Record},
-    server::ServerState,
+    server::{Server, ServerState},
 };
 use jiff::Timestamp;
 
@@ -65,7 +65,9 @@ impl Lifecycle<'_> {
             return Ok(Ended::Before);
         };
         let still_runs = self.still_runs(&proof, &made).await?;
+        let went_early = !still_runs && self.went_early(server_mut(record)?);
         self.keep(record, |server| {
+            server.is_end_unknown |= went_early;
             server.state = ServerState::Ending;
             server.provider_id = Some(made.id.clone());
             server.parts.clone_from(&made.parts);
@@ -291,6 +293,10 @@ impl Lifecycle<'_> {
         let abilities = self.provider.abilities();
         let asked_at = record.created_at;
         let server = server_mut(record)?;
+        if self.went_early(server) {
+            server.is_end_unknown = true;
+            return Ok(now);
+        }
         if abilities.own_end == OwnEnd::ByCallFromInside
             && server.started_at.is_some()
             && now > server.reserved_end
@@ -305,6 +311,13 @@ impl Lifecycle<'_> {
             return Ok(now);
         }
         Ok(server.reserved_end.min(now))
+    }
+
+    /// Whether a server that is gone now went before its planned end, with nobody here asking for that: the provider
+    /// took it back, or somebody ended it elsewhere. It ran until now at the latest.
+    pub(crate) fn went_early(&self, server: &Server) -> bool {
+        server.state == ServerState::Proved
+            && self.clock.now() < server.proved_end.unwrap_or(server.reserved_end)
     }
 
     /// Closes the record and gives back what was reserved and not spent, as one change. `spent` is worked

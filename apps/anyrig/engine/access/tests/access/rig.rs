@@ -5,15 +5,15 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted, boot};
+use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Reach, Wanted, boot};
 use anyrig_base::{clock::Clock, home::Home, node::Node, random, stop::Asked};
-use anyrig_fake::{Doors, Fake, NAME, Operation, PRICE, REGION, TYPE, Trouble};
-use anyrig_provider_contract::{Order, Provider};
+use anyrig_fake::{Doors, Fake, Machines, NAME, Operation, PRICE, REGION, TYPE, Trouble};
+use anyrig_provider_contract::{Keys, Order, Provider, link::Mark};
 use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
@@ -29,6 +29,8 @@ const SHORT: Limits = Limits {
     connect: Duration::from_secs(3),
     answer: Duration::from_secs(1),
     stop: Duration::from_millis(400),
+    lost: Duration::from_millis(1500),
+    question: Duration::from_secs(3),
     ..LIMITS
 };
 
@@ -43,6 +45,8 @@ pub(crate) struct Rig {
     pub(crate) limits: Limits,
     /// The key that opens the server.
     pub(crate) login: String,
+    /// Without ssh. They stop before their folder goes.
+    _machines: Option<Machines>,
     _dir: tempfile::TempDir,
 }
 
@@ -74,6 +78,7 @@ impl Rig {
         }
         let store = Store::open(&home).expect("a database");
         let node = Node::load(&home).expect("a node").id;
+        let machines = crate::IS_LINKED.then(|| fake.work_over_a_link());
         if let Some(trouble) = trouble {
             fake.make_trouble(Operation::Start, trouble);
         }
@@ -88,19 +93,71 @@ impl Rig {
             record,
             limits: SHORT,
             login,
+            _machines: machines,
             _dir: dir,
         }
     }
 
     pub(crate) fn host(&self) -> Host<'_> {
         Host {
-            reach: anyrig_access::Reach::ssh(),
+            reach: if crate::IS_LINKED {
+                Reach::of(|| Ok(Box::new(self.fake.clone())))
+            } else {
+                Reach::ssh()
+            },
             home: &self.home,
             store: &self.store,
             node: &self.node,
             clock: &self.fake,
             record: &self.record,
             limits: self.limits,
+        }
+    }
+
+    /// The provider's own ID of the server.
+    pub(crate) fn machine(&self) -> &str {
+        let server = self.record.server().expect("a server");
+        server.provider_id.as_deref().expect("an ID")
+    }
+
+    /// The home of the server's user.
+    pub(crate) fn home_there(&self) -> PathBuf {
+        if crate::IS_LINKED {
+            return self.fake.home_on(self.machine());
+        }
+        self.doors.home()
+    }
+
+    /// A program in here is found on the server before the system's own.
+    pub(crate) fn programs_there(&self) -> PathBuf {
+        if crate::IS_LINKED {
+            return self.fake.programs_on(self.machine());
+        }
+        self.doors.programs()
+    }
+
+    /// Every connection breaks now, as when a cable is pulled and the computer notices.
+    pub(crate) fn cut(&self) {
+        if crate::IS_LINKED {
+            self.fake.cut_links();
+        } else {
+            self.doors.cut();
+        }
+    }
+
+    /// The connections that are open now go silent and stay open.
+    pub(crate) fn freeze(&self) {
+        if crate::IS_LINKED {
+            self.fake.silence_links();
+        } else {
+            self.doors.freeze();
+        }
+    }
+
+    /// New connections work again. Over ssh they always do.
+    pub(crate) fn mend(&self) {
+        if crate::IS_LINKED {
+            self.fake.mend_links();
         }
     }
 
@@ -152,7 +209,14 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
     let id = random::record_id(now).expect("an ID");
     let access = Access::new(home, &id, SHORT);
     let end = now + SignedDuration::from_hours(2);
-    let keys = access.make_keys().await.expect("keys");
+    let keys = if crate::IS_LINKED {
+        Keys {
+            login: String::new(),
+            host: String::new(),
+        }
+    } else {
+        access.make_keys().await.expect("keys")
+    };
     let order = Order {
         tag: id.clone(),
         name: "demo".to_owned(),
@@ -167,11 +231,23 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
     };
     let login = order.keys.login.clone();
     let machine = fake.start(&order).await.expect("started");
-    // One that turned itself off while it booted has none.
-    if let Some(address) = fake.address(&machine.id).await.expect("an answer") {
-        access.point_at(&address).expect("written");
+    if crate::IS_LINKED {
+        let mark = Mark {
+            server: id.clone(),
+            project: None,
+            asked_at: now,
+            planned_end: end,
+            pending: true,
+        };
+        let settled = Access::settle_in(home, SHORT, (fake, &machine.id), &mark).await;
+        settled.expect("the first contact");
+    } else {
+        // One that turned itself off while it booted has none.
+        if let Some(address) = fake.address(&machine.id).await.expect("an answer") {
+            access.point_at(&address).expect("written");
+        }
+        access.drop_host_key().expect("deleted");
     }
-    access.drop_host_key().expect("deleted");
     let record = Record {
         version: RECORD_VERSION,
         id,
@@ -202,7 +278,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             started_at: machine.started_at,
             gone_at: None,
             is_end_unknown: false,
-            is_linked: false,
+            is_linked: crate::IS_LINKED,
             request: None,
         }),
     };

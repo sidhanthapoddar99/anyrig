@@ -108,7 +108,7 @@ pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
     }
     let login = &config.accounts[&account];
     // Before the first record, so that a provider that is not built yet leaves nothing behind.
-    let provider = (PROVIDERS.open)(&login.provider, &login.profile, home.root())?;
+    let provider = PROVIDERS.of(login, &home)?;
     let consent = match up.dry_run {
         true => None,
         false => Some(Consent::of(up.yes, output)?),

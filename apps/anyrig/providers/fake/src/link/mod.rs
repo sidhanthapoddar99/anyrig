@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{Mutex, PoisonError},
+    time::Duration,
 };
 
 use anyrig_provider_contract::{
@@ -24,8 +25,16 @@ use crate::{Fake, Operation, Trouble, trouble::lost_answer};
 const OFF: &str = "off";
 /// What was on it no longer runs.
 const DEAD: &str = "dead";
+/// While this file is there, no call to any machine gets a word back, and none begins.
+const SILENT: &str = "silent";
+/// While this one is there, every call breaks.
+const CUT: &str = "cut";
+/// How often a call looks for these two.
+const LOOK: Duration = Duration::from_millis(5);
 /// The time in the cloud, for the programs on every machine.
 const NOW: &str = "now";
+/// The folder with the programs that a test puts before the system's own.
+const PROGRAMS: &str = "programs";
 /// The variable that every program on a machine has, with the machine's folder.
 const MACHINE: &str = "FAKE_MACHINE";
 
@@ -44,11 +53,19 @@ impl Machine {
     }
 
     pub(crate) fn make(&self) {
-        for name in ["home", "content", "python"] {
+        for name in ["home", "content", "python", PROGRAMS] {
             fs::create_dir_all(self.0.join(name)).expect("a folder of the machine");
         }
         let text = include_str!("sitecustomize.py");
         fs::write(self.0.join("python/sitecustomize.py"), text).expect("written");
+    }
+
+    pub(crate) fn home(&self) -> PathBuf {
+        self.0.join("home")
+    }
+
+    pub(crate) fn programs(&self) -> PathBuf {
+        self.0.join(PROGRAMS)
     }
 
     pub(crate) fn is_there(&self) -> bool {
@@ -65,17 +82,26 @@ impl Machine {
         fs::write(self.0.join("clock-off"), seconds.to_string()).expect("written");
     }
 
+    pub(crate) fn hurry(&self, times: u32) {
+        fs::write(self.0.join("hurry"), times.to_string()).expect("written");
+    }
+
     /// Every program on it stops, as when a provider takes a machine away.
     pub(crate) fn shut(&self) {
         if !self.is_there() {
             return;
         }
         fs::write(self.0.join(DEAD), "").expect("written");
-        self.stop(|_| true);
+        // One that was just starting another is gone in the first round, and the other one in the next.
+        while self.stop(|_| true) > 0 {
+            std::thread::sleep(LOOK);
+        }
     }
 
     /// Stops the programs there whose words fit. Only one that carries this machine's own folder is ever meant.
-    pub(crate) fn stop(&self, fits: impl Fn(&[u8]) -> bool) {
+    /// It says how many there were.
+    pub(crate) fn stop(&self, fits: impl Fn(&[u8]) -> bool) -> usize {
+        let mut count = 0;
         let mark = format!("{MACHINE}={}", self.0.display()).into_bytes();
         for one in fs::read_dir("/proc").into_iter().flatten().flatten() {
             let id = one.file_name().to_string_lossy().parse().ok();
@@ -88,8 +114,10 @@ impl Machine {
                 .any(|word| word == mark);
             if is_on_it && fits(&read("cmdline")) {
                 let _ = kill_process(pid, Signal::KILL);
+                count += 1;
             }
         }
+        count
     }
 }
 
@@ -127,8 +155,22 @@ impl FakeLink {
     }
 
     /// The trouble that waits for the next call over a link. One that stops the call comes back as its error.
-    fn trouble(&self) -> Result<Option<Trouble>, Failure> {
+    async fn trouble(&self) -> Result<Option<Trouble>, Failure> {
+        let machines = self.fake.machines();
+        if machines.join(CUT).exists() {
+            return Err(no_way());
+        }
+        while machines.join(SILENT).exists() {
+            tokio::time::sleep(LOOK).await;
+        }
         self.fake.with(|cloud| cloud.trouble(Operation::Link))
+    }
+
+    /// Ends when the connections break, and a call that runs then breaks with them.
+    async fn breaks(&self) {
+        while !self.fake.machines().join(CUT).exists() {
+            tokio::time::sleep(LOOK).await;
+        }
     }
 
     /// The file behind a path. Everything that anyrig sends belongs in the folder for it. Any other one is refused,
@@ -160,11 +202,13 @@ impl FakeLink {
         let (reader, mut writer) = io::pipe()?;
         let (mut said, to_out) = io::pipe()?;
         let (mut errors, to_err) = io::pipe()?;
+        let own = folder.join(PROGRAMS);
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", own.display());
         let mut child = Command::new("python3")
             .arg("-")
             .current_dir(folder.join("content"))
             .env_clear()
-            .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+            .env("PATH", path)
             .env("HOME", folder.join("home"))
             .env("PYTHONPATH", folder.join("python"))
             .env(MACHINE, &folder)
@@ -223,18 +267,25 @@ impl Link for FakeLink {
         code: &str,
         out: &mut (dyn for<'a> FnMut(&'a [u8]) + Send),
     ) -> Result<Outcome, Failure> {
-        let trouble = self.trouble()?;
+        let trouble = self.trouble().await?;
         if trouble == Some(Trouble::NeverAnswers) {
             std::future::pending::<()>().await;
         }
         self.machine()?;
         let is_lost = trouble.is_some_and(Trouble::loses_answer);
+        let silent = self.fake.machines().join(SILENT);
         let mut hand_over = |piece: &[u8]| {
-            if !is_lost {
+            if !is_lost && !silent.exists() {
                 out(piece);
             }
         };
-        let outcome = self.run(code, &mut hand_over).await;
+        let outcome = tokio::select! {
+            outcome = self.run(code, &mut hand_over) => outcome,
+            () = self.breaks() => return Err(lost_answer()),
+        };
+        while silent.exists() {
+            tokio::time::sleep(LOOK).await;
+        }
         let outcome = outcome.map_err(|e| broken(&e))?;
         if is_lost {
             Err(lost_answer())
@@ -251,7 +302,7 @@ impl Link for FakeLink {
     }
 
     async fn put(&self, path: &str, part: Part, bytes: &[u8]) -> Result<(), Failure> {
-        let trouble = self.trouble()?;
+        let trouble = self.trouble().await?;
         let file = self.file(path)?;
         let mut options = fs::OpenOptions::new();
         match part {
@@ -269,7 +320,7 @@ impl Link for FakeLink {
     }
 
     async fn size(&self, path: &str) -> Result<Option<u64>, Failure> {
-        self.trouble()?;
+        self.trouble().await?;
         match fs::metadata(self.file(path)?) {
             Ok(its) => Ok(Some(its.len())),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -278,7 +329,8 @@ impl Link for FakeLink {
     }
 
     async fn read(&self, path: &str, range: Range<u64>) -> Result<Vec<u8>, Failure> {
-        self.trouble()?;
+        self.trouble().await?;
+        self.fake.with(|cloud| cloud.trouble(Operation::LinkRead))?;
         let mut bytes = Vec::new();
         let mut file = fs::File::open(self.file(path)?).map_err(|e| broken(&e))?;
         file.seek(SeekFrom::Start(range.start))
@@ -291,10 +343,29 @@ impl Link for FakeLink {
     }
 
     async fn remove(&self, path: &str) -> Result<(), Failure> {
-        self.trouble()?;
+        self.trouble().await?;
         match fs::remove_file(self.file(path)?) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(broken(&e)),
             _ => Ok(()),
+        }
+    }
+}
+
+fn no_way() -> Failure {
+    Failure::new(
+        FailureKind::Unreachable,
+        "fake: the machine cannot be reached",
+    )
+}
+
+/// Makes or removes one of the files that every call looks for.
+pub(crate) fn set(all: &Path, is_silent: bool, is_cut: bool) {
+    for (name, is_on) in [(SILENT, is_silent), (CUT, is_cut)] {
+        let file = all.join(name);
+        if is_on {
+            fs::write(file, "").expect("written");
+        } else if file.exists() {
+            fs::remove_file(file).expect("removed");
         }
     }
 }

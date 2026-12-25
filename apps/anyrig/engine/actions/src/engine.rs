@@ -9,7 +9,7 @@ use anyrig_base::{
     node::Node,
     proof::{Found, Proof},
 };
-use anyrig_config::{CLOCKS, Config};
+use anyrig_config::{Account, CLOCKS, Config};
 use anyrig_lifecycle::{Lifecycle, Outcome, PATIENCE, Recovered};
 use anyrig_provider_contract::Provider;
 use anyrig_store::Store;
@@ -23,8 +23,9 @@ use jiff::{Timestamp, tz::TimeZone};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-/// Opens a provider by its name, for the home at this path.
-pub type Open = fn(&str, &str, &Path) -> Result<Box<dyn Provider>, Refusal>;
+/// Opens a provider by its name and the name of a login there, for the home at this path. The third is the file of the
+/// person's own OAuth client, where the config names one.
+pub type Open = fn(&str, &str, Option<&Path>, &Path) -> Result<Box<dyn Provider>, Refusal>;
 
 /// The providers of this program and the clock that goes with them. The program hands them in, because the
 /// engine names none.
@@ -43,6 +44,19 @@ pub struct Providers {
     /// The rights that a login needs there and no more, as that provider takes them.
     pub policy: fn(&str) -> Option<&'static str>,
     pub clock: fn(&Path) -> Box<dyn Clock>,
+}
+
+impl Providers {
+    /// Opens the provider of this account.
+    pub fn of(&self, account: &Account, home: &Home) -> Result<Box<dyn Provider>, Refusal> {
+        let client = account.client();
+        (self.open)(
+            &account.provider,
+            &account.profile,
+            client.as_deref(),
+            home.root(),
+        )
+    }
 }
 
 pub struct Engine {
@@ -71,6 +85,8 @@ pub enum Settling {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
+    WentEarly,
     /// It may still cost money. The next start tries again.
     Unsettled,
     /// It is gone and costs nothing. Its key could not be deleted here, and the next start tries again.
@@ -86,7 +102,7 @@ impl Engine {
 
     /// For work on a server that runs already. An error in config.toml must not keep a person away from it.
     pub fn to_look(providers: Providers, home: Home) -> Result<Self, Refusal> {
-        let config = Config::read(&home.config(), providers.names).unwrap_or_default();
+        let config = Config::to_look(&home.config(), providers.names);
         Self::open(providers, home, config)
     }
 
@@ -120,8 +136,13 @@ impl Engine {
         }
     }
 
+    /// Opens the provider that a record names. How to reach its login says the config of now, as far as the account
+    /// is still there.
     pub fn provider(&self, name: &str, profile: &str) -> Result<Box<dyn Provider>, Refusal> {
-        (self.providers.open)(name, profile, self.home.root())
+        if let Some((_, account)) = self.config.account_of(name, profile) {
+            return self.providers.of(account, &self.home);
+        }
+        (self.providers.open)(name, profile, None, self.home.root())
     }
 
     pub fn life<'a>(&'a self, provider: &'a dyn Provider) -> Lifecycle<'a> {
@@ -211,6 +232,7 @@ impl Engine {
                 Outcome::Fine | Outcome::Busy => return None,
                 Outcome::Ended => (Settling::Ended, None),
                 Outcome::HadEnded => (Settling::HadEnded, None),
+                Outcome::WentEarly => (Settling::WentEarly, None),
                 Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
                 Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
             };
@@ -271,6 +293,10 @@ impl Settled {
                 why.fix
             ),
             (None, Settling::HadEnded) => format!("server {id} had ended by itself"),
+            (None, Settling::WentEarly) => format!(
+                "server {id} was gone before its planned end, and no anyrig here had ended it. What it was doing may \
+                 not be finished"
+            ),
             (None, _) => {
                 format!("server {id} was left halfway by an earlier anyrig, and is ended now")
             }

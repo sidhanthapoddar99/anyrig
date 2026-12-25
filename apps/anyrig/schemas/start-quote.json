@@ -596,6 +596,11 @@
           "const": "had-ended"
         },
         {
+          "description": "It was gone before its planned end, and nobody here had ended it. Its record is closed now.",
+          "type": "string",
+          "const": "went-early"
+        },
+        {
           "description": "It may still cost money. The next start tries again.",
           "type": "string",
           "const": "unsettled"

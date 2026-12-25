@@ -14,7 +14,7 @@ use anyrig_types::{
 
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, not_a_server, own_end::Made};
+use crate::{Lifecycle, not_a_server, own_end::Made, server_mut};
 
 /// What was done about one open server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub enum Outcome {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// It was gone before its planned end, and nobody here had ended it. Its record is closed now.
+    WentEarly,
     /// It could not be settled. It is tried again on the next run.
     Unsettled(Refusal),
     /// It is gone, and its key could not be deleted here. That is tried again on the next run.
@@ -136,7 +138,8 @@ impl Lifecycle<'_> {
             && !self.provider.may_still_come(tag, region).await?)
     }
 
-    async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
+    /// Brings one open server in line with what its provider says. One whose end passed long ago is ended.
+    pub async fn settle(&self, id: &RecordId) -> Result<Outcome, Refusal> {
         let Some(_lock) = Lock::try_take(&self.home.lock(id.as_str()))? else {
             return Ok(Outcome::Busy);
         };
@@ -154,9 +157,14 @@ impl Lifecycle<'_> {
                 let (parts, reserved, proved) =
                     (server.parts.clone(), server.reserved_end, server.proved_end);
                 if self.is_gone(id, &provider_id, &parts).await? {
+                    let outcome = if self.went_early(server_mut(&mut record)?) {
+                        Outcome::WentEarly
+                    } else {
+                        Outcome::HadEnded
+                    };
                     let gone_at = self.latest_end(&mut record)?;
                     self.close(&mut record, gone_at, None).await?;
-                    return Ok(Outcome::HadEnded);
+                    return Ok(outcome);
                 }
                 if self.clock.now().duration_since(reserved) > LATE {
                     // Its own end did not work, so nothing else will ever end it.

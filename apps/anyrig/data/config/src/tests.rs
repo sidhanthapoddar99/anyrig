@@ -2,7 +2,7 @@ use std::{fs, os::unix::fs::PermissionsExt};
 
 use super::*;
 
-const PROVIDERS: &[&str] = &["aws", "azure"];
+const PROVIDERS: &[&str] = &["aws", "azure", "google-colab"];
 
 fn parse(text: &str) -> Result<Config, Refusal> {
     Config::parse(text, Path::new("config.toml"), PROVIDERS)
@@ -152,4 +152,68 @@ fn an_amount_that_json_cannot_hold_is_refused_with_its_line() {
     }
     let most = parse("[caps]\nday = 9007199254\n").expect("the most");
     assert!(most.caps.day.is_some_and(|day| day.micros() < 1 << 53));
+}
+
+const COLAB: &str = "[accounts.gpu]\nprovider = \"google-colab\"\nprofile = \"colab\"\n";
+
+#[test]
+fn a_colab_account_names_the_file_of_its_own_client() {
+    // The name that Google gives the file is no login, although it says so.
+    let file = "/home/a/client_secret_123-ab4Cd.apps.googleusercontent.com.json";
+    let config = parse(&format!("{COLAB}client_file = \"{file}\"\n")).expect("a good file");
+    assert_eq!(config.accounts["gpu"].client(), Some(file.into()));
+    let settings = config.settings();
+    let its = |key: &str| settings.iter().find(|one| one.key == key);
+    let shown = its("accounts.gpu.client_file").expect("it is shown");
+    assert_eq!((shown.line, shown.value.as_str()), (Some(4), Some(file)));
+
+    let config = parse(&format!("{COLAB}client_file = \"~/a b.json\"\n")).expect("a good file");
+    let home = std::env::home_dir().expect("a home");
+    assert_eq!(config.accounts["gpu"].client(), Some(home.join("a b.json")));
+    let config = parse(COLAB).expect("it is looked for beside gcloud's folder");
+    assert_eq!(config.accounts["gpu"].client(), None);
+}
+
+#[test]
+fn a_client_file_that_means_nothing_is_refused() {
+    let aws =
+        "[accounts.work]\nprovider = \"aws\"\nprofile = \"work\"\nclient_file = \"/a.json\"\n";
+    let refusal = parse(aws).expect_err("AWS has none");
+    assert_eq!(
+        refusal.message,
+        "config.toml:4: `accounts.work.client_file` means nothing at aws"
+    );
+    for file in ["client.json", "", "./client.json", "~sid/client.json"] {
+        let refusal = parse(&format!("{COLAB}client_file = \"{file}\"\n")).expect_err(file);
+        assert!(refusal.fix.contains("type Desktop"), "{refusal:?}");
+    }
+}
+
+#[test]
+fn a_second_colab_account_with_the_same_login_is_refused() {
+    // Another client file makes it no other login, because the login lies in the folder of the profile.
+    let second = COLAB.replace("gpu", "more") + "client_file = \"/b.json\"\n";
+    let refusal = parse(&format!("{COLAB}\n{second}")).expect_err("one login twice");
+    assert_eq!(
+        refusal.message,
+        "config.toml:7: `accounts.more.profile` names the same login as `accounts.gpu.profile`"
+    );
+}
+
+/// What runs has to be reached and ended, whatever is wrong elsewhere in the file.
+#[test]
+fn an_error_in_the_file_keeps_nobody_away_from_an_account() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("config.toml");
+    let look = |text: &str| {
+        files::write_private(&path, text.as_bytes()).expect("written");
+        Config::to_look(&path, PROVIDERS)
+    };
+    let good = format!("{COLAB}client_file = \"/a.json\"\n");
+    let wrong = "[accounts.bad]\nprovider = \"nobody\"\nprofile = \"x\"\n";
+    let config = look(&format!("[caps]\ndya = 1\n{good}{wrong}"));
+    assert_eq!(config.accounts.keys().collect::<Vec<_>>(), ["gpu"]);
+    assert_eq!(config.accounts["gpu"].client(), Some("/a.json".into()));
+    assert_eq!(look(&good), Config::read(&path, PROVIDERS).expect("good"));
+    assert_eq!(look("no toml"), Config::default());
 }

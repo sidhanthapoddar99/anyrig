@@ -19,6 +19,18 @@ const HOUR: SignedDuration = SignedDuration::from_hours(1);
 const DAY: SignedDuration = SignedDuration::from_hours(24);
 
 impl Lifecycle<'_> {
+    /// Refuses a start while a sign stands that the provider may have blocked the account. The provider would refuse it
+    /// too. Here it is said before anybody agrees to a price, and before a record counts as one more start.
+    pub(crate) async fn check_block(&self, profile: &str) -> Result<(), Refusal> {
+        let Some(sign) = self.provider.blocked().await? else {
+            return Ok(());
+        };
+        let name = self.provider.name();
+        let account = self.config.account_of(name, profile);
+        let account = account.map_or(name, |(account, _)| account);
+        Err(sign.refusal(name, account).into())
+    }
+
     /// Refuses a server that would run longer than the provider lets one run.
     pub(crate) fn check_longest(&self, from: Timestamp, end: Timestamp) -> Result<(), Refusal> {
         let Some(longest) = self.provider.limits().longest else {

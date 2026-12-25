@@ -1,5 +1,6 @@
 mod actions;
 mod live;
+mod overdue;
 
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ const PROVIDERS: Providers = Providers {
     title: |_| "Fake",
     is_built: |_| true,
     is_tried: |_| true,
-    open: |_, _, home| Ok(Box::new(Fake::at(home))),
+    open: |_, _, _, home| Ok(Box::new(Fake::at(home))),
     policy: |_| None,
     clock: |home| Box::new(Fake::at(home)),
 };

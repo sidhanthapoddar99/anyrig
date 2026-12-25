@@ -20,7 +20,7 @@ pub(super) const fn role(standing: Standing) -> Role {
         Standing::PastItsEnd => Role::Bad,
         Standing::Asked | Standing::Starting | Standing::Ending => Role::Warn,
         Standing::Running => Role::Good,
-        Standing::Gone | Standing::GoneUnseen => Role::Dim,
+        Standing::Gone | Standing::GoneUnseen | Standing::GoneEarly => Role::Dim,
     }
 }
 

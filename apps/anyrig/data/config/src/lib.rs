@@ -4,6 +4,7 @@
 //! that is not there, and anything that looks like a login is refused, because logins stay in each
 //! provider's own config.
 
+mod account;
 mod edit;
 mod fields;
 mod money;
@@ -11,7 +12,11 @@ mod place;
 mod project;
 mod secret;
 
-use std::{collections::BTreeMap, fmt, path::Path};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    path::{Path, PathBuf},
+};
 
 use anyrig_base::files;
 use anyrig_types::{
@@ -139,6 +144,10 @@ pub struct Account {
     /// counts beside the dollars and never in place of them.
     #[serde(default)]
     pub units: Option<u32>,
+    /// Where the file of the person's own OAuth client of the type Desktop lies, for a Google Colab account. The file
+    /// stays where it is, and of what stands in it only the public ID of the client is ever read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_file: Option<PathBuf>,
 }
 
 /// One of the person's own servers. anyrig never starts or ends it.
@@ -237,6 +246,16 @@ impl Config {
         }
     }
 
+    /// What can be read of the file, for work on what runs already: an error in it must not keep a person away from
+    /// that. Only the accounts count there, because they say how to reach a provider. It never decides about a start.
+    pub fn to_look(path: &Path, providers: &[&str]) -> Self {
+        let whole = Self::read(path, providers);
+        whole.unwrap_or_else(|_| Self {
+            accounts: account::all_right(path, providers).unwrap_or_default(),
+            ..Self::default()
+        })
+    }
+
     /// The same config with the project file that is in force at this place, when there is one.
     pub fn in_project(
         mut self,
@@ -297,6 +316,9 @@ impl Config {
                 let key = format!("accounts.{name}.provider");
                 let what = format!("names no provider anyrig knows: {}", account.provider);
                 return wrong(&key, what, format!("Use one of: {}", providers.join(", ")));
+            }
+            if let Err((what, fix)) = account.check_client() {
+                return wrong(&format!("accounts.{name}.client_file"), what, fix);
             }
         }
         // A record names the provider and the profile, so of two such accounts one would get what both

@@ -345,6 +345,17 @@ pub trait Provider: Send + Sync {
         Err(self.cannot("move a server's end"))
     }
 
+    /// Whether the account can pay for a server that runs since `since` until this later end, and may let it run so
+    /// long. It is asked before an end is moved. A provider without a limit of its own always says yes.
+    async fn may_extend(
+        &self,
+        _id: &str,
+        _since: Timestamp,
+        _end: Timestamp,
+    ) -> Result<(), Failure> {
+        Ok(())
+    }
+
     /// With [`OwnEnd::ByTimerInside`]: true only when the provider shows that a server which turns itself off
     /// is ended for good, and that every one of these parts goes with it.
     async fn ends_when_off(&self, _id: &str, _parts: &[String]) -> Result<bool, Failure> {
@@ -453,6 +464,17 @@ pub trait Provider: Send + Sync {
 
     fn sign_in(&self) -> Option<link::SignIn> {
         None
+    }
+
+    /// The sign of a block that stops every start on this account. It asks nothing that could make a block worse.
+    async fn blocked(&self) -> Result<Option<link::Blocked>, Failure> {
+        Ok(None)
+    }
+
+    /// Takes away exactly this sign, for a person who has looked at the account. When another one has come since then,
+    /// both stay and it refuses.
+    async fn unblock(&self, _seen: &link::Blocked) -> Result<(), Failure> {
+        Err(self.cannot("tell of a block"))
     }
 
     /// The refusal of a call that this provider's [`Abilities`] rule out.

@@ -46,6 +46,12 @@ impl Lifecycle<'_> {
         let (record, provider_id) = self.in_use(id, end)?;
         self.same_account(&record.account.account_id).await?;
         self.still_ours(&record).await?;
+        // Some providers take a server away when the account runs dry or when it has run too long, whatever its own
+        // end says. So this comes before anything is reserved or moved.
+        let since = record.server().and_then(|server| server.started_at);
+        self.provider
+            .may_extend(&provider_id, since.unwrap_or(record.created_at), end)
+            .await?;
         let mut longer = self.reserve_until(record, end)?;
         let old_end = longer.old_end;
         steps::reached("extend.reserved");

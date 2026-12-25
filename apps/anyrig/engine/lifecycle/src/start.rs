@@ -47,6 +47,7 @@ impl Lifecycle<'_> {
     /// The same, until somebody asks it to stop. What was started by then is ended before this returns.
     pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
         let began = Instant::now();
+        self.check_block(&request.profile).await?;
         loop {
             let (price, own_price) = self.price(request).await?;
             let account_id = self.provider.account_id().await?;
@@ -225,7 +226,9 @@ impl Lifecycle<'_> {
             Err(failure) => failure,
         };
         if !failure.may_have_happened() {
-            self.close_unasked(record).await?;
+            // Nothing runs now, and still something can have run until the provider ended it again.
+            let spent = failure.spent.unwrap_or(Usd::ZERO);
+            self.close(record, self.clock.now(), Some(spent)).await?;
             return Err(failure.into());
         }
         for _ in 0..SEARCHES {

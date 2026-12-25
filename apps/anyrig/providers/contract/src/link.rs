@@ -10,12 +10,12 @@ use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::Failure;
+use crate::{Failure, FailureKind};
 
 /// Where anyrig keeps its files on such a machine, in the folder in which the code of a link begins.
 pub const FOLDER: &str = ".anyrig";
-/// Where the files go that the engine sends with [`Link::put`]. It stands beside [`FOLDER`], because the server
-/// that takes files on such a machine may refuse every name that begins with a dot.
+/// Where the files lie that the engine sends with [`Link::put`] and reads with [`Link::read`]. It stands beside
+/// [`FOLDER`], because the server that hands files over on such a machine may refuse every name that begins with a dot.
 pub const INBOX: &str = "anyrig-inbox";
 /// The file in [`FOLDER`] that holds the [`Mark`], as JSON.
 pub const MARK: &str = "server";
@@ -109,6 +109,43 @@ pub struct Limits {
     pub starts_an_hour: Option<u32>,
     pub starts_a_day: Option<u32>,
     pub longest: Option<SignedDuration>,
+}
+
+/// A sign that the provider may have blocked the account. While one stands no start is asked for, and only a person who
+/// has looked at the account lifts it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blocked {
+    /// When the first sign came. `None` when nobody can read that any more.
+    pub since: Option<Timestamp>,
+    /// The provider's own words.
+    pub why: String,
+    /// Where a person looks, and at what.
+    pub look: String,
+    /// Which sign this is, so that one that came after it is not lifted with it.
+    pub mark: String,
+}
+
+impl Blocked {
+    /// The refusal of every start while this sign stands. `provider` is what the program calls it, and `account` is a
+    /// name that `anyrig unblock` knows.
+    pub fn refusal(&self, provider: &str, account: &str) -> Failure {
+        let since = self.since.map_or_else(String::new, |since| {
+            format!(" since {}", since.strftime("%Y-%m-%d %H:%M UTC"))
+        });
+        let why = format!(
+            "This account may be blocked at {provider}, so anyrig starts nothing there{since}. {}",
+            self.why
+        );
+        Failure::new(FailureKind::NotAllowed, why).with_fix(way_out(&self.look, account))
+    }
+}
+
+/// What a person does after a sign of a block: where they look, and what they type then.
+pub fn way_out(look: &str, account: &str) -> String {
+    format!(
+        "{}. Only when all is well there, let anyrig start something again: anyrig unblock {account}",
+        look.trim_end_matches('.')
+    )
 }
 
 /// The provider's own sign-in, to be run at a person's terminal. The login stays with that program.

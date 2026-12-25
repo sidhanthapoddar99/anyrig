@@ -12,7 +12,7 @@ use crate::http::{Answer, Lost};
 pub(crate) struct Refused {
     pub(crate) failure: Failure,
     /// AWS's own word for it. Empty when none came.
-    pub(crate) code: String,
+    pub(crate) code: Box<str>,
     /// When AWS said so, by its own clock.
     pub(crate) date: Option<Timestamp>,
     /// AWS is busy or broken for a moment, and did not say that it did anything.
@@ -29,7 +29,7 @@ impl From<Failure> for Refused {
     fn from(failure: Failure) -> Self {
         Self {
             failure,
-            code: String::new(),
+            code: Box::default(),
             date: None,
             is_busy: false,
         }
@@ -81,7 +81,7 @@ pub(crate) fn refused(right: &str, answer: &Answer) -> Refused {
     }
     Refused {
         failure,
-        code,
+        code: code.into(),
         date: answer.date,
         is_busy: answer.status >= 500,
     }
@@ -216,7 +216,7 @@ mod tests {
             ),
         ] {
             let refused = refused("ec2:RunInstances", &answer(status, &body));
-            assert_eq!((refused.code.as_str(), refused.failure.kind), (code, kind));
+            assert_eq!((&*refused.code, refused.failure.kind), (code, kind));
             assert!(!refused.failure.may_have_happened(), "{code}");
         }
     }

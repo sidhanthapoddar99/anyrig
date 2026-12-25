@@ -123,7 +123,7 @@ impl Aws {
     ) -> Result<(), Refused> {
         let asked = self.caller.ec2(region, action, params, Again::WhenTooMany);
         match asked.await {
-            Err(refused) if refused.code == "DryRunOperation" => Ok(()),
+            Err(refused) if &*refused.code == "DryRunOperation" => Ok(()),
             Err(refused) => Err(refused),
             Ok(_) => Err(unreadable(action, "it does not say that it only tried")),
         }
@@ -382,7 +382,7 @@ impl Aws {
 
     /// The same refusal, with what a person can do when the account lacks something.
     fn set_up_first(&self, refused: Refused, region: &str) -> Failure {
-        match refused.code.as_str() {
+        match &*refused.code {
             "DefaultVpcDoesNotExist" => self.no_network(region),
             _ => refused.failure,
         }

@@ -50,7 +50,7 @@ async fn every_tar_of_this_computer_does() {
         for name in programs {
             link(
                 found.to_str().expect("text"),
-                &copies.rig.doors.programs().join(name),
+                &copies.rig.programs_there().join(name),
             );
         }
         copies.write(&[

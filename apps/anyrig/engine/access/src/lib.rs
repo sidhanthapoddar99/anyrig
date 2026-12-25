@@ -57,6 +57,12 @@ pub struct Limits {
     pub answer: Duration,
     /// For a command that was interrupted, until it is told to end, and then once more until it is killed.
     pub stop: Duration,
+    /// For a script on a machine without ssh, until it is given up while no call to it gets through. A connection of
+    /// ssh is one, and the script goes with it. Here each call is one of its own, and the script waits.
+    pub lost: Duration,
+    /// For one question to a machine without ssh. The first one there can wait for half a minute, because the
+    /// interpreter of a new machine is slow to come.
+    pub question: Duration,
 }
 
 /// The limits for everybody but a test.
@@ -66,6 +72,8 @@ pub const LIMITS: Limits = Limits {
     connect: Duration::from_secs(15),
     answer: Duration::from_secs(5),
     stop: Duration::from_secs(5),
+    lost: Duration::from_mins(2),
+    question: Duration::from_secs(90),
 };
 
 /// The way to one server. It checks nothing about the server itself: that is for [`Host`], or for the start

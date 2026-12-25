@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     down::Down, exec::Exec, extend::Extend, history::History, login::Login, ps::Ps, pull::Pull,
-    push::Push, ssh::Ssh, status::Status, types::Types, up::Up,
+    push::Push, ssh::Ssh, status::Status, types::Types, unblock::Unblock, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -52,6 +52,8 @@ pub(crate) enum Command {
     Status(Status),
     /// Sign in at a provider, with its own program, in this terminal. anyrig never sees or keeps the login
     Login(Login),
+    /// Say that you looked at an account which its provider may have blocked, so that anyrig starts something there again
+    Unblock(Unblock),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
     /// Look at the settings

@@ -109,8 +109,8 @@ impl Host<'_> {
         self.end()?;
         self.settle_copies()?;
         let folder = folder(picked, target)?;
-        let access = self.access().await?;
         let ready = async {
+            let access = self.access().await?;
             // What became of the push before can be asked only until the next one takes its place. When the
             // server does not say it, that one stays unknown.
             if let Some((last, copy)) = self.pushes()?.first()

@@ -86,8 +86,8 @@ pub struct Server {
     pub started_at: Option<Timestamp>,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
-    /// It was found gone after its planned end, and nobody saw it go. It may have run on, so `gone_at` is the
-    /// latest moment that it can have been.
+    /// It was found gone, and nobody here ended it or saw it go. After its planned end it may have run on, and before
+    /// it something else ended it. So `gone_at` is the latest moment that it can have been.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_end_unknown: bool,
     /// No ssh reaches it. anyrig works on it over its provider's own connection, and a program on it ends it.

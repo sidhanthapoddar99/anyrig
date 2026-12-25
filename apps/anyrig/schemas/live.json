@@ -1113,7 +1113,7 @@
           "$ref": "#/$defs/RecordId"
         },
         "is_end_unknown": {
-          "description": "It was found gone after its end, and nobody saw it go. `gone_at` is then the latest that it can have been.",
+          "description": "It was found gone, and nobody here ended it or saw it go. `gone_at` is then the latest that it can have been, and\nbefore its end it means that something else ended it.",
           "type": "boolean"
         },
         "labels": {

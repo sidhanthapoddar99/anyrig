@@ -11,24 +11,29 @@ use std::{
 use anyrig_provider_contract::link::Part;
 use tokio::{net::unix::pipe, sync::mpsc, time};
 
-use super::{Over, follow::WAITS};
+use super::{super::Over, follow::WAITS};
 
 /// How much goes in one part.
 const PART: usize = 1024 * 1024;
 /// How much is read at once, and how many of these wait while a part is on its way.
 const PIECE: usize = 64 * 1024;
 const WAITING: usize = 64;
-/// So many parts may lie there before the script has read them, or it would fill the disk there.
-const AHEAD: u64 = 64;
+/// So many parts may lie there before the script has read them. More would fill the disk there, and a copy that is told
+/// to stop would come to its end all the same.
+const AHEAD: u64 = 8;
 /// How long a part waits for more, because each one is a request.
 const MORE: Duration = Duration::from_millis(20);
-/// How long a part is sent again when nobody answers.
-const LONGEST: Duration = Duration::from_mins(2);
 
-/// Sends all of it. The script gets each part as soon as it is there.
-pub(super) async fn feed(over: &Over, there: &str, from: pipe::Receiver) -> Result<(), String> {
+/// Sends all of it. The script gets each part as soon as it is there. A part is sent again for this long when nobody
+/// answers.
+pub(super) async fn feed(
+    over: &Over,
+    there: &str,
+    from: pipe::Receiver,
+    lost: Duration,
+) -> Result<(), String> {
     let (send, take) = mpsc::channel(WAITING);
-    let (read, sent) = tokio::join!(read(from, send), send_all(over, there, take));
+    let (read, sent) = tokio::join!(read(from, send), send_all(over, there, take, lost));
     sent.and(read.map_err(|e| format!("the input cannot be read: {e}")))
 }
 
@@ -53,6 +58,7 @@ async fn send_all(
     over: &Over,
     there: &str,
     mut from: mpsc::Receiver<Vec<u8>>,
+    lost: Duration,
 ) -> Result<(), String> {
     for at in 0_u64.. {
         let (mut part, mut is_last) = (Vec::new(), false);
@@ -72,13 +78,13 @@ async fn send_all(
             }
         }
         if at >= AHEAD && at.is_multiple_of(AHEAD / 2) {
-            is_taken(over, &format!("{there}/in.{}", at - AHEAD)).await?;
+            is_taken(over, &format!("{there}/in.{}", at - AHEAD), lost).await?;
         }
         // The first line says how long the part is, so the machine leaves one alone that is still being written.
         let word = if is_last { "last" } else { "more" };
         let mut whole = format!("{word} {}\n", part.len()).into_bytes();
         whole.append(&mut part);
-        put(over, &format!("{there}/in.{at}"), &whole).await?;
+        put(over, &format!("{there}/in.{at}"), &whole, lost).await?;
         if is_last {
             break;
         }
@@ -87,28 +93,28 @@ async fn send_all(
 }
 
 /// Waits until the script has read this part.
-async fn is_taken(over: &Over, path: &str) -> Result<(), String> {
+async fn is_taken(over: &Over, path: &str, lost: Duration) -> Result<(), String> {
     let mut since = Instant::now();
     loop {
         match over.link.size(path).await {
             Ok(None) => return Ok(()),
             // A script may take its time. Only silence counts.
             Ok(Some(_)) => since = Instant::now(),
-            Err(failure) if since.elapsed() > LONGEST => return Err(failure.message),
+            Err(failure) if since.elapsed() > lost => return Err(failure.message),
             Err(_) => {}
         }
         time::sleep(Duration::from_millis(500)).await;
     }
 }
 
-async fn put(over: &Over, path: &str, bytes: &[u8]) -> Result<(), String> {
+async fn put(over: &Over, path: &str, bytes: &[u8], lost: Duration) -> Result<(), String> {
     let since = Instant::now();
     let mut waits = WAITS.into_iter().cycle();
     loop {
         match over.link.put(path, Part::Whole, bytes).await {
             Ok(()) => return Ok(()),
-            Err(failure) if since.elapsed() > LONGEST => return Err(failure.message),
-            Err(_) => time::sleep(waits.next().unwrap_or(LONGEST)).await,
+            Err(failure) if since.elapsed() > lost => return Err(failure.message),
+            Err(_) => time::sleep(waits.next().unwrap_or(lost)).await,
         }
     }
 }

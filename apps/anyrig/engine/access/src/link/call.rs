@@ -75,7 +75,12 @@ pub(super) fn told(outcome: &Outcome) -> String {
 pub(super) fn refused(server: &RecordId, failure: Failure) -> Refusal {
     match failure.kind {
         FailureKind::NoAnswer | FailureKind::Unreachable | FailureKind::RateLimited => {
-            no_answer(server, &clean(&failure.message))
+            let refusal = no_answer(server, &clean(&failure.message));
+            // The provider may know better than anybody else, such as that the machine is not there any more.
+            match failure.fix {
+                Some(fix) => Refusal { fix, ..refusal },
+                None => refusal,
+            }
         }
         _ => failure.into(),
     }

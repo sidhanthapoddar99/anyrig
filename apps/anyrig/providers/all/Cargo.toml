@@ -19,8 +19,8 @@ google-colab = ["dep:anyrig-google-colab"]
 own-servers = ["dep:anyrig-own-servers"]
 # The provider for tests. Only dev-dependencies turn it on, so no release can start a server that is
 # not real, or show one. With it AWS is a stand-in on this computer or nothing, so no test can reach a real
-# account.
-fake = ["dep:anyrig-fake", "anyrig-aws?/only-here", "anyrig-google-cloud?/only-here", "anyrig-azure?/only-here", "anyrig-vast-ai?/only-here", "anyrig-akash?/only-here", "anyrig-google-colab?/only-here", "anyrig-own-servers?/only-here"]
+# account. The same goes for Google Colab.
+fake = ["dep:anyrig-fake", "dep:anyrig-google-colab-stand-in", "anyrig-aws?/only-here", "anyrig-google-cloud?/only-here", "anyrig-azure?/only-here", "anyrig-vast-ai?/only-here", "anyrig-akash?/only-here", "anyrig-google-colab?/only-here", "anyrig-own-servers?/only-here"]
 
 [dependencies]
 anyrig-aws = { workspace = true, optional = true }
@@ -33,6 +33,7 @@ anyrig-azure = { workspace = true, optional = true }
 anyrig-vast-ai = { workspace = true, optional = true }
 anyrig-akash = { workspace = true, optional = true }
 anyrig-google-colab = { workspace = true, optional = true }
+anyrig-google-colab-stand-in = { workspace = true, optional = true }
 anyrig-own-servers = { workspace = true, optional = true }
 anyrig-fake = { workspace = true, optional = true }
 

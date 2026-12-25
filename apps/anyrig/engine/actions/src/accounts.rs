@@ -111,7 +111,7 @@ pub fn check(providers: Providers, home: &Home, config: &Config, limit: Duration
             (providers.title)(&account.provider)
         );
         let ask: Ask<Said> = Box::new(move || {
-            let provider = (providers.open)(&account.provider, &account.profile, home.root())?;
+            let provider = providers.of(&account, &home)?;
             let clock = (providers.clock)(home.root());
             run(async { Ok(ask(&*provider, &*clock, account.region.as_deref()).await) })
         });

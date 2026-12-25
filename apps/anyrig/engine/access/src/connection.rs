@@ -4,12 +4,16 @@
 use std::{ffi::OsStr, fs, path::Path, process::Stdio};
 
 use anyrig_base::{files, lock::Lock};
-use anyrig_types::cause::{Cause, Refusal};
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    words::clean,
+};
 use tokio::process::Command;
 
 use crate::{
-    Access,
+    Access, Way,
     keys::{CONFIG, NAME, SOCKET},
+    link::no_answer,
     tools::{self, Done, SSH},
 };
 
@@ -135,9 +139,18 @@ impl Access {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
-    /// The refusal for what `ssh` said.
+    /// The refusal for what `ssh` said. What a link said is another program's word, and has none of these meanings.
     pub(crate) fn why(&self, said: &str) -> Refusal {
         let server = &self.server;
+        if matches!(self.way, Way::Link(_)) {
+            let said = clean(said.trim());
+            let said = if said.is_empty() {
+                "it gave no reason"
+            } else {
+                &said
+            };
+            return no_answer(server, said);
+        }
         let another_key = [
             "Host key verification failed",
             "HOST IDENTIFICATION HAS CHANGED",
