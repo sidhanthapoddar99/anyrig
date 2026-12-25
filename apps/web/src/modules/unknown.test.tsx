@@ -63,6 +63,7 @@ const home = (more: Partial<Snapshot>) =>
     problems: [],
     service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
     notices: [],
+    units: [],
     ...more,
   }) as unknown as Snapshot;
 
@@ -110,7 +111,7 @@ test("something kept that cannot be read is named, and no page says that nothing
   expect(draw(<Snapshots page={page} />, hidden)).toContain("Something that is kept is in no list here");
   expect(draw(<Snapshots page={page} />, hidden)).not.toContain("anyrig keeps no snapshot");
   expect(draw(<Snapshots page={page} />, empty)).toContain("anyrig keeps no snapshot");
-  expect(draw(<Overview page={page} />, home({ spending: { ...empty.spending, at_least: true } }))).not.toContain("Kept without");
+  expect(draw(<Overview page={page} />, home({ spending: { ...empty.spending, at_least: true } }))).not.toContain("Still billing without");
 });
 
 test("a config.toml that cannot be read leaves caps and accounts not known", () => {

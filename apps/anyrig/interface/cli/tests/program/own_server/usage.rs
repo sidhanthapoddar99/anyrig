@@ -191,6 +191,53 @@ fn an_idle_server_of_the_persons_own_costs_nobody_anything() {
     assert_eq!(person.result(&["cost"])["limits"], limits);
 }
 
+/// Which server was the most idle, asked in the way of a person. Nobody looked at one of them, and the own one counts
+/// in nothing, although it did nothing too.
+#[test]
+fn a_report_says_which_server_was_the_most_idle() {
+    let person = Person::new();
+    person.adds("homelab", 0, &["--cost", "1000"]);
+    let own = person.server("homelab")["id"].take();
+    let quiet = person.up("quiet", &["--for", "8h"]);
+    person.up("dark", &["--for", "8h"]);
+    let nobody = person.result(&["report", "--by", "server"]);
+    assert_eq!(nobody["total"]["idle"], Value::Null, "{nobody}");
+    let shown = person.run(&["report"]);
+    let shown = text(&shown.stdout);
+    assert!(shown.contains("stood idle is not known"), "{shown}");
+
+    person.cloud().pass_time(SignedDuration::from_hours(3));
+    person.did_nothing(&quiet);
+    person.did_nothing(own.as_str().expect("an ID"));
+    let words = ["report", "--by", "server", "--since", "6h", "--sort"];
+    let asked = |sort| person.result(&[&words[..], &[sort]].concat());
+    for sort in ["idle", "idle-cost"] {
+        let report = asked(sort);
+        let rows = report["rows"].as_array().expect("rows");
+        let names: Vec<_> = rows.iter().map(|row| &row["name"]).collect();
+        assert_eq!(names, ["quiet", "dark"], "{report}");
+        let its = &rows[0]["idle"];
+        assert_eq!(its["seconds"], 7200, "{its}");
+        assert_eq!(
+            (&its["cost"], &its["at_least"]),
+            (&json!(720_000), &json!(true))
+        );
+        assert_eq!(rows[1]["idle"], Value::Null, "nobody looked: {report}");
+        assert_eq!(report["total"]["idle"], *its, "{report}");
+    }
+    let shown = person.run(&[&words[..], &["idle"]].concat());
+    let shown = text(&shown.stdout);
+    assert!(
+        shown.contains("at least 2h 00m") && shown.contains("at least $0.72"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("not known") && shown.contains("neither as idle nor as busy"),
+        "{shown}"
+    );
+    person.refused(&[&words[..], &["lazy"]].concat(), Cause::Usage);
+}
+
 /// The service looks at the use with the look that it takes anyhow, and only at what is rented.
 #[test]
 fn the_service_sees_what_is_rented_and_nobody_when_a_person_says_so() {

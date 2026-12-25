@@ -12,7 +12,9 @@ impl Operation {
             | Self::Everything
             | Self::LookMany
             | Self::Quotas
-            | Self::Reservations => Purpose::Look,
+            | Self::Reservations
+            | Self::Bill
+            | Self::Balances => Purpose::Look,
             // What is kept bills by the month, so none of it is as urgent as the end of a server.
             Self::Start
             | Self::MayStart
@@ -77,6 +79,8 @@ impl Operation {
             Self::DeleteAfter => "delete-after",
             Self::FileLink => "file-link",
             Self::Registry => "registry",
+            Self::Bill => "bill",
+            Self::Balances => "balances",
         }
     }
 }

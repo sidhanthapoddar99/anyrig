@@ -1,6 +1,7 @@
 //! The one interface every provider fills in. The rules about money and safety live above it and never
 //! ask which provider they talk to: what a provider cannot do, it says in its [`Abilities`].
 
+mod age;
 mod billing;
 mod failure;
 /// Its names are taken with the module, because a bucket has links too.
@@ -16,6 +17,7 @@ use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+pub use age::{AgeRule, Sooner};
 pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Part, Tags, Worth};
 pub use failure::{Failure, FailureKind};
 pub use market::{Beside, Gets, Market, Notice, PricePoint, Quota, Region, Reservation};

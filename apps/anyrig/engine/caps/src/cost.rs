@@ -94,6 +94,11 @@ impl Cost {
         self.between(from, Timestamp::MAX)
     }
 
+    /// Whether it took no time at all, and that after `moment`, as [`Self::since`] counts it.
+    pub(crate) fn is_a_moment_since(&self, moment: Timestamp) -> bool {
+        self.from == self.to && self.from > moment
+    }
+
     pub fn seconds_between(&self, from: Timestamp, to: Timestamp) -> u64 {
         let time = self
             .to

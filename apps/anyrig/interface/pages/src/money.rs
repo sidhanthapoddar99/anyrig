@@ -14,69 +14,18 @@ pub(crate) const SPENDING: Section = Section {
             "Limits",
             "How much may be spent, and how much is left?",
         ),
-        Page {
-            id: "bill",
-            title: "Real bill",
-            question: "What does the provider say I owe?",
-            state: State::Planned(Plan {
-                phase: 3,
-                says: &[
-                    "The cost on the other pages is anyrig's own count. Here it meets the provider's bill, and every difference is named.",
-                ],
-                parts: &[Part::Table {
-                    title: "Bills",
-                    columns: &[
-                        "Account",
-                        "Month",
-                        "anyrig's count",
-                        "The bill",
-                        "Difference",
-                    ],
-                }],
-            }),
-        },
-        Page {
-            id: "credits",
-            title: "Credits",
-            question: "Which credits are left, and when do they expire?",
-            state: State::Planned(Plan {
-                phase: 3,
-                says: &[
-                    "Credits of every account with their last day, so that the ones that expire first are used first.",
-                ],
-                parts: &[Part::Table {
-                    title: "Credits",
-                    columns: &["Account", "Credit", "Left", "Expires", "Used for"],
-                }],
-            }),
-        },
-        Page {
-            id: "reports",
-            title: "Reports",
-            question: "Where did the time and the money go?",
-            state: State::Planned(Plan {
-                phase: 3,
-                says: &[
-                    "Cost and hours by project, account, machine and person, over any time, and what each job really used of its machine.",
-                ],
-                parts: &[
-                    Part::Table {
-                        title: "By project",
-                        columns: &["Project", "Servers", "Hours", "Cost", "Against last month"],
-                    },
-                    Part::Table {
-                        title: "What jobs used",
-                        columns: &[
-                            "Job",
-                            "Cores used",
-                            "Memory used",
-                            "GPU used",
-                            "A cheaper machine",
-                        ],
-                    },
-                ],
-            }),
-        },
+        ready(
+            "still-billing",
+            "Still billing",
+            "What costs money although no server runs?",
+        ),
+        ready("bill", "Real bill", "What does the provider say I owe?"),
+        ready(
+            "credits",
+            "Credits",
+            "Which credits are left, and when do they expire?",
+        ),
+        ready("reports", "Reports", "Where did the time and the money go?"),
         Page {
             id: "budgets",
             title: "Alerts and budgets",

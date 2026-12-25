@@ -231,3 +231,31 @@ fn an_error_in_the_file_keeps_nobody_away_from_an_account() {
     assert_eq!(look(&good), Config::read(&path, PROVIDERS).expect("good"));
     assert_eq!(look("no toml"), Config::default());
 }
+#[test]
+fn a_rate_and_a_cap_in_units_are_read_from_the_persons_own_file() {
+    let text = format!(
+        "{GOOD}\n[rates]\ncolab-unit = \"0.05\"\n[credits]\nwarn_days = 7\n[accounts.lab]\n\
+         provider = \"aws\"\nprofile = \"lab\"\nunits = 400\n"
+    );
+    let config = parse(&text).expect("a good file");
+    assert_eq!(config.rates.of("compute units"), Usd::parse("0.05"));
+    // The rate of one unit says nothing about another one.
+    assert_eq!(config.rates.of("AKT"), None);
+    assert_eq!(config.credits.warn_days, 7);
+    assert_eq!(config.accounts["lab"].units, Some(400));
+    let nothing = parse("").expect("an empty file");
+    assert_eq!(nothing.rates.of("compute units"), None);
+    assert_eq!(nothing.credits.warn_days, 30);
+}
+
+#[test]
+fn a_unit_that_is_worth_nothing_opens_no_cap() {
+    for (text, key) in [
+        ("[rates]\ncolab-unit = 0\n", "rates.colab-unit"),
+        ("[credits]\nwarn_days = 0\n", "credits.warn_days"),
+    ] {
+        let refusal = parse(text).expect_err(text);
+        assert_eq!(refusal.cause, Cause::Config);
+        assert!(refusal.message.contains(key), "{}", refusal.message);
+    }
+}

@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use anyrig_provider_contract::{
-    Bucket, Buckets, ContainerImage, Content, Failure, FailureKind, Images, Kept, KeptKind, Label,
-    Link, Object, Page, Registry, RegistryLogin, Way,
+    AgeRule, Bucket, Buckets, ContainerImage, Content, Failure, FailureKind, Images, Kept,
+    KeptKind, Label, Link, Object, Page, Registry, RegistryLogin, Way,
 };
 use anyrig_types::money::Usd;
 use async_trait::async_trait;
@@ -176,9 +176,14 @@ impl Buckets for Fake {
             .await?
     }
 
-    async fn delete_after(&self, bucket: &str, _prefix: &str, days: u32) -> Result<(), Failure> {
+    async fn delete_after(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        days: u32,
+    ) -> Result<AgeRule, Failure> {
         self.call(Operation::DeleteAfter, |cloud, _| {
-            cloud.stored_mut(bucket).map(|one| one.days = Some(days))
+            cloud.delete_after(bucket, prefix, days)
         })
         .await?
     }

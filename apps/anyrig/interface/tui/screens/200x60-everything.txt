@@ -19,9 +19,9 @@
 │ anyrig               │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
 │ Settings           0 │                                                                                                          ╭ Who can end it ───────────────────────────────────────────────────╮
 │ Health          ▲1 H │                                                                                                          │ This computer started it. End a server under Servers, Running,    │
-│ Help               ? │                                                                                                          │ and delete the rest under Storage.                                │
+│ Help               ? │                                                                                                          │ and delete what is kept under Storage. A disk or an address that  │
+│                      │                                                                                                          │ a server left goes only in the provider's own console.            │
 │                      │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
-│                      │
 │                      │
 │                      │
 │                      │

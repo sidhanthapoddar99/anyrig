@@ -10,7 +10,7 @@ use crate::{
     group::{TAG, region, tags_of},
     list::{single, usd},
     refused::{Refused, unreadable},
-    value::{at, needed, text},
+    value::{needed, text},
 };
 
 const API: &str = "api-version=2023-05-01";
@@ -32,7 +32,7 @@ impl Caller {
     }
 
     /// The path of a storage account of this subscription. Its group is not in the name of a bucket.
-    async fn storage_account(&self, name: &str) -> Result<Value, Failure> {
+    pub(super) async fn storage_account(&self, name: &str) -> Result<Value, Failure> {
         let mut all = self.storage_accounts().await?.into_iter();
         let found = all.find(|account| text(account, "name") == Some(name));
         found.ok_or_else(|| {
@@ -158,47 +158,6 @@ impl Caller {
             Err(no) if no.is_missing(NO_CONTAINER) => Ok(()),
             other => Ok(other.map(drop)?),
         }
-    }
-
-    /// Adds one rule to the account's policy that deletes by age. Azure keeps one policy for a whole account,
-    /// and a change replaces it, so every rule that somebody else made is sent back as it was.
-    pub(super) async fn add_rule(
-        &self,
-        place: &Place,
-        prefix: &str,
-        days: u32,
-    ) -> Result<(), Failure> {
-        let what = "let old files be deleted";
-        let account = self.storage_account(&place.account).await?;
-        let id = needed(&account, "id", what)?;
-        let path = format!("{id}/managementPolicies/default?{API}");
-        let old = match self.get(&path, what).await {
-            Ok(said) => said.body,
-            Err(no) if no.is_missing(&["ManagementPolicyNotFound", "ResourceNotFound"]) => {
-                json!({})
-            }
-            Err(other) => return Err(other.into()),
-        };
-        let mut rules = match at(&old, "properties/policy/rules") {
-            Some(Value::Array(rules)) => rules.clone(),
-            None => Vec::new(),
-            Some(_) => return Err(unreadable(what, "its rules are no list").into()),
-        };
-        let below = format!("{}/{prefix}", place.container);
-        let name = format!("anyrig{}", super::sign::short_name(&below));
-        rules.retain(|rule| text(rule, "name") != Some(&name));
-        rules.push(json!({
-            "enabled": true,
-            "name": name,
-            "type": "Lifecycle",
-            "definition": {
-                "filters": { "blobTypes": ["blockBlob"], "prefixMatch": [below] },
-                "actions": { "baseBlob": { "delete": { "daysAfterModificationGreaterThan": days } } },
-            },
-        }));
-        let body = json!({ "properties": { "policy": { "rules": rules } } });
-        self.change("PUT", &path, Some(&body), what).await?;
-        Ok(())
     }
 
     /// The first step of the price for a GiB and a month, in the kind of storage account that anyrig uses in

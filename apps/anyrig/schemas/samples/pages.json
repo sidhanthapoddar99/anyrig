@@ -316,28 +316,19 @@
             }
           },
           {
+            "id": "still-billing",
+            "title": "Still billing",
+            "question": "What costs money although no server runs?",
+            "state": {
+              "is": "ready"
+            }
+          },
+          {
             "id": "bill",
             "title": "Real bill",
             "question": "What does the provider say I owe?",
             "state": {
-              "is": "planned",
-              "phase": 3,
-              "says": [
-                "The cost on the other pages is anyrig's own count. Here it meets the provider's bill, and every difference is named."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Bills",
-                  "columns": [
-                    "Account",
-                    "Month",
-                    "anyrig's count",
-                    "The bill",
-                    "Difference"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -345,24 +336,7 @@
             "title": "Credits",
             "question": "Which credits are left, and when do they expire?",
             "state": {
-              "is": "planned",
-              "phase": 3,
-              "says": [
-                "Credits of every account with their last day, so that the ones that expire first are used first."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Credits",
-                  "columns": [
-                    "Account",
-                    "Credit",
-                    "Left",
-                    "Expires",
-                    "Used for"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -370,35 +344,7 @@
             "title": "Reports",
             "question": "Where did the time and the money go?",
             "state": {
-              "is": "planned",
-              "phase": 3,
-              "says": [
-                "Cost and hours by project, account, machine and person, over any time, and what each job really used of its machine."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "By project",
-                  "columns": [
-                    "Project",
-                    "Servers",
-                    "Hours",
-                    "Cost",
-                    "Against last month"
-                  ]
-                },
-                {
-                  "kind": "table",
-                  "title": "What jobs used",
-                  "columns": [
-                    "Job",
-                    "Cores used",
-                    "Memory used",
-                    "GPU used",
-                    "A cheaper machine"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {

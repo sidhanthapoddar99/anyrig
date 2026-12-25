@@ -145,6 +145,9 @@ pub(crate) fn keep(what: What, keep: &Keep, output: Output) -> Result<(), Refusa
         consent.ask(&format!("Move its date to {date}?"), "its date stays")?;
     }
     let kept = anyrig_actions::run(make::keep(&engine, &found, until))?;
+    for one in kept.settled.iter().filter(|_| !output.json) {
+        output.note(&one.text());
+    }
     output.answer(&kept)
 }
 

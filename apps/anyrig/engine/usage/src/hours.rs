@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
+    id::RecordId,
     look::{HourUse, Level, Look},
     sample::mean,
 };
@@ -13,6 +15,7 @@ use crate::{
     between::{Gpu, Stretch},
     idle::{Work, quiet_times},
     seen::{Samples, line},
+    thin::SETTLED,
 };
 
 const HOUR: i64 = 3600;
@@ -53,6 +56,48 @@ pub fn hours(
     }
     let whole = all.into_iter().filter_map(|(hour, its)| its.whole(hour));
     Ok(whole.collect())
+}
+
+/// One server, and where its past is kept.
+pub(crate) struct Kept<'a> {
+    pub(crate) store: &'a Store,
+    pub(crate) server: &'a RecordId,
+    pub(crate) work: &'a [Work],
+    pub(crate) idle_for: SignedDuration,
+}
+
+impl Kept<'_> {
+    /// Every hour from this moment on of which anything is known, first to last: the ones that were written down, and
+    /// behind them what is still there of each moment. `runs` are those of its runs that have samples, each with its
+    /// end.
+    pub(crate) fn hours<'a>(
+        &self,
+        from: Timestamp,
+        runs: impl Iterator<Item = (&'a RecordId, Option<Timestamp>)>,
+    ) -> Result<Vec<HourUse>, Refusal> {
+        // Nothing is older than that, and an hour of the very first moment has no begin.
+        let from = hour_of(from.max(Timestamp::UNIX_EPOCH))?;
+        let mut all = self.store.use_hours(self.server, from)?;
+        // Everything older was written down by then, so a long past is not read look by look.
+        let settled = match self.store.thinned_at()? {
+            Some(at) => hour_of(earlier(at, SETTLED))?,
+            None => from,
+        };
+        let begin = from.max(settled);
+        // A quiet time may have begun before that, and only a long one is idle.
+        let looks = self.store.looks(self.server, earlier(begin, SETTLED))?;
+        let runs = runs.filter(|(_, end)| end.is_none_or(|end| end >= begin));
+        let samples = Samples::of_runs(self.store, runs.map(|(id, _)| id))?;
+        let mut fresh = hours(&looks, &samples, self.work, self.idle_for)?;
+        fresh.retain(|one| one.hour >= begin && all.iter().all(|its| its.hour != one.hour));
+        all.append(&mut fresh);
+        all.sort_by_key(|one| one.hour);
+        Ok(all)
+    }
+}
+
+fn earlier(at: Timestamp, time: SignedDuration) -> Timestamp {
+    at.checked_sub(time).unwrap_or(Timestamp::MIN)
 }
 
 /// The part of a time in each hour, with that hour in front.

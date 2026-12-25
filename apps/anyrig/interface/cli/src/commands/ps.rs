@@ -64,7 +64,8 @@ pub(crate) struct Listed {
     pub(crate) everything: Option<Vec<Holding>>,
     /// With `--use`, how busy each of the servers is.
     pub(crate) usage: Option<Vec<ServerUse>>,
-    /// What a person may want to know, although nothing is wrong, such as a server that does nothing.
+    /// What a person may want to know although nothing is wrong, such as a server that does nothing or a credit that
+    /// expires.
     pub(crate) notices: Vec<Notice>,
     /// How many can be read and do not fit what was asked for.
     #[serde(skip)]
@@ -118,7 +119,6 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
     output.answer(&Listed {
         everything: everything.transpose()?,
         usage,
-        notices,
         others: all - servers.len(),
         read_at,
         servers,
@@ -126,6 +126,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         own_runs: runs,
         kept,
         problems,
+        notices,
     })
 }
 
@@ -177,7 +178,9 @@ impl Answer for Listed {
             text += &self.own();
         }
         if let Some(kept) = &self.kept {
-            text += &format!("\nKept without a server: {kept}.\n");
+            text += &format!(
+                "\nStill billing without a server: {kept}. All that bills: anyrig cost --still-billing\n"
+            );
         }
         if let Some(all) = &self.everything {
             text += &everything::text(all, self.read_at);

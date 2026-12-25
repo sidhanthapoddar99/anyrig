@@ -61,6 +61,7 @@ const home = (servers: Server[]) =>
     problems: [],
     service: { runs: true, says: "It runs", log: "/home/me/.anyrig/service/log", work: [] },
     notices: [],
+    units: [],
   }) as unknown as Snapshot;
 
 const job = (more: Partial<Job>) =>

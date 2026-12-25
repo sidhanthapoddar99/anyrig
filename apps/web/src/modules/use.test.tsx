@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import type { Server, ServersUse, ServerUse } from "@/lib/api";
+import { Notice } from "@/components/callout";
 import { UseOfServer } from "./server/components/use";
 import { Use } from "./use";
 
@@ -65,4 +66,12 @@ test("what nobody saw is never a zero", () => {
   expect(shown.match(/aria-label="[^"]*: not known"/g)).toHaveLength(23);
   // No bars for what no hour has.
   expect(shown.match(/<figure/g)).toHaveLength(1);
+});
+
+test("a notice leads to its server, or else to its page", () => {
+  const notice = { id: "n", message: "Something waits", fix: "Do it", account: null, server: null, page: null, since: null };
+  const shown = (more: object) => draw(<Notice notice={{ ...notice, ...more }} />, "all", []);
+  expect(shown({ server: "rec_1" })).toContain('href="/server/rec_1"');
+  expect(shown({ page: "spending/credits" })).toContain('href="/spending/credits"');
+  expect(shown({})).not.toContain("href");
 });

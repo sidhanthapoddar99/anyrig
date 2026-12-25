@@ -222,7 +222,7 @@ fn hours(hours: &[HourView]) -> String {
         ]
     };
     let columns = [
-        ("Hour", false),
+        ("Hour in UTC", false),
         ("CPU", true),
         ("Memory", true),
         ("GPU", true),

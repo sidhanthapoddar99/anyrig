@@ -35,7 +35,7 @@ use crate::{
     spending::{Calendar, add_up},
     view::{
         AccountView, Computer, CopyView, Limit, Notice, Problem, ProviderView, RunView, ServerView,
-        ServiceView, SettingView, Settings, Snapshot, Spending,
+        ServiceView, SettingView, Settings, Snapshot, Spending, UnitsLimit,
     },
 };
 
@@ -52,11 +52,24 @@ pub struct Program {
     pub newer: fn(&Home) -> Option<String>,
     /// Says how the background service stands.
     pub service: fn(&Home) -> ServiceView,
+    /// What a person should know although nothing is wrong. None of these asks anybody.
+    pub notices: &'static [Notices],
 }
 
-/// Says what is worth a word in this home, for everything that was just read of it. The crates that know such
-/// things build on this one, so the program hands them in.
-pub type Notices = fn(&Home, &Snapshot) -> Vec<Notice>;
+/// Says what is worth a word in this home. The crates that know such things build on this one, so the program hands
+/// them in.
+pub type Notices = fn(&Seen<'_>) -> Result<Vec<Notice>, Refusal>;
+
+/// A home as it was just read. Whoever has something to say about it works from the same records, the same moment
+/// and the same count of the money as every face.
+pub struct Seen<'a> {
+    pub home: &'a Home,
+    pub store: &'a Store,
+    pub config: &'a Config,
+    pub book: &'a Book<'a>,
+    pub zone: &'a TimeZone,
+    pub snapshot: &'a Snapshot,
+}
 
 /// Reads one home. It opens the files anew each time, so it holds nothing between two looks.
 pub struct Inventory {
@@ -65,7 +78,6 @@ pub struct Inventory {
     clock: Box<dyn Clock>,
     zone: Box<dyn Fn() -> TimeZone + Send + Sync>,
     place: Option<Place>,
-    notices: Vec<Notices>,
 }
 
 impl Inventory {
@@ -84,14 +96,7 @@ impl Inventory {
             clock,
             zone: Box::new(move || zone.clone().unwrap_or_else(TimeZone::system)),
             place: None,
-            notices: Vec::new(),
         }
-    }
-
-    /// The same, and it also says what this one has to say.
-    pub fn with_notices(mut self, notices: Notices) -> Self {
-        self.notices.push(notices);
-        self
     }
 
     /// The same, and it looks for a project file at this place.
@@ -116,7 +121,8 @@ impl Inventory {
         let node = Node::load(&self.home)?;
         let proofs = self.home.proofs()?;
         let kept_proofs = self.home.kept_proofs()?;
-        let records = Store::open(&self.home)?.list(false)?;
+        let store = Store::open(&self.home)?;
+        let records = store.list(false)?;
         let mut lost = Lost::among(proofs, &records, &self.home);
         let (lost_kept, lost_problems) = kept::lost(kept_proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
@@ -232,6 +238,11 @@ impl Inventory {
                 ..spending
             },
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
+            units: book
+                .units_taken()
+                .into_iter()
+                .map(UnitsLimit::from)
+                .collect(),
             providers: self.program.providers.clone(),
             accounts: accounts(
                 &config,
@@ -243,16 +254,29 @@ impl Inventory {
             )?,
             own_servers: own::own_servers(&config, &records.sound, now),
             settings: self.settings(&config),
-            project: config.project,
+            project: config.project.clone(),
             open_servers,
             service,
             servers: costs.into_iter().map(|(server, _)| server).collect(),
             problems,
             notices: Vec::new(),
         };
-        let all = self.notices.iter();
-        let notices = all.flat_map(|its| its(&self.home, &snapshot)).collect();
-        snapshot.notices = notices;
+        let seen = Seen {
+            home: &self.home,
+            store: &store,
+            config: &config,
+            book: &book,
+            zone: &zone,
+            snapshot: &snapshot,
+        };
+        let told: Vec<_> = self.program.notices.iter().map(|its| its(&seen)).collect();
+        for its in told {
+            match its {
+                Ok(notices) => snapshot.notices.extend(notices),
+                // A note that cannot be read hides no server.
+                Err(why) => snapshot.problems.push(why.into()),
+            }
+        }
         Ok(snapshot)
     }
 

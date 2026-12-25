@@ -27,7 +27,7 @@ fn refused(computer: &Computer, id: &str, dollars: &str) -> String {
 }
 
 fn unsaid(computer: &Computer) -> Value {
-    computer.result(&["cost"])["servers"].take()
+    computer.result(&["cost", "--not-known"])["servers"].take()
 }
 
 /// What is left of the cap of $10 for a day, once a server of $0.36 is set aside.
@@ -129,7 +129,7 @@ fn what_a_person_said_opens_the_caps_again_and_can_only_become_more() {
     assert_eq!(left(&computer), 10_000_000 - 720_000 - 360_000 - 2_000_000);
     let both = unsaid(&computer)[0]["said"].take();
     assert_eq!(both.as_array().map(Vec::len), Some(2));
-    let listed = computer.run(&["cost"]);
+    let listed = computer.run(&["cost", "--not-known"]);
     let listed = crate::text(&listed.stdout);
     assert!(
         listed.contains("$2.00, said by sam on 2026-01-01"),
@@ -155,6 +155,6 @@ fn a_cost_that_is_known_is_never_changed() {
     assert!(text.contains("the other records say $0.36"), "{text}");
     let (code, screen) = said(&computer, &id, "0.36", "y\r");
     assert_eq!(code, Some(0), "{screen}");
-    let listed = computer.run(&["cost"]);
+    let listed = computer.run(&["cost", "--not-known"]);
     assert!(crate::text(&listed.stdout).contains("$0.36, said by sam"));
 }

@@ -23,6 +23,7 @@ pub(crate) fn settled(one: Recovered) -> Option<Settled> {
         Outcome::Gone => (Settling::Ended, None),
         Outcome::Refused(why) => (Settling::Ended, Some(why)),
         Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
+        Outcome::Noted(why) => (Settling::Noted, Some(why)),
     };
     Some(Settled {
         id: one.id,

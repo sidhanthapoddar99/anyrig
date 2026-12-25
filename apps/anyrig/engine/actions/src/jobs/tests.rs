@@ -30,6 +30,7 @@ mod first;
 mod groups;
 mod kept;
 mod looks;
+mod money;
 mod projects;
 
 /// $0.36 an hour for two hours.

@@ -1,5 +1,7 @@
 //! What is wrong, and how to fix it.
 
+use anyrig_types::words::clean;
+
 use super::{Cx, View, refused};
 use crate::{
     theme::Role,
@@ -19,7 +21,7 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
             ),
         ];
         let mut blocks = vec![Block::Boxed(Boxed::new("Problems", items))];
-        blocks.extend(notices(cx));
+        blocks.extend(notices(cx, usize::MAX));
         return View::of(blocks);
     }
     let all = problems.len();
@@ -33,7 +35,7 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
             items.push(Item::Gap);
             items.push(Item::Row(crate::widgets::Row {
                 id: Some(server.id.to_string()),
-                name: format!("See {}", anyrig_types::words::clean(&server.name)),
+                name: format!("See {}", clean(&server.name)),
                 what: "",
                 value: ratatui::text::Line::styled(server.price.clone(), cx.theme.style(Role::Dim)),
             }));
@@ -41,17 +43,25 @@ pub(super) fn problems(cx: &Cx<'_>) -> View {
         let title = format!("Problem {} of {all}", at + 1);
         Block::Boxed(Boxed::new(title, items).note(problem.refusal.cause.name()))
     });
-    View::of(boxes.chain(notices(cx)).collect())
+    View::of(boxes.chain(notices(cx, usize::MAX)).collect())
 }
 
-/// What is worth a word although nothing is wrong. Nothing when there is none.
-pub(super) fn notices(cx: &Cx<'_>) -> Option<Block> {
+/// What is worth a word although nothing is wrong, and at most so many of them. Nothing when there is none.
+pub(super) fn notices(cx: &Cx<'_>, most: usize) -> Option<Block> {
     let all = &cx.snapshot.notices;
-    let items = all.iter().flat_map(|notice| {
+    let some = all.iter().take(most).flat_map(|notice| {
         [
-            Item::Words(format!("○ {}.", notice.message), Role::Warn),
-            Item::Words(notice.fix.clone(), Role::Dim),
+            Item::Words(format!("▲ {}.", clean(&notice.message)), Role::Warn),
+            Item::Words(clean(&notice.fix), Role::Dim),
         ]
     });
-    (!all.is_empty()).then(|| Block::Boxed(Boxed::new("Worth a look", items.collect())))
+    let mut items: Vec<_> = some.collect();
+    if all.len() > most {
+        let more = all.len() - most;
+        items.push(Item::Words(
+            format!("{more} more stand under Health, Problems."),
+            Role::Dim,
+        ));
+    }
+    (!all.is_empty()).then(|| Block::Boxed(Boxed::new("Worth a look", items)))
 }

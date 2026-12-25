@@ -15,7 +15,9 @@ use anyrig_actions::{
     accounts::Checked,
     everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{EndQuote, ExtendQuote, Fact, Job, KeptAct, KeptQuote, KeptSeen, Search, StartQuote},
+    jobs::{
+        Asking, EndQuote, ExtendQuote, Fact, Job, KeptAct, KeptQuote, KeptSeen, Search, StartQuote,
+    },
     kept::registry::Registry,
     own::check::Trouble,
     quota::Limits,
@@ -24,6 +26,7 @@ use anyrig_actions::{
 };
 use anyrig_config::Project;
 use anyrig_inventory::samples::RunSamples;
+use anyrig_money::{Bills, Credits, Report, StillBilling};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use anyrig_usage::view::{RunReport, ServersUse};
 use jiff::Timestamp;
@@ -77,6 +80,11 @@ pub(crate) enum Ask {
     OwnServers,
     Everything,
     Samples(RecordId),
+    /// The bills. Only a yes of the person sends one that costs money.
+    Bills(Asking, Usd),
+    Credits(Asking),
+    StillBilling,
+    Reports,
     /// How busy the servers are, as it is kept, or after a look at them now.
     Usage {
         now: bool,
@@ -102,6 +110,10 @@ pub(crate) enum Answer {
     OwnServers(Result<Vec<Trouble>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
     Samples(Result<Box<RunSamples>, Refusal>),
+    Bills(Result<Bills, Refusal>),
+    Credits(Result<Credits, Refusal>),
+    StillBilling(Result<StillBilling, Refusal>),
+    Reports(Result<Vec<Report>, Refusal>),
     Usage(Result<ServersUse, Refusal>),
     Runs(Result<Vec<RunReport>, Refusal>),
     KeptQuote(Result<KeptQuote, Refusal>),

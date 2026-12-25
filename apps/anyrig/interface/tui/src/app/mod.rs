@@ -255,7 +255,7 @@ impl App {
         };
         match &self.dialog {
             Some(Dialog::Notice(_)) => Place::Notice,
-            Some(Dialog::Stop { .. } | Dialog::Leave) => Place::Question,
+            Some(Dialog::Stop { .. } | Dialog::Leave | Dialog::Pay(_)) => Place::Question,
             Some(Dialog::Sure(sure)) => of(sure.stage, Place::Question),
             Some(Dialog::Longer(longer)) => of(longer.stage, Place::Input),
             Some(Dialog::Ending(ending)) => of(ending.stage, Place::Input),

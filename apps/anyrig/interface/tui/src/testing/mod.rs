@@ -5,6 +5,7 @@ mod bench;
 mod charts;
 mod groups;
 mod looking;
+mod money;
 pub(crate) mod pty;
 pub(crate) mod samples;
 mod screens;

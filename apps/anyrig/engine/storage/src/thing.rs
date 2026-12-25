@@ -1,7 +1,8 @@
 //! One bucket, snapshot or image as the provider shows it. The provider has other calls for a bucket than for
 //! the other two, and the rules above are the same for all three.
 
-use anyrig_provider_contract::{Buckets, Failure, Images, KeptKind, Label};
+use anyrig_caps::ListPrice;
+use anyrig_provider_contract::{Buckets, Failure, Images, KeptKind, Label, Provider};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -22,6 +23,51 @@ pub(crate) struct Shown {
     /// The provider has given up making it.
     pub(crate) has_failed: bool,
     pub(crate) parts: Vec<String>,
+}
+
+/// What goes on billing although no server runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lasting {
+    Kept(What),
+    /// A disk that no server holds.
+    Disk,
+    Address,
+}
+
+/// What the provider's own list asks for it in this region, and nothing when it does not say. This is the one place
+/// where the price of something beside the servers comes in: every plan, cap, list and report goes by what it gives.
+/// A price of 0 is not known either, because nobody keeps something for nothing.
+pub async fn list_price(
+    provider: &dyn Provider,
+    what: Lasting,
+    region: &str,
+) -> Result<Option<ListPrice>, Failure> {
+    let price = match what {
+        Lasting::Kept(What::Bucket) => match provider.buckets() {
+            Some(buckets) => Some(buckets.bucket_price(region).await?),
+            None => None,
+        },
+        Lasting::Kept(What::Snapshot | What::Image) => match provider.images() {
+            Some(images) => Some(images.kept_price(region).await?),
+            None => None,
+        },
+        Lasting::Disk | Lasting::Address => match provider.market() {
+            Some(market) => {
+                let list = market.beside(region).await?;
+                if what == Lasting::Disk {
+                    list.disk_gib_month
+                } else {
+                    list.address_hour
+                }
+            }
+            None => None,
+        },
+    };
+    let price = price.filter(|price| *price > Usd::ZERO);
+    Ok(price.map(|price| match what {
+        Lasting::Address => ListPrice::Hour(price),
+        Lasting::Kept(_) | Lasting::Disk => ListPrice::GibMonth(price),
+    }))
 }
 
 /// The two that come from a server's disk. A bucket is none of them.
@@ -73,15 +119,15 @@ impl Keeping<'_> {
         images.ok_or_else(|| keeps_none(self.provider.name(), what))
     }
 
-    /// What a GiB costs in a month. This is the one place where the price of a kept thing comes in: every plan, cap
-    /// and list goes by what it gives. A provider that does not say it is refused, because no cap could count what
-    /// is kept there. A price of nothing is refused too: nobody keeps files for nothing, so the price is not known.
+    /// What a GiB costs in a month, as [`list_price`] has it. A provider that does not say it is refused, because no
+    /// cap could count what is kept there.
     pub async fn price(&self, what: What, region: &str) -> Result<Usd, Refusal> {
-        let price = match what {
-            What::Bucket => self.buckets()?.bucket_price(region).await?,
-            _ => self.images(what)?.kept_price(region).await?,
-        };
-        if price > Usd::ZERO {
+        match what {
+            What::Bucket => self.buckets().map(drop)?,
+            What::Snapshot | What::Image => self.images(what).map(drop)?,
+        }
+        let listed = list_price(self.provider, Lasting::Kept(what), region).await?;
+        if let Some(ListPrice::GibMonth(price)) = listed {
             return Ok(price);
         }
         Err(Refusal::new(

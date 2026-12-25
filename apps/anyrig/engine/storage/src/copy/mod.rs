@@ -23,8 +23,9 @@ use anyrig_store::BucketCopy;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    kept::Size,
+    kept::{SAVES, Size, UseFor},
     record::Record,
+    words::clean,
 };
 
 use crate::{Keeping, kept_mut, kept_of, size::ready_bucket};
@@ -86,6 +87,22 @@ impl Copying<'_> {
         } else {
             format!("{}/{name}", self.prefix)
         })
+    }
+
+    /// Refuses a name below which the provider deletes by age, because that rule is for anyrig's own saves.
+    fn is_beside_the_saves(&self, key: &str) -> Result<(), Refusal> {
+        let is_for_saves = kept_of(self.bucket)?.use_for == Some(UseFor::Saves);
+        if !is_for_saves || !key.starts_with(SAVES) {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::Usage,
+            format!(
+                "{SAVES} in bucket {} is for what anyrig saves by itself, and the provider deletes it by its age",
+                clean(&self.bucket.name)
+            ),
+            "Name another place in the bucket",
+        ))
     }
 
     /// Works until somebody asks to stop. Only for work that leaves nothing behind when it is cut off.

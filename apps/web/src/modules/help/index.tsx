@@ -38,7 +38,7 @@ const COMMANDS: [string, string][] = [
   ["anyrig down", "Ends a server now"],
   ["anyrig history", "Lists what ran before"],
   ["anyrig config show", "Lists every setting and where it comes from"],
-  ["anyrig cost", "Says what a past server did cost, when its record is damaged"],
+  ["anyrig cost", "Shows what was spent, what the providers bill, and what costs money without a server"],
   ["anyrig cli", "Runs the provider's own command line with your account and region"],
   ["anyrig update", "Brings anyrig to the newest release"],
 ];

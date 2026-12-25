@@ -31,6 +31,8 @@ pub(crate) enum Dialog {
     },
     /// Whether to leave while something is at work.
     Leave,
+    /// Whether to ask for the bills, which costs about this much.
+    Pay(Usd),
 }
 
 #[derive(Clone, Debug)]

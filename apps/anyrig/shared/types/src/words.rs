@@ -49,6 +49,17 @@ pub fn span(time: SignedDuration) -> String {
     }
 }
 
+/// Such as `212h 10m`, because a month of servers is counted in hours.
+pub fn hours(seconds: u64) -> String {
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    if hours == 0 {
+        return span(SignedDuration::from_secs(
+            i64::try_from(seconds).unwrap_or(i64::MAX),
+        ));
+    }
+    format!("{hours}h {minutes:02}m")
+}
+
 pub fn bytes(count: u64) -> String {
     const UNITS: [(u64, &str); 4] = [
         (1_000_000_000_000, "TB"),

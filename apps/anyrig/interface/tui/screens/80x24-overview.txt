@@ -11,14 +11,14 @@
 │ Catalog            6 │ $11.42 set aside  │ │                                │
 │                      │ ──────────────────╯ ╰────────────────────────────────╯
 │ Connect              │ ─────────────────────────────────────────────────────╮
-│ Accounts           7 │ a server: 1 bucket, 2 snapshots and 1 image, $1.60 a │
-│ Nodes            ↑ 8 │ 4 to see it.                                         │
-│ Integrations       9 │ ─────────────────────────────────────────────────────╯
-│                      │ ────────────────────────────────── 5 columns hidden ─╮
-│ anyrig               │     NAME          TIME LEFT       COST    PER HOUR   │
-│ Settings           0 │     old-crawler        none     $13.69  $1.64224/h   │
-│ Health          ▲1 H │     data-pack          none      $1.72   $0.4278/h   │
-│ Help               ? │     atlas-train      9m 00s      $2.61     $0.38/h   │
+│ Accounts           7 │  without a server: 1 bucket, 2 snapshots and 1       │
+│ Nodes            ↑ 8 │ a month. Press 4 to see it, and look under Spending  │
+│ Integrations       9 │ bills.                                               │
+│                      │ ─────────────────────────────────────────────────────╯
+│ anyrig               │ ────────────────────────────────── 5 columns hidden ─╮
+│ Settings           0 │     NAME          TIME LEFT       COST    PER HOUR   │
+│ Health          ▲1 H │     old-crawler        none     $13.69  $1.64224/h   │
+│ Help               ? │     data-pack          none      $1.72   $0.4278/h   │
 ╰──────────────────────╯
 
  ↑↓ sections   Enter into the page   0-9 H section   ? help   q quit

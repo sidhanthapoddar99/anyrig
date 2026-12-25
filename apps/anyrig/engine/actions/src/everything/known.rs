@@ -131,12 +131,11 @@ impl Known {
         })
     }
 
-    /// The account's own region, and each one where this computer has an open server or keeps something with that
-    /// login.
+    /// The account's own region, and each one where this computer ever had a server or kept something with that login,
+    /// because a disk, a snapshot or an address can outlive its server.
     pub(super) fn regions(&self, account: &anyrig_config::Account) -> BTreeSet<String> {
         let mut regions: BTreeSet<_> = account.region.iter().cloned().collect();
-        let open = self.records.sound.iter().filter(|record| record.is_open());
-        for record in open {
+        for record in &self.records.sound {
             let its = &record.account;
             if (&its.provider, &its.profile) == (&account.provider, &account.profile) {
                 regions.extend(record.server().map(|server| server.region.clone()));

@@ -11,7 +11,7 @@ use crate::{
     },
     kept::{
         find as kept_find,
-        make::{Kept, make},
+        make::{Kept, keep_to, make},
         remove::{files_text, remove},
     },
     run,
@@ -77,9 +77,9 @@ async fn act_now(
         }
         KeptAct::Keep { what, id, .. } => {
             let found = kept_find::one(engine, *what, id.as_str())?;
-            let provider = engine.provider(&found.provider, &found.profile)?;
-            let record = engine.keeping(&*provider).keep_until(id, date()?).await?;
-            Kept::done(record, Vec::new(), engine).map(done)
+            let kept = keep_to(engine, &found, date()?).await?;
+            tell(handle, &kept.settled);
+            Ok(done(kept))
         }
         KeptAct::Delete { what, id } => {
             let found = kept_find::one(engine, *what, id.as_str())?;
@@ -105,8 +105,12 @@ async fn settle(
     pays: Login<'_>,
 ) -> Result<Vec<Settled>, Refusal> {
     let settled = engine.look_first(pays).await?;
-    if !settled.is_empty() {
-        handle.change(|job| job.notes = settled.iter().map(|one| one.text()).collect());
-    }
+    tell(handle, &settled);
     Ok(settled)
+}
+
+fn tell(handle: &Handle, settled: &[Settled]) {
+    if !settled.is_empty() {
+        handle.change(|job| job.notes = settled.iter().map(Settled::text).collect());
+    }
 }

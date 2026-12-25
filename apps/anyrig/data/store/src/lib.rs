@@ -4,6 +4,7 @@
 mod agreements;
 mod kept;
 mod migrate;
+pub mod money;
 mod rows;
 mod samples;
 mod usage;

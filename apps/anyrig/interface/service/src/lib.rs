@@ -5,6 +5,7 @@ mod actions;
 mod dates;
 mod kept;
 mod live;
+mod money;
 mod page;
 mod sign_in;
 mod usage;

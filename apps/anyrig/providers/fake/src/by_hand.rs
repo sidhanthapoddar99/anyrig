@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use anyrig_base::files;
 
-use crate::Fake;
+use crate::{Fake, cloud::ages::Age};
 
 impl Fake {
     /// The buckets, snapshots and images that anyrig made and that are not gone. A test ends by checking this.
@@ -73,6 +73,22 @@ impl Fake {
     /// Somebody opens a kept thing to everybody.
     pub fn open_to_all(&self, id: &str) {
         self.with(|cloud| cloud.open_to_all(id));
+    }
+
+    /// Somebody writes a rule by which the cloud deletes files of this bucket by their age. One without a name is as an
+    /// older anyrig wrote it.
+    pub fn adds_age_rule(&self, bucket: &str, name: Option<&str>, prefix: &str, days: u32) {
+        let age = Age {
+            prefix: prefix.to_owned(),
+            days,
+            name: name.map(str::to_owned),
+        };
+        self.with(|cloud| cloud.add_age(bucket, age));
+    }
+
+    /// The rules by which files of this bucket go by their age: the prefix of each, and its days.
+    pub fn age_rules(&self, bucket: &str) -> Vec<(String, u32)> {
+        self.with(|cloud| cloud.ages(bucket))
     }
 
     /// Somebody makes something of their own and copies the tag of this kept thing onto it.

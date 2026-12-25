@@ -34,6 +34,25 @@ export {
 } from "./looks";
 export { type Menu, menuQuery, type Page, type Part, type Plan, type Row, type Section } from "./menu";
 export { type Sampled, samplesOf, type SampleView } from "./samples";
+export {
+  addCredit,
+  type Bills,
+  type Comparison,
+  type Credit,
+  type Credits,
+  type Net,
+  type NewCredit,
+  readBills,
+  readCredits,
+  readReport,
+  readStillBilling,
+  removeCredit,
+  type Report,
+  reportFile,
+  type ReportRow,
+  type StillBilling,
+  type Thing,
+} from "./money";
 export { forgetToken, takeKey, TOKEN } from "./session";
 export { signIn } from "./sign-in";
 export {
@@ -56,6 +75,7 @@ export {
   snapshotQuery,
   type Spending,
   type Work,
+  type Units,
 } from "./snapshot";
 export {
   askRunUse,

@@ -21,6 +21,7 @@ pub mod view;
 pub mod watch;
 
 mod notice;
+mod of_reports;
 mod of_run;
 mod of_servers;
 mod work;
@@ -31,5 +32,6 @@ mod testing;
 mod tests;
 
 pub use notice::notices;
+pub use of_reports::hours_seen;
 pub use of_run::of_run;
 pub use of_servers::{Asked, of_servers};

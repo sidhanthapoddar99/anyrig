@@ -2,16 +2,20 @@
 //! command ran. It changes nothing there, and each answer stays until the person asks again.
 
 use anyrig_actions::{
-    accounts::Checked, everything::Holding, kept::registry::Registry, own::check::Trouble,
-    quota::Limits, reserved, types::Listing,
+    accounts::Checked, everything::Holding, jobs::Asking, kept::registry::Registry,
+    own::check::Trouble, quota::Limits, reserved, types::Listing,
 };
 use anyrig_inventory::{samples::RunSamples, view::RunView};
-use anyrig_types::{cause::Refusal, id::RecordId};
+use anyrig_money::{Bills, Credits, Report, StillBilling};
+use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use anyrig_usage::view::{RunReport, ServersUse};
 use jiff::{SignedDuration, Timestamp};
 
 use super::{Answer, Ask};
-use crate::app::{App, msg::Effect};
+use crate::app::{App, edit::Dialog, msg::Effect};
+
+/// The page whose question can cost money.
+const BILL: (&str, &str) = ("spending", "bill");
 
 /// The samples of a run that goes on are asked for again after this long.
 const OLD: SignedDuration = SignedDuration::from_secs(5);
@@ -37,6 +41,11 @@ pub(crate) struct Looks {
     pub(crate) own_servers: Look<Vec<Trouble>>,
     pub(crate) everything: Look<Vec<Holding>>,
     pub(crate) registries: Look<Vec<Registry>>,
+    pub(crate) bills: Look<Bills>,
+    pub(crate) credits: Look<Credits>,
+    pub(crate) still: Look<StillBilling>,
+    /// The same month, grouped in several ways.
+    pub(crate) report: Look<Vec<Report>>,
     /// Of the run that was opened last.
     samples: Look<Box<RunSamples>>,
     samples_of: Option<RecordId>,
@@ -135,6 +144,9 @@ impl App {
             return Vec::new();
         }
         let page = (self.section().id, self.page().id);
+        if again && page == BILL && self.asks_to_pay() {
+            return Vec::new();
+        }
         let run = self.opened_run().cloned();
         let number = self.desk.number();
         let now = self.now;
@@ -152,6 +164,22 @@ impl App {
                 (looks.own_servers.begins(again, number), Ask::OwnServers)
             }
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
+            // A page that opens never asks for what can cost money, and without a kept answer nobody knows yet
+            // what a question costs.
+            BILL if again && looks.bills.said.is_some() => (
+                looks.bills.begins(again, number),
+                Ask::Bills(Asking::Again, Usd::ZERO),
+            ),
+            BILL => (
+                looks.bills.begins(again, number),
+                Ask::Bills(Asking::Kept, Usd::ZERO),
+            ),
+            ("spending", "credits") => {
+                let ask = if again { Asking::Again } else { Asking::IfOld };
+                (looks.credits.begins(again, number), Ask::Credits(ask))
+            }
+            ("spending", "still-billing") => (looks.still.begins(again, number), Ask::StillBilling),
+            ("spending", "reports") => (looks.report.begins(again, number), Ask::Reports),
             // Only the person's own r opens a connection to the servers.
             ("servers", "use" | "running") => {
                 let begins = again || looks.usage.is_old(now);
@@ -174,6 +202,33 @@ impl App {
         effect.into_iter().collect()
     }
 
+    /// Opens the question whether to pay for the bill, when asking for it costs something.
+    fn asks_to_pay(&mut self) -> bool {
+        let looks = &self.desk.looks;
+        let Some((bills, _)) = &looks.bills.said else {
+            return false;
+        };
+        if bills.next_question == Usd::ZERO || looks.bills.waits() {
+            return false;
+        }
+        let price = bills.next_question;
+        self.said = None;
+        self.dialog = Some(Dialog::Pay(price));
+        true
+    }
+
+    /// The person agreed to the price.
+    pub(super) fn pays(&mut self, agreed: Usd) -> Vec<Effect> {
+        let number = self.desk.number();
+        if !self.desk.looks.bills.begins(true, number) {
+            return Vec::new();
+        }
+        vec![Effect::Ask {
+            number,
+            ask: Box::new(Ask::Bills(Asking::Again, agreed)),
+        }]
+    }
+
     /// Takes an answer to one of these questions, and gives back any other one.
     pub(super) fn seen(&mut self, number: u64, answer: Answer) -> Option<Answer> {
         let (looks, now) = (&mut self.desk.looks, self.now);
@@ -185,6 +240,10 @@ impl App {
             Answer::OwnServers(said) => looks.own_servers.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
             Answer::Samples(said) => looks.samples.heard(number, said, now),
+            Answer::Bills(said) => looks.bills.heard(number, said, now),
+            Answer::Credits(said) => looks.credits.heard(number, said, now),
+            Answer::StillBilling(said) => looks.still.heard(number, said, now),
+            Answer::Reports(said) => looks.report.heard(number, said, now),
             Answer::Usage(said) => looks.usage.heard(number, said, now),
             Answer::Runs(said) => looks.runs.heard(number, said, now),
             Answer::Registries(said) => looks.registries.heard(number, said, now),

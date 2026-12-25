@@ -288,6 +288,50 @@ fn a_change_of_shape_keeps_the_records_and_a_copy() {
     assert_eq!(refusal.cause, Cause::DatabaseNewer);
 }
 
+/// It begins at the shape right before each of these tables. The steps are found by what they make, because no home but
+/// those of tests exists so far: until the first release a step that was only a place may still be filled and all of them
+/// may be numbered anew. One that ran such a place while it was empty is made anew, and nothing here promises more.
+#[test]
+fn a_database_from_before_the_bills_keeps_its_records_and_can_hold_a_bill() {
+    let holds = |table: &str| {
+        let made = format!("CREATE TABLE {table} ");
+        let step = migrate::STEPS.iter().position(|step| step.contains(&made));
+        step.unwrap_or_else(|| panic!("no step makes {table}"))
+    };
+    // Where the first step makes all of them there is no shape before it.
+    let steps = ["samples", "looks", "bill_reads"].map(holds);
+    for before in steps.into_iter().filter(|before| *before > 0) {
+        let (_dir, home) = home();
+        let old = record("old");
+        let store = Store::open_with(&home, &migrate::STEPS[..before]).expect("the old shape");
+        store.write(|change| change.put(&old)).expect("written");
+        drop(store);
+        let store = Store::open(&home).expect("the new shape");
+        assert_eq!(all_sound(&store, false), [old], "from step {before}");
+        let copy = home.backups().join(format!("anyrig-version-{before}.db"));
+        assert!(copy.exists(), "from step {before}");
+        let of = money::Of {
+            provider: "fake",
+            profile: "test",
+            account_id: "1",
+        };
+        assert_eq!(store.newest_bill(of, "2026-01").expect("read"), None);
+        let bill = money::KeptBill {
+            month: "2026-01".to_owned(),
+            zone: "UTC".to_owned(),
+            read_at: Timestamp::UNIX_EPOCH,
+            counted_until: None,
+            is_final: false,
+            tags: money::KeptTags::Seen,
+            lines: Vec::new(),
+        };
+        store
+            .write(|change| change.keep_bill(of, &bill))
+            .expect("kept");
+        assert_eq!(store.newest_bill(of, "2026-01").expect("read"), Some(bill));
+    }
+}
+
 /// It would take the person's own servers for damaged records of rented ones, and spend nothing more.
 #[test]
 fn an_anyrig_from_before_own_servers_refuses_the_database_as_a_whole() {

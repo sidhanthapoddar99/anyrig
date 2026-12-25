@@ -8,11 +8,20 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 - anyrig plans with half of each limit that a provider publishes, because its console and other tools draw from the same one. The numbers stand as `Bucket` in the crate that sends: `aws/src/throttle.rs`, `azure/src/ask/call.rs`, `google-cloud/src/call.rs` and `vast-ai/src/call.rs`. Google and Vast.ai publish none, so theirs are low ones to begin with. Akash has none, and Google names none for Colab, so there only a refusal counts.
 - `all/src/polite.rs` says what each question is for. Whoever only looks waits first, a start waits for some of the room, and what an end needs, or the proof of one, never waits, because a held-up end costs money. Every method of the contract has to be passed on there, because one with a default would be lost without a word. A test holds it to that.
 - The request that starts a server goes out once, whatever the answer is, also when the login was refused, because only a person asks for a second start. What follows it, up to the proof of its end, counts as an end.
+- A question about a bill goes out once where the provider charges for it (`price_of_asking`), because each try may cost what a person said yes to once. That price is the most it can cost. A provider without a bill or a balance answers `Unsupported` with what a person can do instead, and never with an empty list.
 
 ## What was billed
 
 - A provider that takes a failed start back says with `Failure::has_run` whether something of it ran, because that time was billed although nothing is left.
+- A line of a bill says which kind of thing it is for (`Part`) wherever the provider's words tell it. Where all storage stands under one word, as at Azure, a line without a tag is never given out as the disk of a server, because it can be anybody's bucket or snapshot.
+- `aws/` asks for the bill with the tag of servers and with the one of kept things, `anyrig-kept`, in two questions, because one answer groups by two things at most. What is asked costs no more than `price_of_asking` says, also with both.
 - A snapshot or an image that the provider gave up on is an answer with `has_failed`, and never "no answer", because it can bill until it is deleted.
+
+## The rule by age on a bucket
+
+- `delete_after` makes the provider delete what lies below one place of a bucket once it is so many days old. It reads the rules first and writes only what is not right yet, because it is asked for again and again.
+- S3, Google Cloud Storage and Azure take all rules in one request that replaces the old ones. So the rules of a person go back with it as they came, and Google refuses the writing when somebody changed them in between. S3 and Azure cannot tell, so a rule that a person writes in that same moment can be lost there. A rule of a person's that deletes earlier is given back in `AgeRule::sooner` and never changed.
+- It is read back after the writing. `is_shown` says whether the provider shows it already, because S3 can take some minutes.
 
 ## Addresses for an upload
 

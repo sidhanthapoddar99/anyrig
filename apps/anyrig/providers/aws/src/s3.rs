@@ -10,7 +10,7 @@ mod object;
 
 use anyrig_http::Answer;
 use anyrig_provider_contract::{
-    Bucket, Buckets, Content, Failure, FailureKind, Label, Link, Object, Page, Way,
+    AgeRule, Bucket, Buckets, Content, Failure, FailureKind, Label, Link, Object, Page, Way,
 };
 use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
@@ -180,7 +180,12 @@ impl Buckets for Aws {
         Ok(self.caller.is_locked(Name::read(bucket)?).await?)
     }
 
-    async fn delete_after(&self, bucket: &str, prefix: &str, days: u32) -> Result<(), Failure> {
+    async fn delete_after(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        days: u32,
+    ) -> Result<AgeRule, Failure> {
         let name = Name::read(bucket)?;
         self.caller.delete_after(name, prefix, days).await
     }

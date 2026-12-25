@@ -647,6 +647,61 @@
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
     },
+    "Notice": {
+      "description": "Something that is worth a word, and what a person can do about it. It has no cause and no exit code, because\nnothing is wrong.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, when it is about one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fix": {
+          "description": "What to do about it, or where more of it stands.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The same for as long as it is about the same thing, so that nobody is told twice.",
+          "type": "string"
+        },
+        "message": {
+          "description": "It has no full stop at its end.",
+          "type": "string"
+        },
+        "page": {
+          "description": "The page with more about it, such as `spending/credits`, when that is not the server's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "description": "The server it is about, when it is one of `servers`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "description": "Since when it is so, when that is known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "fix"
+      ]
+    },
     "OwnServerView": {
       "description": "One of the person's own servers. anyrig never starts or ends it.",
       "type": "object",
@@ -1125,6 +1180,13 @@
           "description": "This computer's own ID, made from its public key.",
           "$ref": "#/$defs/NodeId"
         },
+        "notices": {
+          "description": "What a person should know in time, such as a credit that expires.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Notice"
+          }
+        },
         "open_servers": {
           "description": "Servers whose end the provider has not confirmed yet, and those whose record cannot be read. Each may\nstill bill.",
           "type": "integer",
@@ -1175,7 +1237,8 @@
         "limits",
         "providers",
         "own_servers",
-        "problems"
+        "problems",
+        "notices"
       ]
     },
     "Usd": {

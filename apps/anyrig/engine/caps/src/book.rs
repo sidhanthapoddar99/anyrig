@@ -142,6 +142,41 @@ impl<'a> Book<'a> {
         self
     }
 
+    /// Whether a server that cost something since `from` may be missing here, because its record cannot be read or
+    /// is lost. It may be one of any account.
+    pub fn may_miss_a_server(&self, from: Timestamp) -> bool {
+        let mut open = self.damaged.iter().filter(|one| one.open);
+        let mut hidden = self.hidden.iter().filter(|one| !one.is_kept);
+        !self.lost.is_empty()
+            || open.any(Damaged::may_be_a_server)
+            || hidden.any(|one| one.may_count(from))
+    }
+
+    /// The same for a bucket, a snapshot or an image.
+    pub fn may_miss_kept(&self, from: Timestamp) -> bool {
+        let mut hidden = self.hidden.iter().filter(|one| one.is_kept);
+        self.may_miss_open_kept() || hidden.any(|one| one.may_count(from))
+    }
+
+    /// Whether one of them may bill now and cannot be read here.
+    pub fn may_miss_open_kept(&self) -> bool {
+        let mut open = self.damaged.iter().filter(|one| one.open);
+        !self.lost_kept.is_empty() || open.any(Damaged::is_kept)
+    }
+
+    /// Whether this computer made the server or the kept thing with this ID and cannot read its record.
+    pub fn is_unread(&self, id: &RecordId) -> bool {
+        self.lost.contains(id)
+            || self.lost_kept.contains(id)
+            || self.damaged.iter().any(|one| one.id == id.as_str())
+    }
+
+    /// The same by the provider's own ID, where the row still says it.
+    pub fn is_unread_at_provider(&self, provider_id: &str) -> bool {
+        let mut damaged = self.damaged.iter();
+        damaged.any(|one| one.provider_id.as_deref() == Some(provider_id))
+    }
+
     pub fn server(&self, id: &RecordId) -> Option<&Money<'a>> {
         self.servers.iter().find(|one| one.record.id == *id)
     }

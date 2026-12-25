@@ -6,6 +6,8 @@ mod ends;
 mod images;
 mod killed;
 mod money;
+mod rules;
+mod still;
 
 use std::{fs, io::Read, path::PathBuf};
 

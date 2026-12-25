@@ -1,9 +1,10 @@
 //! Tells a person of a server that does nothing.
 
-use anyrig_base::home::Home;
 use anyrig_config::IDLE_OK;
-use anyrig_inventory::view::{Notice, ServerView, Snapshot};
-use anyrig_store::Store;
+use anyrig_inventory::{
+    Seen,
+    view::{Notice, ServerView},
+};
 use anyrig_types::{
     cause::Refusal,
     server::ServerState,
@@ -20,11 +21,12 @@ use crate::{
 ///
 /// Nothing that goes wrong here is told, because the answer that it stands in is about servers that cost money,
 /// and `anyrig usage` says what is wrong.
-pub fn notices(home: &Home, snapshot: &Snapshot) -> Vec<Notice> {
-    all(home, snapshot).unwrap_or_default()
+pub fn notices(seen: &Seen<'_>) -> Result<Vec<Notice>, Refusal> {
+    Ok(all(seen).unwrap_or_default())
 }
 
-fn all(home: &Home, snapshot: &Snapshot) -> Result<Vec<Notice>, Refusal> {
+fn all(seen: &Seen<'_>) -> Result<Vec<Notice>, Refusal> {
+    let snapshot = seen.snapshot;
     let is_meant = |server: &&ServerView| {
         let is_quiet = server
             .labels
@@ -32,18 +34,14 @@ fn all(home: &Home, snapshot: &Snapshot) -> Result<Vec<Notice>, Refusal> {
             .is_some_and(|its| its == IDLE_OK.1);
         server.open && server.state == ServerState::Proved && !is_quiet
     };
-    let mut servers = snapshot.servers.iter().filter(is_meant).peekable();
-    if servers.peek().is_none() {
-        return Ok(Vec::new());
-    }
-    let store = Store::open(home)?;
+    let servers = snapshot.servers.iter().filter(is_meant);
     let watching = Watching::of(snapshot);
     let mut notices = Vec::new();
     for server in servers {
         let of = Subject::rented(server);
         let reading = Reading {
-            home,
-            store: &store,
+            home: seen.home,
+            store: seen.store,
             snapshot,
             watching,
             of: &of,
@@ -61,8 +59,10 @@ fn all(home: &Home, snapshot: &Snapshot) -> Result<Vec<Notice>, Refusal> {
                 server.price
             ),
             fix: format!("End it: {}", of.end()),
+            account: server.account.clone(),
             server: Some(server.id.clone()),
-            since,
+            page: None,
+            since: Some(since),
         });
     }
     Ok(notices)

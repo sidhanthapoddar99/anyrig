@@ -114,7 +114,7 @@ pub(crate) fn problems(problems: &[Problem]) -> String {
 
 /// What is worth a word although nothing is wrong, below any other text.
 pub(crate) fn notices(notices: &[Notice]) -> String {
-    let text = |its: &Notice| format!("\n{}. {}\n", clean(&its.message), clean(&its.fix));
+    let text = |its: &Notice| format!("\nNote: {}. {}\n", clean(&its.message), clean(&its.fix));
     notices.iter().map(text).collect()
 }
 

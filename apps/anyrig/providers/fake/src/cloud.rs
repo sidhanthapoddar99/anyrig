@@ -3,21 +3,24 @@
 use std::{collections::BTreeMap, path::Path};
 
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
-use anyrig_types::{id::RecordId, money::Usd};
+use anyrig_types::id::RecordId;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DISK_PRICE, Held, HeldEnds, Operation, Trouble, allowance::Allowance, disk, doors::Door,
-    linked, trouble::lost_answer, types,
+    Held, HeldEnds, Operation, Trouble, allowance::Allowance, disk, doors::Door, linked,
+    trouble::lost_answer,
 };
 
+pub(crate) mod ages;
 mod behind;
+mod bill;
 mod files;
 mod keep;
 mod market;
 mod others;
 
+pub(crate) use bill::Purse;
 pub(crate) use files::Given;
 pub(crate) use keep::{DISK_BYTES, Stored};
 pub use market::Market;
@@ -150,6 +153,9 @@ pub(crate) struct Cloud {
     /// Its addresses take whatever comes, because it cannot hold one to a size and a hash.
     #[serde(default)]
     pub(crate) holds_none: bool,
+    /// What is left of what it pays with, and what it was asked about that.
+    #[serde(default)]
+    pub(crate) purse: Purse,
 }
 
 impl Cloud {
@@ -186,6 +192,7 @@ impl Cloud {
             given: Vec::new(),
             links_at: None,
             holds_none: false,
+            purse: Purse::default(),
         }
     }
 
@@ -502,25 +509,5 @@ impl Cloud {
 
     pub(crate) fn disks(&self) -> Vec<String> {
         self.disks.clone()
-    }
-
-    /// What the servers cost that anyrig started, all of them or those of one project.
-    pub(crate) fn bill(&self, project: Option<&str>) -> Usd {
-        let is_meant = |s: &&Server| project.is_none() || s.project.as_deref() == project;
-        self.servers
-            .iter()
-            .filter(|s| s.ours)
-            .filter(is_meant)
-            .fold(Usd::ZERO, |sum, server| {
-                let ended = server.gone_at.unwrap_or(self.now);
-                let cleared = server.disk_gone_at.unwrap_or(self.now).max(ended);
-                let price = types::price(&server.server_type);
-                let hours = price.per_hour_for(ended.duration_since(server.started_at));
-                let after = DISK_PRICE.per_hour_for(cleared.duration_since(ended));
-                [hours, after].into_iter().fold(sum, |sum, cost| {
-                    sum.checked_add(cost.expect("a small sum"))
-                        .expect("a small sum")
-                })
-            })
     }
 }

@@ -2,6 +2,10 @@
 // fails here, and not on a person's screen.
 import { expect, test } from "vitest";
 import accountsSchema from "../../../../anyrig/schemas/accounts.json";
+import billSchema from "../../../../anyrig/schemas/bill.json";
+import costSchema from "../../../../anyrig/schemas/cost.json";
+import creditChangedSchema from "../../../../anyrig/schemas/credit-changed.json";
+import creditsSchema from "../../../../anyrig/schemas/credits.json";
 import endQuoteSchema from "../../../../anyrig/schemas/end-quote.json";
 import everythingSchema from "../../../../anyrig/schemas/everything.json";
 import extendQuoteSchema from "../../../../anyrig/schemas/extend-quote.json";
@@ -12,13 +16,16 @@ import pagesAnswer from "../../../../anyrig/schemas/samples/pages.json";
 import runUseSchema from "../../../../anyrig/schemas/run-use.json";
 import samplesSchema from "../../../../anyrig/schemas/samples.json";
 import snapshotSchema from "../../../../anyrig/schemas/snapshot.json";
+import savedSchema from "../../../../anyrig/schemas/report-saved.json";
 import startQuoteSchema from "../../../../anyrig/schemas/start-quote.json";
+import stillBillingSchema from "../../../../anyrig/schemas/still-billing.json";
 import typesSchema from "../../../../anyrig/schemas/types.json";
 import usageSchema from "../../../../anyrig/schemas/usage.json";
 import { endQuote, endRow, extendQuote, startQuote } from "./actions";
 import { fact, job, live } from "./live";
 import { called, checked, held, holding, listing, offered, trouble } from "./looks";
 import { menu } from "./menu";
+import { accountCredits, bills, comparison, credit, creditChanged, credits, gap as billGap, net, report, reportRow, saved, thingBill, shown, stillBilling, thing } from "./money";
 import { figures, gap, sample, sampled, summary } from "./samples";
 import { project, snapshot, specs, together } from "./snapshot";
 import { hour, runReport, serversUse, serverUse } from "./usage";
@@ -88,6 +95,22 @@ test.each([
   ["Summary", samplesSchema, summary.shape],
   ["Amount", samplesSchema, figures.shape],
   ["Percent", samplesSchema, figures.shape],
+  ["Bills", billSchema, bills.shape],
+  ["Comparison", billSchema, comparison.shape],
+  ["Gap", billSchema, billGap.shape],
+  ["Net", billSchema, net.shape],
+  ["ThingBill", billSchema, thingBill.shape],
+  ["Credits", creditsSchema, credits.shape],
+  ["AccountCredits", creditsSchema, accountCredits.shape],
+  ["CreditView", creditsSchema, credit.shape],
+  ["Shown", creditsSchema, shown.shape],
+  ["CreditChanged", creditChangedSchema, creditChanged.shape],
+  ["StillBilling", stillBillingSchema, stillBilling.shape],
+  ["Thing", stillBillingSchema, thing.shape],
+  ["Report", costSchema, report.shape],
+  ["ReportRow", costSchema, reportRow.shape],
+  ["UnitsUsed", costSchema, reportRow.shape.units.element.shape],
+  ["Saved", savedSchema, saved.shape],
 ])("reads every value of %s", (name, schema, read) => {
   expect(values(schema, name)).not.toEqual([]);
   expect(Object.keys(read).toSorted()).toEqual(values(schema, name));
@@ -133,5 +156,7 @@ test("knows every state of an account, every owner of a thing and every processo
   expect(checked.shape.state.options.toSorted()).toEqual(all("State", accountsSchema));
   expect(held.shape.whose.options.toSorted()).toEqual(all("Whose", everythingSchema));
   expect(held.shape.kind.options.toSorted()).toEqual(all("Kind", everythingSchema));
+  expect(comparison.shape.state.options.toSorted()).toEqual(all("State", billSchema));
+  expect(credit.shape.source.options.toSorted()).toEqual(all("Source", creditsSchema));
   expect(specs.shape.arch.def.in.def.innerType.def.innerType.options.toSorted()).toEqual(all("Arch", offersSchema));
 });

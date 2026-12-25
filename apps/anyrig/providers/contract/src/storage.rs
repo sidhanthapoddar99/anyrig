@@ -5,7 +5,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
 use jiff::Timestamp;
 
-use crate::{Failure, FailureKind, Seen, Thing};
+use crate::{AgeRule, Failure, FailureKind, Seen, Thing};
 
 /// What everything that is made here gets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,8 +134,17 @@ pub trait Buckets: Send + Sync {
     async fn bucket_price(&self, region: &str) -> Result<Usd, Failure>;
     /// True only when the provider shows that nobody without a login can read it.
     async fn is_private(&self, bucket: &str) -> Result<bool, Failure>;
-    /// Lets the provider delete what lies below this prefix so many days after it came.
-    async fn delete_after(&self, _bucket: &str, _prefix: &str, _days: u32) -> Result<(), Failure> {
+    /// Lets the provider delete what lies below this prefix so many days after it came, and nothing else. It reads the
+    /// rules first and writes only when something is not so, because every look asks for it. Then it reads them back.
+    ///
+    /// A rule of anyrig's that reaches further is taken away, because it would delete a person's files. A rule that
+    /// anyrig did not write stays as it is, and the answer names it when it deletes something there sooner.
+    async fn delete_after(
+        &self,
+        _bucket: &str,
+        _prefix: &str,
+        _days: u32,
+    ) -> Result<AgeRule, Failure> {
         Err(not_here("delete files of a bucket by their age"))
     }
     /// The start of a copy in pieces, for a file that one link cannot take. Its answer names the copy.

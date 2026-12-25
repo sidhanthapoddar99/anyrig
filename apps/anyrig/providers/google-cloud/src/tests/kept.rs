@@ -1,5 +1,7 @@
 //! What stays of a disk at Google: one that it gave up, one that everybody can use, and one that nobody can tell of.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use anyrig_provider_contract::{FailureKind, Images, KeptKind, Label, Provider};
 use serde_json::{Value, json};
 
@@ -107,4 +109,40 @@ async fn a_making_that_fails_gives_back_what_is_left_of_it() {
         let kept = kept.map(|kept| kept.has_failed).map_err(|no| no.kind);
         assert_eq!(kept, outcome, "{left:?}");
     }
+}
+
+/// Google shows an older rule of anyrig's for the whole bucket until somebody changes the bucket.
+#[tokio::test]
+async fn a_rule_by_age_is_written_once_and_read_back() {
+    let is_changed = AtomicBool::new(false);
+    let google = Google::says(move |line| {
+        if line.starts_with("PATCH ") {
+            assert!(line.contains("ifMetagenerationMatch=7"), "{line}");
+            is_changed.store(true, Ordering::SeqCst);
+        } else if !line.contains("/storage/v1/b/") {
+            return usual(line);
+        }
+        let prefix = if is_changed.load(Ordering::SeqCst) {
+            "anyrig/saves/"
+        } else {
+            ""
+        };
+        Say::Json(
+            200,
+            json!({"name": google::name(), "metageneration": "7", "lifecycle": {"rule": [{
+                "action": {"type": "Delete"}, "condition": {"age": 31, "matchesPrefix": [prefix]}}]}}),
+        )
+    });
+    let provider = google.open();
+    let buckets = provider.buckets().expect("Google has buckets");
+    for _ in 0..2 {
+        let said = buckets
+            .delete_after(&google::name(), "anyrig/saves/", 31)
+            .await;
+        let said = said.expect("a rule");
+        assert!(said.is_shown && said.sooner.is_empty(), "{said:?}");
+    }
+    let asked = google.asked();
+    let written = asked.iter().filter(|line| line.starts_with("PATCH "));
+    assert_eq!(written.count(), 1, "{asked:?}");
 }

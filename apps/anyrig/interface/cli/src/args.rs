@@ -6,11 +6,11 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    bucket::Bucket, clean::Clean, cli::Cli, cost::Cost, down::Down, exec::Exec, extend::Extend,
-    forward::Forward, history::History, image::Image, login::Login, ps::Ps, pull::Pull, push::Push,
-    quotas::Of, registry::Command as Registry, run::Run, samples::Samples, server::Server,
-    service::ServiceCommand, snapshot::Snapshot, ssh::Ssh, status::Status, stop::Stop,
-    types::Types, unblock::Unblock, up::Up, usage::Usage,
+    bucket::Bucket, clean::Clean, cli::Cli, cost::Cost, credits::Credits, down::Down, exec::Exec,
+    extend::Extend, forward::Forward, history::History, image::Image, login::Login, ps::Ps,
+    pull::Pull, push::Push, quotas::Of, registry::Command as Registry, report::Report, run::Run,
+    samples::Samples, server::Server, service::ServiceCommand, snapshot::Snapshot, ssh::Ssh,
+    status::Status, stop::Stop, types::Types, unblock::Unblock, up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -64,7 +64,7 @@ pub(crate) enum Command {
     History(History),
     /// Show what a server did while a command ran on it: CPU, memory, disks, network and GPUs
     Samples(Samples),
-    /// Write down what a past server did cost when its record is damaged, so that the caps can be told again
+    /// Show what was spent, what the providers bill, and what costs money although no server runs
     Cost(Cost),
     /// Show how busy the open servers are and which do nothing, or what a run used and what would have done
     Usage(Usage),
@@ -94,6 +94,10 @@ pub(crate) enum Command {
     /// See what the container images of your accounts take up
     #[command(subcommand)]
     Registry(Registry),
+    /// Show what credit each account has left and when it expires, or type one in
+    Credits(Credits),
+    /// Show where the time and the money went, or write it to a file
+    Report(Report),
     /// Look at the settings
     Config {
         #[command(subcommand)]

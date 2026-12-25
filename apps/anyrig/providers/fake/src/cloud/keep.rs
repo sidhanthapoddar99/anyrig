@@ -1,14 +1,18 @@
 //! What the fake cloud keeps without a server: buckets, snapshots, images and container images.
 
-use std::path::Path;
+use std::{iter, path::Path};
 
-use anyrig_provider_contract::{Bucket, Failure, FailureKind, Kept, KeptKind, Label, Seen, Thing};
+use anyrig_provider_contract::{
+    Bucket, Failure, FailureKind, Kept, KeptKind, Label, Line, LineKind, Part, Seen, Thing,
+};
 use anyrig_types::{id::RecordId, money::Usd};
-use jiff::{SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
 
 use super::{
     Cloud,
+    ages::Age,
+    bill::midnight,
     files::{File, Pieces},
 };
 use crate::{KEPT_PRICE, REGION, Trouble, disk};
@@ -50,11 +54,15 @@ pub(crate) struct Stored {
     gone_at: Option<Timestamp>,
     pub(crate) files: Vec<File>,
     pub(super) pieces: Vec<Pieces>,
-    /// What it had cost when its size last changed, in GiB times seconds.
-    weight: u128,
-    weighed_at: Timestamp,
-    /// The days after which the provider deletes its files.
-    pub(crate) days: Option<u32>,
+    /// How many GiB it had until each moment at which its size changed.
+    sizes: Vec<(Timestamp, u64)>,
+    /// The rules by which the cloud deletes its files.
+    pub(super) ages: Vec<Age>,
+}
+
+fn priced(weight: u128) -> u64 {
+    let micros = u128::from(KEPT_PRICE.micros()) * weight / (MONTH_HOURS * 3600);
+    u64::try_from(micros).expect("a small sum")
 }
 
 pub(super) fn no_such(what: &str) -> Failure {
@@ -73,16 +81,29 @@ impl Stored {
         }
     }
 
-    /// Counts what it cost until now, before its size changes.
+    /// Notes the size that it had until now, before that changes.
     pub(super) fn weigh(&mut self, now: Timestamp) {
-        let until = self.gone_at.unwrap_or(now).max(self.weighed_at);
-        let seconds = until
-            .duration_since(self.weighed_at)
-            .as_secs()
-            .max(0)
-            .unsigned_abs();
-        self.weight += u128::from(self.bytes().div_ceil(GIB)) * u128::from(seconds);
-        self.weighed_at = until;
+        self.sizes.push((now, self.bytes().div_ceil(GIB)));
+    }
+
+    /// What it had cost by this moment, in GiB times seconds.
+    fn weight(&self, moment: Timestamp) -> u128 {
+        let end = self.gone_at.unwrap_or(Timestamp::MAX).min(moment);
+        let last = (Timestamp::MAX, self.bytes().div_ceil(GIB));
+        let mut from = self.made_at;
+        let mut all = 0;
+        for (until, gib) in self.sizes.iter().chain([&last]) {
+            let to = (*until).min(end).max(from);
+            let seconds = to.duration_since(from).as_secs().max(0).unsigned_abs();
+            all += u128::from(*gib) * u128::from(seconds);
+            from = to;
+        }
+        all
+    }
+
+    /// The same in millionths of a dollar. Such sums for the days next to each other add up to the whole.
+    fn cost(&self, moment: Timestamp) -> u64 {
+        priced(self.weight(moment))
     }
 
     fn kept(&self, now: Timestamp) -> Option<Kept> {
@@ -162,9 +183,8 @@ impl Cloud {
             gone_at: None,
             files: Vec::new(),
             pieces: Vec::new(),
-            weight: 0,
-            weighed_at: self.now,
-            days: None,
+            sizes: Vec::new(),
+            ages: Vec::new(),
         });
         self.stored.len() - 1
     }
@@ -250,7 +270,6 @@ impl Cloud {
             one.is_hanging = true;
             return Ok(());
         }
-        one.weigh(now);
         one.gone_at = Some(now);
         Ok(())
     }
@@ -259,7 +278,6 @@ impl Cloud {
         let now = self.now;
         for one in self.stored.iter_mut().filter(|one| one.is_hanging) {
             one.is_hanging = false;
-            one.weigh(now);
             one.gone_at = Some(now);
         }
     }
@@ -290,6 +308,34 @@ impl Cloud {
         new
     }
 
+    /// Somebody makes a snapshot of this size in the cloud's own console.
+    pub(crate) fn keep_snapshot(&mut self, bytes: u64) -> String {
+        let id = self.new_id("snapshot");
+        self.stored.push(Stored {
+            id: id.clone(),
+            kind: Kind::Snapshot,
+            account_id: self.account_id.clone(),
+            tag: None,
+            ours: false,
+            name: "by-hand".to_owned(),
+            project: None,
+            made_at: self.now,
+            visible_at: self.now,
+            ready_at: self.now,
+            has_failed: false,
+            disk_bytes: bytes,
+            parts: Vec::new(),
+            is_public: false,
+            is_hanging: false,
+            gone_at: None,
+            files: Vec::new(),
+            pieces: Vec::new(),
+            sizes: Vec::new(),
+            ages: Vec::new(),
+        });
+        id
+    }
+
     pub(crate) fn kept_everything(&self) -> Vec<Seen> {
         let seen = |one: &Stored| Seen {
             thing: match one.kind {
@@ -314,7 +360,17 @@ impl Cloud {
             bytes: Some(one.bytes()),
             price_per_hour: None,
         };
-        self.stored().map(seen).collect()
+        // The list of snapshots has those that an image is made of too, with the same tag.
+        let parts = |one: &Stored| {
+            let part = |id: &String| Seen {
+                thing: Thing::Snapshot,
+                id: id.clone(),
+                ..seen(one)
+            };
+            let parts: Vec<_> = one.parts.iter().map(part).collect();
+            iter::once(seen(one)).chain(parts)
+        };
+        self.stored().flat_map(parts).collect()
     }
 
     /// What anyrig keeps and nobody has deleted.
@@ -329,14 +385,36 @@ impl Cloud {
     pub(crate) fn kept_bill(&self, project: Option<&str>) -> Usd {
         let ours = self.stored.iter().filter(|one| one.ours);
         let meant = ours.filter(|one| project.is_none() || one.project.as_deref() == project);
-        let weight: u128 = meant
-            .map(|one| {
-                let mut one = one.clone();
-                one.weigh(self.now);
-                one.weight
-            })
-            .sum();
-        let micros = u128::from(KEPT_PRICE.micros()) * weight / (MONTH_HOURS * 3600);
-        Usd::from_micros(u64::try_from(micros).expect("a small sum"))
+        Usd::from_micros(priced(meant.map(|one| one.weight(self.now)).sum()))
+    }
+
+    /// The lines of the bill for what is kept, by the day. An image bills by the snapshot below it.
+    pub(super) fn kept_lines(&self, (from, to): (Date, Timestamp), lines: &mut Vec<Line>) {
+        for one in &self.stored {
+            if one.account_id != self.account_id {
+                continue;
+            }
+            let (thing, what) = match one.kind {
+                Kind::Bucket => (Thing::Bucket, "fake: files"),
+                Kind::Snapshot | Kind::Image => (Thing::Snapshot, "fake: snapshot"),
+            };
+            let mut day = from;
+            while midnight(day) < to {
+                let next = day.checked_add(1.day()).expect("a day in the calendar");
+                let micros = one.cost(midnight(next).min(to)) - one.cost(midnight(day));
+                if micros > 0 {
+                    lines.push(Line {
+                        day,
+                        what: what.to_owned(),
+                        kind: LineKind::Use,
+                        part: Part::Of(thing),
+                        tag: one.tag.clone(),
+                        amount: Usd::from_micros(micros),
+                        thing: Some(one.parts.first().unwrap_or(&one.id).clone()),
+                    });
+                }
+                day = next;
+            }
+        }
     }
 }

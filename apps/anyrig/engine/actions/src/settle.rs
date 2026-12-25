@@ -55,6 +55,8 @@ pub enum Settling {
     PastItsDate,
     /// It may still cost money. The background service and the next start try again.
     Unsettled,
+    /// It stands as its record says, and there is something about it that a person has to know.
+    Noted,
     /// Its provider said nothing about it, so its record stays as it is.
     NoAnswer,
     /// It is gone and costs nothing. Its key could not be deleted here, and that is tried again.
@@ -362,8 +364,8 @@ impl Settled {
             (Some(why), Settling::KeyLeft | Settling::Ended) => {
                 format!("{}. {}", why.message.trim_end_matches('.'), why.fix)
             }
-            // It says itself which server it is.
-            (Some(why), Settling::NotRunning) => because(why),
+            // It says itself what it is about.
+            (Some(why), Settling::NotRunning | Settling::Noted) => because(why),
             (Some(why), Settling::NoAnswer) => format!(
                 "nobody could say how server {id} stands, so its record stays as it is. {}",
                 because(why)

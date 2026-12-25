@@ -4,8 +4,9 @@ use std::sync::{Arc, Mutex};
 
 use anyrig_base::budget::purpose;
 use anyrig_provider_contract::{
-    Balance, Bill, Bucket, ContainerImage, Content, Kept, KeptKind, Keys, Label, Link, Notice,
-    Object, OwnEnd, Page, PricePoint, Quota, Region, RegistryLogin, Reservation, Way, Wishes,
+    AgeRule, Balance, Bill, Bucket, ContainerImage, Content, Kept, KeptKind, Keys, Label, Link,
+    Notice, Object, OwnEnd, Page, PricePoint, Quota, Region, RegistryLogin, Reservation, Way,
+    Wishes,
 };
 use anyrig_types::server::Capacity;
 use jiff::civil::Date;
@@ -214,7 +215,7 @@ impl Buckets for Recorder {
     async fn is_private(&self, _: &str) -> Result<bool, Failure> {
         self.heard("is_private")
     }
-    async fn delete_after(&self, _: &str, _: &str, _: u32) -> Result<(), Failure> {
+    async fn delete_after(&self, _: &str, _: &str, _: u32) -> Result<AgeRule, Failure> {
         self.heard("delete_after")
     }
     async fn begin_pieces(&self, _: &str, _: &str) -> Result<String, Failure> {
@@ -556,11 +557,43 @@ mod with_the_fake {
         );
         assert_eq!(cloud.calls(Operation::Keep), 1);
         assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
+        let server = cloud.start_by_hand("demo");
+        let images = Provider::images(&one).expect("images");
+        for (many, kind) in [(2, KeptKind::Snapshot), (3, KeptKind::Image)] {
+            cloud.make_trouble(Operation::Keep, Trouble::TooManyRequests);
+            let refused = images.keep(&server, kind, &label()).await;
+            assert_eq!(
+                refused.expect_err("too many").kind,
+                FailureKind::RateLimited
+            );
+            assert_eq!(cloud.calls(Operation::Keep), many, "{kind:?}");
+        }
 
         cloud.make_trouble(Operation::KeptPrice, Trouble::TooManyRequests);
         let price = its.bucket_price(REGION).await.expect("a price");
         assert!(price > Usd::ZERO);
         assert_eq!(cloud.calls(Operation::KeptPrice), 2);
+    }
+
+    /// A person said yes to the price of one question. What costs nothing is asked again.
+    #[tokio::test]
+    async fn a_bill_that_costs_money_is_asked_for_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let one = polite(&home, Duration::from_secs(20));
+        let cloud = Fake::at(home.root());
+        let billing = one.billing().expect("a bill");
+        assert!(billing.price_of_asking() > Usd::ZERO);
+        cloud.count();
+        cloud.make_trouble(Operation::Bill, Trouble::TooManyRequests);
+        let day = |text: &str| text.parse::<Date>().expect("a day");
+        let bill = billing.bill(day("2026-01-01"), day("2026-02-01")).await;
+        assert_eq!(bill.expect_err("too many").kind, FailureKind::RateLimited);
+        assert_eq!(cloud.calls(Operation::Bill), 1);
+        assert!(one.manners.rest() > Duration::ZERO, "everybody heard it");
+        cloud.make_trouble(Operation::Balances, Trouble::TooManyRequests);
+        billing.balances().await.expect("the second answer is one");
+        assert_eq!(cloud.calls(Operation::Balances), 2);
     }
 }
 

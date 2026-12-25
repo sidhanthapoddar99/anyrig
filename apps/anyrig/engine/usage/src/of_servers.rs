@@ -13,6 +13,7 @@ use anyrig_types::{
     cause::Refusal,
     id::RecordId,
     look::{HourUse, Level, Look},
+    money::Usd,
     sample::KEPT_FOR,
     words::price,
 };
@@ -20,7 +21,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
 use crate::{
-    hours::hours,
+    hours::{Kept, hours},
     idle::{Use, Work, standing},
     seen::{Now, Samples},
     view::{HourView, HourWords, Idling, Is, ServerUse, ServersUse, percent},
@@ -103,33 +104,34 @@ pub fn of_servers(home: &Home, snapshot: &Snapshot, asked: &Asked) -> Result<Ser
     });
     let is_paid_for = |server: &&ServerUse| server.stands.is == Is::Idle && !server.is_own;
     let idle: Vec<_> = servers.iter().filter(is_paid_for).collect();
+    let (dollars, idle_price) = together(snapshot, &idle)?;
     let hint = hint(&store, &servers, watching, asked)?;
     Ok(ServersUse {
         read_at: snapshot.read_at,
         watch: watching.on,
         idle_minutes: watching.idle_minutes,
-        idle_per_hour: sum(idle.iter().filter_map(|one| one.price_per_hour))?,
-        idle_price: together(snapshot, &idle)?,
+        idle_per_hour: dollars,
+        idle_price,
         servers,
         hint,
     })
 }
 
 /// The prices of these servers together. Those in dollars make one sum, and what is paid in units stands beside it,
-/// because the two are never added.
-fn together(snapshot: &Snapshot, idle: &[&ServerUse]) -> Result<Option<String>, Refusal> {
+/// because the two are never added. In front of the words stands that sum alone.
+fn together(snapshot: &Snapshot, idle: &[&ServerUse]) -> Result<(Usd, Option<String>), Refusal> {
     let is_in_units = |one: &&&ServerUse| {
         let mut servers = snapshot.servers.iter();
         servers.any(|server| server.id == one.server && server.own_price.is_some())
     };
     let (units, dollars): (Vec<&&ServerUse>, Vec<&&ServerUse>) = idle.iter().partition(is_in_units);
     let mut words = Vec::new();
+    let all = sum(dollars.iter().filter_map(|one| one.price_per_hour))?;
     if !dollars.is_empty() {
-        let hours = dollars.iter().filter_map(|one| one.price_per_hour);
-        words.push(price(sum(hours)?));
+        words.push(price(all));
     }
     words.extend(units.into_iter().map(|one| one.price.clone()));
-    Ok((!words.is_empty()).then(|| words.join(" and ")))
+    Ok((all, (!words.is_empty()).then(|| words.join(" and "))))
 }
 
 /// What to say when there is no number yet, and how to get one.
@@ -306,21 +308,15 @@ impl Reading<'_> {
     /// Everything that is kept of a server's idle time: the hours that were written down, and behind them what is
     /// still there of each moment.
     fn idle_in_all(&self) -> Result<Idling, Refusal> {
-        let kept = self.store.use_hours(self.of.id, Timestamp::MIN)?;
-        let looks = self.store.looks(self.of.id, Timestamp::MIN)?;
-        let samples = self.samples(Timestamp::MIN)?;
-        let mut fresh = hours(
-            &looks,
-            &samples,
-            &self.work(|_| true)?,
-            self.watching.idle_for(),
-        )?;
-        fresh.retain(|one| kept.iter().all(|its| its.hour != one.hour));
-        let idle = kept
-            .iter()
-            .chain(&fresh)
-            .map(|one| u64::from(one.idle_seconds));
-        let seconds: u64 = idle.sum();
+        let kept = Kept {
+            store: self.store,
+            server: self.of.id,
+            work: &self.work(|_| true)?,
+            idle_for: self.watching.idle_for(),
+        };
+        let sampled = self.runs().filter(|run| run.is_sampled);
+        let all = kept.hours(Timestamp::MIN, sampled.map(|run| (&run.id, run.ended_at)))?;
+        let seconds: u64 = all.iter().map(|one| u64::from(one.idle_seconds)).sum();
         let time = SignedDuration::from_secs(i64::try_from(seconds).unwrap_or(i64::MAX));
         Ok(Idling {
             seconds,

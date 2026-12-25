@@ -378,6 +378,8 @@ pub(super) static TABLE: LazyLock<Vec<Key>> = LazyLock::new(|| {
             .when(|app| matches!(app.dialog, Some(Dialog::Stop { .. }))),
         key(&[Question], "y", "yes, leave", "", YES)
             .when(|app| matches!(app.dialog, Some(Dialog::Leave))),
+        key(&[Question], "y", "yes, ask them", "", YES)
+            .when(|app| matches!(app.dialog, Some(Dialog::Pay(_)))),
         key(&[Question], "Esc", "no", "", &[(Esc, Act::Leave)]),
         key(
             &[Notice],

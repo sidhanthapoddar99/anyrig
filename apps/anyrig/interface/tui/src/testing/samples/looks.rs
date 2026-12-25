@@ -218,6 +218,8 @@ pub(crate) fn everything() -> Vec<Holding> {
         .to_owned(),
         started_at: Some(at(-96)),
         planned_end: (whose != Whose::SomebodyElse).then(|| at(144)),
+        bytes: None,
+        price_per_hour: None,
     };
     vec![Holding {
         account: "main".to_owned(),

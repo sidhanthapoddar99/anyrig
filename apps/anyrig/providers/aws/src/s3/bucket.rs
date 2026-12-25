@@ -21,8 +21,8 @@ const LOCKS: [&str; 4] = [
 ];
 const LOOK_AT_LOCKS: &str = "s3:GetBucketPublicAccessBlock";
 /// How often a new bucket is asked for while nobody knows whether it was made, and the time between.
-const TRIES: u32 = 3;
-const PAUSE: SignedDuration = SignedDuration::from_secs(3);
+pub(super) const TRIES: u32 = 3;
+pub(super) const PAUSE: SignedDuration = SignedDuration::from_secs(3);
 
 impl Caller {
     /// The buckets of anyrig in every region. It asks each for its tag and its locks, so it costs two more questions
@@ -234,7 +234,7 @@ impl Caller {
         let mut call = with_document(name.call("PUT", "s3:PutBucketPublicAccessBlock"), &document);
         call.query = vec![("publicAccessBlock", String::new())];
         self.send(&call).await?;
-        self.write_life(name, &[life::Rule::unfinished()]).await?;
+        self.write_life(name, &life::Written::first()).await?;
         if self.is_locked(name).await? {
             return Ok(());
         }

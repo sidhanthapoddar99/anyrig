@@ -1191,11 +1191,18 @@
       "type": "string"
     },
     "Notice": {
-      "description": "Something that is worth a word, and what a person can do about it.",
+      "description": "Something that is worth a word, and what a person can do about it. It has no cause and no exit code, because\nnothing is wrong.",
       "type": "object",
       "properties": {
+        "account": {
+          "description": "The account's name in the config, when it is about one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "fix": {
-          "description": "What to do about it.",
+          "description": "What to do about it, or where more of it stands.",
           "type": "string"
         },
         "id": {
@@ -1203,7 +1210,15 @@
           "type": "string"
         },
         "message": {
+          "description": "It has no full stop at its end.",
           "type": "string"
+        },
+        "page": {
+          "description": "The page with more about it, such as `spending/credits`, when that is not the server's own.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "server": {
           "description": "The server it is about, when it is one of `servers`.",
@@ -1217,14 +1232,17 @@
           ]
         },
         "since": {
-          "type": "string"
+          "description": "Since when it is so, when that is known.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "id",
         "message",
-        "fix",
-        "since"
+        "fix"
       ]
     },
     "OwnPrice": {
@@ -2364,7 +2382,7 @@
           }
         },
         "notices": {
-          "description": "What a person may want to know, although nothing is wrong.",
+          "description": "What is worth a word although nothing is wrong, such as a credit that expires or a server that does nothing.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Notice"
@@ -2431,6 +2449,13 @@
         },
         "spending": {
           "$ref": "#/$defs/Spending"
+        },
+        "units": {
+          "description": "How much of each cap in units is taken, such as compute units. Only accounts that have or use some.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnitsLimit"
+          }
         }
       },
       "required": [
@@ -2444,6 +2469,7 @@
         "kept",
         "spending",
         "limits",
+        "units",
         "providers",
         "accounts",
         "own_servers",
@@ -2639,6 +2665,54 @@
           "type": "string",
           "const": "not-done"
         }
+      ]
+    },
+    "UnitsLimit": {
+      "description": "How much of an account's own unit is taken this month. The amounts are written as every screen shows them, such\nas `1,520` or `12.5`, and are never added to dollars.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config.",
+          "type": "string"
+        },
+        "at_least": {
+          "description": "True when a server hides what it used. `used` and `reserved` are then the least they can be.",
+          "type": "boolean"
+        },
+        "cap": {
+          "description": "Nothing when none is set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "left": {
+          "description": "What a new server may still use. Nothing without a cap, and nothing when `at_least` is true.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reserved": {
+          "description": "Set aside for the open servers and not used yet.",
+          "type": "string"
+        },
+        "unit": {
+          "description": "Such as `compute units`. Nothing while no server of the account has shown its unit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "used": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "used",
+        "reserved",
+        "at_least"
       ]
     },
     "Usd": {

@@ -54,7 +54,7 @@ struct Start {
 /// A question that needs no more words.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Nothing {}
+pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
 struct ExtendQuote {
@@ -150,6 +150,7 @@ pub(crate) fn routes() -> Router<Arc<App>> {
         )
         .merge(looks())
         .merge(crate::kept::routes())
+        .merge(crate::money::routes())
 }
 
 /// What asks the providers and changes nothing. It is a POST too, because it makes this computer log in there.

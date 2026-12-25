@@ -7,7 +7,7 @@ use anyrig_types::{id::RecordId, money::Usd};
 use jiff::civil::Date;
 
 use super::{MICRO, decimal};
-use crate::{price::is_usage, server::SERVER};
+use crate::price::is_usage;
 
 /// One sum of one day: its two groups and the amount as AWS writes it.
 pub(super) struct Sum {
@@ -25,10 +25,10 @@ fn amount(text: &str) -> Result<Option<(bool, Usd)>, String> {
 }
 
 /// A sum below nothing takes something away, such as a discount. It is called a credit then, so the whole is right
-/// whatever AWS calls it.
-pub(super) fn used_line(sum: Sum) -> Result<Option<Line>, String> {
+/// whatever AWS calls it. `key` is the tag by which AWS summed.
+pub(super) fn used_line(key: &str, sum: Sum) -> Result<Option<Line>, String> {
     let [tag, usage] = sum.keys;
-    let front = format!("{SERVER}$");
+    let front = format!("{key}$");
     let tag = tag
         .strip_prefix(&front)
         .ok_or_else(|| format!("a sum in it has the tag {tag:?}"))?;
@@ -93,12 +93,18 @@ fn part(usage: &str) -> Part {
         ("EBS:VolumeUsage.gp3", Part::Of(Thing::Disk)),
         ("PublicIPv4:IdleAddress", Part::Of(Thing::Address)),
         ("PublicIPv4:InUseAddress", Part::Of(Thing::Address)),
-        ("TimedStorage-ByteHrs", Part::Of(Thing::Bucket)),
     ]
     .into();
     let found = known.iter().find(|(own, _)| is_usage(usage, own));
     if let Some((_, part)) = found {
         return *part;
+    }
+    // S3 has a word for each of its storage classes and one for each kind of request.
+    if ["TimedStorage-", "Requests-Tier"]
+        .iter()
+        .any(|own| usage.contains(own))
+    {
+        return Part::Of(Thing::Bucket);
     }
     if usage.contains("DataTransfer-") || usage.ends_with("-Bytes") {
         Part::Traffic
@@ -121,7 +127,12 @@ mod tests {
 
     #[test]
     fn what_takes_away_is_never_added() {
-        let used = |amount| used_line(sum("anyrig-server$", "BoxUsage:t3.micro", amount));
+        let used = |amount| {
+            used_line(
+                "anyrig-server",
+                sum("anyrig-server$", "BoxUsage:t3.micro", amount),
+            )
+        };
         let line = used("0.0104").expect("read").expect("a line");
         assert_eq!(
             (line.kind, line.amount),
@@ -154,6 +165,9 @@ mod tests {
             ("EUC1-EBS:VolumeUsage.gp3", Part::Of(Thing::Disk)),
             ("EBS:SnapshotUsage", Part::Of(Thing::Snapshot)),
             ("EUC1-DataTransfer-Out-Bytes", Part::Traffic),
+            ("EUC1-TimedStorage-ByteHrs", Part::Of(Thing::Bucket)),
+            ("TimedStorage-SIA-ByteHrs", Part::Of(Thing::Bucket)),
+            ("EUC1-Requests-Tier1", Part::Of(Thing::Bucket)),
             ("CPUCredits:t3", Part::Other),
         ] {
             assert_eq!(part(usage), its, "{usage}");

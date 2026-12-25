@@ -590,6 +590,11 @@
           "const": "unsettled"
         },
         {
+          "description": "It stands as its record says, and there is something about it that a person has to know.",
+          "type": "string",
+          "const": "noted"
+        },
+        {
           "description": "Its provider said nothing about it, so its record stays as it is.",
           "type": "string",
           "const": "no-answer"

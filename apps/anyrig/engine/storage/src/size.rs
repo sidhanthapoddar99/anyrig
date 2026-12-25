@@ -4,11 +4,11 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, task::Poll};
 
 use anyrig_base::{kept_proof::KeptProof, steps};
 use anyrig_provider_contract::{Failure, Object};
-use anyrig_store::Row;
+use anyrig_store::{KnownFile, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    kept::{KeptState, What},
+    kept::{KeptState, SAVES, What},
     record::Record,
     words::clean,
 };
@@ -201,9 +201,10 @@ impl Keeping<'_> {
             Files::Stay => false,
             // One whose time is not known may have come later.
             Files::Until(moment) => object.changed_at.is_some_and(|at| at <= moment),
-            Files::Ours => known
-                .get(&object.key)
-                .is_some_and(|known| known.is_still(object.bytes, object.changed_at)),
+            Files::Ours => {
+                let is_still = |known: &KnownFile| known.is_still(object.bytes, object.changed_at);
+                object.key.starts_with(SAVES) || known.get(&object.key).is_some_and(is_still)
+            }
         })
     }
 

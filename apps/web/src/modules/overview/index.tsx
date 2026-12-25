@@ -17,6 +17,8 @@ import { Numbers } from "./components/numbers";
 import { Stays } from "./components/stays";
 
 const FEW = 5;
+/** All of them stand on the page of the problems. */
+const FEW_NOTICES = 3;
 
 /** Work that failed, and whether something of it may still cost money. */
 const Failed = ({ job }: { job: Job }) => (
@@ -55,8 +57,8 @@ export function Overview({ page }: PageProps) {
         </Part>
       )}
       {notices.length > 0 && (
-        <Part title="Worth a look">
-          {notices.map((notice) => (
+        <Part title="Worth a look" side={notices.length > FEW_NOTICES && <More to="/health/problems" />}>
+          {notices.slice(0, FEW_NOTICES).map((notice) => (
             <Notice key={notice.id} notice={notice} />
           ))}
         </Part>

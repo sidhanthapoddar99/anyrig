@@ -11,8 +11,8 @@
 │ Spending           5 │ │ ━ spent  ╍ ≥ $11.42 set aside              │ │                                             │
 │ Catalog            6 │ ╰────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 │                      │ ╭────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Connect              │ │ Kept without a server: 1 bucket, 2 snapshots and 1 image, $1.60 a month. Press 4 to see    │
-│ Accounts           7 │ │ it.                                                                                        │
+│ Connect              │ │ Still billing without a server: 1 bucket, 2 snapshots and 1 image, $1.60 a month. Press 4  │
+│ Accounts           7 │ │ to see it, and look under Spending for all that bills.                                     │
 │ Nodes            ↑ 8 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Integrations       9 │ ╭ Running ──────────────────────────────────────────────────────────────── 3 columns hidden ─╮
 │                      │ │ STATE            NAME         TYPE              AGE   TIME LEFT       COST    PER HOUR     │

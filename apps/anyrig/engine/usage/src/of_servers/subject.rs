@@ -64,8 +64,13 @@ impl<'a> Subject<'a> {
         })
     }
 
-    /// What this time costs. Nothing for an own server, because nobody bills it.
+    /// What this time costs in dollars. Nothing for an own server, because nobody bills it, and nothing where the
+    /// account pays in units, because nobody saves dollars there.
     pub(super) fn cost(&self, time: SignedDuration) -> Option<Usd> {
+        self.worth(time).filter(|_| self.own_price.is_none())
+    }
+
+    fn worth(&self, time: SignedDuration) -> Option<Usd> {
         self.price_per_hour
             .filter(|_| !self.is_own)?
             .per_hour_for(time)
@@ -74,7 +79,7 @@ impl<'a> Subject<'a> {
     /// The same in words, with the units where the account pays in those.
     pub(super) fn cost_words(&self, time: SignedDuration) -> Option<String> {
         let units = self.own_price.and_then(|own| own.for_time(time));
-        Some(units::spent(self.cost(time)?, self.own_price, units))
+        Some(units::spent(self.worth(time)?, self.own_price, units))
     }
 }
 

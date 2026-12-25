@@ -8,6 +8,7 @@ mod handle;
 mod job;
 mod kept;
 mod look;
+mod money;
 mod quote;
 mod work;
 
@@ -31,6 +32,7 @@ use jiff::Timestamp;
 pub use job::{Fact, Failure, Job, Kind, Left, State, Step, StepState};
 pub use kept::{KeptAct, KeptQuote, Seen as KeptSeen};
 pub use look::Search;
+pub use money::{Asking, BillSearch, CreditSearch, ReportSearch, Saved};
 pub use quote::{EndQuote, EndRow, ExtendQuote, StartQuote};
 
 use self::handle::{Failed, Finished, Handle};

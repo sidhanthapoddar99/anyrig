@@ -3,7 +3,7 @@
 use anyrig_actions::accounts::{Checked, LIMIT, check, unasked};
 use anyrig_base::home::Home;
 use anyrig_config::{Config, Project};
-use anyrig_inventory::view::{OwnServerView, Problem, ProviderView};
+use anyrig_inventory::view::{Notice, OwnServerView, Problem, ProviderView};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::NodeId,
@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::{
     commands::{PROVIDERS, close::Close},
-    output::{Answer, Output, problems},
+    output::{Answer, Output, notices, problems},
     table::table,
 };
 
@@ -58,6 +58,8 @@ pub(crate) struct Ready {
     pub(crate) project: Option<Project>,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
+    /// What a person should know in time, such as a credit that expires.
+    pub(crate) notices: Vec<Notice>,
     #[serde(skip)]
     read_at: Timestamp,
 }
@@ -114,6 +116,7 @@ pub(crate) fn run(status: &Status, output: Output) -> Result<(), Refusal> {
         read_at: now.read_at,
         project: now.project,
         problems: now.problems,
+        notices: now.notices,
     })
 }
 
@@ -156,7 +159,7 @@ impl Answer for Ready {
             self.version, self.home, self.node, self.open_servers
         );
         if let Some(kept) = &self.kept {
-            text += &format!("kept          {kept}\n");
+            text += &format!("still billing {kept}, without a server\n");
         }
         if let Some(project) = &self.project {
             text += &format!("project       {}: {}\n", project.name, project.text());
@@ -167,7 +170,7 @@ impl Answer for Ready {
         text += &self.own_servers();
         text += &self.limits.text();
         text += &self.trials();
-        text + &problems(&self.problems)
+        text + &notices(&self.notices) + &problems(&self.problems)
     }
 }
 

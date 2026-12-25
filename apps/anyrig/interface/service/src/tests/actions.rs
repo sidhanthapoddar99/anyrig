@@ -37,6 +37,16 @@ fn all_actions(id: &str) -> Vec<(&'static str, Value)> {
         ("/api/accounts/check", json!({})),
         ("/api/types", json!({})),
         ("/api/everything", json!({})),
+        ("/api/bill", json!({"ask": "again", "agreed": 20_000})),
+        ("/api/still-billing", json!({})),
+        ("/api/credits/read", json!({"ask": "again"})),
+        (
+            "/api/credits/add",
+            json!({"account": "work", "name": "Mine", "amount": "5", "unit": "", "expires": ""}),
+        ),
+        ("/api/credits/remove", json!({"id": id})),
+        ("/api/report", json!({})),
+        ("/api/report/file", json!({})),
     ]
 }
 
@@ -348,6 +358,29 @@ async fn a_look_answers_what_the_accounts_say_and_changes_nothing() {
         "{all}"
     );
     assert_eq!(rig.stands(), before);
+}
+
+/// A page that opens shows what is kept. It pays only with the price that a person saw.
+#[tokio::test]
+async fn a_bill_goes_out_only_with_the_price_that_the_page_showed() {
+    let rig = Rig::with_a_cloud();
+    let token = rig.token().await;
+    let ask = |ask: &str, agreed: u64| json!({"month": null, "ask": ask, "agreed": agreed});
+    let kept = rig.act("/api/bill", &token, &ask("kept", 0)).await;
+    let price = kept.expect("what is kept")["next_question"].clone();
+    assert_eq!(price, 20_000);
+    for (how, agreed) in [("again", 0), ("if-old", 0), ("again", 19_999)] {
+        let why = rig.act("/api/bill", &token, &ask(how, agreed)).await;
+        assert_eq!(why.expect_err("refused")["cause"], "usage");
+    }
+    let without = json!({"month": null, "ask": "again"});
+    rig.act("/api/bill", &token, &without)
+        .await
+        .expect_err("no price, no question");
+    assert_eq!(rig.fake.bill_questions(), 0);
+    let bill = rig.act("/api/bill", &token, &ask("again", 20_000)).await;
+    assert_eq!(bill.expect("a bill")["accounts"][0]["state"], "not-final");
+    assert_eq!(rig.fake.bill_questions(), 1);
 }
 
 #[tokio::test]

@@ -56,13 +56,16 @@ export const Problem = ({ problem, here = false }: ProblemProps) => (
 );
 
 /** What is worth a word although nothing is wrong. It never calls for haste, so it stands below the problems. */
-export const Notice = ({ notice }: { notice: NoticeData }) => (
-  <Callout tone="warn" title={notice.message}>
-    <p>{notice.fix}</p>
-    {notice.server && (
-      <PageLink to={`/server/${notice.server}`} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
-        See the server
-      </PageLink>
-    )}
-  </Callout>
-);
+export function Notice({ notice: { message, fix, server, page } }: { notice: NoticeData }) {
+  const more = server ? `/server/${server}` : page && `/${page}`;
+  return (
+    <Callout tone="warn" title={message}>
+      <p>{fix}</p>
+      {more && (
+        <PageLink to={more} className="mt-1 inline-block text-fg-1 underline underline-offset-2">
+          {server ? "See the server" : "See more"}
+        </PageLink>
+      )}
+    </Callout>
+  );
+}

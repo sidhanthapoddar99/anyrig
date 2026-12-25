@@ -19,7 +19,7 @@ pub struct ServersUse {
     /// The idle ones first, the most expensive on top, and then the others. The person's own servers are among
     /// them, and none of those counts in any cost here.
     pub servers: Vec<ServerUse>,
-    /// What every idle rented server of the list costs together, per hour.
+    /// What the idle rented servers of the list that are paid in dollars cost together, per hour.
     pub idle_per_hour: Usd,
     /// The same in words, with the units where an account pays in those. Nothing without such a server.
     pub idle_price: Option<String>,
@@ -68,7 +68,8 @@ pub struct ServerUse {
     pub sent_bytes_per_second: Option<u64>,
     /// The same in words, so that every face says it alike.
     pub words: Words,
-    /// What it cost since it is idle. Nothing for one that is not, and nothing for an own server.
+    /// What it cost since it is idle, in dollars. Nothing for one that is not, for an own server, and for one that is
+    /// paid in units.
     pub idle_cost: Option<Usd>,
     /// The same in words, with the units that it used.
     pub idle_cost_words: Option<String>,
@@ -119,7 +120,7 @@ pub struct Words {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Idling {
     pub seconds: u64,
-    /// Nothing when it cannot be told, and nothing for an own server.
+    /// Nothing when it cannot be told, for an own server, and for one that is paid in units.
     pub cost: Option<Usd>,
     /// The same in words, with the units that it used.
     pub cost_words: Option<String>,

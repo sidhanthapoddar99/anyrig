@@ -219,7 +219,7 @@ impl Engine {
         Ok(Refusal::new(
             Cause::NotFound,
             format!("There is nothing past with the ID {id} whose cost is not known"),
-            "See each one with its ID: anyrig cost",
+            "See each one with its ID: anyrig cost --not-known",
         ))
     }
 }

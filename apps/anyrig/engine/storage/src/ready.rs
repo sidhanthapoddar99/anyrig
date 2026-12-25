@@ -30,13 +30,14 @@ impl Keeping<'_> {
             .ok_or_else(|| not_kept(&record.id))?;
         let asked_at = self.clock.now();
         if kept.what == What::Bucket {
-            let (since, date) = (record.created_at, kept.delete_on);
+            let date = kept.delete_on;
             let is_for_saves = kept.use_for == Some(UseFor::Saves);
             if !self.buckets()?.is_private(&id).await? {
                 return Err(self.refuse_open_bucket(record).await);
             }
             if is_for_saves {
-                self.rule_for_saves(&id, since, date).await?;
+                // The next look asks again, and says what a person has to know about it.
+                self.rule_for_saves(&id, record, date).await?;
             }
             self.keep(record, |kept| kept.state = KeptState::Ready)?;
             steps::reached("keep.ready");

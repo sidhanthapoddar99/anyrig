@@ -7,6 +7,7 @@
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
 mod allowance;
+mod billing;
 mod by_hand;
 mod cloud;
 mod container;
@@ -54,6 +55,13 @@ pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
 pub const KEPT_PRICE: Usd = Usd::from_micros(50_000);
 /// The password of its container registry. A test looks for it wherever it must not be.
 pub const REGISTRY_PASSWORD: &str = "fake-registry-password";
+
+/// What its bill has for the traffic of each server with a tag, whatever it sent.
+pub const TRAFFIC: Usd = Usd::from_micros(45_000);
+/// What a credit pays of each month's bill.
+pub const BILL_CREDIT: Usd = Usd::from_micros(200_000);
+/// What one question about the bill costs.
+pub const PRICE_OF_ASKING: Usd = Usd::from_micros(20_000);
 
 const FILE: &str = "fake-cloud.json";
 
@@ -249,7 +257,10 @@ impl Fake {
     }
 
     pub fn pass_time(&self, time: SignedDuration) {
-        self.with(|cloud| cloud.now += time);
+        self.with(|cloud| {
+            cloud.now += time;
+            cloud.age_files();
+        });
     }
 
     /// Deletions that hung go through now.

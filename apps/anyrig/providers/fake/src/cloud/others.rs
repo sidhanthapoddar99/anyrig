@@ -4,6 +4,7 @@ use anyrig_provider_contract::{Seen, Thing};
 use anyrig_types::id::RecordId;
 
 use super::{Cloud, DISK_BYTES, Server};
+use crate::DISK_PRICE;
 
 impl Cloud {
     /// Whoever copies all tags of a server copies the pending mark with them.
@@ -58,7 +59,7 @@ impl Cloud {
         id
     }
 
-    /// The servers that run, and the disks that no server holds.
+    /// The servers that run, the disks that no server holds, and what is kept.
     pub(crate) fn everything(&self) -> Vec<Seen> {
         let servers = self.visible().map(|server| Seen {
             thing: Thing::Server,
@@ -100,7 +101,7 @@ impl Cloud {
                 started_at: its.map(|its| its.started_at),
                 planned_end: its.and_then(|its| its.planned_end),
                 bytes: Some(DISK_BYTES),
-                price_per_hour: None,
+                price_per_hour: Some(DISK_PRICE),
             }
         });
         servers.chain(disks).chain(self.kept_everything()).collect()

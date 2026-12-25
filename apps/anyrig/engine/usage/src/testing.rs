@@ -22,7 +22,7 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
-use crate::{Asked, of_servers, view::ServersUse};
+use crate::{Asked, notices, of_servers, view::ServersUse};
 
 pub(crate) const HOUR: SignedDuration = SignedDuration::from_hours(1);
 const FIVE: SignedDuration = SignedDuration::from_mins(5);
@@ -58,6 +58,7 @@ impl Rig {
             providers: Vec::new(),
             newer: |_| None,
             service: |_| ServiceView::default(),
+            notices: &[notices],
         };
         let fake = Fake::at(home.root());
         fake.count();

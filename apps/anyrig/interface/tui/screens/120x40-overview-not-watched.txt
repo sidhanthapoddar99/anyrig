@@ -9,8 +9,8 @@
 │                      │ │ cap not known                              │ │ press H to see more                         │
 │ Money                │ ╰────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 │ Spending           5 │ ╭────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Catalog            6 │ │ Kept without a server: 1 bucket, 2 snapshots and 1 image, $1.60 a month. Press 4 to see    │
-│                      │ │ it.                                                                                        │
+│ Catalog            6 │ │ Still billing without a server: 1 bucket, 2 snapshots and 1 image, $1.60 a month. Press 4  │
+│                      │ │ to see it, and look under Spending for all that bills.                                     │
 │ Connect              │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Accounts           7 │ ╭ Running ──────────────────────────────────────────────────────────────── 3 columns hidden ─╮
 │ Nodes            ↑ 8 │ │ STATE            NAME         TYPE              AGE   TIME LEFT       COST    PER HOUR     │

@@ -3,6 +3,7 @@
 pub(crate) mod bucket;
 pub(crate) mod buckets;
 pub(crate) mod id;
+mod life;
 pub(crate) mod narrow;
 pub(crate) mod pieces;
 pub(crate) mod registry;

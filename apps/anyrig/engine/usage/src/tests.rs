@@ -11,7 +11,7 @@ use anyrig_types::{
 use jiff::SignedDuration;
 
 use crate::{
-    Asked, ask, notices,
+    Asked, ask,
     testing::{HOUR, PROVIDERS, Rig},
     thin,
     view::Is,
@@ -142,7 +142,11 @@ fn only_what_is_rented_counts_as_money_and_units_never_count_as_dollars() {
             ("linked", Is::NotKnown),
         ]
     );
-    assert_eq!(all.idle_per_hour.to_string(), "$2.17");
+    assert_eq!(all.idle_per_hour.to_string(), "$2.00");
+    let its = &all.servers[1];
+    assert_eq!(its.idle_cost, None, "no bare dollars");
+    let words = its.idle_cost_words.as_deref().expect("units");
+    assert!(words.starts_with("3.4 compute units"), "{words}");
     let together = all.idle_price.expect("two of them");
     assert!(
         together.starts_with("$2.00/h and 1.7 compute units"),
@@ -161,11 +165,83 @@ fn only_what_is_rented_counts_as_money_and_units_never_count_as_dollars() {
     );
 
     // Nobody is told of a server that costs nothing, or of one of which nobody knows.
-    let told = notices(&rig.home, &rig.read());
+    let told = rig.read().notices;
     let about: Vec<_> = told.iter().map(|its| its.server.as_ref()).collect();
     assert_eq!(about, [Some(&demo), Some(&paid)]);
     assert!(told[0].message.contains("$2.00/h"), "{told:?}");
     assert!(told[1].message.contains("compute units"), "{told:?}");
+}
+
+/// What a report gets is what the page of a server shows, before and after the looks went.
+#[test]
+fn a_report_gets_the_same_hours_as_the_page_and_none_of_an_own_server() {
+    let rig = Rig::new(OWN);
+    let demo = rig.server("demo", "2", |_| {});
+    let linked = rig.server("linked", "0.5", |server| server.is_linked = true);
+    let own = rig.own("homelab");
+    let begin = rig.now();
+    rig.seen(&demo, HOUR * 3, 0);
+    rig.passes(HOUR * 30);
+    rig.seen(&demo, HOUR * 2, 0);
+    rig.ran_sampled(&linked, SignedDuration::from_mins(10), (100, 4 << 30));
+    rig.seen(&own, HOUR * 2, 0);
+    let config = anyrig_config::Config::read(&rig.home.config(), &[anyrig_fake::NAME]);
+    let config = config.expect("a config");
+    let hours = |from| {
+        let records = rig.store.list(false).expect("read");
+        crate::hours_seen(&rig.store, &records, &config, from).expect("read")
+    };
+    let all = hours(begin);
+    let idle = |id| {
+        let its = all.get(id).expect("seen").iter();
+        its.map(|one| u64::from(one.idle_seconds)).sum::<u64>()
+    };
+    let page = rig.servers(&one(&demo)).servers.remove(0).idle_in_all;
+    assert_eq!(
+        (idle(&demo), page.expect("asked for").seconds),
+        (18_000, 18_000)
+    );
+    // Only the samples of its runs say anything of it, and a run is work.
+    let seen: u32 = all[&linked].iter().map(|one| one.seconds_seen).sum();
+    assert_eq!((seen, idle(&linked)), (600, 0));
+    assert!(!all.contains_key(&own));
+
+    // The first three hours are written down now, and what begins later is only read from there on.
+    thin::when_due(&rig.store, HOUR, rig.now()).expect("tidied");
+    assert_eq!(hours(begin), all);
+    // The clock was set back since, so an hour that is written down has its looks still beside it.
+    let write = |at| rig.store.write(|change| change.thinned(at));
+    write(begin).expect("written");
+    assert_eq!(hours(begin), all);
+    write(rig.now()).expect("written");
+    let late = hours(begin + HOUR * 20);
+    let late: u32 = late[&demo].iter().map(|one| one.idle_seconds).sum();
+    assert_eq!(late, 7200);
+    rig.passes(DAY * 31);
+    thin::when_due(&rig.store, HOUR, rig.now()).expect("tidied");
+    assert_eq!(hours(begin), all);
+    assert_eq!(rig.store.looks(&demo, begin).expect("read"), []);
+}
+
+/// Hours are written down up to one moment, and a quiet time goes on over it. Its short rest is idle all the same.
+#[test]
+fn a_quiet_time_stays_whole_where_the_written_hours_end() {
+    let rig = Rig::new("");
+    let server = rig.server("demo", "2", |_| {});
+    let begin = rig.now();
+    let quiet = HOUR * 2 + SignedDuration::from_mins(20);
+    rig.seen(&server, quiet, 0);
+    let idle = || {
+        let its = rig.servers(&one(&server)).servers.remove(0).idle_in_all;
+        its.expect("asked for").seconds
+    };
+    assert_eq!(idle(), 8400);
+    // The first two hours are settled by then, and the third is not.
+    rig.passes((begin + HOUR * 27).duration_since(rig.now()));
+    thin::when_due(&rig.store, HOUR, rig.now()).expect("tidied");
+    let written = rig.store.use_hours(&server, jiff::Timestamp::UNIX_EPOCH);
+    assert_eq!(written.expect("read").len(), 2);
+    assert_eq!(idle(), 8400);
 }
 
 /// A command whose anyrig was killed. Until somebody knows that it ended, its server is at work.
@@ -175,7 +251,7 @@ fn a_server_is_idle_only_so_long_after_the_last_thing_that_happened_there() {
     let server = rig.server("demo", "2", |_| {});
     let stands = || {
         let its = rig.servers(&one(&server)).servers.remove(0).stands;
-        let told = notices(&rig.home, &rig.read()).len();
+        let told = rig.read().notices.len();
         assert_eq!(told, usize::from(its.is == Is::Idle), "{its:?}");
         its
     };
@@ -236,6 +312,14 @@ fn a_copy_between_a_bucket_and_a_server_is_work_of_that_server() {
     assert_ne!(stands(&server).is, Is::Idle);
     let idle = rig.servers(&one(&server)).servers.remove(0).idle_in_all;
     assert_eq!(idle.expect("asked for").seconds, 3600);
+    // A report says the same.
+    let records = rig.store.list(false).expect("read");
+    let config = anyrig_config::Config::read(&rig.home.config(), &[anyrig_fake::NAME]);
+    let config = config.expect("a config");
+    let from = jiff::Timestamp::UNIX_EPOCH;
+    let all = crate::hours_seen(&rig.store, &records, &config, from).expect("read");
+    let idle = all[&server].iter().map(|one| u64::from(one.idle_seconds));
+    assert_eq!(idle.sum::<u64>(), 3600);
     assert_ne!(stands(&other).is, Is::Busy);
 }
 

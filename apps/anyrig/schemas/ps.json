@@ -348,6 +348,14 @@
     "Held": {
       "type": "object",
       "properties": {
+        "bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "id": {
           "description": "The provider's own ID.",
           "type": "string"
@@ -366,6 +374,17 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "price_per_hour": {
+          "description": "What the provider itself says that an hour of it costs. Nothing is not known, and never free.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "project": {
@@ -574,7 +593,7 @@
       "type": "object",
       "properties": {
         "cost": {
-          "description": "Nothing when it cannot be told, and nothing for an own server.",
+          "description": "Nothing when it cannot be told, for an own server, and for one that is paid in units.",
           "anyOf": [
             {
               "$ref": "#/$defs/Usd"
@@ -655,7 +674,7 @@
           ]
         },
         "notices": {
-          "description": "What a person may want to know, although nothing is wrong, such as a server that does nothing.",
+          "description": "What a person may want to know although nothing is wrong, such as a server that does nothing or a credit that\nexpires.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Notice"
@@ -716,11 +735,18 @@
       "type": "string"
     },
     "Notice": {
-      "description": "Something that is worth a word, and what a person can do about it.",
+      "description": "Something that is worth a word, and what a person can do about it. It has no cause and no exit code, because\nnothing is wrong.",
       "type": "object",
       "properties": {
+        "account": {
+          "description": "The account's name in the config, when it is about one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "fix": {
-          "description": "What to do about it.",
+          "description": "What to do about it, or where more of it stands.",
           "type": "string"
         },
         "id": {
@@ -728,7 +754,15 @@
           "type": "string"
         },
         "message": {
+          "description": "It has no full stop at its end.",
           "type": "string"
+        },
+        "page": {
+          "description": "The page with more about it, such as `spending/credits`, when that is not the server's own.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "server": {
           "description": "The server it is about, when it is one of `servers`.",
@@ -742,14 +776,17 @@
           ]
         },
         "since": {
-          "type": "string"
+          "description": "Since when it is so, when that is known.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "id",
         "message",
-        "fix",
-        "since"
+        "fix"
       ]
     },
     "OwnPrice": {
@@ -1094,7 +1131,7 @@
           }
         },
         "idle_cost": {
-          "description": "What it cost since it is idle. Nothing for one that is not, and nothing for an own server.",
+          "description": "What it cost since it is idle, in dollars. Nothing for one that is not, for an own server, and for one that is\npaid in units.",
           "anyOf": [
             {
               "$ref": "#/$defs/Usd"

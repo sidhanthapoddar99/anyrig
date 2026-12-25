@@ -9,7 +9,7 @@ use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    kept::{KeptState, What},
+    kept::{KeptState, UseFor, What},
     record::Record,
     server::LATE,
 };
@@ -31,6 +31,8 @@ pub enum Outcome {
     Refused(Refusal),
     /// It could not be settled. It is tried again on the next run.
     Unsettled(Refusal),
+    /// It stands as its record says, and a person has to know this about it.
+    Noted(Refusal),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,6 +232,13 @@ impl Keeping<'_> {
         }
         if is_making {
             return left;
+        }
+        if kept.use_for == Some(UseFor::Saves) && left == Ok(Outcome::Fine) {
+            // A rule that reaches a person's files must not stay, and somebody can write another one at any time.
+            left = self
+                .rule_for_saves(&id, record, kept.delete_on)
+                .await
+                .map(|note| note.map_or(Outcome::Fine, Outcome::Noted));
         }
         if kept.what == What::Bucket {
             self.settle_copies(&record.id, &id).await?;

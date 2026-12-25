@@ -11,6 +11,8 @@ use crate::{
 };
 
 const LAST_RUNS: usize = 8;
+/// So many notices stand here. All of them are on the page of the problems.
+const NOTICES: usize = 3;
 
 pub(super) fn overview(cx: &Cx<'_>) -> View {
     let mut blocks = vec![Block::Tiles(vec![
@@ -32,9 +34,11 @@ pub(super) fn overview(cx: &Cx<'_>) -> View {
         blocks.push(first_steps(cx));
         return View::of(blocks);
     }
-    blocks.extend(problems::notices(cx));
+    blocks.extend(problems::notices(cx, NOTICES));
     if let Some(kept) = snapshot.kept_text() {
-        let words = format!("Kept without a server: {kept}. Press 4 to see it.");
+        let words = format!(
+            "Still billing without a server: {kept}. Press 4 to see it, and look under Spending for all that bills."
+        );
         blocks.push(Block::Boxed(Boxed::new(
             "",
             vec![Item::Words(words, Role::Text)],

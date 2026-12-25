@@ -1,10 +1,12 @@
 // The pages that work, by their address in the menu. A test holds this list to the menu's own.
 import type { ComponentType } from "react";
 import type { PageProps } from "@/lib/page-props";
+import { Bill } from "@/modules/bill";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
 import { Groups } from "@/modules/groups";
+import { CreditsPage } from "@/modules/credits";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
 import { Limits } from "@/modules/limits";
@@ -15,11 +17,13 @@ import { Problems } from "@/modules/problems";
 import { ProjectFile } from "@/modules/project-file";
 import { Quotas } from "@/modules/quotas";
 import { Reserved } from "@/modules/reserved";
+import { Reports } from "@/modules/reports";
 import { Commands } from "@/modules/runs";
 import { PastServersPage, RunningServers } from "@/modules/servers";
 import { Service } from "@/modules/service";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
+import { StillBilling } from "@/modules/still-billing";
 import { Buckets, MachineImages, Snapshots } from "@/modules/storage";
 import { Registries } from "@/modules/storage/registries";
 import { ThisComputer } from "@/modules/this-computer";
@@ -42,6 +46,10 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "storage/registries": Registries,
   "spending/cost": Cost,
   "spending/limits": Limits,
+  "spending/still-billing": StillBilling,
+  "spending/bill": Bill,
+  "spending/credits": CreditsPage,
+  "spending/reports": Reports,
   "catalog/types": Types,
   "catalog/quotas": Quotas,
   "catalog/reserved": Reserved,

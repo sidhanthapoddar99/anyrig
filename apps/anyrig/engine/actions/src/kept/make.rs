@@ -4,7 +4,7 @@ mod shown;
 
 use anyrig_config::Config;
 use anyrig_provider_contract::{Provider, Thing};
-use anyrig_storage::{Ask, Keeping, by_default, can_keep_disk};
+use anyrig_storage::{Ask, Keeping, Outcome, Recovered, by_default, can_keep_disk};
 use anyrig_types::{
     cause::{Cause, Refusal},
     kept::{GIB, UseFor, What},
@@ -193,13 +193,26 @@ async fn disk(
 
 /// The date that somebody names for a thing that is there. It counts from now.
 pub async fn keep(engine: &Engine, found: &Found, until: Until) -> Result<Kept, Refusal> {
+    keep_to(engine, found, until.moment(engine.now())?).await
+}
+
+/// The same for a date that a person has seen already.
+pub(crate) async fn keep_to(
+    engine: &Engine,
+    found: &Found,
+    date: Timestamp,
+) -> Result<Kept, Refusal> {
     let provider = engine.provider(&found.provider, &found.profile)?;
-    let date = until.moment(engine.now())?;
-    let record = engine
-        .keeping(&*provider)
-        .keep_until(&found.id, date)
-        .await?;
-    Kept::done(record, Vec::new(), engine)
+    let keeping = engine.keeping(&*provider);
+    let (record, note) = keeping.keep_until(&found.id, date).await?;
+    let note = note.map(|why| Recovered {
+        id: record.id.to_string(),
+        what: record.kept().map(|kept| kept.what),
+        name: Some(record.name.clone()),
+        outcome: Outcome::Noted(why),
+    });
+    let settled = note.and_then(super::settled).into_iter().collect();
+    Kept::done(record, settled, engine)
 }
 
 /// Makes what was asked for, once the person has agreed to this price a month.

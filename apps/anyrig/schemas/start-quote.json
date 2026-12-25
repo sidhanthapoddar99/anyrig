@@ -638,6 +638,13 @@
             }
           ]
         },
+        "most_units": {
+          "description": "The most it can use until then of the unit that its account pays with, such as `14.4 compute units`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
@@ -894,6 +901,11 @@
           "description": "It may still cost money. The background service and the next start try again.",
           "type": "string",
           "const": "unsettled"
+        },
+        {
+          "description": "It stands as its record says, and there is something about it that a person has to know.",
+          "type": "string",
+          "const": "noted"
         },
         {
           "description": "Its provider said nothing about it, so its record stays as it is.",

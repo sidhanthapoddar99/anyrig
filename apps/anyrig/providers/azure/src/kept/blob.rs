@@ -4,12 +4,13 @@
 //! makes one and marks it with a tag, and anyrig makes its containers in there. The login is the person's own
 //! and never the key of the account, because that one opens everything and never runs out.
 
+mod life;
 mod place;
 mod sign;
 mod work;
 
 use anyrig_provider_contract::{
-    Bucket, Buckets, Failure, FailureKind, Label, Link, Object, Page, Way,
+    AgeRule, Bucket, Buckets, Failure, FailureKind, Label, Link, Object, Page, Way,
 };
 use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
@@ -163,9 +164,14 @@ impl Buckets for Azure {
         )
     }
 
-    async fn delete_after(&self, bucket: &str, prefix: &str, days: u32) -> Result<(), Failure> {
+    async fn delete_after(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        days: u32,
+    ) -> Result<AgeRule, Failure> {
         self.caller
-            .add_rule(&Place::read(bucket)?, prefix, days)
+            .rule_by_age(&Place::read(bucket)?, prefix, days)
             .await
     }
 

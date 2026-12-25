@@ -96,6 +96,7 @@ impl Bench {
             }],
             newer: |_| None,
             service: |_| ServiceView::default(),
+            notices: &[],
         };
         let clock = Box::new(Fake::at(home.root()));
         let inventory = Inventory::new(home.clone(), program, clock, TimeZone::UTC);

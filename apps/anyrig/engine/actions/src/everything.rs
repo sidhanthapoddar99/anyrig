@@ -11,6 +11,7 @@ use anyrig_provider_contract::{Seen, Thing};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
+    money::Usd,
     record::Body,
     words::plain,
 };
@@ -47,6 +48,12 @@ pub struct Holding {
 }
 
 impl Holding {
+    /// What was looked into. Nothing when no region answered.
+    pub fn looked_in(&self) -> Option<String> {
+        let regions = self.regions.join(" and ");
+        (!regions.is_empty()).then(|| format!("{regions} of {}", self.account))
+    }
+
     /// What nobody could look into: the whole account, or some of its regions.
     pub fn not_seen(&self) -> String {
         if self.regions.is_empty() {
@@ -77,6 +84,9 @@ pub struct Held {
     /// The end that its start planned, as its tag says. An extension does not always change it.
     #[schemars(with = "Option<String>")]
     pub planned_end: Option<Timestamp>,
+    pub bytes: Option<u64>,
+    /// What the provider itself says that an hour of it costs. Nothing is not known, and never free.
+    pub price_per_hour: Option<Usd>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -145,7 +155,8 @@ impl Whose {
     pub const fn means(self) -> &'static str {
         match self {
             Self::Ours => {
-                "This computer started it. End a server under Servers, Running, and delete the rest under Storage."
+                "This computer started it. End a server under Servers, Running, and delete what is kept under Storage. A \
+                 disk or an address that a server left goes only in the provider's own console."
             }
             Self::OtherAnyrig => "Another computer with anyrig started it. End it there.",
             Self::CopiedTag => {
@@ -274,6 +285,8 @@ pub fn list(
                 state: plain(&seen.state),
                 started_at: seen.started_at,
                 planned_end: seen.planned_end,
+                bytes: seen.bytes,
+                price_per_hour: seen.price_per_hour,
             }
         };
         let mut things: Vec<_> = seen.into_iter().map(held).collect();

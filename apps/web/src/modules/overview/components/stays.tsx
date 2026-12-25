@@ -3,7 +3,7 @@ import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { spent } from "@/lib/limits";
 import { count } from "@/lib/utils";
 
-/** What stays at a provider without a server. It costs money too, so it stands here also when nobody can read it. */
+/** What bills on without a server, by the records here. It stands here also when nobody can read what it is. */
 export function Stays() {
   const { kept, spending } = useSnapshot();
   const open = kept.filter((one) => one.open);
@@ -14,9 +14,9 @@ export function Stays() {
       : `${count(open.length, "bucket, snapshot or image", "buckets, snapshots and images")}, ${spent(spending.kept_per_month, spending.kept_at_least)} a month`;
   return (
     <p className="text-fg-2">
-      Kept without a server: {what}.{" "}
-      <PageLink to={`/storage/${open[0]?.what ?? "bucket"}s`} className="text-fg-1 underline underline-offset-2">
-        See them
+      Still billing without a server: {what}.{" "}
+      <PageLink to="/spending/still-billing" className="text-fg-1 underline underline-offset-2">
+        See all that bills
       </PageLink>
     </p>
   );

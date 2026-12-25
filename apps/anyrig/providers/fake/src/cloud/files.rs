@@ -15,7 +15,7 @@ use super::{
 pub(crate) struct File {
     pub(crate) key: String,
     pub(crate) bytes: u64,
-    changed_at: Timestamp,
+    pub(super) changed_at: Timestamp,
     /// Its name in the folder with the contents.
     pub(crate) content: String,
 }

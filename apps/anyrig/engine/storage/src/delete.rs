@@ -26,8 +26,8 @@ pub(crate) enum Files {
     Stay,
     /// Those that a person saw and agreed to lose: nobody has changed them after this, by the provider's clock.
     Until(Timestamp),
-    /// Those that this computer copied there, as they were then. For a bucket for saves whose date has passed:
-    /// nobody was asked, so what somebody else put there is not anyrig's to delete.
+    /// The saves, and those that this computer copied there, as they were then. For a bucket for saves whose date has
+    /// passed: nobody was asked, so what somebody else put there is not anyrig's to delete.
     Ours,
 }
 

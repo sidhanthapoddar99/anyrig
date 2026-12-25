@@ -8,8 +8,8 @@ use anyrig_base::{
     random,
 };
 use anyrig_provider_contract::{
-    Bucket, Buckets, ContainerImage, Content, Failure, FailureKind, Images, Kept, KeptKind, Label,
-    Link, Object, Page, Registry, RegistryLogin, Way,
+    AgeRule, Bucket, Buckets, ContainerImage, Content, Failure, FailureKind, Images, Kept,
+    KeptKind, Label, Link, Object, Page, Registry, RegistryLogin, Way,
 };
 use anyrig_types::money::Usd;
 use async_trait::async_trait;
@@ -121,7 +121,12 @@ impl Buckets for Polite {
         ask!(self, its_buckets, is_private(bucket))
     }
 
-    async fn delete_after(&self, bucket: &str, prefix: &str, days: u32) -> Result<(), Failure> {
+    async fn delete_after(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        days: u32,
+    ) -> Result<AgeRule, Failure> {
         ask!(self, its_buckets, delete_after(bucket, prefix, days))
     }
 

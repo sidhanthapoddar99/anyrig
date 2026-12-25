@@ -5,13 +5,14 @@
 
 use anyrig_base::{kept_proof::FoundKept, kept_proof::KeptProof, steps};
 use anyrig_config::Config;
+use anyrig_provider_contract::{AgeRule, FailureKind};
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
-    kept::{DAY, KeptState, UseFor, What},
+    kept::{DAY, KeptState, SAVES, UseFor, What},
     record::Record,
-    words::count,
+    words::{clean, count},
 };
 use jiff::Timestamp;
 
@@ -69,8 +70,13 @@ pub(crate) fn check(config: &Config, now: Timestamp, date: Timestamp) -> Result<
 }
 
 impl Keeping<'_> {
-    /// Moves the date. Only a command that names the thing does that, and never by itself.
-    pub async fn keep_until(&self, id: &RecordId, date: Timestamp) -> Result<Record, Refusal> {
+    /// Moves the date. Only a command that names the thing does that, and never by itself. It gives what a person has to
+    /// know beside it too.
+    pub async fn keep_until(
+        &self,
+        id: &RecordId,
+        date: Timestamp,
+    ) -> Result<(Record, Option<Refusal>), Refusal> {
         let _lock = self.lock(id)?;
         let Some(Row::Sound(record)) = self.read(id)? else {
             return Err(not_kept(id));
@@ -94,12 +100,13 @@ impl Keeping<'_> {
         }
         self.same_account(&record.account.account_id).await?;
         let (use_for, provider_id) = (kept.use_for, kept.provider_id.clone());
-        // The provider's own rule first when the date moves out, because it would delete files that somebody just
+        // The provider's own rule first when the date moves out, because it would delete saves that somebody just
         // asked to keep.
+        let mut note = None;
         if use_for == Some(UseFor::Saves)
             && let Some(bucket) = &provider_id
         {
-            self.rule_for_saves(bucket, record.created_at, date).await?;
+            note = self.rule_for_saves(bucket, &record, date).await?;
         }
         // A cap of a month can have to hold more now, so it is asked in the change that writes the date.
         let record = self.store.write(|write| {
@@ -117,27 +124,94 @@ impl Keeping<'_> {
             proof.delete_on = date;
             proof.write(self.home)?;
         }
-        Ok(record)
+        Ok((record, note))
     }
 
-    /// Lets the provider delete the files of a bucket for saves too, so that they go also when this computer is
-    /// never turned on again. One that cannot do that is no error: anyrig deletes them at the date.
+    /// Lets the provider delete what anyrig saves in a bucket too, so that it goes also when this computer is never
+    /// turned on again. The files that a person puts beside the saves are in no rule. A provider that cannot do that is
+    /// no error: anyrig deletes the saves at the date. It gives what a person has to know about the rules there.
     ///
-    /// The provider counts the age of each file and knows no date. So the days go from when the bucket was made,
-    /// `since`, because its first file has to live until the date as well.
+    /// The provider counts the age of each file and knows no date. So the days go from when the bucket was made, because
+    /// its first save has to live until the date as well.
     pub(crate) async fn rule_for_saves(
         &self,
         bucket: &str,
-        since: Timestamp,
+        record: &Record,
         date: Timestamp,
-    ) -> Result<(), Refusal> {
-        use anyrig_provider_contract::FailureKind;
-        let hours = date.duration_since(since).as_hours().max(0);
+    ) -> Result<Option<Refusal>, Refusal> {
+        let hours = date.duration_since(record.created_at).as_hours().max(0);
         // Whole days and one more, because a part of a day would be cut off the last one.
         let days = u32::try_from(hours / 24 + 1).unwrap_or(u32::MAX);
-        match self.buckets()?.delete_after(bucket, "", days).await {
-            Err(why) if why.kind == FailureKind::Unsupported => Ok(()),
-            answer => Ok(answer?),
+        match self.buckets()?.delete_after(bucket, SAVES, days).await {
+            Err(why) if why.kind == FailureKind::Unsupported => Ok(None),
+            answer => Ok(note(&record.name, &answer?)),
         }
+    }
+}
+
+/// What a person has to know about the rules of a bucket for saves.
+fn note(name: &str, rule: &AgeRule) -> Option<Refusal> {
+    let name = clean(name);
+    if !rule.sooner.is_empty() {
+        let all = rule.sooner.iter().map(|one| {
+            let its = one.rule.as_deref();
+            let its = its.map_or_else(|| "one without a name".to_owned(), clean);
+            one.days.map_or_else(
+                || format!("{its}, which goes by something else than the age"),
+                |days| format!("{its}, after {}", count(days as usize, "day")),
+            )
+        });
+        let all: Vec<_> = all.collect();
+        return Some(Refusal::new(
+            Cause::NotSetUp,
+            format!(
+                "Bucket {name} has a rule that anyrig did not write and that deletes its saves too early: {}",
+                all.join(". And ")
+            ),
+            "Change that rule in the provider's own console, or save into another bucket",
+        ));
+    }
+    (!rule.is_shown).then(|| {
+        Refusal::new(
+            Cause::CannotTell,
+            format!(
+                "The provider took the rule that deletes old saves in bucket {name}, and does not show it yet"
+            ),
+            "Nothing needs to be done. It is looked at again before the next start",
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use anyrig_provider_contract::Sooner;
+
+    use super::*;
+
+    #[test]
+    fn a_rule_of_a_person_is_named_before_one_that_only_does_not_show_yet() {
+        let mut rule = AgeRule {
+            is_shown: true,
+            sooner: Vec::new(),
+        };
+        assert_eq!(note("runs", &rule), None);
+        rule.is_shown = false;
+        assert_eq!(
+            note("runs", &rule).expect("a note").cause,
+            Cause::CannotTell
+        );
+        rule.sooner = vec![
+            Sooner {
+                rule: Some("tidy".to_owned()),
+                days: Some(1),
+            },
+            Sooner {
+                rule: None,
+                days: None,
+            },
+        ];
+        let said = note("runs", &rule).expect("a note").message;
+        let end = "too early: tidy, after 1 day. And one without a name, which goes by something else than the age";
+        assert!(said.ends_with(end), "{said}");
     }
 }

@@ -22,7 +22,7 @@ use crate::{
 
 /// An hour is written down only this long after its end, because a quiet time that began in it can still turn
 /// out to be a long one. No setting calls a server idle later than this.
-const SETTLED: SignedDuration = SignedDuration::from_hours(25);
+pub(crate) const SETTLED: SignedDuration = SignedDuration::from_hours(25);
 /// How often it is worth doing.
 const DUE: SignedDuration = SignedDuration::from_hours(24);
 

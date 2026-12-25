@@ -57,6 +57,7 @@ impl Keeping<'_> {
         let (mut items, mut same, mut others) = (Vec::new(), 0, Vec::new());
         for (found, (file, sha256)) in listing.files.into_iter().zip(sums) {
             let key = copying.key(&found.path)?;
+            copying.is_beside_the_saves(&key)?;
             if let Some(object) = there.get(&key) {
                 let its = (found.bytes, sha256.as_str());
                 if is_known(known.get(&key), object, its, copying.server.as_ref()) {

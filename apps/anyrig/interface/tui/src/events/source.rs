@@ -9,8 +9,9 @@ use std::{
     time::Duration,
 };
 
-use anyrig_actions::jobs::{Job, Jobs, Search};
+use anyrig_actions::jobs::{BillSearch, CreditSearch, Job, Jobs, ReportSearch, Search};
 use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
+use anyrig_money::Report;
 use anyrig_types::cause::Refusal;
 use anyrig_usage as usage;
 use serde_json::Value;
@@ -83,6 +84,14 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Samples(run) => {
             Answer::Samples(inventory.samples(Some(&run), Some(DRAWN)).map(Box::new))
         }
+        Ask::Bills(ask, agreed) => Answer::Bills(jobs.bills(&BillSearch {
+            ask,
+            agreed,
+            ..BillSearch::default()
+        })),
+        Ask::Credits(ask) => Answer::Credits(jobs.credits(CreditSearch { ask })),
+        Ask::StillBilling => Answer::StillBilling(jobs.still_billing()),
+        Ask::Reports => Answer::Reports(reports(jobs)),
         Ask::Usage { now } => {
             let asked = usage::Asked::default();
             Answer::Usage(usage::ask::servers(
@@ -102,6 +111,20 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
             typed,
         } => begun(jobs.kept(&key, &act, &seen, &typed)),
     }
+}
+
+/// How the page groups this month.
+const GROUPED: [&str; 3] = ["project", "server", "day"];
+
+fn reports(jobs: &Jobs) -> Result<Vec<Report>, Refusal> {
+    let by = |by: &str| {
+        let search = ReportSearch {
+            by: by.to_owned(),
+            ..ReportSearch::default()
+        };
+        jobs.report(&search, usage::hours_seen)
+    };
+    GROUPED.into_iter().map(by).collect()
 }
 
 fn begun(job: Result<Job, Refusal>) -> Answer {

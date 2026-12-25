@@ -154,8 +154,9 @@ impl Kept {
     /// What happens at the date.
     const fn then(&self) -> &'static str {
         if matches!(self.use_for, Some(UseFor::Saves)) {
-            "anyrig deletes the files that it copied there, and then the bucket. With a file of somebody else in it \
-             the bucket stays. The provider can also delete each file by its age, whoever put it there"
+            "anyrig deletes its saves and the files that it copied there, and then the bucket. With a file of somebody \
+             else in it the bucket stays. The provider can also delete each save by its age. That rule takes only what \
+             lies in anyrig/saves/ there, and no other file"
         } else if self.goes_at_its_date {
             "anyrig deletes it, the next time that it starts or makes something"
         } else {

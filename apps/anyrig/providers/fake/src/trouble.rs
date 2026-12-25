@@ -46,6 +46,8 @@ pub enum Operation {
     /// The addresses that open a file, and copies in pieces.
     FileLink,
     Registry,
+    Bill,
+    Balances,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +107,16 @@ pub enum Trouble {
     NotAllowed,
     /// The network is down, and nothing happens.
     Offline,
+    /// The bill holds only what ran until two days ago.
+    CountsLate,
+    /// The bill does not show the tags of anyrig.
+    TagsOff,
+    /// The bill shows the tag of the servers and not the one of what is kept.
+    KeptTagOff,
+    /// One page of the bill does not come, so all of it is worth nothing.
+    LosesAPage,
+    /// The bill has an amount that is no number.
+    BrokenAmount,
 }
 
 impl Trouble {
@@ -128,6 +140,9 @@ impl Trouble {
             | Self::RunsOut
             | Self::AnotherFile
             | Self::Hangs
+            | Self::CountsLate
+            | Self::TagsOff
+            | Self::KeptTagOff
             | Self::NeverAnswers => {
                 return None;
             }
@@ -140,6 +155,14 @@ impl Trouble {
             Self::LoginExpired => (FailureKind::LoginExpired, "fake: the login has expired"),
             Self::NoLogin => (FailureKind::NoLogin, "fake: there is no login"),
             Self::NotAllowed => (FailureKind::NotAllowed, "fake: the account may not do that"),
+            Self::LosesAPage => (
+                FailureKind::NoAnswer,
+                "fake: a page of the bill did not come",
+            ),
+            Self::BrokenAmount => (
+                FailureKind::NoAnswer,
+                "fake: the bill has an amount that is no number",
+            ),
             Self::Offline => (
                 FailureKind::Unreachable,
                 "fake: the provider cannot be reached",

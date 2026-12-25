@@ -201,6 +201,17 @@ const limit = z.object({
   at_least: z.boolean(),
 });
 
+/** A cap in an account's own unit. The amounts are the service's own words, such as `1,520`, and no dollars. */
+const units = z.object({
+  account: z.string(),
+  unit: maybe(z.string()),
+  cap: maybe(z.string()),
+  used: z.string(),
+  reserved: z.string(),
+  left: maybe(z.string()),
+  at_least: z.boolean(),
+});
+
 const account = z.object({
   name: z.string(),
   provider: z.string(),
@@ -311,7 +322,10 @@ const notice = z.object({
   id: z.string(),
   message: z.string(),
   fix: z.string(),
+  account: maybe(z.string()),
   server: maybe(z.string()),
+  /** Its address in the menu, such as `spending/credits`. */
+  page: maybe(z.string()),
   since: maybe(time),
 });
 
@@ -336,13 +350,14 @@ export const snapshot = z.object({
   kept: z.array(kept),
   spending,
   limits: z.array(limit),
+  units: z.array(units),
   providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean(), tried: z.boolean() })),
   accounts: z.array(account),
   own_servers: z.array(ownServer),
   settings: z.object({ file: z.string(), fields: z.array(field), in_force: z.array(setting) }),
   project: maybe(project),
   problems: z.array(refusal.extend({ server: maybe(z.string()) })),
-  /** What is worth a word although nothing is wrong, such as a server that does nothing. */
+  /** What is worth a word although nothing is wrong, such as a server that does nothing or a credit that expires. */
   notices: z.array(notice),
 });
 
@@ -357,6 +372,7 @@ export type Copy = z.infer<typeof copy>;
 export type Spending = z.infer<typeof spending>;
 export type Share = z.infer<typeof share>;
 export type Limit = z.infer<typeof limit>;
+export type Units = z.infer<typeof units>;
 export type Account = z.infer<typeof account>;
 export type OwnServer = z.infer<typeof ownServer>;
 export type Field = z.infer<typeof field>;

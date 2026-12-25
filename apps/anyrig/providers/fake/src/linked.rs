@@ -169,7 +169,8 @@ impl Cloud {
     /// What it says of an offer beside its price, which is `micros` for an hour.
     pub(crate) fn more(&self, micros: u64) -> More {
         More {
-            own_price: self.is_linked.then(|| self.in_units(micros)),
+            own_price: (self.is_linked || self.purse.units.is_some())
+                .then(|| self.in_units(micros)),
             after_end_per_hour: self.tells_after_end.then_some(DISK_PRICE),
             most_servers: self
                 .market
@@ -178,7 +179,12 @@ impl Cloud {
         }
     }
 
-    fn in_units(&self, micros: u64) -> Amount {
+    /// What a price in dollars is in units, at the fake's own rate.
+    pub(crate) fn in_units(&self, micros: u64) -> Amount {
+        self.units(micros * 1000 / UNIT.micros())
+    }
+
+    pub(crate) fn units(&self, thousandths: u64) -> Amount {
         let worth = Worth {
             each: UNIT,
             from: "the fake's price list".to_owned(),
@@ -186,7 +192,7 @@ impl Cloud {
         };
         Amount::Units {
             name: UNITS.to_owned(),
-            thousandths: micros * 1000 / UNIT.micros(),
+            thousandths,
             worth: (!self.hides_worth).then_some(worth),
         }
     }

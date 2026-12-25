@@ -66,7 +66,7 @@ pub(super) fn blocks(snapshot: Option<&Snapshot>) -> Vec<Block> {
         ),
         (
             "anyrig cost",
-            "say what a past server did cost, when its record is damaged",
+            "what was spent, what the providers bill, and what bills without a server",
         ),
         (
             "anyrig cli",

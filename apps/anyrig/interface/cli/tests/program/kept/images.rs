@@ -11,7 +11,7 @@ use crate::computer::{CONFIG, text, write_config};
 
 impl Keeps {
     /// One recipe that writes a file, beside a file that holds secrets.
-    fn with_a_recipe(setup: &str) -> Self {
+    pub(super) fn with_a_recipe(setup: &str) -> Self {
         let keeps = Self::new();
         keeps.write("recipe/setup.sh", setup);
         keeps.write("recipe/.env", "TOKEN=x");
@@ -25,7 +25,7 @@ impl Keeps {
     }
 }
 
-const SETUP: &str = "test ! -e .env && touch ~/tools\n";
+pub(super) const SETUP: &str = "test ! -e .env && touch ~/tools\n";
 
 #[test]
 fn an_image_is_built_tried_and_started_from() {

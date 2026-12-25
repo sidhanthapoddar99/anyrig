@@ -20,6 +20,8 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("../migrations/008_usage.sql"),
     include_str!("../migrations/009_agreements.sql"),
     include_str!("../migrations/010_own_servers.sql"),
+    // It fills no earlier place, and until the first release all of these may be numbered anew.
+    include_str!("../migrations/011_money.sql"),
 ];
 
 fn version(connection: &Connection) -> Result<usize, Refusal> {

@@ -42,6 +42,7 @@ pub use make::{Ask, Quote, can_keep_disk};
 pub use recover::{Outcome, Recovered};
 pub use registry::{Repository, by_repository};
 pub use size::Folder;
+pub use thing::{Lasting, list_price};
 
 /// The time between two questions to a provider that has not finished yet, and how many are asked.
 const PAUSE: SignedDuration = SignedDuration::from_secs(10);

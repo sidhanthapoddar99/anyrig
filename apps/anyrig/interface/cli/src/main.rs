@@ -106,6 +106,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Snapshot(its)) => told(commands::snapshot::run(&its, output), output),
         Some(Command::Image(image)) => told(commands::image::run(&image, output), output),
         Some(Command::Registry(its)) => told(commands::registry::run(&its, output), output),
+        Some(Command::Credits(credits)) => told(commands::credits::run(&credits, output), output),
+        Some(Command::Report(report)) => told(commands::report::run(&report, output), output),
         Some(Command::Config {
             command: ConfigCommand::Show,
         }) => told(commands::config::show(output), output),

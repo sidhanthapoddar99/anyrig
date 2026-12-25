@@ -1,6 +1,6 @@
 use anyrig_aws_stand_in::Fault;
 use anyrig_fake::REGION;
-use anyrig_provider_contract::{Buckets, Content, FailureKind, Link, Provider, Way};
+use anyrig_provider_contract::{AgeRule, Buckets, Content, FailureKind, Link, Provider, Way};
 use jiff::SignedDuration;
 
 use anyrig_base::clock::Clock;
@@ -79,6 +79,58 @@ async fn a_bucket_whose_answer_was_lost_gets_its_locks_and_its_rule() {
     let begun = s3(&rig).begin_pieces(&made.id, "copies/a.tar").await;
     begun.expect("begun");
     assert!(rig.stand_in.rules(&made.id).contains(UNFINISHED));
+}
+
+/// A request writes all rules at once, so what a person wrote there has to go back with it.
+#[tokio::test]
+async fn a_rule_by_age_takes_one_folder_and_leaves_the_rules_of_a_person() {
+    let rig = rig();
+    let made = s3(&rig).make_bucket(REGION, &rig.label()).await;
+    let made = made.expect("made").id;
+    let ask = |days| s3(&rig).delete_after(&made, "anyrig/saves/", days);
+    let none = AgeRule {
+        is_shown: true,
+        sooner: Vec::new(),
+    };
+    // An older anyrig asked for the whole bucket.
+    s3(&rig).delete_after(&made, "", 31).await.expect("written");
+    assert!(
+        rig.stand_in
+            .rules(&made)
+            .contains("<Prefix></Prefix></Filter><Status>Enabled</Status><Expiration>")
+    );
+    assert_eq!(ask(31).await, Ok(none.clone()));
+    let now = rig.stand_in.rules(&made);
+    assert_eq!(now.matches("<Expiration>").count(), 1, "{now}");
+    assert!(now.contains("<Prefix>anyrig/saves/</Prefix>") && now.contains(UNFINISHED));
+    // Every look asks for it, and nothing is written again.
+    let written = rig.times("s3:PutLifecycleConfiguration");
+    assert_eq!(ask(31).await, Ok(none));
+    assert_eq!(rig.times("s3:PutLifecycleConfiguration"), written);
+
+    let theirs = "<Rule><ID>tidy</ID><Filter><Prefix></Prefix></Filter><Status>Enabled</Status>\
+                  <Expiration><Days>3</Days></Expiration></Rule>";
+    rig.stand_in.adds_rule(&made, theirs);
+    let named = ask(40).await.expect("written");
+    assert_eq!((named.is_shown, named.sooner.len()), (true, 1));
+    assert_eq!(named.sooner[0].rule.as_deref(), Some("tidy"));
+    let now = rig.stand_in.rules(&made);
+    assert!(
+        now.contains(theirs) && now.contains("<Days>40</Days>"),
+        "{now}"
+    );
+    assert!(!now.contains("<Days>31</Days>"));
+}
+
+/// AWS can take a new rule and show the old ones for some minutes.
+#[tokio::test]
+async fn a_rule_that_does_not_show_yet_is_said_and_is_no_failure() {
+    let rig = rig();
+    let made = s3(&rig).make_bucket(REGION, &rig.label()).await;
+    let made = made.expect("made").id;
+    rig.stand_in.keeps_its_rules();
+    let said = s3(&rig).delete_after(&made, "anyrig/saves/", 31).await;
+    assert!(!said.expect("taken").is_shown);
 }
 
 /// A later no says nothing about the try before it.

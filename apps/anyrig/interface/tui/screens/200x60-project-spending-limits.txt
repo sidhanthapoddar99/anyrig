@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                                                                                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Limits  How much may be spent, and how much is left?
-│ Overview           1 │ Cost   Limits   Real bill ◇   Credits ◇   Reports ◇   Alerts and budgets ◇
+│ Overview           1 │ Cost   Limits   Still billing   Real bill   Credits   Reports   Alerts and budgets ◇
 │                      │ ╭ All accounts together ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ Last 24 hours   cap $40.00                                                                                                                                                 │
 │ Servers         ●6 2 │ │ ━━━━━━━━━━━━━━━━╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍╍──────────────────────────                                                                                                               │
@@ -35,7 +35,7 @@
 │                      │ ╭ How caps count ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                      │ │ · A day is the last 24 hours, so a new day gives no new money at midnight. A month begins on the first.                                                                    │
 │                      │ │ · Set aside is what the open servers can still cost until they end. A new server has to fit into what is left.                                                             │
-│                      │ │ · Change the caps for all accounts under Settings, Defaults and caps. Change those of one account in the file: day and month in its table.                                 │
+│                      │ │ · Change the caps for all accounts under Settings, Defaults and caps. Change those of one account in the file: day, month and units in its table.                          │
 │                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                      │
 │                      │

@@ -1,4 +1,4 @@
-//! What a person says about what a unit is worth to them.
+//! What a person says about their credits and about what a unit is worth to them.
 
 use anyrig_types::money::Usd;
 use serde::{Deserialize, Serialize};
@@ -29,5 +29,26 @@ impl Rates {
     /// A unit that is worth nothing would let every server through the caps.
     pub(crate) fn wrong(&self) -> Option<String> {
         (self.colab_unit == Some(Usd::ZERO)).then(|| "is 0".to_owned())
+    }
+}
+
+/// When a person hears of a credit that expires.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Credits {
+    /// So many days before the last one.
+    pub warn_days: u32,
+}
+
+impl Default for Credits {
+    fn default() -> Self {
+        Self { warn_days: 30 }
+    }
+}
+
+impl Credits {
+    pub(crate) fn wrong(&self) -> Option<String> {
+        let days = self.warn_days;
+        (days == 0 || days > 365).then(|| format!("is {days}"))
     }
 }

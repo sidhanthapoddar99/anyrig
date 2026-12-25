@@ -1,13 +1,14 @@
 # The engine
 
-Details of the crates in this folder, beside the rules of the root brief.
+Rules for single crates in this folder, beside those of the root brief. What holds for all of them, and everything that keeps a server from running on without an end, stands there. Every path here begins in this folder.
 
 ## What is kept without a server (`storage/`)
 
-- The price of a kept thing comes in at one place, `Keeping::price` in `storage/src/thing.rs`. Every plan, cap and list goes by what it gives. A price that nobody knows, and a price of 0, refuse the making, because no cap could count what is kept.
+- The price of whatever lasts comes in at one place, `list_price` in `storage/src/thing.rs`. `Keeping::price` asks there for a bucket, a snapshot or an image, and the list of what still bills asks there also for a disk and an address that no server holds. Every plan, cap, list and report goes by what it gives, and `caps/src/kept.rs` alone makes an hour or a month of it, so one thing never has two prices. A price that nobody knows, and a price of 0, refuse the making, because no cap could count what is kept.
 - A size that cannot be read never becomes 0. The last known one goes on counting, and a new thing counts as the most it can be. What a copy can still add counts from before its first file until the copy is closed, also when its program was killed.
 - Files go with a bucket only by a rule that `Files` in `storage/src/delete.rs` names. A person agrees to the files that they saw, so one that was changed later stays. At the date of a bucket for saves only the files go that this computer copied there and that nobody has changed since. Any other file stays, is named, and keeps the bucket, which goes on costing money.
-- The provider's own rule on a bucket for saves deletes by the age of a file and knows nobody's name. So the plan says that it can delete a file whoever put it there.
+- The provider's own rule on a bucket for saves deletes by the age of a file and knows nobody's name. So every save of anyrig lies below `SAVES` (`anyrig/saves/`), the rule names only that place, and a copy of a person into it is refused. The rule is read back with its place after it was written, and once more at each full look (`storage/src/date.rs`). A wider one that anyrig made is corrected there. A rule of a person's stays as it is, and is named where it deletes saves too early.
+- A file is read back only by the server that sent it, or held to its hash by the provider. This computer never reads one out of the bucket to compare it. That is a known limit: `KnownFile::by` says whose word it is.
 - A bucket is asked for by its name, and somebody else can take that name once it is gone. So one that the account's list does not show with anyrig's tag is never asked to be deleted.
 - Whether a bucket is closed to others is asked before every copy, because a person can open it at any moment.
 - An address for an upload is bound to the size and the hash where the provider can hold it to them (`held_link`). Everywhere else, and for a file in pieces, the server reads the file out of the bucket once more and compares its hash with what it had said. What does not match is not called copied. That is still the word of that server, so `KnownFile::by` lets it count only for copies from the same one.
@@ -18,8 +19,34 @@ Details of the crates in this folder, beside the rules of the root brief.
 
 ## How busy a server is (`usage/`)
 
-- A look at the use goes over ssh, to a rented server with its proof and a proved end. It rides on the service's own look, or on a command there after 10 seconds and then each minute. An own server is looked at only while a command runs there or when a person asks, and it counts in no cost.
+- A run whose end nobody saw is not summed up, because its cost would be invented.
+- A look at the use goes over ssh, to a rented server with its proof and a proved end. It rides on the service's own look, or on a command there after 10 seconds and then each minute. A server behind a link is never looked at, because each contact keeps it awake. An own server is, only while a command runs there or when a person asks, and it counts in no cost.
 - Looks and the samples of a run (`exec --sample`) share one script and one parser, `access/src/counters/`, and `usage/src/seen.rs` makes one line of time of both, so no moment counts twice. Nobody looks at a server while samples come from it.
 - Looks stay 30 days, and samples 30 days after the end of their run. The hours of a server and the sum of a run are written down before that and stay for ever. `usage/src/thin.rs` does it, once a day at most.
 - Advice counts as certain only with a sample for every second of the run. Looks once a minute miss a peak, so from them alone it never says that a smaller machine is enough.
+- A report about money takes the idle time from here, through one function, `hours_seen`. `money/` stands below this crate and cannot use it, so each face hands that function in where it asks for a report, and all of them hand in the same one. `money/src/report/idle.rs` cuts the hours to the time of a row and adds them up, and knows no rule of its own about what idle means.
+- The hours of the past are kept as one sum each. Where the edge of a day cuts one, a report counts only what cannot lie on the other side of it.
+- What an idle server costs is a part of what it costs anyway. Where the account pays in units it is said in units and never in dollars alone, because nobody saves dollars there.
+- Every word about a home that is no problem, such as an idle server or a credit that expires, is a `Notice` of `inventory/`. The crates that know such things build on that one, so the program hands their functions in, in one list.
 - A copy between a server and a bucket is work of that server, as a push or a pull is, although it has no record of its own.
+
+## The books (`money/`)
+
+- What still bills is one list, `actions/src/money/still.rs`: what this computer keeps, by its records, and beside it what the accounts show and no record here covers. `anyrig cost --still-billing`, the pages and the total go by it. A disk of a server whose record is open is not in it, because that server counts at its full price until it is gone. A part of a kept thing, such as the snapshot below an image, is not in it either.
+- A report counts a kept thing by the hours and the sizes in its record (`money/src/report.rs`), beside the servers. One without a known price makes a sum say "at least".
+- In the comparison with a bill, a line goes to the server or the kept thing whose tag or ID it carries. A snapshot with the tag of a server is another thing and never goes to that server. Storage and traffic without a tag may be anyrig's or not, so they stand by themselves as "Not explained, no tag" (`not_told`) and in no other number.
+- AWS puts a tag on a bill only after a person switched it on there, and kept things carry their own, `anyrig-kept`. While only the one of the servers is on, the comparison goes on for servers and says how to switch on the other.
+
+## What bills on
+
+- What bills on after a server's own end counts at its own price, `after_end_per_hour` in the record. Where nobody knows that price, all of the time counts in full, because too high is safer than too low.
+
+## Commands and copies
+
+- `anyrig exec` ends with the command's own code and prints nothing of anyrig between the command's lines, because scripts build on both. In place of its own codes 1 and 2 it uses 125, because nearly every program ends with those two. A broken connection has a code of its own.
+- A copy is whole or it is not there. A push goes into a staging folder beside its target and counts only when its own last entry came with it, because some `tar` programs take a stream that was cut. What a push needs to know later lies in `.<name>.anyrig` beside the target. Only what the list in there names is ever removed on a server.
+
+## Tests
+
+- The tests answer ssh for the fake's servers with the system's `/usr/sbin/sshd`, as the same user and with a config of their own. They fail with one sentence where it is missing. `access/` runs its tests for both kinds of server. No test reads `~/.ssh` or asks a person's agent.
+- A program for tests starts no background service, unless `ANYRIG_TEST_TETHER` names a file that the test keeps locked. The service ends itself the moment that lock is free, also when the test was killed, so no test can leave one behind. `Computer::watched()` in `../interface/cli/tests/program/` holds such a tether.

@@ -60,6 +60,10 @@ impl UseFor {
     }
 }
 
+/// The front of the name of each file that anyrig saves by itself in a bucket for saves. Only below it does a provider
+/// delete by age, so a file that a person puts beside it never goes that way.
+pub const SAVES: &str = "anyrig/saves/";
+
 /// Where a kept thing stands. A crash can stop anyrig between any two of these, so each one says what the next
 /// command has to check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]

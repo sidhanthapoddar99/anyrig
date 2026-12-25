@@ -49,6 +49,8 @@ pub struct Stated<'a> {
     /// to any.
     pub account: Option<&'a str>,
     pub at: &'a Account,
+    /// Whether it was a bucket, a snapshot or an image.
+    pub is_kept: bool,
     pub cost: Cost,
 }
 
@@ -133,6 +135,7 @@ impl<'a> Book<'a> {
             Some(Stated {
                 account: one.named,
                 at: one.account,
+                is_kept: one.is_kept,
                 cost: Cost::at(its.until, its.amount()?),
             })
         })
