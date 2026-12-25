@@ -41,6 +41,9 @@ pub enum Settling {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is
+    /// left alone until that end, because files lie on it.
+    NotRunning,
     /// It may still cost money. The background service and the next start try again.
     Unsettled,
     /// Its provider said nothing about it, so its record stays as it is.
@@ -279,6 +282,7 @@ fn told(one: Recovered) -> Option<Settled> {
         Outcome::Fine | Outcome::Busy => return None,
         Outcome::Ended => (Settling::Ended, None),
         Outcome::HadEnded => (Settling::HadEnded, None),
+        Outcome::NotRunning(why) => (Settling::NotRunning, Some(why)),
         Outcome::Unsettled(why) => (Settling::Unsettled, Some(why)),
         Outcome::NoAnswer(why) => (Settling::NoAnswer, Some(why)),
         Outcome::KeyLeft(why) => (Settling::KeyLeft, Some(why)),
@@ -302,6 +306,8 @@ impl Settled {
             (Some(why), Settling::KeyLeft) => {
                 format!("{}. {}", why.message.trim_end_matches('.'), why.fix)
             }
+            // It says itself which server it is.
+            (Some(why), Settling::NotRunning) => because(why),
             (Some(why), Settling::NoAnswer) => format!(
                 "nobody could say how server {id} stands, so its record stays as it is. {}",
                 because(why)

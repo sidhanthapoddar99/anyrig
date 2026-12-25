@@ -64,6 +64,7 @@ pub(crate) fn run(pull: &Pull, output: Output) -> Result<(), Refusal> {
     let record = find::one(&engine, &pull.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
+    engine.find_again(&record);
     let fetch = Fetch {
         from: &pull.remote,
         to: pull.local.as_deref(),

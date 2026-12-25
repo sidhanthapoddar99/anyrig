@@ -64,11 +64,16 @@ impl Access {
         self.folder.join(SOCKET).exists()
     }
 
+    /// Whether a connection is open and answers here. A socket alone may be what a killed `ssh` has left.
+    pub async fn is_connected(&self) -> bool {
+        self.is_open() && self.tell("check").await
+    }
+
     /// Makes sure that a connection is open. The programs do it one after another, so they share one.
     pub(crate) async fn connect(&self) -> Result<(), Refusal> {
         self.is_known()?;
         let _lock = self.lock().await?;
-        if self.is_open() && self.tell("check").await {
+        if self.is_connected().await {
             return Ok(());
         }
         self.open().await

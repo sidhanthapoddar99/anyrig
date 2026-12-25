@@ -32,7 +32,10 @@ pub const NAMES: &[&str] = &[
 ];
 
 /// How long one request is asked again while a provider says that there are too many.
-#[cfg_attr(not(any(feature = "aws", feature = "fake")), expect(dead_code))]
+#[cfg_attr(
+    not(any(feature = "aws", feature = "vast-ai", feature = "fake")),
+    expect(dead_code)
+)]
 const PATIENCE: Duration = Duration::from_secs(if HAS_FAKE { 2 } else { 60 });
 
 /// How long a provider may take to say how one server stands. The fake one answers at once or never.
@@ -104,6 +107,10 @@ pub fn policy(name: &str) -> Option<&'static str> {
     #[cfg(feature = "azure")]
     if name == anyrig_azure::NAME {
         return Some(anyrig_azure::ROLE);
+    }
+    #[cfg(feature = "vast-ai")]
+    if name == anyrig_vast_ai::NAME {
+        return Some(anyrig_vast_ai::RIGHTS);
     }
     let _ = name;
     None
@@ -186,11 +193,14 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
     if name == anyrig_vast_ai::NAME {
         let provider = anyrig_vast_ai::open(anyrig_vast_ai::Settings {
             profile: profile.to_owned(),
+            key_file: None,
             place: anyrig_http::Place::Real,
-            home: home.root().to_owned(),
+            only_data_centers: false,
             clock: clock(home.root()),
+            patience: PATIENCE,
         })?;
-        return Ok((provider, PATIENCE));
+        // It makes its calls again by itself.
+        return Ok((provider, Duration::ZERO));
     }
     #[cfg(feature = "akash")]
     if name == anyrig_akash::NAME {

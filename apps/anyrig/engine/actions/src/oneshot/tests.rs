@@ -2,9 +2,11 @@
 
 use std::{cell::RefCell, fs, os::unix::fs::PermissionsExt, path::Path};
 
+use anyrig_access::Access;
 use anyrig_base::{files, home::Home};
-use anyrig_fake::{Doors, Fake, Operation, TYPE, Trouble};
+use anyrig_fake::{Doors, Fake, Market, Operation, TYPE, Trouble};
 use anyrig_lifecycle::Request;
+use anyrig_provider_contract::Address;
 use anyrig_types::server::Capacity;
 
 use super::*;
@@ -16,7 +18,7 @@ use crate::{
 
 struct Rig {
     // Before the folder, because the doors live in it.
-    _doors: Doors,
+    doors: Doors,
     fake: Fake,
     engine: Engine,
     folder: tempfile::TempDir,
@@ -32,7 +34,7 @@ impl Rig {
         let config = anyrig_config::Config::read(&home.config(), PROVIDERS.names).expect("read");
         let fake = Fake::at(home.root());
         Self {
-            _doors: fake.answer_ssh(2),
+            doors: fake.answer_ssh(2),
             fake,
             engine: Engine::open(PROVIDERS, home, config).expect("an engine"),
             folder,
@@ -185,5 +187,36 @@ async fn the_server_of_a_dead_job_is_ended_even_while_the_provider_asks_to_slow_
     assert_eq!(rig.fake.left().len(), 1);
     drop(at_work);
     assert_eq!(looks().await, Settling::Ended);
+    assert_eq!(rig.fake.left(), []);
+}
+
+/// A command can run for hours, and the address of a rented container can change at any time before each step.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn each_step_goes_to_the_address_that_the_server_has_now() {
+    let rig = Rig::new();
+    rig.fake.be_a_market(Market::default());
+    let hears = |stage: &str| {
+        if stage == "end" {
+            return;
+        }
+        let server = &rig.engine.store.list(true).expect("records").sound;
+        let server = server.iter().find(|one| one.server().is_some());
+        let access = Access::new(
+            &rig.engine.home,
+            &server.expect("a server").id,
+            anyrig_access::LIMITS,
+        );
+        let nobody = Address {
+            host: "127.0.0.1".to_owned(),
+            port: 9,
+            user: "nobody".to_owned(),
+        };
+        access.point_at(&nobody).expect("written");
+        rig.doors.cut();
+    };
+    let done = rig.job("mkdir out; echo x >out/y", &hears).await;
+    let done = done.expect("both steps found it");
+    assert_eq!(done.pulled.len(), 1);
     assert_eq!(rig.fake.left(), []);
 }

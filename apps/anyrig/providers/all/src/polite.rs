@@ -11,7 +11,7 @@ use anyrig_provider_contract::{
     Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
     Machine, Market, NoticeCheck, Offer, Order, Provider, Registry, Seen, Tool, WhyGone, link,
 };
-use anyrig_types::id::RecordId;
+use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 use tokio::time::sleep;
@@ -130,6 +130,10 @@ impl Provider for Polite {
         again!(self, address(id))
     }
 
+    fn address_moves(&self) -> bool {
+        self.inner.address_moves()
+    }
+
     async fn prove_end(&self, id: &str) -> Result<Option<Timestamp>, Failure> {
         again!(self, prove_end(id))
     }
@@ -148,6 +152,14 @@ impl Provider for Polite {
 
     async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
         again!(self, ends_from_inside(id))
+    }
+
+    async fn lasts_until(&self, id: &str, end: Timestamp, most: Usd) -> Result<(), Failure> {
+        again!(self, lasts_until(id, end, most))
+    }
+
+    async fn note_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
+        again!(self, note_end(id, end))
     }
 
     fn boots_with(&self) -> Boot {

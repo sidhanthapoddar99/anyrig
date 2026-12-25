@@ -41,6 +41,7 @@ pub(crate) fn run(ssh: &Ssh, output: Output) -> Result<u8, Refusal> {
     let record = find::one(&engine, &ssh.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let mut watch = Watch::over(&host, &engine, output)?;
+    engine.find_again(&record);
     anyrig_actions::run(async {
         let stands = match host.stands().await {
             Ok(stands) => stands,

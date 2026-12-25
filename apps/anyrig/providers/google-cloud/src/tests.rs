@@ -1,7 +1,7 @@
 //! The rules about money that show only over several requests, against answers in the shape of Google's.
 
 mod ends;
-mod google;
+pub(crate) mod google;
 
 use anyrig_provider_contract::{FailureKind, Keys, Order, Wishes};
 use anyrig_types::server::Capacity;

@@ -109,7 +109,7 @@ impl Inside<'_> {
         }
     }
 
-    fn make_files(&self) {
+    pub(crate) fn make_files(&self) {
         for folder in [
             SYSTEM,
             AS_ROOT,
@@ -122,37 +122,50 @@ impl Inside<'_> {
         }
         let nothing = include_str!("system/nothing");
         let fused = include_str!("system/fused");
-        for (folder, name, text) in [
-            (SYSTEM, "sudo", include_str!("system/sudo")),
-            (SYSTEM, "systemctl", include_str!("system/systemctl")),
-            (SYSTEM, "busctl", include_str!("system/busctl")),
-            (SYSTEM, "id", include_str!("system/id")),
-            (SYSTEM, "poweroff", nothing),
-            (SYSTEM, "shutdown", nothing),
-            (SYSTEM, "reboot", nothing),
-            (SYSTEM, "halt", nothing),
-            (AS_ROOT, "date", include_str!("system/date")),
-            (AS_ROOT, "sleep", nothing),
-            (AS_ROOT, "sync", fused),
-            (AS_ROOT, "systemctl", fused),
-            (AS_ROOT, "cat", fused),
-            (AS_ROOT, "chmod", fused),
-            (AS_ROOT, "mkdir", fused),
-            (AS_ROOT, "mv", fused),
-            (AS_ROOT, "rm", fused),
-        ] {
-            let path = self.0.join(folder).join(format!("{name}.text"));
-            let server = self.0.to_str().expect("a plain path");
-            fs::write(&path, text.replace("@SERVER@", server)).expect("written");
+        self.programs(
+            SYSTEM,
+            &[
+                ("sudo", include_str!("system/sudo")),
+                ("systemctl", include_str!("system/systemctl")),
+                ("busctl", include_str!("system/busctl")),
+                ("id", include_str!("system/id")),
+                ("poweroff", nothing),
+                ("shutdown", nothing),
+                ("reboot", nothing),
+                ("halt", nothing),
+            ],
+        );
+        self.programs(
+            AS_ROOT,
+            &[
+                ("date", include_str!("system/date")),
+                ("sleep", include_str!("system/sleep")),
+                ("sync", fused),
+                ("systemctl", fused),
+                ("cat", fused),
+                ("chmod", fused),
+                ("mkdir", fused),
+                ("mv", fused),
+                ("rm", fused),
+            ],
+        );
+    }
+
+    /// Puts programs with these texts into this folder of the server.
+    pub(crate) fn programs(&self, folder: &str, all: &[(&str, &str)]) {
+        let folder = self.0.join(folder);
+        let server = self.0.to_str().expect("a plain path");
+        for (name, text) in all {
+            let text = text.replace("@SERVER@", server);
+            fs::write(folder.join(format!("{name}.text")), text).expect("written");
         }
         // Another program writes the ones that run. While this one, with all its tests, had such a file open, a
         // test beside it could start a program that holds it open too, and then nobody could run it.
-        let copy = "for f in \"$1\"/*.text \"$2\"/*.text; do
+        let copy = "for f in \"$1\"/*.text; do
               cat \"$f\" >\"${f%.text}\" && chmod 700 \"${f%.text}\" || exit 1
             done";
         let mut sh = Command::new("sh");
-        sh.args(["-c", copy, "sh"])
-            .args([self.0.join(SYSTEM), self.0.join(AS_ROOT)]);
+        sh.args(["-c", copy, "sh"]).arg(folder);
         assert!(sh.status().expect("sh starts").success());
     }
 

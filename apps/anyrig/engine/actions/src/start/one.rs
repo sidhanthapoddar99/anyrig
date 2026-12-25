@@ -19,6 +19,7 @@ use crate::{
     engine::View,
     find,
     room::{Line, Say, caps},
+    strangers::NOTE,
 };
 
 /// A server that a start gave, or would give.
@@ -60,6 +61,9 @@ pub struct Rented {
     pub requester: NodeId,
     #[serde(skip)]
     pub(super) after_end_per_hour: Option<Usd>,
+    /// Whether its owner is a stranger. A person hears that before they agree.
+    #[serde(skip)]
+    pub(super) is_strangers: bool,
     #[serde(skip)]
     pub(super) view: View,
 }
@@ -93,6 +97,9 @@ impl Rented {
         };
         let mut same_name = find::open_with_name(engine, &record.name)?;
         same_name.retain(|id| *id != record.id);
+        let login = &record.account;
+        // It only adds a line to a plan, so it never keeps back what was just started.
+        let is_strangers = engine.is_strangers(&login.provider, &login.profile);
         Ok(Self {
             outcome: Outcome::Planned,
             same_name,
@@ -116,6 +123,7 @@ impl Rented {
             settled: Vec::new(),
             requester: record.requester,
             after_end_per_hour: server.after_end_per_hour,
+            is_strangers: is_strangers.unwrap_or_default(),
             view: engine.view(),
         })
     }
@@ -156,6 +164,9 @@ impl Rented {
             ("Where", format!("{} at {}", self.region, self.provider)),
             ("Account", self.account.clone()),
         ]);
+        if self.is_strangers {
+            lines.push(("Whose it is", NOTE.to_owned()));
+        }
         lines.extend(self.project.iter().map(|name| ("Project", name.clone())));
         if !self.labels.is_empty() {
             let labels = self.labels.iter();

@@ -64,8 +64,9 @@ const A_LOOK: Duration = Duration::from_mins(1);
 
 /// How long a repeated request should wait for the first one, which may still be at its start. Longer than
 /// a start takes that has to look for its server and to wait until ssh works on it.
-pub const PATIENCE: Duration = Duration::from_mins(8);
-const _: () = assert!(PATIENCE.as_secs() > LIMITS.boot.as_secs().unsigned_abs());
+pub const PATIENCE: Duration = Duration::from_mins(10);
+// A container may take half as long again as a machine.
+const _: () = assert!(PATIENCE.as_secs() * 2 > LIMITS.boot.as_secs().unsigned_abs() * 3);
 
 /// What every step needs: whose home and records these are, which caps hold, and which provider to ask.
 pub struct Lifecycle<'a> {

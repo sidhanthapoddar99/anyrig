@@ -2,12 +2,12 @@
 ╭──────────────────────╮ Problems  What is wrong, and how do I fix it?
 │ Overview           1 │ Problems   Background service   Records check ◇   Backups ◇
 │                      │ ╭ Problem 1 of 1 ────────────────────────────────────────────────────────────── cannot-tell ─╮
-│ Work                 │ │ ▲ old-crawler is past its end, and nothing says that it is gone. It may still cost money   │
-│ Servers         ●6 2 │ │ To fix it: Look for i-012b3c4d in the provider's own console, and end it there             │
-│ Runs               3 │ │                                                                                            │
-│ Storage            4 │ │▌See old-crawler                                                                 $1.64224/h │
-│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Money                │
+│ Work                 │ │ ▲ old-crawler should have ended 8h 20m ago, and anyrig cannot confirm that it has stopped. │
+│ Servers         ●6 2 │ │ It may still cost money                                                                    │
+│ Runs               3 │ │ To fix it: Look for i-012b3c4d in the provider's own console, and end it there             │
+│ Storage            4 │ │                                                                                            │
+│                      │ │▌See old-crawler                                                                 $1.64224/h │
+│ Money                │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Spending           5 │
 │ Catalog            6 │
 │                      │

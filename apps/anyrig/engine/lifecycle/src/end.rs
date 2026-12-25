@@ -5,6 +5,7 @@ use anyrig_base::{
     steps,
 };
 use anyrig_caps::{cost_of, sum};
+use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -24,7 +25,7 @@ use crate::{
 /// When a server that is gone now did end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ended {
-    /// It still ran, and this ended it.
+    /// It was still there, and this ended it.
     Now,
     /// It had ended before, or it never came.
     Before,
@@ -64,10 +65,10 @@ impl Lifecycle<'_> {
             self.close(record, gone_at, spent).await?;
             return Ok(Ended::Before);
         };
-        let still_runs = self.still_runs(&proof, &made).await?;
+        let is_there = self.is_there(&proof, &made).await?;
         let now = self.clock.now();
         self.keep(record, |server| {
-            if still_runs && now.duration_since(server.reserved_end) > LATE {
+            if is_there && now.duration_since(server.reserved_end) > LATE {
                 // Its own end did not work, so if this one breaks off, nobody can tell later how long it ran.
                 server.after_end_per_hour = None;
             }
@@ -80,13 +81,13 @@ impl Lifecycle<'_> {
         self.end_and_wait(&proof.server, &made.id, &made.parts)
             .await?;
         steps::reached("end.gone");
-        let gone_at = if still_runs {
+        let gone_at = if is_there {
             self.clock.now()
         } else {
             self.latest_end(record)?
         };
         self.close(record, gone_at, None).await?;
-        Ok(ended(still_runs))
+        Ok(ended(is_there))
     }
 
     /// Closes the record of a server that is gone already. One that may still run is left alone and named.
@@ -179,10 +180,10 @@ impl Lifecycle<'_> {
         let Some(made) = self.made(proof).await? else {
             return Ok(Ended::Before);
         };
-        let still_runs = self.still_runs(proof, &made).await?;
+        let is_there = self.is_there(proof, &made).await?;
         self.end_and_wait(&proof.server, &made.id, &made.parts)
             .await?;
-        Ok(ended(still_runs))
+        Ok(ended(is_there))
     }
 
     /// What the provider made for this proof. When the answer to the start was lost, it is looked for by its
@@ -203,6 +204,16 @@ impl Lifecycle<'_> {
             [] => Err(not_seen(&proof.server)),
             _ => Err(not_certain(proof)),
         }
+    }
+
+    /// Whether the server of this proof still costs money as a server. Where only a call from inside ends one, a
+    /// server that has stopped is still there, also past its end.
+    async fn is_there(&self, proof: &Proof, made: &Made) -> Result<bool, Refusal> {
+        if self.still_runs(proof, made).await? {
+            return Ok(true);
+        }
+        let stays = self.provider.abilities().own_end == OwnEnd::ByCallFromInside;
+        Ok(stays && !self.is_gone(&proof.server, &made.id, &made.parts).await?)
     }
 
     /// Whether the server of this proof still runs. Refuses when the one with its ID has another tag.
@@ -346,8 +357,8 @@ impl Lifecycle<'_> {
     }
 }
 
-const fn ended(still_ran: bool) -> Ended {
-    if still_ran { Ended::Now } else { Ended::Before }
+const fn ended(was_there: bool) -> Ended {
+    if was_there { Ended::Now } else { Ended::Before }
 }
 
 fn not_seen(id: &RecordId) -> Refusal {

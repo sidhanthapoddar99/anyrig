@@ -96,6 +96,10 @@ impl Engine {
         }
     }
 
+    pub(crate) fn title<'n>(&self, provider: &'n str) -> &'n str {
+        (self.providers.title)(provider)
+    }
+
     pub fn provider(&self, name: &str, profile: &str) -> Result<Box<dyn Provider>, Refusal> {
         (self.providers.open)(name, profile, &self.home)
     }
@@ -125,6 +129,21 @@ impl Engine {
             clock: &*self.clock,
             record,
             limits: LIMITS,
+        }
+    }
+
+    /// Asks the provider where ssh answers on this server now, before work on it, when its machines can get another
+    /// address. Without an answer the one from before stays, because it may still be right.
+    pub fn find_again(&self, record: &Record) {
+        let account = &record.account;
+        let Ok(provider) = self.provider(&account.provider, &account.profile) else {
+            return;
+        };
+        let id = record
+            .server()
+            .and_then(|server| server.provider_id.as_ref());
+        if let Some(id) = id.filter(|_| provider.address_moves()) {
+            let _ = run(self.life(&*provider).find_again(&record.id, id));
         }
     }
 

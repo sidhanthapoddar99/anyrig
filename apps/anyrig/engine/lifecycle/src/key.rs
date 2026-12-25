@@ -7,7 +7,7 @@ use anyrig_base::lock::Lock;
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
-    id::RecordId,
+    id::{NodeId, RecordId},
     record::Record,
     server::{Capacity, Group, RequestKey, ServerState},
 };
@@ -47,18 +47,22 @@ fn group_of(record: &Record) -> Option<&Group> {
 /// The open servers that the same requester asked for with the same key: one, or those of a group. A closed
 /// one frees its key, because a program that starts again after its server ended needs a new server. An open
 /// record that cannot be read may hold the key too, and then the caps refuse the start.
-pub(crate) fn holders<'a>(records: &'a Records, wanted: &Record) -> Vec<&'a Record> {
-    let Some(key) = key_of(wanted).map(|its| &its.key) else {
-        return Vec::new();
-    };
+pub(crate) fn holders<'a>(records: &'a Records, requester: &NodeId, key: &str) -> Vec<&'a Record> {
     let has_it = |one: &&Record| {
         one.is_open()
-            && one.requester == wanted.requester
-            && key_of(one).is_some_and(|its| its.key == *key)
+            && one.requester == *requester
+            && key_of(one).is_some_and(|its| its.key == key)
     };
     let mut holders: Vec<_> = records.sound.iter().filter(has_it).collect();
     holders.sort_by_key(|one| group_of(one).map(|group| group.number));
     holders
+}
+
+/// The same for a request that is written down as this record, which may have no key.
+pub(crate) fn holders_of<'a>(records: &'a Records, wanted: &Record) -> Vec<&'a Record> {
+    key_of(wanted).map_or_else(Vec::new, |its| {
+        holders(records, &wanted.requester, &its.key)
+    })
 }
 
 /// Refuses when the first request with this key asked for something else.

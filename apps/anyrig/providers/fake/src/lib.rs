@@ -7,6 +7,7 @@
 //! Its servers are this computer: a test answers ssh for them with the system's own `sshd`.
 
 mod cloud;
+mod container;
 mod doors;
 mod inside;
 mod limits;
@@ -23,6 +24,7 @@ use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
 use cloud::Cloud;
+pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
 pub use limits::Limits;
 pub use trouble::{Operation, Trouble};
@@ -142,6 +144,26 @@ impl Fake {
     /// off.
     pub fn end_by_timers_inside(&self) {
         self.with(|cloud| cloud.has_timers_inside = true);
+    }
+
+    /// From now on it rents the machines of strangers as containers, each of which ends itself by a call from inside.
+    pub fn be_a_market(&self, market: Market) {
+        self.with(|cloud| cloud.market = Some(market));
+    }
+
+    /// The server only stands still from now on, and its disk bills on. Or it runs again.
+    pub fn pause(&self, id: &str, is_stopped: bool) {
+        self.with(|cloud| cloud.pause(id, is_stopped));
+    }
+
+    /// It takes no call from inside this server any more, or takes them again.
+    pub fn refuse_calls(&self, id: &str, refuses: bool) {
+        self.with(|cloud| cloud.door_inside(id).inside().refuse_calls(refuses));
+    }
+
+    /// How often this server has asked for its own end.
+    pub fn times_asked(&self, id: &str) -> usize {
+        self.with(|cloud| cloud.door_inside(id).inside().times_asked())
     }
 
     /// From now on the IDs of new servers and disks begin like this, and seventeen digits follow.

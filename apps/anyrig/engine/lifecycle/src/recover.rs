@@ -34,6 +34,9 @@ pub enum Outcome {
     Ended,
     /// It had ended by itself, and its record is closed now.
     HadEnded,
+    /// Its provider does not show that it runs, so its own end would not come. It is named and left alone until
+    /// that end, because the work of a person lies on it.
+    NotRunning(Refusal),
     /// It could not be settled. It is tried again on the next run.
     Unsettled(Refusal),
     /// It is gone, and its key could not be deleted here. That is tried again on the next run.
@@ -231,6 +234,7 @@ impl Lifecycle<'_> {
                 };
                 let (parts, reserved, proved) =
                     (server.parts.clone(), server.reserved_end, server.proved_end);
+                let price = server.price_per_hour;
                 let is_gone = async {
                     self.same_account(&record.account.account_id).await?;
                     self.is_gone(id, &provider_id, &parts).await
@@ -258,6 +262,11 @@ impl Lifecycle<'_> {
                         return self.finish(&mut record).await.map(|_| Outcome::Ended);
                     }
                 }
+                if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
+                    && !self.can_call(&mut record, &provider_id, answer).await?
+                {
+                    return Ok(Outcome::NotRunning(self.not_running(id, &provider_id)));
+                }
                 // A provider keeps an end in steps, and then it is up to one step sooner.
                 let is_moved = proved.is_none_or(|end| reserved.duration_since(end) >= self.step());
                 if is_moved {
@@ -266,10 +275,13 @@ impl Lifecycle<'_> {
                         id,
                         provider_id: &provider_id,
                         parts: &parts,
+                        price,
                     };
                     let end = match self.provider.abilities().own_end {
                         // It is the server that settles this, over ssh, and that has limits of its own.
-                        OwnEnd::ByTimerInside => self.settled_end(made).await?,
+                        OwnEnd::ByTimerInside | OwnEnd::ByCallFromInside => {
+                            self.settled_end(made).await?
+                        }
                         _ => self.in_time(answer, self.settled_end(made)).await?,
                     };
                     let end = end.filter(|end| *end <= reserved);
@@ -287,5 +299,37 @@ impl Lifecycle<'_> {
                 self.finish(&mut record).await.map(|_| Outcome::Ended)
             }
         }
+    }
+
+    /// Whether this server, which ends itself by a call from inside, still runs and can make that call. It writes
+    /// down since when it cannot, so that everybody who reads the records sees it.
+    async fn can_call(
+        &self,
+        record: &mut Record,
+        provider_id: &str,
+        answer: Duration,
+    ) -> Result<bool, Refusal> {
+        let can = async { Ok(self.provider.ends_from_inside(provider_id).await?) };
+        let can = self.in_time(answer, can).await?;
+        let known = record.server().and_then(|server| server.not_running_since);
+        if can == known.is_some() {
+            let since = (!can).then(|| self.clock.now());
+            self.keep(record, |server| server.not_running_since = since)?;
+        }
+        Ok(can)
+    }
+
+    /// The refusal for a server that can end itself only while it runs, and that its provider does not show
+    /// running.
+    pub(crate) fn not_running(&self, id: &RecordId, provider_id: &str) -> Refusal {
+        Refusal::new(
+            Cause::EndNotProved,
+            format!(
+                "{} does not show that server {id} runs ({provider_id} there), so it cannot end itself at its \
+                 time, and its disk may bill on",
+                self.provider.name()
+            ),
+            format!("End it now, with every file on it: anyrig down {id}"),
+        )
     }
 }

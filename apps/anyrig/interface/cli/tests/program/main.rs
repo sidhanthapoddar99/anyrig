@@ -23,6 +23,8 @@ mod served;
 mod service;
 mod shell;
 mod stopped;
+#[cfg(target_os = "linux")]
+mod strangers;
 mod tool;
 mod uninstall;
 mod web;

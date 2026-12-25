@@ -3,8 +3,8 @@
 use std::ffi::OsString;
 
 use anyrig_provider_contract::{
-    Abilities, Address, Does, Ends, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider,
-    Seen, Tool,
+    Abilities, Address, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Offer, Order,
+    OwnEnd, Provider, Seen, Tool,
 };
 use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
 use async_trait::async_trait;
@@ -13,6 +13,7 @@ use jiff::{SignedDuration, Timestamp};
 use crate::{
     DISK_PRICE, Fake, NAME, REGION, TYPE,
     cloud::Cloud,
+    container::CALLS,
     trouble::{Operation, Trouble, lost_answer},
     types,
 };
@@ -56,11 +57,11 @@ impl Provider for Fake {
     fn abilities(&self) -> Abilities {
         Abilities {
             starts_and_ends: true,
-            own_end: if self.with(|cloud| cloud.has_timers_inside) {
-                OwnEnd::ByTimerInside
-            } else {
-                OwnEnd::ByProvider
-            },
+            own_end: self.with(|cloud| match cloud.market {
+                Some(_) => OwnEnd::ByCallFromInside,
+                None if cloud.has_timers_inside => OwnEnd::ByTimerInside,
+                None => OwnEnd::ByProvider,
+            }),
             end_moves: true,
             bills_after_own_end: self.with(|cloud| cloud.disks_stay),
             takes_keys: self.with(|cloud| !cloud.takes_no_keys),
@@ -87,11 +88,15 @@ impl Provider for Fake {
                 as_of: cloud.now,
                 more: anyrig_provider_contract::More {
                     after_end_per_hour: cloud.tells_after_end.then_some(DISK_PRICE),
+                    most_servers: cloud
+                        .market
+                        .and_then(|market| market.sells_once.then_some(1)),
                     ..anyrig_provider_contract::More::default()
                 },
             };
             types::all(cloud.rents_more)
                 .into_iter()
+                .filter(|kind| !cloud.is_taken(kind.name))
                 .map(offer)
                 .collect()
         })
@@ -115,7 +120,8 @@ impl Provider for Fake {
         let all = self
             .call(Operation::Everything, |cloud, _| cloud.everything())
             .await?;
-        if region != REGION {
+        let has_no_regions = |cloud: &mut Cloud| cloud.market.is_some_and(|it| it.has_no_regions);
+        if region != REGION && !self.with(has_no_regions) {
             let what = format!("fake: there is no region {region}");
             return Err(Failure::new(FailureKind::WrongRegion, what));
         }
@@ -167,6 +173,45 @@ impl Provider for Fake {
     async fn ends_when_off(&self, id: &str, parts: &[String]) -> Result<bool, Failure> {
         self.call(Operation::ProveEnd, |cloud, _| {
             cloud.ends_when_off(id, parts)
+        })
+        .await
+    }
+
+    fn is_strangers_machine(&self) -> bool {
+        self.with(|cloud| cloud.market.is_some())
+    }
+
+    fn address_moves(&self) -> bool {
+        self.with(|cloud| cloud.market.is_some())
+    }
+
+    fn boots_with(&self) -> Boot {
+        if self.with(|cloud| cloud.market.is_some()) {
+            Boot::Shell
+        } else {
+            Boot::CloudConfig
+        }
+    }
+
+    fn inside(&self) -> Option<Inside> {
+        self.with(|cloud| cloud.market.map(|_| CALLS))
+    }
+
+    async fn ends_from_inside(&self, id: &str) -> Result<bool, Failure> {
+        self.call(Operation::ProveEnd, |cloud, _| cloud.can_call(id))
+            .await
+    }
+
+    async fn lasts_until(&self, id: &str, end: Timestamp, most: Usd) -> Result<(), Failure> {
+        let lasts = |cloud: &mut Cloud, _| cloud.lasts(id, end, most);
+        self.call(Operation::LastsUntil, lasts).await?
+    }
+
+    async fn note_end(&self, id: &str, end: Timestamp) -> Result<(), Failure> {
+        self.call(Operation::NoteEnd, |cloud, _| {
+            if cloud.market.is_some() {
+                cloud.note_end(id, end);
+            }
         })
         .await
     }

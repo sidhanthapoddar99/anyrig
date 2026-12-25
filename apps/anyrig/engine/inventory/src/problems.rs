@@ -3,7 +3,8 @@
 use anyrig_types::{
     cause::{Cause, Refusal},
     record::Record,
-    server::{LATE, ServerState},
+    server::{LATE, Server, ServerState},
+    words::span,
 };
 use jiff::Timestamp;
 
@@ -28,9 +29,13 @@ pub(crate) fn stuck(record: &Record, now: Timestamp) -> Option<Problem> {
     let message = match server.state {
         ServerState::Proved if now.duration_since(end) > LATE => {
             format!(
-                "{name} is past its end, and anyrig cannot confirm that it has stopped. It may still cost \
-                 money"
+                "{name} should have ended {} ago, and anyrig cannot confirm that it has stopped. It may still \
+                 cost money",
+                span(now.duration_since(end))
             )
+        }
+        ServerState::Proved if server.not_running_since.is_some() => {
+            return Some(not_running(record, server));
         }
         ServerState::Wanted if waited => {
             format!("anyrig does not know whether {name} was started. It may run and cost money")
@@ -59,4 +64,26 @@ pub(crate) fn stuck(record: &Record, now: Timestamp) -> Option<Problem> {
         ),
         server: Some(record.id.clone()),
     })
+}
+
+/// A server that has stopped before its end is no danger to the money that was set aside, so the person decides:
+/// what lies on it goes with its end.
+fn not_running(record: &Record, server: &Server) -> Problem {
+    let there = server.provider_id.as_deref().unwrap_or_default();
+    Problem {
+        refusal: Refusal::new(
+            Cause::EndNotProved,
+            format!(
+                "{} does not run any more, says its provider. So it cannot end itself, and its disk may still cost \
+                 money. anyrig ends it with every file on it once its end has passed",
+                record.name
+            ),
+            format!(
+                "End it now, with every file on it: anyrig down {}. To save the files first, start {there} again \
+                 in the provider's own console",
+                record.id
+            ),
+        ),
+        server: Some(record.id.clone()),
+    }
 }

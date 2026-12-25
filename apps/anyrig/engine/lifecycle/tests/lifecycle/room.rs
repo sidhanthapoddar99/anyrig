@@ -146,6 +146,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             proved_end: (state == ServerState::Proved).then_some(end),
             started_at: (!is_unseen).then_some(started),
             gone_at: is_gone.then_some(gone),
+            not_running_since: None,
             request: None,
             group: None,
             job: None,

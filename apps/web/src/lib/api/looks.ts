@@ -76,7 +76,7 @@ export const held = z.object({
   server_type: maybe(z.string()),
   state: z.string(),
   started_at: maybe(time),
-  /** The end that its start planned. An extension does not change it. */
+  /** The end that its start planned. An extension does not always change it. */
   planned_end: maybe(time),
 });
 export type Held = z.infer<typeof held>;

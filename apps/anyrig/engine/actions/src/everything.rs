@@ -72,7 +72,7 @@ pub struct Held {
     pub state: String,
     #[schemars(with = "Option<String>")]
     pub started_at: Option<Timestamp>,
-    /// The end that its start planned, as its tag says. An extension does not change it.
+    /// The end that its start planned, as its tag says. An extension does not always change it.
     #[schemars(with = "Option<String>")]
     pub planned_end: Option<Timestamp>,
 }
@@ -292,13 +292,12 @@ pub fn list(
                 format!("Set accounts.{name}.region in config.toml"),
             )
         });
-        let mut old = None;
+        let (mut old, mut heard) = (None, Vec::new());
         for (region, answer) in asked.into_iter().zip(&mut answers) {
             match answer {
                 Ok(its) => {
-                    old = old.or(its.old);
-                    seen.extend(its.answer.into_iter().map(|one| (region.clone(), one)));
-                    regions.push(region);
+                    regions.push(region.clone());
+                    heard.push((region, its));
                 }
                 Err(why) => {
                     problem.get_or_insert(why);
@@ -306,13 +305,29 @@ pub fn list(
                 }
             }
         }
-        let held = |(region, seen): (String, Seen)| {
+        // An old answer comes last, so what a new one says of the same thing counts.
+        heard.sort_by_key(|(_, its)| its.old.is_some());
+        for (region, its) in heard {
+            old = old.or(its.old);
+            for one in its.answer {
+                // A provider whose things have no region gives all of them for each one.
+                let is_same =
+                    |(_, known): &(String, Seen)| (known.thing, &known.id) == (one.thing, &one.id);
+                if !seen.iter().any(is_same) {
+                    seen.push((region.clone(), one));
+                }
+            }
+        }
+        let held = |(region_asked, seen): (String, Seen)| {
             let (whose, server) = known.whose(&account.provider, &seen);
             // Ours goes by the name that the person gave it. The provider only has its ID as a name.
             let is_server = whose == Whose::Ours && seen.thing == Thing::Server;
-            let ours = known.records.sound.iter();
-            let ours = ours.filter(|record| is_server && Some(&record.id) == server.as_ref());
-            let ours = ours.map(|record| record.name.clone()).next();
+            let mut ours = known.records.sound.iter();
+            let ours = ours.find(|record| is_server && Some(&record.id) == server.as_ref());
+            // The record knows where it was started, and the question may have been about another region.
+            let region = ours.and_then(Record::server);
+            let region = region.map_or(region_asked, |server| server.region.clone());
+            let ours = ours.map(|record| record.name.clone());
             // Anybody on the account can write a name or a tag.
             let word = |word: Option<String>| word.map(|word| plain(&word));
             Held {

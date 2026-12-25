@@ -1,4 +1,5 @@
 use super::*;
+use crate::standing::Standing;
 
 const LONG_AGO: &str = "2026-12-01T18:00:00Z";
 const JUST_NOW: &str = "2026-12-01T18:55:00Z";
@@ -57,7 +58,39 @@ fn a_server_is_late_by_the_end_it_proved_and_not_by_the_one_it_should_have_got()
     let problems = rig.read().problems;
     assert_eq!(problems.len(), 1);
     let message = &problems[0].refusal.message;
-    assert!(message.contains("past its end"), "{message}");
+    assert!(message.contains("should have ended"), "{message}");
+}
+
+/// It cannot end itself any more, and until its end only a person decides about the files on it.
+#[test]
+fn a_server_that_does_not_run_any_more_is_named_until_its_end_is_over() {
+    for (end, words) in [
+        ("2026-12-01T23:00:00Z", "does not run any more"),
+        ("2026-12-01T16:00:00Z", "should have ended"),
+    ] {
+        let rig = Rig::new("");
+        let id = rig.server("mine", "2026-12-01T12:00:00Z", end, None);
+        rig.damage(
+            &id,
+            "body = json_set(body, '$.body.not_running_since', '2026-12-01T13:00:00Z')",
+        );
+        let now = rig.read();
+        let [problem] = now.problems.as_slice() else {
+            panic!("{:?}", now.problems);
+        };
+        assert!(problem.refusal.message.contains(words), "{problem:?}");
+        assert_eq!(problem.server.as_ref(), Some(&id));
+        let end = format!("anyrig down {id}");
+        assert!(problem.refusal.fix.contains(&end), "{problem:?}");
+        let standing = Standing::of(&now.servers[0], now.read_at);
+        let is_over = words == "should have ended";
+        let expected = if is_over {
+            Standing::PastItsEnd
+        } else {
+            Standing::NotRunning
+        };
+        assert_eq!(standing, expected);
+    }
 }
 
 #[test]

@@ -2,6 +2,7 @@
 
 use anyrig_base::steps;
 use anyrig_caps::{Room, cost_of};
+use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -46,16 +47,19 @@ impl Lifecycle<'_> {
         let (record, provider_id, end) = self.in_use(id, end)?;
         self.same_account(&record.account.account_id).await?;
         self.still_ours(&record).await?;
-        let mut longer = self.reserve_until(record, end)?;
-        steps::reached("extend.reserved");
-        // Even a lost answer is settled by reading the end back.
-        let server = server_mut(&mut longer.record)?;
-        let parts = server.parts.clone();
+        let server = record.server().ok_or_else(|| not_a_server(id))?;
+        let (parts, price) = (server.parts.clone(), server.price_per_hour);
         let made = Made {
             id,
             provider_id: &provider_id,
             parts: &parts,
+            price,
         };
+        // Before any money is set aside, because a server that cannot last so long keeps its old end.
+        self.lasts_until(made, end).await?;
+        let mut longer = self.reserve_until(record, end)?;
+        steps::reached("extend.reserved");
+        // Even a lost answer is settled by reading the end back.
         let moved = self.move_end(made, end).await;
         steps::reached("extend.moved");
         let proved = self.settled_end(made).await?;
@@ -141,6 +145,11 @@ impl Lifecycle<'_> {
         };
         if runs {
             return Ok(());
+        }
+        if self.provider.abilities().own_end == OwnEnd::ByCallFromInside
+            && let Some(made) = &proof.made
+        {
+            return Err(self.not_running(id, &made.id));
         }
         Err(Refusal::new(
             Cause::NotFound,

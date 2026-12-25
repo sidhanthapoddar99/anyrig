@@ -104,6 +104,11 @@ pub struct Server {
     pub started_at: Option<Timestamp>,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
+    /// Since when its provider does not show that it runs, although it can end itself only while it does. Its disk
+    /// may bill on. Nothing for every other server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
+    pub not_running_since: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<RequestKey>,
     /// Nothing for a server that was asked for alone.

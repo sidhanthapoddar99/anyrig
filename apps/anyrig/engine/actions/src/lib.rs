@@ -28,6 +28,7 @@ pub mod need;
 pub mod oneshot;
 pub mod project;
 pub mod start;
+pub mod strangers;
 pub mod tool;
 pub mod types;
 

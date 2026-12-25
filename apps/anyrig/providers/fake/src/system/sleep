@@ -1,0 +1,4 @@
+#!/bin/sh
+# The scripts of root wait for nothing here but for the first process of a container, which runs for real.
+[ -e '@SERVER@/root/run/anyrig' ] && exec /bin/sleep 0.1
+exit 0

@@ -140,6 +140,10 @@ pub struct ServerView {
     pub reserved_end: Timestamp,
     #[schemars(with = "Option<String>")]
     pub gone_at: Option<Timestamp>,
+    /// Since when its provider does not show that it runs, although it can end itself only while it does. Its disk
+    /// may bill on.
+    #[schemars(with = "Option<String>")]
+    pub not_running_since: Option<Timestamp>,
     /// anyrig's own count, never too low, and never for less than an hour. Nothing when it cannot be told.
     pub cost_so_far: Option<Usd>,
     /// What is reserved for it until its end.

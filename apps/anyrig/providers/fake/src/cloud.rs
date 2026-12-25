@@ -11,7 +11,11 @@ use crate::{
     DISK_PRICE, Held, Limits, Operation, Trouble, doors::Door, trouble::lost_answer, types,
 };
 
+mod behind;
+mod market;
 mod others;
+
+pub use market::Market;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Server {
@@ -35,9 +39,12 @@ pub(crate) struct Server {
     server_type: String,
     #[serde(default)]
     project: Option<String>,
-    /// The end that its start asked for.
+    /// The end that its start asked for, or a later one that was noted since.
     #[serde(default)]
     planned_end: Option<Timestamp>,
+    /// It stands still, and its disk bills on.
+    #[serde(default)]
+    is_stopped: bool,
 }
 
 impl Server {
@@ -103,6 +110,9 @@ pub(crate) struct Cloud {
     /// It says what a disk that stays costs in an hour.
     #[serde(default)]
     pub(crate) tells_after_end: bool,
+    /// It rents strangers' machines as containers.
+    #[serde(default)]
+    pub(crate) market: Option<Market>,
 }
 
 impl Cloud {
@@ -128,6 +138,7 @@ impl Cloud {
             quiet: Vec::new(),
             limits: None,
             tells_after_end: false,
+            market: None,
         }
     }
 
@@ -202,6 +213,7 @@ impl Cloud {
             server_type: order.server_type.clone(),
             project: order.project.clone(),
             planned_end: Some(order.end),
+            is_stopped: false,
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -229,7 +241,8 @@ impl Cloud {
     }
 
     pub(crate) fn look(&self, id: &str) -> Option<Machine> {
-        self.visible().find(|s| s.id == id).map(Server::machine)
+        let mut running = self.visible().filter(|s| !s.is_stopped);
+        running.find(|s| s.id == id).map(Server::machine)
     }
 
     pub(crate) fn held(&self) -> Vec<Held> {
@@ -282,7 +295,8 @@ impl Cloud {
     }
 
     pub(crate) fn door_of(&self, id: &str) -> Option<Door> {
-        self.visible().find(|s| s.id == id)?.door.clone()
+        let server = self.visible().find(|s| s.id == id && !s.is_stopped)?;
+        server.door.clone()
     }
 
     pub(crate) fn end_of(&self, id: &str) -> Option<Timestamp> {
@@ -305,63 +319,6 @@ impl Cloud {
             });
         }
         Ok(())
-    }
-
-    pub(crate) fn break_timer(&mut self, id: &str) {
-        let server = self.running(id).expect("the server runs");
-        server.end = None;
-        if let Some(door) = &server.door {
-            door.inside().stop_timers();
-        }
-    }
-
-    /// Whether it ends this server once it is off, with these disks.
-    pub(crate) fn ends_when_off(&self, id: &str, disks: &[String]) -> bool {
-        let server = self.visible().find(|s| s.id == id);
-        !self.disks_stay && server.is_some_and(|s| s.disks.first().into_iter().eq(disks))
-    }
-
-    fn door_inside(&mut self, id: &str) -> Door {
-        let server = self.running(id).expect("the server runs");
-        server.door.clone().expect("somebody answers for it")
-    }
-
-    pub(crate) fn reboot(&mut self, id: &str) {
-        self.door_inside(id).inside().reboot();
-    }
-
-    pub(crate) fn refuse_next_move(&mut self, id: &str) {
-        if self.has_timers_inside {
-            self.door_inside(id).inside().set_fuse("fails", 0);
-        } else {
-            self.troubles
-                .push((Operation::MoveEnd, Trouble::NotAllowed));
-        }
-    }
-
-    pub(crate) fn cut_next_script(&mut self, id: &str, calls: u32) {
-        self.door_inside(id).inside().set_fuse("dies", calls);
-    }
-
-    pub(crate) fn set_clock_off(&mut self, id: &str, by: SignedDuration) {
-        let door = self.door_inside(id);
-        door.inside().set_clock_off(by.as_secs());
-    }
-
-    /// Looks into each server for when it turns itself off. One that nobody answers for keeps the end that it
-    /// was started with.
-    fn read_timers(&mut self) {
-        let now = self.now;
-        for server in self.servers.iter_mut().filter(|s| s.gone_at.is_none()) {
-            if let Some(door) = &server.door {
-                let inside = door.inside();
-                server.end = if inside.is_off() {
-                    Some(now)
-                } else {
-                    inside.end()
-                };
-            }
-        }
     }
 
     /// It leaves its disk where a server that ends by itself leaves it too.
@@ -420,7 +377,7 @@ impl Cloud {
 
     /// Ends every server whose own time has come, with the disk it was started with unless disks stay.
     pub(crate) fn settle(&mut self) {
-        if self.has_timers_inside {
+        if self.has_timers_inside || self.market.is_some() {
             self.read_timers();
         }
         let mut disks = Vec::new();

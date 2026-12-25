@@ -6,7 +6,7 @@ use rustix::process::Signal;
 use serde_json::{Value, json};
 
 use crate::{
-    computer::{CONFIG, Computer, text, write_config},
+    computer::{CONFIG, Computer, text, wait, write_config},
     stopped::{signal, stopped_code},
 };
 
@@ -71,6 +71,11 @@ fn the_label_ends_all_of_them(computer: &Computer) {
     let says = answer["error"]["message"].as_str().expect("text");
     assert!(says.contains("is not confirmed as gone"), "{says}");
     assert_eq!(says.matches("is gone").count(), 2, "{says}");
+    if computer.tether.is_some() {
+        // The service beside it ends the last one, sooner or later than anybody can look.
+        let is_over = || computer.cloud().left().is_empty().then_some(());
+        return wait("the service ends it", is_over);
+    }
     assert_eq!(computer.cloud().left().len(), 1);
     computer.result(&down);
     assert_eq!(computer.cloud().left(), []);

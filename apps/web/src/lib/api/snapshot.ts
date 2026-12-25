@@ -32,6 +32,8 @@ const server = z.object({
   started_at: maybe(time),
   proved_end: maybe(time),
   reserved_end: time,
+  /** Since when its provider no longer shows that it runs. Only from one that ends itself by a call from inside. */
+  not_running_since: maybe(time),
   gone_at: maybe(time),
   cost_so_far: maybe(usd),
   most_it_can_cost: maybe(usd),

@@ -1,9 +1,14 @@
 //! `anyrig push`: files of this computer to a server.
 
-use std::{ffi::OsString, path::PathBuf, sync::Arc};
+use std::{
+    ffi::OsString,
+    io::{self, IsTerminal},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use anyrig_access::{LeftOut, Picked, Progress, Pushed, Target, WouldPush};
-use anyrig_actions::{Engine, find, given};
+use anyrig_actions::{Engine, Login, find, given, strangers};
 use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
     cause::Refusal,
@@ -16,6 +21,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
+    ask::Consent,
     commands::PROVIDERS,
     copying::{follow, left_out, size},
     output::{Answer, Output},
@@ -38,6 +44,9 @@ pub(crate) struct Push {
     /// Copy nothing, and show what would be copied. With --json it lists every file
     #[arg(long)]
     dry_run: bool,
+    /// Send it to a stranger's machine without a question. It holds for this one copy and is not kept
+    #[arg(long, conflicts_with = "dry_run")]
+    yes: bool,
 }
 
 /// A copy to a server, or what one would be.
@@ -75,6 +84,7 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
     let record = find::one(&engine, &push.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
+    engine.find_again(&record);
     let picked = Picked::of(&push.local)?;
     let target = Target {
         folder: push.remote.as_deref(),
@@ -92,6 +102,22 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
         (sent.to, sent.files, sent.bytes, sent.removed) = (to, files, bytes, removed);
         sent.would_copy = Some(picked.files());
         return output.answer(&sent);
+    }
+    let login = Login {
+        provider: &record.account.provider,
+        profile: &record.account.profile,
+    };
+    if !push.yes
+        && let Some(question) = engine.before_copy(login, &push.local)?
+    {
+        let is_answered = !output.json && io::stdin().is_terminal() && io::stdout().is_terminal();
+        if !is_answered {
+            let folder = push.local.display();
+            let command = format!("anyrig push {} {folder}", clean(&push.server));
+            return Err(strangers::nobody_agreed("nothing was sent", &command));
+        }
+        Consent::Ask.ask(&question.text, "nothing was sent")?;
+        engine.agreed(&question)?;
     }
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.push(&picked, target, &progress, &asked);

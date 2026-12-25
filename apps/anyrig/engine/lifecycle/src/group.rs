@@ -96,7 +96,7 @@ impl Lifecycle<'_> {
         let mut records = self.store.list(false)?;
         // Which account the login opens is for the start to find out.
         let mut wanted = self.plan(request, size, "", &offer)?;
-        let first = key::holders(&records, &wanted[0]);
+        let first = key::holders_of(&records, &wanted[0]);
         if let Some(one) = first.first() {
             let its = &one.account.account_id;
             wanted[0].account.account_id.clone_from(its);
@@ -279,7 +279,7 @@ impl Lifecycle<'_> {
     ) -> Result<Reserved, Refusal> {
         self.store.write(|write| {
             let mut records = write.list(false)?;
-            let first = key::holders(&records, &wanted[0]);
+            let first = key::holders_of(&records, &wanted[0]);
             if let Some(one) = first.first() {
                 key::same_request(one, &wanted[0])?;
                 return Ok(Reserved::Before(

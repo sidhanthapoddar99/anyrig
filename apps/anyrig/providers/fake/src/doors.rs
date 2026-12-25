@@ -33,6 +33,8 @@ use crate::{
 const SSHD: &str = "/usr/sbin/sshd";
 const LOGINS: &str = "authorized-keys";
 const CONFIG: &str = "sshd-config";
+/// Its name while the server stands still.
+const PAUSED: &str = "sshd-config-paused";
 /// It is there for a server that takes a connection and says nothing.
 const SILENT: &str = "silent";
 /// The home that a login finds, so that no shell reads or writes the person's own files.
@@ -43,6 +45,8 @@ const HOME: &str = "home";
 /// The variable goes first, because no real server has one with the whole command in it.
 const IN_ITS_HOME: &str = "cd \"$HOME\" || exit 1; c=$SSH_ORIGINAL_COMMAND; unset SSH_ORIGINAL_COMMAND; \
                            [ -z \"$c\" ] && exec \"$SHELL\" -l; exec \"$SHELL\" -c \"$c\"";
+/// The process ID of the test, beside its doors.
+pub(crate) const OWNER: &str = "owner";
 /// Programs that a test puts in the place of the system's own. It is empty until then.
 const PROGRAMS: &str = "programs";
 /// Every command behind a door carries this with the folder of its doors, so that none of them outlives its
@@ -109,7 +113,13 @@ impl Door {
             files::write_private(&self.folder.join(name), text.as_bytes()).expect("written");
         };
         let inside = self.inside();
-        let login = inside.boot(boot, trouble);
+        let login = if boot.starts_with("#cloud-config") {
+            inside.boot(boot, trouble)
+        } else {
+            let refuses = trouble == Some(Trouble::NoTimer);
+            // One that never opened ssh lets nobody in.
+            inside.boot_container(boot, refuses).unwrap_or_default()
+        };
         write(LOGINS, &format!("{login}\n"));
         if trouble == Some(Trouble::AnotherHostKey) {
             let _ = fs::remove_file(inside.host_key());
@@ -155,8 +165,21 @@ ForceCommand {IN_ITS_HOME}
         );
     }
 
+    /// The server stands still, and nothing answers for it.
+    pub(crate) fn pause(&self) {
+        let _ = fs::rename(self.folder.join(CONFIG), self.folder.join(PAUSED));
+        self.inside().stop_container();
+    }
+
+    /// The server runs again after that.
+    pub(crate) fn go_on(&self) {
+        self.inside().start_container();
+        let _ = fs::rename(self.folder.join(PAUSED), self.folder.join(CONFIG));
+    }
+
     pub(crate) fn shut(&self) {
         let _ = fs::remove_file(self.folder.join(CONFIG));
+        self.inside().stop_container();
         let _ = fs::remove_dir_all(&self.folder);
     }
 }
@@ -168,6 +191,8 @@ impl Doors {
             "These tests need the system's sshd at {SSHD}, such as from the package openssh-server"
         );
         files::private_folder(folder).expect("a folder for the doors");
+        let owner = std::process::id().to_string();
+        files::write_private(&folder.join(OWNER), owner.as_bytes()).expect("written");
         let user = Command::new("id").arg("-un").output().expect("id starts");
         let user = String::from_utf8(user.stdout).expect("a name");
         let listeners: Vec<_> = (0..most)

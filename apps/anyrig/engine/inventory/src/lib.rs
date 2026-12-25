@@ -268,6 +268,7 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         proved_end: server.proved_end,
         reserved_end: server.reserved_end,
         gone_at: server.gone_at,
+        not_running_since: server.not_running_since,
         cost_so_far: money.cost.map(|cost| cost.amount),
         most_it_can_cost: money.reservation.map(|its| its.amount),
         still_reserved: money.still_reserved,

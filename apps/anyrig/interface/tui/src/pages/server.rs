@@ -14,7 +14,7 @@ use crate::{
 
 pub(super) const fn role(standing: Standing) -> Role {
     match standing {
-        Standing::PastItsEnd => Role::Bad,
+        Standing::PastItsEnd | Standing::NotRunning => Role::Bad,
         Standing::Asked | Standing::Starting | Standing::Ending => Role::Warn,
         Standing::Running => Role::Good,
         Standing::Gone => Role::Dim,
@@ -23,7 +23,7 @@ pub(super) const fn role(standing: Standing) -> Role {
 
 /// The most urgent first.
 pub(super) const fn order(standing: Standing) -> i128 {
-    5 - standing as i128
+    6 - standing as i128
 }
 
 pub(super) const fn capacity(capacity: Capacity) -> &'static str {

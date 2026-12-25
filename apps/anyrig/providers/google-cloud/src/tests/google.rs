@@ -3,7 +3,8 @@
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
-    os::unix::fs::PermissionsExt,
+    path::Path,
+    process::Command,
     sync::{Arc, Mutex},
 };
 
@@ -56,6 +57,17 @@ pub(super) fn name() -> String {
     TAG.replace("rec_", "anyrig-")
 }
 
+/// Makes a program with this text. Another one writes the file that runs: while this one, with all its tests, had it
+/// open, a test beside it could start a program that holds it open too, and then nobody could run it.
+pub(crate) fn runnable(program: &Path, script: &str) {
+    let text = program.with_extension("text");
+    std::fs::write(&text, script).expect("written");
+    let mut sh = Command::new("sh");
+    sh.args(["-c", "cat \"$1\" >\"$2\" && chmod 700 \"$2\"", "sh"]);
+    let made = sh.args([text.as_path(), program]).status();
+    assert!(made.expect("sh starts").success());
+}
+
 impl Google {
     pub(super) fn says(answer: impl Fn(&str) -> Say + Send + 'static) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
@@ -67,9 +79,7 @@ impl Google {
              auth) echo x >> '{}'; echo {TOKEN} ;;\nesac\n",
             count.display()
         );
-        std::fs::write(&program, script).expect("written");
-        let mode = std::fs::Permissions::from_mode(0o700);
-        std::fs::set_permissions(&program, mode).expect("it can be started");
+        runnable(&program, &script);
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let at = listener.local_addr().expect("its address");
         let asked = Arc::new(Mutex::new(Vec::new()));

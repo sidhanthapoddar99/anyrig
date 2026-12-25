@@ -227,17 +227,14 @@ impl Login {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
     use super::*;
+    use crate::tests::google::runnable;
 
     /// A gcloud that says this, and writes down with what it was started.
     fn login(folder: &std::path::Path, script: &str) -> Login {
         let program = folder.join("gcloud");
         let text = format!("#!/bin/sh\nenv > '{}/env'\n{script}\n", folder.display());
-        std::fs::write(&program, text).expect("written");
-        let mode = std::fs::Permissions::from_mode(0o700);
-        std::fs::set_permissions(&program, mode).expect("it can be started");
+        runnable(&program, &text);
         Login::new("work".to_owned(), Some(program))
     }
 

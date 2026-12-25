@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use anyrig_base::random;
 use anyrig_caps::{Room, cost_of};
-use anyrig_provider_contract::Offer;
+use anyrig_provider_contract::{More, Offer};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record},
     server::{Account, Capacity, Group, RequestKey, Server, ServerState},
+    specs::Specs,
     words::count,
 };
 use jiff::SignedDuration;
@@ -149,21 +150,53 @@ impl Lifecycle<'_> {
         self.first_end(self.clock.now(), request.time)?;
         anyrig_access::check_tools()?;
         let offers = self.provider.offers(&request.region).await?;
-        offers
-            .into_iter()
-            .find(|offer| {
-                offer.server_type == request.server_type && offer.capacity == request.capacity
-            })
-            .ok_or_else(|| {
-                Refusal::new(
-                    Cause::WrongRegion,
-                    format!(
-                        "{} is not offered in {}",
-                        request.server_type, request.region
-                    ),
-                    "Choose another region or type",
-                )
-            })
+        let offer = offers.into_iter().find(|offer| {
+            offer.server_type == request.server_type && offer.capacity == request.capacity
+        });
+        let Some(offer) = offer.map_or_else(|| self.taken_before(request), |it| Ok(Some(it)))?
+        else {
+            return Err(Refusal::new(
+                Cause::WrongRegion,
+                format!(
+                    "{} is not offered in {}",
+                    request.server_type, request.region
+                ),
+                "Choose another region or type",
+            ));
+        };
+        let servers = size.map_or(1, |size| size.count);
+        match offer.more.most_servers.filter(|most| servers > *most) {
+            None => Ok(offer),
+            Some(most) => Err(Refusal::new(
+                Cause::NoCapacity,
+                format!(
+                    "{} is one certain machine, so no more than {} can come of it, and this asks for {servers}",
+                    offer.server_type,
+                    count(most as usize, "server")
+                ),
+                "Start each server by itself, and choose another type for each. See them: anyrig types",
+            )),
+        }
+    }
+
+    /// The offer that a request with this key took before. Where a type is one certain machine it is gone from the
+    /// list since then, and the program that asks again still has to get its server.
+    fn taken_before(&self, request: &Request) -> Result<Option<Offer>, Refusal> {
+        let Some(key) = &request.key else {
+            return Ok(None);
+        };
+        let records = self.store.list(true)?;
+        let first = key::holders(&records, self.node, key);
+        let server = first.first().and_then(|record| record.server());
+        Ok(server.map(|server| Offer {
+            server_type: request.server_type.clone(),
+            region: request.region.clone(),
+            capacity: request.capacity,
+            price_per_hour: server.price_per_hour,
+            specs: Specs::default(),
+            as_of: self.clock.now(),
+            more: More::default(),
+        }))
     }
 
     /// The records of what will be asked for, first to last.
@@ -220,6 +253,7 @@ impl Lifecycle<'_> {
                 proved_end: None,
                 started_at: None,
                 gone_at: None,
+                not_running_since: None,
                 request: request.key.clone().map(|key| RequestKey {
                     key,
                     time: request.time,

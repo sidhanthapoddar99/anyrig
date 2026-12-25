@@ -670,6 +670,11 @@
           "const": "had-ended"
         },
         {
+          "description": "Its provider does not show that it runs, so its own end would not come, and its disk may bill on. It is\nleft alone until that end, because files lie on it.",
+          "type": "string",
+          "const": "not-running"
+        },
+        {
           "description": "It may still cost money. The background service and the next start try again.",
           "type": "string",
           "const": "unsettled"

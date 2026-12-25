@@ -307,7 +307,7 @@
           ]
         },
         "planned_end": {
-          "description": "The end that its start planned, as its tag says. An extension does not change it.",
+          "description": "The end that its start planned, as its tag says. An extension does not always change it.",
           "type": [
             "string",
             "null"
@@ -661,6 +661,13 @@
         },
         "name": {
           "type": "string"
+        },
+        "not_running_since": {
+          "description": "Since when its provider does not show that it runs, although it can end itself only while it does. Its disk\nmay bill on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "open": {
           "description": "True until the provider says that it is gone. It may still bill.",

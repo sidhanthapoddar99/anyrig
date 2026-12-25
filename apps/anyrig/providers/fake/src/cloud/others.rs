@@ -26,6 +26,7 @@ impl Cloud {
             server_type: old.server_type.clone(),
             project: old.project.clone(),
             planned_end: old.planned_end,
+            is_stopped: false,
         });
         id
     }
@@ -50,6 +51,7 @@ impl Cloud {
             server_type: "db.large".to_owned(),
             project: None,
             planned_end: None,
+            is_stopped: false,
         });
         id
     }
@@ -64,7 +66,12 @@ impl Cloud {
             name: Some(server.name.clone()),
             project: server.project.clone(),
             server_type: Some(server.server_type.clone()),
-            state: "running".to_owned(),
+            state: if server.is_stopped {
+                "stopped"
+            } else {
+                "running"
+            }
+            .to_owned(),
             started_at: Some(server.started_at),
             planned_end: server.planned_end,
             bytes: None,

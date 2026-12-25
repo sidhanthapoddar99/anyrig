@@ -257,14 +257,14 @@ impl OneShot<'_> {
         if let Some(picked) = &self.work.push {
             let progress = Arc::new(Progress::default());
             (self.hears)(Stage::Pushing(&progress));
-            let record = self.record(id)?;
+            let record = self.server_now(id).await?;
             let host = self.engine.host(&record);
             let pushed = host.push(picked, Target::default(), &progress, self.asked);
             got.pushed = Some(pushed.await?);
         }
         steps::reached("job.pushed");
         (self.hears)(Stage::Running);
-        let record = self.record(id)?;
+        let record = self.server_now(id).await?;
         let wanted = Wanted {
             command: &self.work.command,
             folder: self.work.folder.as_deref(),
@@ -320,13 +320,25 @@ impl OneShot<'_> {
         wish: &Wish,
         progress: &Arc<Progress>,
     ) -> Result<Pulled, Refusal> {
-        let record = self.record(id)?;
+        let record = self.server_now(id).await?;
         let fetch = Fetch {
             from: &wish.from,
             to: Some(&wish.to),
         };
         let host = self.engine.host(&record);
         host.pull(fetch, progress, self.asked).await
+    }
+
+    /// The record before work on its server, whose address is asked for again where it can change: a command can
+    /// run for hours. Without an answer the one from before stays, because it may still be right.
+    async fn server_now(&self, id: &RecordId) -> Result<Record, Refusal> {
+        let record = self.record(id)?;
+        let provider_id = record.server().and_then(|its| its.provider_id.as_ref());
+        if let Some(provider_id) = provider_id {
+            let life = self.engine.life(self.provider);
+            let _ = life.find_again(id, provider_id).await;
+        }
+        Ok(record)
     }
 
     /// The record as it stands now, because somebody may have moved the end meanwhile.

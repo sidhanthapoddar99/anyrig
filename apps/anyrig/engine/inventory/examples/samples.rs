@@ -256,6 +256,7 @@ impl Samples<'_> {
             proved_end: proved.then(|| at(times.end)),
             started_at: Some(at(times.started)),
             gone_at: times.gone.map(at),
+            not_running_since: None,
             request: None,
             group: None,
             job: None,

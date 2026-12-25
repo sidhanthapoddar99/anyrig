@@ -212,6 +212,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
             proved_end: Some(end),
             started_at: machine.started_at,
             gone_at: None,
+            not_running_since: None,
             request: None,
             group: None,
             job: None,

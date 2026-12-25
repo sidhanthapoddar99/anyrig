@@ -18,6 +18,8 @@ pub enum Operation {
     Address,
     ProveEnd,
     MoveEnd,
+    LastsUntil,
+    NoteEnd,
     MarkProved,
     End,
     IsGone,

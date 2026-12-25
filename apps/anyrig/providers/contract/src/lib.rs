@@ -192,6 +192,8 @@ pub struct More {
     pub until: Option<Timestamp>,
     /// What the provider says of a stranger's machine, such as `verified, data center`.
     pub host: Option<String>,
+    /// How many servers can come of it, where it is no type but one certain machine.
+    pub most_servers: Option<u32>,
 }
 
 /// What to start.
@@ -210,8 +212,8 @@ pub struct Order {
     /// When the server must have ended by itself.
     pub end: Timestamp,
     pub keys: Keys,
-    /// What the server does at its first boot, as a cloud-config of cloud-init: it takes the keys, and with
-    /// [`OwnEnd::ByTimerInside`] it sets its timer first. It goes to the server as it is. Everybody on the
+    /// What the server does at its first boot, in the form of [`Provider::boots_with`]: it takes the keys, and
+    /// when its end sits inside it sets that one first. It goes to the server as it is. Everybody on the
     /// server may be able to read it later, so it holds no secret beyond [`Keys::host`], which the server
     /// replaces after the first connection.
     pub boot: String,
@@ -297,7 +299,7 @@ pub struct Seen {
     /// The provider's own word, such as `running` or `stopped`.
     pub state: String,
     pub started_at: Option<Timestamp>,
-    /// The end that its start planned. An extension does not change it.
+    /// The end that its start planned. An extension does not always change it.
     pub planned_end: Option<Timestamp>,
     pub bytes: Option<u64>,
     pub price_per_hour: Option<Usd>,
@@ -356,6 +358,11 @@ pub trait Provider: Send + Sync {
     /// Where ssh answers on this server. `None` while it has no address yet.
     async fn address(&self, id: &str) -> Result<Option<Address>, Failure>;
 
+    /// Whether a server that runs can get another address. Then it is asked for again before each new connection.
+    fn address_moves(&self) -> bool {
+        false
+    }
+
     /// With [`OwnEnd::ByProvider`]: reads back when the provider will end the server. `None` when no end is
     /// set. It never repeats what anyrig asked for.
     async fn prove_end(&self, _id: &str) -> Result<Option<Timestamp>, Failure> {
@@ -383,6 +390,23 @@ pub trait Provider: Send + Sync {
     /// from inside ends it for good.
     async fn ends_from_inside(&self, _id: &str) -> Result<bool, Failure> {
         Err(self.cannot("end a server from inside"))
+    }
+
+    /// Refuses when the server cannot last until this end, as far as the provider can tell: its host is let only
+    /// until before, or the account's money does not reach. Then its own end would never come, because a server
+    /// that was only stopped has no timer any more and may still bill for its disk.
+    ///
+    /// It also refuses when an hour costs more than `most`, which is what was agreed to, where only the provider
+    /// knows the price of a server. The answer to a start may not have said it.
+    async fn lasts_until(&self, _id: &str, _end: Timestamp, _most: Usd) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    /// Writes down at the provider that the server may run until this later end. It comes before an end inside the
+    /// server is moved, so what stands there is never too early. Only a provider that adds up what all servers of
+    /// the account will cost has a use for it.
+    async fn note_end(&self, _id: &str, _end: Timestamp) -> Result<(), Failure> {
+        Ok(())
     }
 
     fn boots_with(&self) -> Boot {
