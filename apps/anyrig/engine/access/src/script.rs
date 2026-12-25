@@ -288,7 +288,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn what_cannot_be_ended_is_named() {
-        let id = RecordId::from_parts(1, [1; 10]);
+        // One of its own, because the same test may run in another checkout and would find this program.
+        let id = RecordId::from_parts(u64::from(std::process::id()), [1; 10]);
         let mut sleep = Command::new("sleep");
         let sleep = sleep.arg("100").env(VARIABLE, id.as_str()).spawn();
         let mut sleep = sleep.expect("it starts");

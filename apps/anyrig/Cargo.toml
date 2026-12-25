@@ -25,22 +25,35 @@ cognitive_complexity = "deny"
 [workspace.dependencies]
 anyrig-access = { path = "engine/access" }
 anyrig-actions = { path = "engine/actions" }
+anyrig-akash = { path = "providers/akash" }
 anyrig-aws = { path = "providers/aws" }
 anyrig-aws-stand-in = { path = "providers/aws-stand-in" }
+anyrig-azure = { path = "providers/azure" }
 anyrig-base = { path = "shared/base" }
 anyrig-caps = { path = "engine/caps" }
+anyrig-catalog = { path = "engine/catalog" }
 anyrig-config = { path = "data/config" }
 anyrig-fake = { path = "providers/fake" }
+anyrig-fleets = { path = "engine/fleets" }
+anyrig-google-cloud = { path = "providers/google-cloud" }
+anyrig-google-colab = { path = "providers/google-colab" }
+anyrig-http = { path = "shared/http" }
 anyrig-inventory = { path = "engine/inventory" }
+anyrig-jobs = { path = "engine/jobs" }
 anyrig-lifecycle = { path = "engine/lifecycle" }
+anyrig-money = { path = "engine/money" }
+anyrig-own-servers = { path = "providers/own-servers" }
 anyrig-pages = { path = "interface/pages" }
 anyrig-provider-contract = { path = "providers/contract" }
 anyrig-providers = { path = "providers/all" }
 anyrig-service = { path = "interface/service" }
+anyrig-storage = { path = "engine/storage" }
 anyrig-store = { path = "data/store" }
 anyrig-tui = { path = "interface/tui" }
 anyrig-types = { path = "shared/types" }
 anyrig-update = { path = "engine/update" }
+anyrig-usage = { path = "engine/usage" }
+anyrig-vast-ai = { path = "providers/vast-ai" }
 
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }

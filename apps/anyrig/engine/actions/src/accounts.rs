@@ -217,6 +217,7 @@ async fn ask(provider: &dyn Provider, clock: &dyn Clock, region: Option<&str>) -
             host: String::new(),
         },
         boot: String::new(),
+        wishes: anyrig_provider_contract::Wishes::default(),
     };
     match provider.may_start(&order).await {
         Ok(()) => said.may_start = Some(true),

@@ -207,6 +207,7 @@ impl Lifecycle<'_> {
                     .then_some(server.reserved_end),
             ),
             keys,
+            wishes: anyrig_provider_contract::Wishes::default(),
         };
         let failure = match self.provider.start(&order).await {
             Ok(machine) => return Ok(machine),

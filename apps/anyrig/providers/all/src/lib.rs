@@ -19,6 +19,7 @@ pub const NAMES: &[&str] = &[
     "akash",
     "vast-ai",
     "google-colab",
+    "ssh",
     #[cfg(feature = "fake")]
     anyrig_fake::NAME,
 ];
@@ -36,6 +37,7 @@ pub fn title(name: &str) -> &str {
         "akash" => "Akash Network",
         "vast-ai" => "Vast.ai",
         "google-colab" => "Google Colab",
+        "ssh" => "Your own servers",
         other => other,
     }
 }
@@ -46,7 +48,16 @@ pub fn is_built(name: &str) -> bool {
     if name == anyrig_fake::NAME {
         return true;
     }
-    cfg!(feature = "aws") && name == "aws"
+    match name {
+        "aws" => cfg!(feature = "aws"),
+        "google-cloud" => cfg!(feature = "google-cloud"),
+        "azure" => cfg!(feature = "azure"),
+        "akash" => cfg!(feature = "akash"),
+        "vast-ai" => cfg!(feature = "vast-ai"),
+        "google-colab" => cfg!(feature = "google-colab"),
+        "ssh" => cfg!(feature = "own-servers"),
+        _ => false,
+    }
 }
 
 /// Whether a person has started and ended a server there with anyrig, on a real account. Until then only a
@@ -78,7 +89,10 @@ pub fn clock(home: &Path) -> Box<dyn Clock> {
 
 /// Opens the provider `name` with the login `profile` of its own config. In `home` a real one keeps nothing
 /// but its public price list, and the fake one keeps its cloud there.
-#[cfg_attr(not(feature = "aws"), allow(unused_variables))]
+#[allow(
+    unused_variables,
+    reason = "a program without any provider uses neither"
+)]
 pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>, Refusal> {
     #[cfg(feature = "fake")]
     if name == anyrig_fake::NAME {
@@ -95,6 +109,60 @@ pub fn open(name: &str, profile: &str, home: &Path) -> Result<Box<dyn Provider>,
             clock: clock(home),
             patience: PATIENCE,
         })));
+    }
+    #[cfg(feature = "google-cloud")]
+    if name == anyrig_google_cloud::NAME {
+        return anyrig_google_cloud::open(anyrig_google_cloud::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.to_owned(),
+            clock: clock(home),
+        });
+    }
+    #[cfg(feature = "azure")]
+    if name == anyrig_azure::NAME {
+        return anyrig_azure::open(anyrig_azure::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.to_owned(),
+            clock: clock(home),
+        });
+    }
+    #[cfg(feature = "vast-ai")]
+    if name == anyrig_vast_ai::NAME {
+        return anyrig_vast_ai::open(anyrig_vast_ai::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.to_owned(),
+            clock: clock(home),
+        });
+    }
+    #[cfg(feature = "akash")]
+    if name == anyrig_akash::NAME {
+        return anyrig_akash::open(anyrig_akash::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.to_owned(),
+            clock: clock(home),
+        });
+    }
+    #[cfg(feature = "google-colab")]
+    if name == anyrig_google_colab::NAME {
+        return anyrig_google_colab::open(anyrig_google_colab::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.to_owned(),
+            clock: clock(home),
+        });
+    }
+    #[cfg(feature = "own-servers")]
+    if name == anyrig_own_servers::NAME {
+        return anyrig_own_servers::open(anyrig_own_servers::Settings {
+            profile: profile.to_owned(),
+            place: anyrig_http::Place::Real,
+            home: home.to_owned(),
+            clock: clock(home),
+        });
     }
     Err(Refusal::new(
         Cause::Unsupported,

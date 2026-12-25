@@ -9,7 +9,16 @@ use crate::failed;
 
 /// Every step so far, in order. A step that was released is never edited, because some database has
 /// already run it.
-pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/001_records.sql")];
+pub(crate) const STEPS: &[&str] = &[
+    include_str!("../migrations/001_records.sql"),
+    include_str!("../migrations/002_samples.sql"),
+    include_str!("../migrations/003_storage.sql"),
+    include_str!("../migrations/004_jobs.sql"),
+    include_str!("../migrations/005_fleets.sql"),
+    include_str!("../migrations/006_money.sql"),
+    include_str!("../migrations/007_catalog.sql"),
+    include_str!("../migrations/008_usage.sql"),
+];
 
 fn version(connection: &Connection) -> Result<usize, Refusal> {
     let version: i64 = connection

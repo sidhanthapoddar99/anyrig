@@ -1,7 +1,11 @@
 //! The one interface every provider fills in. The rules about money and safety live above it and never
 //! ask which provider they talk to: what a provider cannot do, it says in its [`Abilities`].
 
+mod billing;
+mod direct;
 mod failure;
+mod market;
+mod storage;
 
 use std::fmt;
 
@@ -9,7 +13,14 @@ use anyrig_types::{id::RecordId, money::Usd, server::Capacity, specs::Specs};
 use async_trait::async_trait;
 use jiff::Timestamp;
 
+pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Worth};
+pub use direct::{Direct, Entry, Out, Sink};
 pub use failure::{Failure, FailureKind};
+pub use market::{Market, Notice, PricePoint, Quota, Region, Reservation};
+pub use storage::{
+    Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
+    RegistryLogin, Way,
+};
 
 /// How a server of this provider ends when nobody does anything more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +111,18 @@ pub struct Order {
     /// server may be able to read it later, so it holds no secret beyond [`Keys::host`], which the server
     /// replaces after the first connection.
     pub boot: String,
+    pub wishes: Wishes,
+}
+
+/// What a start can leave to the provider. A provider that cannot do one of them refuses the start and never
+/// leaves it out in silence.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wishes {
+    /// An image or a snapshot of this account, by the ID that [`Kept::id`] has.
+    pub image: Option<String>,
+    pub disk_gib: Option<u32>,
+    /// The most that an hour may cost where the price is a bid.
+    pub bid: Option<Usd>,
 }
 
 impl fmt::Debug for Order {
@@ -114,6 +137,7 @@ impl fmt::Debug for Order {
             .field("capacity", &self.capacity)
             .field("end", &self.end)
             .field("keys", &self.keys)
+            .field("wishes", &self.wishes)
             .finish_non_exhaustive()
     }
 }
@@ -243,6 +267,33 @@ pub trait Provider: Send + Sync {
     /// the server was started, or asked for: where a new server can take a while to show, "there is none"
     /// says nothing soon after that.
     async fn is_gone(&self, id: &str, parts: &[String], since: Timestamp) -> Result<bool, Failure>;
+
+    /// What the account has left and what it cost. `None` where the provider tells neither.
+    fn billing(&self) -> Option<&dyn Billing> {
+        None
+    }
+
+    /// Regions, quotas, reservations and prices over time.
+    fn market(&self) -> Option<&dyn Market> {
+        None
+    }
+
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        None
+    }
+
+    fn images(&self) -> Option<&dyn Images> {
+        None
+    }
+
+    fn registry(&self) -> Option<&dyn Registry> {
+        None
+    }
+
+    /// The way to work on its machines where ssh reaches none of them.
+    fn direct(&self) -> Option<&dyn Direct> {
+        None
+    }
 
     /// The refusal of a call that this provider's [`Abilities`] rule out.
     fn cannot(&self, what: &str) -> Failure {

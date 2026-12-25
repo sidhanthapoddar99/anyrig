@@ -65,16 +65,22 @@ dependencies = [
  "anyrig-access",
  "anyrig-actions",
  "anyrig-base",
+ "anyrig-catalog",
  "anyrig-config",
  "anyrig-fake",
+ "anyrig-fleets",
  "anyrig-inventory",
+ "anyrig-jobs",
  "anyrig-lifecycle",
+ "anyrig-money",
  "anyrig-providers",
  "anyrig-service",
+ "anyrig-storage",
  "anyrig-store",
  "anyrig-tui",
  "anyrig-types",
  "anyrig-update",
+ "anyrig-usage",
  "clap",
  "jiff",
  "rusqlite",
@@ -129,6 +135,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyrig-akash"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-http",
+ "anyrig-provider-contract",
+ "anyrig-types",
+ "async-trait",
+ "base64",
+ "jiff",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "anyrig-aws"
 version = "0.0.0"
 dependencies = [
@@ -169,6 +194,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyrig-azure"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-http",
+ "anyrig-provider-contract",
+ "anyrig-types",
+ "async-trait",
+ "base64",
+ "jiff",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "anyrig-base"
 version = "0.0.0"
 dependencies = [
@@ -193,6 +237,25 @@ dependencies = [
  "anyrig-store",
  "anyrig-types",
  "jiff",
+]
+
+[[package]]
+name = "anyrig-catalog"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -224,6 +287,78 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyrig-fleets"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-google-cloud"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-http",
+ "anyrig-provider-contract",
+ "anyrig-types",
+ "async-trait",
+ "base64",
+ "jiff",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-google-colab"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-http",
+ "anyrig-provider-contract",
+ "anyrig-types",
+ "async-trait",
+ "base64",
+ "jiff",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-http"
+version = "0.0.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "anyrig-inventory"
 version = "0.0.0"
 dependencies = [
@@ -240,6 +375,25 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "anyrig-jobs"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -265,6 +419,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyrig-money"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-own-servers"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-http",
+ "anyrig-provider-contract",
+ "anyrig-types",
+ "async-trait",
+ "base64",
+ "jiff",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "anyrig-pages"
 version = "0.0.0"
 dependencies = [
@@ -285,11 +477,18 @@ dependencies = [
 name = "anyrig-providers"
 version = "0.0.0"
 dependencies = [
+ "anyrig-akash",
  "anyrig-aws",
+ "anyrig-azure",
  "anyrig-base",
  "anyrig-fake",
+ "anyrig-google-cloud",
+ "anyrig-google-colab",
+ "anyrig-http",
+ "anyrig-own-servers",
  "anyrig-provider-contract",
  "anyrig-types",
+ "anyrig-vast-ai",
 ]
 
 [[package]]
@@ -314,6 +513,25 @@ dependencies = [
  "tempfile",
  "tokio",
  "tower",
+]
+
+[[package]]
+name = "anyrig-storage"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -369,6 +587,44 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "anyrig-usage"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-config",
+ "anyrig-fake",
+ "anyrig-provider-contract",
+ "anyrig-store",
+ "anyrig-types",
+ "jiff",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "anyrig-vast-ai"
+version = "0.0.0"
+dependencies = [
+ "anyrig-base",
+ "anyrig-http",
+ "anyrig-provider-contract",
+ "anyrig-types",
+ "async-trait",
+ "base64",
+ "jiff",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

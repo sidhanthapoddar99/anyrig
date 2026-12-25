@@ -9,20 +9,32 @@ publish.workspace = true
 [features]
 # See the same feature of anyrig-providers.
 aws = ["anyrig-providers/aws"]
+google-cloud = ["anyrig-providers/google-cloud"]
+azure = ["anyrig-providers/azure"]
+vast-ai = ["anyrig-providers/vast-ai"]
+akash = ["anyrig-providers/akash"]
+google-colab = ["anyrig-providers/google-colab"]
+own-servers = ["anyrig-providers/own-servers"]
 
 [dependencies]
 anyrig-access.workspace = true
 anyrig-actions.workspace = true
 anyrig-base.workspace = true
+anyrig-catalog.workspace = true
 anyrig-config.workspace = true
+anyrig-fleets.workspace = true
 anyrig-inventory.workspace = true
+anyrig-jobs.workspace = true
 anyrig-lifecycle.workspace = true
+anyrig-money.workspace = true
 anyrig-providers.workspace = true
 anyrig-service.workspace = true
+anyrig-storage.workspace = true
 anyrig-store.workspace = true
 anyrig-tui.workspace = true
 anyrig-types.workspace = true
 anyrig-update.workspace = true
+anyrig-usage.workspace = true
 clap.workspace = true
 jiff.workspace = true
 rustix.workspace = true
