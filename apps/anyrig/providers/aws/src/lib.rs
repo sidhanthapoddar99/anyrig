@@ -1,7 +1,7 @@
 //! Amazon Web Services, with its servers of EC2.
 //!
 //! The requests are made and signed here, without AWS's own library, because that one takes minutes to build and
-//! makes the program several times as large, for the dozen calls that are needed.
+//! makes the program several times as large, for the few dozen calls that are needed.
 //!
 //! A server is started with one request that names everything: its tags, that turning itself off ends it, and
 //! that its disk goes with it. Whether AWS took that over is read back from AWS and never assumed.
@@ -11,40 +11,50 @@ compile_error!("This build asks only this computer. It is for tests, and this is
 
 mod call;
 mod end;
-mod http;
+mod images;
+mod limits;
 mod login;
+mod market;
+mod money;
 mod price;
 mod refused;
+mod registry;
+mod request;
+mod reserved;
+mod rights;
+mod room;
+mod s3;
 mod server;
 mod sign;
+mod spot;
 mod start;
 mod tags;
 mod tool;
 mod types;
+mod wishes;
 mod xml;
 
 use std::{ffi::OsString, path::PathBuf, time::Duration};
 
 use anyrig_base::{clock::Clock, pace::Pace};
+use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
-    Abilities, Address, Does, Failure, FailureKind, Machine, Offer, Order, OwnEnd, Provider, Seen,
-    Tool,
+    Abilities, Address, Billing, Buckets, Does, Failure, FailureKind, Images, Machine, Market,
+    NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool, WhyGone,
 };
 use anyrig_types::id::RecordId;
 use async_trait::async_trait;
 use jiff::Timestamp;
 
-pub use http::Place;
+pub use limits::{LIMITS, Limit};
 pub use login::Logins;
+pub use rights::{POLICIES, POLICY};
 
 use call::{Again, Caller, param};
-use http::Client;
 use login::Login;
 use server::{Id, Known, PROVED, STATE};
 
 pub const NAME: &str = "aws";
-/// The rights that a login needs for everything here, and no other, as a policy of IAM.
-pub const POLICY: &str = include_str!("../policy.json");
 /// The user that Ubuntu's image has, and where its ssh answers.
 const USER: &str = "ubuntu";
 const PORT: u16 = 22;
@@ -83,6 +93,7 @@ impl Aws {
                 clock: settings.clock,
                 patience: settings.patience,
                 pace: settings.pace,
+                deleted: images::Deleted::default(),
             },
             prices: settings.prices,
         }
@@ -199,5 +210,37 @@ impl Provider for Aws {
 
     fn does(&self, words: &[OsString]) -> Does {
         tool::does(words)
+    }
+
+    async fn look_many(&self, region: &str, ids: &[String]) -> Result<Vec<Machine>, Failure> {
+        Ok(self.caller.look_many(region, ids).await?)
+    }
+
+    fn notice_check(&self) -> Option<NoticeCheck> {
+        Some(spot::CHECK)
+    }
+
+    async fn why_gone(&self, id: &str) -> Result<WhyGone, Failure> {
+        Ok(self.caller.why_gone(Id::read(id)?).await?)
+    }
+
+    fn billing(&self) -> Option<&dyn Billing> {
+        Some(self)
+    }
+
+    fn market(&self) -> Option<&dyn Market> {
+        Some(self)
+    }
+
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        Some(self)
+    }
+
+    fn images(&self) -> Option<&dyn Images> {
+        Some(self)
+    }
+
+    fn registry(&self) -> Option<&dyn Registry> {
+        Some(self)
     }
 }

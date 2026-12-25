@@ -5,8 +5,11 @@
 //! login would be refused, and it would never leave this computer.
 
 mod ec2;
+mod images;
 mod logins;
+mod money;
 mod others;
+mod s3;
 mod through;
 mod wire;
 
@@ -25,9 +28,10 @@ use std::{
     time::Duration,
 };
 
-use anyrig_aws::{Aws, Logins, Place, Settings};
+use anyrig_aws::{Aws, Logins, Settings};
 use anyrig_base::clock::Clock;
 use anyrig_fake::{Fake, REGION};
+use anyrig_http::Place;
 use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
 
@@ -75,6 +79,9 @@ struct State {
     /// Servers that would only stop when they turn themselves off, and those whose disk would stay.
     stops: HashSet<String>,
     leaves_disk: HashSet<String>,
+    kept: images::All,
+    buckets: s3::All,
+    has_endless_bill: bool,
     /// How many entries fit on a page.
     page: usize,
 }
@@ -108,6 +115,9 @@ impl StandIn {
             starts: HashMap::new(),
             stops: HashSet::new(),
             leaves_disk: HashSet::new(),
+            kept: images::All::default(),
+            buckets: s3::All::default(),
+            has_endless_bill: false,
             page: 1,
         }));
         let is_open = Arc::new(AtomicBool::new(true));
@@ -165,6 +175,56 @@ impl StandIn {
     /// Somebody changes this server, so that it stops when it is turned off and goes on billing for its disk.
     pub fn only_stops(&self, id: &str) {
         self.state().stops.insert(id.to_owned());
+    }
+
+    /// AWS shows from now on that new buckets are not closed to the public.
+    pub fn opens_buckets(&self) {
+        self.state().buckets.opens = true;
+    }
+
+    /// Somebody puts a file into this bucket.
+    pub fn put_file(&self, bucket: &str, key: &str) {
+        self.state().buckets.put(bucket, key);
+    }
+
+    /// The names of all buckets.
+    pub fn buckets(&self) -> Vec<String> {
+        self.state().buckets.names()
+    }
+
+    /// The IDs of all images and snapshots.
+    pub fn kept(&self) -> Vec<String> {
+        self.state().kept.ids()
+    }
+
+    /// Images leave their snapshots behind when they are deleted.
+    pub fn leaves_snapshots(&self) {
+        self.state().kept.leaves = true;
+    }
+
+    /// Images do not show the snapshots below them, as while AWS still makes them.
+    pub fn hides_snapshots(&self) {
+        self.state().kept.hides = true;
+    }
+
+    /// Images bill for a system that costs more than plain Linux.
+    pub fn images_have_a_fee(&self) {
+        self.state().kept.has_fee = true;
+    }
+
+    /// The rules by which files go from this bucket by themselves. Empty when nobody wrote any.
+    pub fn rules(&self, bucket: &str) -> String {
+        self.state().buckets.rules(bucket).clone()
+    }
+
+    /// As when the program that made this bucket was killed before it wrote them.
+    pub fn has_no_rules(&self, bucket: &str) {
+        self.state().buckets.rules(bucket).clear();
+    }
+
+    /// Each page of the bill says that there is one more.
+    pub fn has_endless_bill(&self) {
+        self.state().has_endless_bill = true;
     }
 
     /// Somebody changes this server, so that its disk stays when it ends.
@@ -284,6 +344,9 @@ impl State {
             "sts" => self.who(),
             "ssm" => others::image(asked),
             "api.pricing" => self.products(asked),
+            "ce" => money::cost(asked, self.has_endless_bill),
+            "billing" => money::credits(asked),
+            bucket if bucket == "s3" || bucket.ends_with(".s3") => self.buckets.answer(asked),
             other => Err(no(404, "UnknownService", other)),
         }
     }
@@ -340,6 +403,9 @@ fn refusal(asked: &Asked, status: u16, code: &str, why: &str) -> Answer {
             "<ErrorResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><Error><Type>Sender</Type>\
              <Code>{code}</Code><Message>{why}</Message></Error><RequestId>0-0</RequestId></ErrorResponse>"
         ),
+        bucket if bucket == "s3" || bucket.ends_with(".s3") => {
+            format!("<Error><Code>{code}</Code><Message>{why}</Message></Error>")
+        }
         _ => serde_json::json!({ "__type": format!("com.amazonaws#{code}"), "message": why })
             .to_string(),
     };

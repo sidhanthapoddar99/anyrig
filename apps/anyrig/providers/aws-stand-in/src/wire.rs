@@ -9,6 +9,8 @@ use std::{
 
 use serde_json::Value;
 
+use crate::s3;
+
 /// One request, taken apart.
 #[derive(Clone, Debug)]
 pub(crate) struct Asked {
@@ -21,6 +23,9 @@ pub(crate) struct Asked {
     pub(crate) fields: Vec<(String, String)>,
     /// The body, where it is JSON.
     pub(crate) json: Value,
+    /// The path without its first `/`, such as the key of an object.
+    pub(crate) path: String,
+    pub(crate) body: String,
     headers: Vec<(String, String)>,
 }
 
@@ -61,6 +66,8 @@ impl Asked {
             "api.pricing" => "pricing",
             "portal.sso" => "sso",
             "oidc" => "sso-oauth",
+            "api.ecr" => "ecr",
+            bucket if bucket.ends_with(".s3") => "s3",
             other => other,
         };
         format!("{service}:{}", self.action)
@@ -89,7 +96,8 @@ impl Asked {
         let body = String::from_utf8(body).ok()?;
         let host = header("host");
         let name = host.strip_suffix(".amazonaws.com")?;
-        let (service, region) = name.rsplit_once('.')?;
+        // One service has a single place for all regions.
+        let (service, region) = name.rsplit_once('.').unwrap_or((name, "us-east-1"));
         let (path, query) = target.split_once('?').unwrap_or((&target, ""));
         let is_form = header("content-type").contains("form");
         let fields = parts(if is_form { &body } else { query });
@@ -97,6 +105,11 @@ impl Asked {
         let action = match path {
             "/federation/credentials" => "GetRoleCredentials".to_owned(),
             "/token" => "CreateToken".to_owned(),
+            _ if service == "s3" || service.ends_with(".s3") => {
+                let method = first.split(' ').next()?;
+                s3::action(service, method, path, &fields)?.to_owned()
+            }
+            "/DescribeSavingsPlans" => "DescribeSavingsPlans".to_owned(),
             _ if is_form => fields.iter().find(|(key, _)| key == "Action")?.1.clone(),
             _ => named.rsplit('.').next()?.to_owned(),
         };
@@ -106,27 +119,31 @@ impl Asked {
             action,
             fields,
             json: serde_json::from_str(&body).unwrap_or_default(),
+            path: plain(path.trim_start_matches('/')),
+            body,
             headers,
         })
     }
 }
 
+/// `a%2Fb` as the text that it stands for.
+fn plain(text: &str) -> String {
+    let mut bytes = text.bytes();
+    let mut all = Vec::new();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let code = [bytes.next(), bytes.next()].map(|b| char::from(b.unwrap_or(b'0')));
+            let code = String::from_iter(code);
+            all.push(u8::from_str_radix(&code, 16).unwrap_or(b'?'));
+        } else {
+            all.push(byte);
+        }
+    }
+    String::from_utf8_lossy(&all).into_owned()
+}
+
 /// `a=1&b=%2F`, taken apart.
 fn parts(text: &str) -> Vec<(String, String)> {
-    let plain = |text: &str| {
-        let mut bytes = text.bytes();
-        let mut all = Vec::new();
-        while let Some(byte) = bytes.next() {
-            if byte == b'%' {
-                let code = [bytes.next(), bytes.next()].map(|b| char::from(b.unwrap_or(b'0')));
-                let code = String::from_iter(code);
-                all.push(u8::from_str_radix(&code, 16).unwrap_or(b'?'));
-            } else {
-                all.push(byte);
-            }
-        }
-        String::from_utf8_lossy(&all).into_owned()
-    };
     let fields = text.split('&').filter_map(|part| part.split_once('='));
     fields
         .map(|(key, value)| (plain(key), plain(value)))

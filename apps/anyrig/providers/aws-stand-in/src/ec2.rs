@@ -16,7 +16,7 @@ mod types;
 
 /// How long AWS shows a server that has ended.
 const SHOWN: SignedDuration = SignedDuration::from_hours(1);
-const ROOT: &str = "/dev/sda1";
+pub(crate) const ROOT: &str = "/dev/sda1";
 const NETWORK: &str = "vpc-0a1b2c3d";
 pub(crate) const IMAGE: &str = "ami-0a1b2c3d4e5f60718";
 
@@ -40,6 +40,9 @@ impl State {
             "DeleteVolume" => self.delete(asked),
             "CreateTags" => self.tag(asked),
             "DescribeInstanceTypes" => self.types(asked),
+            "CreateImage" | "CreateSnapshot" | "DeregisterImage" | "DeleteSnapshot"
+            | "DescribeSnapshots" => self.keep(asked),
+            "DescribeImages" if asked.field("ImageId.1") != Some(IMAGE) => self.keep(asked),
             "DescribeImages" => {
                 let root =
                     format!("<imageId>{IMAGE}</imageId><rootDeviceName>{ROOT}</rootDeviceName>");
@@ -257,7 +260,7 @@ impl State {
     }
 
     /// The server that a request names, while it runs.
-    fn running(&self, id: Option<&str>) -> Result<Held, No> {
+    pub(crate) fn running(&self, id: Option<&str>) -> Result<Held, No> {
         let id = full(id.unwrap_or_default());
         let mut all = self.fake.held().into_iter();
         let held = all.find(|held| held.id == id && held.gone_at.is_none());
@@ -394,7 +397,7 @@ fn only_tried() -> No {
     no(412, "DryRunOperation", why)
 }
 
-fn time(at: Timestamp) -> String {
+pub(crate) fn time(at: Timestamp) -> String {
     at.strftime("%Y-%m-%dT%H:%M:%S.000Z").to_string()
 }
 
@@ -452,7 +455,7 @@ fn not_found(id: &str) -> No {
     no(400, "InvalidInstanceID.NotFound", why)
 }
 
-fn list(name: &str, items: impl IntoIterator<Item = String>) -> String {
+pub(crate) fn list(name: &str, items: impl IntoIterator<Item = String>) -> String {
     let items: String = items
         .into_iter()
         .map(|item| format!("<item>{item}</item>"))
@@ -464,7 +467,7 @@ fn list(name: &str, items: impl IntoIterator<Item = String>) -> String {
     }
 }
 
-fn said(asked: &Asked, body: &str) -> Answer {
+pub(crate) fn said(asked: &Asked, body: &str) -> Answer {
     let action = &asked.action;
     Answer::text(
         200,

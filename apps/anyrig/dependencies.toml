@@ -20,7 +20,7 @@ anyrig-config = ["anyrig-types", "anyrig-base"]
 anyrig-store = ["anyrig-types", "anyrig-base"]
 anyrig-provider-contract = ["anyrig-types"]
 anyrig-fake = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
-anyrig-aws = ["anyrig-types", "anyrig-base", "anyrig-provider-contract"]
+anyrig-aws = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-google-cloud = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-azure = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 anyrig-vast-ai = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
@@ -29,7 +29,7 @@ anyrig-google-colab = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-pro
 anyrig-own-servers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract"]
 # It answers as AWS does, on this computer and for tests only. The servers behind its answers are the fake's,
 # so the tests of the engine run over the real provider too.
-anyrig-aws-stand-in = ["anyrig-types", "anyrig-base", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws"]
+anyrig-aws-stand-in = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws"]
 # It gives the program its clock too, because the fake brings its own.
 anyrig-providers = ["anyrig-types", "anyrig-base", "anyrig-http", "anyrig-provider-contract", "anyrig-fake", "anyrig-aws", "anyrig-google-cloud", "anyrig-azure", "anyrig-vast-ai", "anyrig-akash", "anyrig-google-colab", "anyrig-own-servers"]
 # The one place that adds up what counts against a cap. What the faces show and what refuses a start both

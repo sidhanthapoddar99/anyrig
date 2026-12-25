@@ -1,7 +1,7 @@
 //! The tags of a server and its disk. AWS shows them to everybody on the account, and everybody can write
 //! them, so nothing is ever decided by one alone.
 
-use anyrig_provider_contract::{Seen, Thing};
+use anyrig_provider_contract::{Label, Seen, Thing};
 use anyrig_types::id::RecordId;
 use jiff::Timestamp;
 use roxmltree::Node;
@@ -16,6 +16,11 @@ pub(crate) const PROJECT: &str = "anyrig-project";
 /// The end that a start planned. An extension does not change it, because the login may only change the mark
 /// of a start.
 pub(crate) const END: &str = "anyrig-planned-end";
+/// The record of what is kept without a server: an image, a snapshot or a bucket. Its name is another one than that
+/// of a server's record, so that a policy can tell the two apart.
+pub(crate) const KEPT: &str = "anyrig-kept";
+/// The day on which a person wants to be asked whether to delete it. Nothing deletes by it.
+pub(crate) const UNTIL: &str = "anyrig-delete-after";
 /// The longest value of a tag.
 const LONGEST: usize = 256;
 
@@ -42,6 +47,11 @@ impl Tags {
         self.get(SERVER)?.parse().ok()
     }
 
+    /// The record of an image or a snapshot.
+    pub(crate) fn kept(&self) -> Option<RecordId> {
+        self.get(KEPT)?.parse().ok()
+    }
+
     /// What the tags say of a thing with this ID.
     pub(crate) fn seen(&self, thing: Thing, id: String, state: String) -> Seen {
         let word = |name: &str| {
@@ -63,6 +73,19 @@ impl Tags {
             price_per_hour: None,
         }
     }
+}
+
+/// The tags of what is kept without a server.
+pub(crate) fn of_kept(label: &Label) -> Vec<(&'static str, String)> {
+    let mut tags = vec![
+        (KEPT, label.tag.as_str().to_owned()),
+        ("Name", value(&label.name)),
+    ];
+    let project = label.project.as_deref().map(value);
+    let project = project.filter(|project| !project.is_empty());
+    tags.extend(project.map(|project| (PROJECT, project)));
+    tags.extend(label.until.map(|until| (UNTIL, time(until))));
+    tags
 }
 
 /// The text as a tag may hold it. EC2 takes every letter, but the bill and other services take only these, so

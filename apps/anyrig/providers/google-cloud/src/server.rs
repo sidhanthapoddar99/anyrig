@@ -193,7 +193,7 @@ impl Instance {
             tag: labels::tag(&self.labels),
             pending: labels::is_pending(&self.labels),
             parts: disk.into_iter().collect(),
-            started_at: self.creation_timestamp,
+            started_at: Some(self.creation_timestamp),
             // Google never says what one server costs.
             price_per_hour: None,
         }

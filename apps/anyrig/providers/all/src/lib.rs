@@ -79,11 +79,19 @@ pub const fn is_tried(_name: &str) -> bool {
     false
 }
 
-/// The rights that a login needs at a provider, as that provider takes them, and no more than those.
+/// The rights that a login needs at a provider, as that provider takes them, and no more than those. What it needs
+/// for a further part comes under the name of that part, such as `aws/buckets`.
 pub fn policy(name: &str) -> Option<&'static str> {
     #[cfg(feature = "aws")]
-    if name == anyrig_aws::NAME {
-        return Some(anyrig_aws::POLICY);
+    {
+        if name == anyrig_aws::NAME {
+            return Some(anyrig_aws::POLICY);
+        }
+        if let Some((anyrig_aws::NAME, part)) = name.split_once('/') {
+            let mut parts = anyrig_aws::POLICIES.iter();
+            let found = parts.find(|(name, _, _)| *name == part);
+            return found.map(|(_, _, policy)| *policy);
+        }
     }
     #[cfg(feature = "google-cloud")]
     if name == anyrig_google_cloud::NAME {
@@ -133,7 +141,7 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
         let aws = anyrig_aws::Aws::new(anyrig_aws::Settings {
             profile: profile.to_owned(),
             logins: None,
-            place: anyrig_aws::Place::Aws,
+            place: anyrig_http::Place::Real,
             prices: home.prices(),
             renewing: home.lock("aws-sign-in"),
             clock: clock(home.root()),
@@ -151,7 +159,8 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             home: home.root().to_owned(),
             clock: clock(home.root()),
         })?;
-        return Ok((provider, PATIENCE));
+        // It makes its calls again by itself.
+        return Ok((provider, Duration::ZERO));
     }
     #[cfg(feature = "azure")]
     if name == anyrig_azure::NAME {
@@ -181,7 +190,8 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
             home: home.root().to_owned(),
             clock: clock(home.root()),
         })?;
-        return Ok((provider, PATIENCE));
+        // It makes its calls again by itself.
+        return Ok((provider, Duration::ZERO));
     }
     #[cfg(feature = "google-colab")]
     if name == anyrig_google_colab::NAME {
@@ -250,7 +260,9 @@ mod tests {
     #[test]
     fn with_the_feature_google_cloud_can_be_opened() {
         assert!(is_built("google-cloud") && policy("google-cloud").is_some());
-        let google = open("google-cloud", "work", Path::new("/nonexistent"));
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = Home::at(&dir.path().join("home")).expect("a home");
+        let google = open("google-cloud", "work", &home);
         let google = google
             .as_ref()
             .map(|google| (google.name(), google.profile()));

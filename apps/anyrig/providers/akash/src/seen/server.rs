@@ -61,9 +61,10 @@ impl Caller {
         let price = one.live_lease().map(|lease| lease.per_hour()).transpose()?;
         Ok(Machine {
             id: one.id()?.to_string(),
-            started_at: self
-                .made_at(one, mark.as_ref().map(|mark| &mark.tag))
-                .await?,
+            started_at: Some(
+                self.made_at(one, mark.as_ref().map(|mark| &mark.tag))
+                    .await?,
+            ),
             pending: mark.as_ref().is_some_and(|mark| mark.is_pending),
             tag: mark.map(|mark| mark.tag),
             // The disk goes with the lease, and there is nothing else.

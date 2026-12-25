@@ -11,10 +11,11 @@ use crate::{
     Aws,
     call::{Again, Params, filters, param},
     login::word,
-    price::DISK,
     refused::{Refused, unreadable},
     server::{Id, Known, PENDING, SERVER, STATE, Server, started},
-    tags, xml,
+    tags,
+    wishes::no_price,
+    xml,
 };
 
 /// The Ubuntu that every server gets. Its long support ends in 2031.
@@ -33,10 +34,12 @@ struct Type {
     bursts: bool,
 }
 
-struct Image {
-    id: String,
+pub(crate) struct Image {
+    pub(crate) id: String,
     /// The name of its own disk. Another name would make a second one.
-    root: String,
+    pub(crate) root: String,
+    /// The least that its disk has to hold, in GB. Ubuntu's image fits every disk that a start asks for.
+    pub(crate) gib: u64,
 }
 
 /// What a start needs from the account and the region.
@@ -59,8 +62,8 @@ impl Aws {
         let region = order.region.as_str();
         let needed = async {
             let kind = self.kind(region, &order.server_type).await?;
-            let (image, group) =
-                tokio::try_join!(self.image(region, kind.arch), self.group(region))?;
+            let image = self.image_for(order, kind.arch);
+            let (image, group) = tokio::try_join!(image, self.group(region))?;
             self.request(order, Needed { kind, image, group }).await
         };
         let params = needed.await.map_err(nothing_started)?;
@@ -80,7 +83,7 @@ impl Aws {
         let region = order.region.as_str();
         let image = async {
             let kind = self.kind(region, &order.server_type).await?;
-            let image = self.image(region, kind.arch).await?;
+            let image = self.image_for(order, kind.arch).await?;
             Ok((kind, image))
         };
         let [servers, disks, spot] = LOOKING.map(|action| self.may(region, action));
@@ -158,6 +161,7 @@ impl Aws {
     async fn request(&self, order: &Order, needed: Needed) -> Result<Params, Refused> {
         let Needed { kind, image, group } = needed;
         let region = order.region.as_str();
+        let (disk, bid) = self.wished(order, image.gib).await?;
         let project = order.project.as_deref().map(tags::value);
         let mut tags = vec![
             (SERVER, order.tag.as_str().to_owned()),
@@ -184,7 +188,7 @@ impl Aws {
             ("InstanceInitiatedShutdownBehavior", "terminate"),
             ("BlockDeviceMapping.1.DeviceName", &image.root),
             ("BlockDeviceMapping.1.Ebs.VolumeType", "gp3"),
-            ("BlockDeviceMapping.1.Ebs.VolumeSize", &DISK.to_string()),
+            ("BlockDeviceMapping.1.Ebs.VolumeSize", &disk.to_string()),
             ("BlockDeviceMapping.1.Ebs.DeleteOnTermination", "true"),
             // What a program on the server fetches for somebody else cannot read the data of the start.
             ("MetadataOptions.HttpTokens", "required"),
@@ -203,11 +207,14 @@ impl Aws {
             params.push(param("CreditSpecification.CpuCredits", "standard"));
         }
         if order.capacity == Capacity::Spot {
-            let prices = self.caller.prices(&self.prices, region).await?;
-            let most = prices.most(&order.server_type).ok_or_else(|| {
-                let why = format!("{} has no single price in {region}", order.server_type);
-                Failure::new(FailureKind::WrongRegion, why)
-            })?;
+            let most = match bid {
+                Some(bid) => bid,
+                None => {
+                    let prices = self.caller.prices(&self.prices, region).await?;
+                    let most = prices.most(&order.server_type);
+                    most.ok_or_else(|| no_price(&order.server_type, region))?
+                }
+            };
             params.extend(
                 [
                     ("MarketType", "spot"),
@@ -219,6 +226,14 @@ impl Aws {
             );
         }
         Ok(params)
+    }
+
+    /// Ubuntu's image, or the one of this account that the person named.
+    async fn image_for(&self, order: &Order, arch: &str) -> Result<Image, Refused> {
+        match &order.wishes.image {
+            Some(own) => self.caller.own_image(&order.region, own, arch).await,
+            None => self.image(&order.region, arch).await,
+        }
     }
 
     async fn kind(&self, region: &str, name: &str) -> Result<Type, Refused> {
@@ -285,6 +300,7 @@ impl Aws {
         Ok(Image {
             id: id.to_owned(),
             root,
+            gib: 0,
         })
     }
 

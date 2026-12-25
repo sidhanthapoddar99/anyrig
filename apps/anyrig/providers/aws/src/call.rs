@@ -4,15 +4,15 @@ use std::time::Duration;
 
 use anyrig_base::{clock::Clock, pace::Pace, random};
 use anyrig_provider_contract::{Failure, FailureKind};
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use roxmltree::{Document, Node};
 use serde_json::Value;
 
 use crate::{
-    http::{Client, Request},
+    images::Deleted,
     login::Login,
-    refused::{Refused, refused, unreadable},
-    sign::signed,
+    refused::{Refused, unreadable},
+    request::{Call, host},
     xml::{self, Unreadable},
 };
 
@@ -24,12 +24,13 @@ const PAGES: usize = 500;
 pub(crate) type Params = Vec<(String, String)>;
 
 pub(crate) struct Caller {
-    pub(crate) client: Client,
+    pub(crate) client: anyrig_http::Client,
     pub(crate) login: Login,
     pub(crate) clock: Box<dyn Clock>,
     /// How long one request is asked again while AWS says that there are too many.
     pub(crate) patience: Duration,
     pub(crate) pace: Option<Pace>,
+    pub(crate) deleted: Deleted,
 }
 
 /// When a request may be asked again.
@@ -39,6 +40,8 @@ pub(crate) enum Again {
     WhenBusy,
     /// Only when AWS says that it did not even look at it.
     WhenTooMany,
+    /// Not even then, because the question itself costs money.
+    Never,
 }
 
 /// An answer of EC2 or STS, as text.
@@ -139,13 +142,23 @@ impl Caller {
         let action = target.rsplit('.').next().unwrap_or(target);
         let right = format!("{service}:{action}");
         let headers = vec![("x-amz-target", target.to_owned())];
-        let (service, again) = ((region, service), Again::WhenBusy);
+        // Each question to Cost Explorer costs a cent, one that failed perhaps too.
+        let again = if service == "ce" {
+            Again::Never
+        } else {
+            Again::WhenBusy
+        };
+        let content = if service == "billing" {
+            "application/x-amz-json-1.0"
+        } else {
+            "application/x-amz-json-1.1"
+        };
         let answer = self
             .ask(
-                service,
+                (region, service),
                 &right,
                 headers,
-                "application/x-amz-json-1.1",
+                content,
                 body.to_string(),
                 again,
             )
@@ -153,10 +166,10 @@ impl Caller {
         serde_json::from_str(&answer.1).map_err(|e| unreadable(&right, &e.to_string()))
     }
 
-    /// One request, asked again with longer and longer pauses while that is safe and may help.
+    /// A form or JSON for a service that takes everything as a `POST` to `/`.
     async fn ask(
         &self,
-        place: (&str, &str),
+        (region, service): (&str, &str),
         right: &str,
         mut headers: Vec<(&'static str, String)>,
         content: &str,
@@ -164,12 +177,34 @@ impl Caller {
         again: Again,
     ) -> Result<(Option<Timestamp>, String), Refused> {
         headers.push(("content-type", content.to_owned()));
+        let (host, region) = host(service, region);
+        let call = Call {
+            headers,
+            body: body.into_bytes(),
+            again,
+            ..Call::new("POST", host, (region, service), right)
+        };
+        let answer = self.send(&call).await?;
+        let body = String::from_utf8(answer.body);
+        let body = body.map_err(|_| unreadable(right, "it is no text"))?;
+        Ok((answer.date, body))
+    }
+
+    /// One request, asked again with longer and longer pauses while that is safe and may help.
+    pub(crate) async fn send(&self, call: &Call<'_>) -> Result<anyrig_http::Answer, Refused> {
+        let again = call.again;
+        if again == Again::Never {
+            return self.send_once(call).await;
+        }
         let (mut pause, mut waited) = (PAUSE.min(self.patience / 8), Duration::ZERO);
+        let mut is_unclear = false;
         loop {
-            let refused = match self.ask_once(place, right, headers.clone(), &body).await {
+            let mut refused = match self.send_once(call).await {
                 Ok(answer) => return Ok(answer),
                 Err(refused) => refused,
             };
+            refused.after_unclear = is_unclear;
+            is_unclear = refused.any_may_have_happened();
             let is_worth_it = refused.failure.kind == FailureKind::RateLimited
                 || refused.is_busy && again == Again::WhenBusy;
             if refused.failure.kind == FailureKind::RateLimited {
@@ -186,63 +221,6 @@ impl Caller {
             pause *= 2;
         }
     }
-
-    async fn ask_once(
-        &self,
-        (region, service): (&str, &str),
-        right: &str,
-        headers: Vec<(&'static str, String)>,
-        body: &str,
-    ) -> Result<(Option<Timestamp>, String), Refused> {
-        let keys = self.login.keys(&self.client, &*self.clock).await?;
-        let name = if service == "pricing" {
-            "api.pricing"
-        } else {
-            service
-        };
-        let host = format!("{name}.{region}.amazonaws.com");
-        let headers = signed(
-            &keys,
-            self.clock.now(),
-            (region, service),
-            &host,
-            headers,
-            body,
-        );
-        let request = Request {
-            method: "POST",
-            host,
-            path: "/".to_owned(),
-            headers,
-            body: body.to_owned(),
-        };
-        let answer = self.client.send(request).await?;
-        if answer.status != 200 {
-            let mut refused = refused(right, &answer);
-            if [FailureKind::LoginExpired, FailureKind::NoLogin].contains(&refused.failure.kind) {
-                let failure = refused.failure.with_fix(self.login.how_to_log_in());
-                refused.failure = off_by(answer.date, self.clock.now(), failure);
-            }
-            return Err(refused);
-        }
-        Ok((answer.date, answer.body))
-    }
-}
-
-/// AWS takes a wrong clock on this computer for a login that has run out.
-fn off_by(date: Option<Timestamp>, now: Timestamp, failure: Failure) -> Failure {
-    let off = date.map(|date| date.duration_since(now).abs());
-    if off.is_none_or(|off| off < SignedDuration::from_mins(5)) {
-        return failure;
-    }
-    Failure::new(
-        failure.kind,
-        format!(
-            "{}. This computer's clock is wrong, which AWS refuses",
-            failure.message
-        ),
-    )
-    .with_fix("Set this computer's clock, then try again")
 }
 
 const FORM: &str = "application/x-www-form-urlencoded; charset=utf-8";

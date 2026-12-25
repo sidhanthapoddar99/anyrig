@@ -10,9 +10,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{Login, SPARE, sign_in_again};
+use anyrig_http::{Client, Request};
+
 use crate::{
     call::encoded,
-    http::{Client, Request},
     refused::{Refused, refused, unreadable},
     sign::{Keys, Secret},
 };
@@ -84,7 +85,7 @@ impl SignIn {
             host: format!("portal.sso.{}.amazonaws.com", self.region),
             path,
             headers: vec![("x-amz-sso_bearer_token", token.0)],
-            body: String::new(),
+            body: Vec::new(),
         };
         let action = "sso:GetRoleCredentials";
         let answer = client.send(request).await?;
@@ -94,8 +95,7 @@ impl SignIn {
             401 => return Err(expired(profile).into()),
             _ => return Err(refused(action, &answer)),
         }
-        let given: Given =
-            serde_json::from_str(&answer.body).map_err(|e| unreadable(action, &shape(&e)))?;
+        let given: Given = answer.json().map_err(|e| unreadable(action, &shape(&e)))?;
         let until = Timestamp::from_millisecond(given.keys.expiration);
         let until = until.map_err(|e| unreadable(action, &e.to_string()))?;
         let keys = Keys {
@@ -150,7 +150,7 @@ impl SignIn {
             host: format!("oidc.{}.amazonaws.com", self.region),
             path: "/token".to_owned(),
             headers: vec![("content-type", "application/json".to_owned())],
-            body: body.to_string(),
+            body: body.to_string().into_bytes(),
         };
         let action = "sso-oauth:CreateToken";
         let answer = client.send(request).await?;
@@ -160,8 +160,7 @@ impl SignIn {
             400 | 401 => return self.kept(clock).ok_or_else(gone),
             _ => return Err(refused(action, &answer)),
         }
-        let new: Renewed =
-            serde_json::from_str(&answer.body).map_err(|e| unreadable(action, &shape(&e)))?;
+        let new: Renewed = answer.json().map_err(|e| unreadable(action, &shape(&e)))?;
         let until = clock.now() + SignedDuration::from_secs(new.expires_in);
         let until = until.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
         file.insert("accessToken".to_owned(), json!(new.access_token));

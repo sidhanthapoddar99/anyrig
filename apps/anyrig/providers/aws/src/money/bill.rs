@@ -1,0 +1,184 @@
+//! AWS's own bill, from Cost Explorer. Each question there costs a cent, and one that failed perhaps too. So nothing
+//! here asks twice, and whoever calls it asks only when a person wants it and keeps the answer.
+
+use anyrig_provider_contract::{Bill, Failure, FailureKind, Tags};
+use anyrig_types::money::Usd;
+use jiff::civil::Date;
+use serde_json::{Value, json};
+
+use super::lines::{Sum, other_line, used_line};
+use crate::{
+    call::Caller,
+    refused::{Refused, unreadable},
+    server::SERVER,
+};
+
+/// All pages of one bill together. One with more is not read further, because each page costs a cent.
+const PAGES: u64 = 9;
+/// Each page, and one question about the tag.
+pub(super) const MOST: Usd = Usd::from_micros((PAGES + 1) * 10_000);
+const PLACE: (&str, &str) = ("us-east-1", "ce");
+const RIGHT: &str = "ce:GetCostAndUsage";
+/// What is asked for apart, because it belongs to no server.
+const APART: [&str; 3] = ["Credit", "Refund", "Tax"];
+
+/// What the questions for one bill have in common.
+struct Reading {
+    /// How many pages may still be asked for.
+    pages: u64,
+    is_final: bool,
+}
+
+impl Caller {
+    /// By day and by the tag of the record, so that a difference from the estimate can be found. The second group is
+    /// AWS's word for what was used, because that tells a disk from traffic, which the name of the service does not.
+    ///
+    /// A bill that cannot be read whole is no bill: a sum with a page missing would look like a small one.
+    pub(super) async fn bill(&self, from: Date, until: Date) -> Result<Bill, Failure> {
+        if from >= until {
+            let why = format!("A bill from {from} up to {until} has no day in it");
+            return Err(Failure::new(FailureKind::Unsupported, why));
+        }
+        let apart = json!({ "Dimensions": { "Key": "RECORD_TYPE", "Values": APART } });
+        let used = json!({ "Not": &apart });
+        let tag = json!({ "Type": "TAG", "Key": SERVER });
+        let by = |key: &str| json!({ "Type": "DIMENSION", "Key": key });
+        // One after another, so that a login without the right pays for one question only.
+        let mut reading = Reading {
+            pages: PAGES,
+            is_final: true,
+        };
+        let span = (from, until);
+        let use_ = self.sums(span, &used, [tag, by("USAGE_TYPE")], &mut reading);
+        let use_ = use_.await?;
+        let groups = [by("RECORD_TYPE"), by("SERVICE")];
+        let others = self.sums(span, &apart, groups, &mut reading).await?;
+        // In an organization only the main account may ask this, and the bill of the others is right without it.
+        let tags = self.is_tag_on().await.unwrap_or(Tags::CannotTell);
+        let mut lines = Vec::new();
+        for sum in use_ {
+            lines.extend(used_line(sum).map_err(broken)?);
+        }
+        for sum in others {
+            lines.extend(other_line(sum).map_err(broken)?);
+        }
+        Ok(Bill {
+            lines,
+            is_final: reading.is_final,
+            tags,
+            // AWS renews the numbers up to three times a day and does not say how far they go.
+            counted_until: None,
+            as_of: self.clock.now(),
+        })
+    }
+
+    /// Whether AWS sums by the tag. A person has to switch it on, and it works only from then on.
+    async fn is_tag_on(&self) -> Result<Tags, Refused> {
+        let asked = json!({ "TagKeys": [SERVER] });
+        let target = "AWSInsightsIndexService.ListCostAllocationTags";
+        let answer = self.json(PLACE, target, &asked).await?;
+        let tags = answer.get("CostAllocationTags").and_then(Value::as_array);
+        let right = "ce:ListCostAllocationTags";
+        let tags = tags.ok_or_else(|| unreadable(right, "it has no list of tags"))?;
+        let own = tags.iter().find(|tag| tag["TagKey"] == SERVER);
+        Ok(match own.map(|tag| tag["Status"].as_str()) {
+            Some(Some("Active")) => Tags::Seen,
+            Some(Some("Inactive")) | None => Tags::NotSwitchedOn {
+                fix: format!(
+                    "In AWS's Billing console open Cost allocation tags, tick {SERVER} and choose Activate. AWS \
+                     shows a tag there up to a day after the first server with it"
+                ),
+            },
+            Some(_) => Tags::CannotTell,
+        })
+    }
+
+    async fn sums(
+        &self,
+        (from, until): (Date, Date),
+        filter: &Value,
+        groups: [Value; 2],
+        reading: &mut Reading,
+    ) -> Result<Vec<Sum>, Refused> {
+        let mut asked = json!({
+            "TimePeriod": { "Start": from.to_string(), "End": until.to_string() },
+            "Granularity": "DAILY",
+            "Metrics": ["UnblendedCost"],
+            "GroupBy": groups,
+            "Filter": filter,
+        });
+        let target = "AWSInsightsIndexService.GetCostAndUsage";
+        let mut all = Vec::new();
+        while reading.pages > 0 {
+            reading.pages -= 1;
+            let answer = self.json(PLACE, target, &asked).await?;
+            let days = answer.get("ResultsByTime").and_then(Value::as_array);
+            for day in days.ok_or_else(|| unreadable(RIGHT, "it has no ResultsByTime"))? {
+                // Without the word it may change, so it is not final.
+                reading.is_final &= day["Estimated"] == Value::Bool(false);
+                all.extend(sums(day).map_err(|why| unreadable(RIGHT, &why))?);
+            }
+            let next = answer.get("NextPageToken").and_then(Value::as_str);
+            let Some(next) = next.filter(|next| !next.is_empty()) else {
+                return Ok(all);
+            };
+            asked["NextPageToken"] = json!(next);
+        }
+        Err(unreadable(
+            RIGHT,
+            "it has more pages than anyrig pays for. Ask for fewer days",
+        ))
+    }
+}
+
+fn broken(why: String) -> Failure {
+    unreadable(RIGHT, &why).failure
+}
+
+fn sums(day: &Value) -> Result<Vec<Sum>, String> {
+    let start = day.pointer("/TimePeriod/Start").and_then(Value::as_str);
+    let start: Date = start
+        .and_then(|start| start.parse().ok())
+        .ok_or("a part of it has no day")?;
+    let groups = day.get("Groups").and_then(Value::as_array);
+    let mut all = Vec::new();
+    for group in groups.ok_or("a day in it has no Groups")? {
+        let keys = group.get("Keys").and_then(Value::as_array);
+        let keys: Vec<_> = keys
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let [first, second] = keys.as_slice() else {
+            return Err(format!("a sum in it has {} keys", keys.len()));
+        };
+        let cost = group.pointer("/Metrics/UnblendedCost");
+        let word = |name: &str| cost.and_then(|cost| cost.get(name)?.as_str());
+        let unit = word("Unit").ok_or("a sum in it has no currency")?;
+        if unit != "USD" {
+            return Err(format!("it is in {unit}, and anyrig counts only in USD"));
+        }
+        all.push(Sum {
+            day: start,
+            keys: [first.to_string(), second.to_string()],
+            amount: word("Amount")
+                .ok_or("a sum in it has no amount")?
+                .to_owned(),
+        });
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bill_in_another_currency_is_refused() {
+        let day = json!({
+            "TimePeriod": { "Start": "2026-12-01", "End": "2026-12-02" },
+            "Groups": [{ "Keys": ["a", "b"], "Metrics": { "UnblendedCost": { "Amount": "1", "Unit": "CNY" } } }],
+        });
+        assert!(sums(&day).is_err_and(|why| why.contains("CNY")));
+    }
+}

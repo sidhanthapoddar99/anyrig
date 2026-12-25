@@ -10,6 +10,7 @@ publish.workspace = true
 anyrig-aws = { workspace = true, features = ["only-here"] }
 anyrig-base.workspace = true
 anyrig-fake.workspace = true
+anyrig-http = { workspace = true, features = ["only-here"] }
 anyrig-provider-contract.workspace = true
 anyrig-types.workspace = true
 async-trait.workspace = true
