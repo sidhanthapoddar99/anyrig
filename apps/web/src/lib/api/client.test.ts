@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const GOOD = '{"schema":1,"ok":true,"result":{"version":"0.1.0"}}';
+const GOOD = '{"schema":2,"ok":true,"result":{"version":"0.1.0"}}';
 
 test("gives the result of a good answer", async () => {
   answer(GOOD);
@@ -32,16 +32,16 @@ test("gives the result of a good answer", async () => {
 });
 
 test("passes on the cause and the fix of a refusal", async () => {
-  answer('{"schema":1,"ok":false,"error":{"cause":"home","message":"Others can change it","fix":"chmod 700"}}', 500);
+  answer('{"schema":2,"ok":false,"error":{"cause":"home","message":"Others can change it","fix":"chmod 700"}}', 500);
   await expect(ask(question)).rejects.toMatchObject({ cause: "home", message: "Others can change it", fix: "chmod 700" });
 });
 
 test.each([
   ["a page instead of JSON", "<!doctype html>", 200, "unreadable-answer"],
-  ["a missing version", '{"schema":1,"ok":true,"result":{}}', 200, "unreadable-answer"],
-  ["a newer schema", '{"schema":2,"ok":true,"result":{}}', 200, "newer-schema"],
-  ["a refusal in a newer schema", '{"schema":2,"ok":false,"error":{"why":"x"}}', 400, "newer-schema"],
-  ["an older schema", '{"schema":0,"ok":true,"result":{}}', 200, "older-schema"],
+  ["a missing version", '{"schema":2,"ok":true,"result":{}}', 200, "unreadable-answer"],
+  ["a newer schema", '{"schema":3,"ok":true,"result":{}}', 200, "newer-schema"],
+  ["a refusal in a newer schema", '{"schema":3,"ok":false,"error":{"why":"x"}}', 400, "newer-schema"],
+  ["an older schema", '{"schema":1,"ok":true,"result":{}}', 200, "older-schema"],
   ["something before the service that finds it gone", "", 502, "no-answer"],
 ])("names the cause for %s", async (_what, body, status, cause) => {
   answer(body, status);
@@ -84,7 +84,7 @@ test("a 401 signs out, and leaves a newer token of another tab alone", async () 
 });
 
 test("says so when the browser refuses to keep the sign-in", async () => {
-  answer('{"schema":1,"ok":true,"result":{"token":"t0"}}');
+  answer('{"schema":2,"ok":true,"result":{"token":"t0"}}');
   await signIn("key");
   expect(kept.get(TOKEN)).toBe("t0");
   vi.stubGlobal("localStorage", {
@@ -96,7 +96,7 @@ test("says so when the browser refuses to keep the sign-in", async () => {
 });
 
 test("a change says which version the page came with, and a refusal names its field", async () => {
-  const fetch = answer('{"schema":1,"ok":false,"field":"time","error":{"cause":"usage","message":"No","fix":"2h"}}', 400);
+  const fetch = answer('{"schema":2,"ok":false,"field":"time","error":{"cause":"usage","message":"No","fix":"2h"}}', 400);
   vi.stubGlobal("document", { querySelector: () => ({ getAttribute: () => "0.1.0" }) });
   await expect(ask({ ...question, body: {} })).rejects.toMatchObject({ field: "time" });
   await expect(ask(question)).rejects.toMatchObject({ field: "time" });

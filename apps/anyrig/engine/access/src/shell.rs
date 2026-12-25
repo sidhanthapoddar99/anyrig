@@ -26,12 +26,17 @@ impl Host<'_> {
         let mut command = access.ssh();
         let log = "shell.log";
         command.args(["-E", log]);
-        if let Stands::In(folder) = stands {
+        let script = match stands {
+            Stands::In(folder) => Some(script::shell_in(folder)),
+            Stands::AtWork(folder) => Some(script::shell_at_work(folder)),
+            Stands::InTheHome => None,
+        };
+        if let Some(script) = script {
             // Only a login without a command gets a terminal by itself.
             if std::io::stdin().is_terminal() {
                 command.arg("-t");
             }
-            Access::remote(&mut command, &script::shell_in(folder));
+            Access::remote(&mut command, &script);
         } else {
             command.arg(NAME);
         }

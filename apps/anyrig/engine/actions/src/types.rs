@@ -21,6 +21,7 @@ use crate::{
     Providers,
     ask::{Ask, at_once, within},
     need::Need,
+    own::is_no_account,
     run,
     share::{Heard, Question, ask_once},
 };
@@ -232,6 +233,9 @@ pub(crate) fn offers(
 }
 
 pub(crate) fn no_account(config: &Config, name: &str) -> Refusal {
+    if config.servers.contains_key(name) {
+        return is_no_account(name);
+    }
     let names: Vec<_> = config.accounts.keys().map(String::as_str).collect();
     Refusal::new(
         Cause::Usage,

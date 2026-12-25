@@ -337,7 +337,7 @@ async fn a_stream_that_the_server_reads_too_late_is_worth_nothing() {
     write(go, "");
     until("the end of tar", || read.exists()).await;
     let beside = copies.there("work/.app.anyrig");
-    until("the end of the step", || names(&beside) == ["last", "node"]).await;
+    until("the end of the step", || names(&beside) == Copies::beside()).await;
     copies.assert_the_last_one_stands("too late");
     assert_eq!(copies.outcomes(), [WHOLE, BROKEN]);
 }

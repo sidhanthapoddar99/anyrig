@@ -202,6 +202,27 @@ fn a_damaged_record_is_reported_and_stops_spending() {
     assert_eq!(all_sound(&store, true).len(), 1);
 }
 
+/// No provider bills it, so it must not keep a person from starting a rented one.
+#[test]
+fn a_damaged_record_of_an_own_server_stops_no_spending() {
+    let (_dir, home) = home();
+    let store = Store::open(&home).expect("a database");
+    let bad = record("homelab");
+    store.write(|change| change.put(&bad)).expect("written");
+    store
+        .connection
+        .execute(
+            "UPDATE records SET kind = 'own-server', body = '{' WHERE id = ?1",
+            [bad.id.as_str()],
+        )
+        .expect("damaged");
+    let Some(Row::Damaged(damaged)) = store.get(&bad.id).expect("read") else {
+        panic!("it is damaged")
+    };
+    assert!(!damaged.may_hold_a_cost() && !damaged.may_be_a_server());
+    assert!(damaged.is_an_own_server() && damaged.is_about_an_own_server());
+}
+
 #[test]
 fn bytes_that_are_no_text_damage_only_their_own_record() {
     let (_dir, home) = home();
@@ -264,6 +285,24 @@ fn a_change_of_shape_keeps_the_records_and_a_copy() {
     assert_eq!(count, 1);
 
     let refusal = Store::open(&home).map(|_| ()).expect_err("an older anyrig");
+    assert_eq!(refusal.cause, Cause::DatabaseNewer);
+}
+
+/// It would take the person's own servers for damaged records of rented ones, and spend nothing more.
+#[test]
+fn an_anyrig_from_before_own_servers_refuses_the_database_as_a_whole() {
+    const BEFORE: usize = 9;
+    let (_dir, home) = home();
+    let old = record("old");
+    let before = || Store::open_with(&home, &migrate::STEPS[..BEFORE]);
+    let store = before().expect("the shape from before");
+    store.write(|change| change.put(&old)).expect("written");
+    drop(store);
+    let store = Store::open(&home).expect("a database");
+    assert_eq!(store.list(false).expect("read").sound, [old]);
+    let copy = format!("anyrig-version-{BEFORE}.db");
+    assert!(home.backups().join(copy).exists());
+    let refusal = before().map(|_| ()).expect_err("an older anyrig");
     assert_eq!(refusal.cause, Cause::DatabaseNewer);
 }
 

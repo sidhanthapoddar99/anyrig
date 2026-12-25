@@ -259,6 +259,36 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
+        }
+      ]
+    },
+    "EndedBy": {
+      "description": "What ended a run that did not end by itself.",
+      "oneOf": [
+        {
+          "description": "The limit that it was given.",
+          "type": "string",
+          "const": "limit"
+        },
+        {
+          "description": "Somebody who told it to stop.",
+          "type": "string",
+          "const": "stop"
+        },
+        {
+          "description": "The server started again meanwhile.",
+          "type": "string",
+          "const": "restart"
+        },
+        {
+          "description": "Nobody saw it. The server said later that nothing of it is left.",
+          "type": "string",
+          "const": "not-seen"
         }
       ]
     },
@@ -358,6 +388,17 @@
             "null"
           ]
         },
+        "ended_by": {
+          "description": "Why it ended, when it did not end by itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "from": {
           "description": "The moment that the seconds below are counted from, by the clock of this computer.",
           "type": "string"
@@ -385,6 +426,10 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "may_still_run": {
+          "description": "Nobody follows it any more, and it may still run on the person's own server.",
+          "type": "boolean"
         },
         "memory_total_bytes": {
           "type": "integer",
@@ -436,6 +481,7 @@
         "server",
         "command",
         "started_at",
+        "may_still_run",
         "from",
         "step_seconds",
         "memory_total_bytes",

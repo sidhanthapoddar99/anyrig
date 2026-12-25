@@ -4,6 +4,7 @@
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
+    own::OWN,
     record::{RECORD_VERSION, Record},
     server::Account,
 };
@@ -37,9 +38,23 @@ impl Damaged {
     }
 
     /// Whether some cost, or money set aside, may be missing with it. Without a statement that can be read, the
-    /// cost that it was about is not known again.
+    /// cost that it was about is not known again. No provider bills one of the person's own servers, so a damaged
+    /// record of one stops no start.
     pub fn may_hold_a_cost(&self) -> bool {
-        !matches!(self.kind.as_str(), "run" | "copy" | "statement")
+        !matches!(
+            self.kind.as_str(),
+            "run" | "copy" | "statement" | "own-server"
+        )
+    }
+
+    /// Whether it is one of the person's own servers. Nobody can end that one, and nobody has to.
+    pub fn is_an_own_server(&self) -> bool {
+        self.kind == "own-server"
+    }
+
+    /// Whether it is an own server, or a run or a copy on one. No rented server hides behind it.
+    pub fn is_about_an_own_server(&self) -> bool {
+        self.is_an_own_server() || (!self.may_hold_a_cost() && self.account.provider == OWN)
     }
 }
 

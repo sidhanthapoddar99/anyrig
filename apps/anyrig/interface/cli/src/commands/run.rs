@@ -299,8 +299,10 @@ impl Job {
     fn of(server: Rented, done: Finished, work: &Work) -> Result<Self, Refusal> {
         let runs_until = done.runs_until();
         let record = done.server;
-        let its_end = record.server().and_then(|server| server.proved_end);
-        let end = its_end.ok_or_else(|| Refusal::internal("A server that ran has no end"))?;
+        let end = record.server().and_then(|server| server.proved_end);
+        if end.is_none() {
+            return Err(Refusal::internal("A server that ran has no end"));
+        }
         let pushed = work.push.as_ref().zip(done.pushed);
         let pushed = pushed.map(|(picked, pushed)| Sent::of(picked, &record, end).arrived(pushed));
         let pulled = done.pulled.into_iter();

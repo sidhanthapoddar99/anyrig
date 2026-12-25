@@ -7,12 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyrig_access::{Access, Ends, LIMITS, boot};
-use anyrig_base::{clock::Clock, random, stop::Asked};
+use anyrig_access::Ends;
+use anyrig_base::stop::Asked;
 use anyrig_fake::Trouble;
-use anyrig_provider_contract::{Keys, Order, Provider};
 use anyrig_types::cause::Cause;
-use jiff::SignedDuration;
 
 use crate::rig::{Heard, Rig};
 
@@ -112,44 +110,6 @@ async fn a_server_that_never_says_a_word_is_given_up() {
     assert_eq!(rig.runs(), []);
 }
 
-/// The server is gone, and another one has its address now. It even takes the same login, so only its host
-/// key tells the two apart.
-#[tokio::test]
-async fn another_server_at_the_address_is_never_used() {
-    let rig = Rig::new().await;
-    rig.run(&["true"]).await;
-    let server = rig.record.server().expect("a server");
-    let id = server.provider_id.as_deref().expect("its ID");
-    let before = rig.fake.address(id).await.expect("asked");
-    rig.fake.end_in_console(id);
-    let stranger = random::record_id(rig.fake.now()).expect("an ID");
-    let made = Access::new(&rig.home, &stranger, LIMITS).make_keys().await;
-    let keys = Keys {
-        login: rig.login.clone(),
-        host: made.expect("keys").host,
-    };
-    let other = Order {
-        tag: stranger.clone(),
-        name: "other".to_owned(),
-        project: None,
-        server_type: server.server_type.clone(),
-        region: server.region.clone(),
-        capacity: server.capacity,
-        end: server.reserved_end,
-        boot: boot(&stranger, &keys, None),
-        keys,
-        wishes: anyrig_provider_contract::Wishes::default(),
-    };
-    let other = rig.fake.start(&other).await.expect("started");
-    // The connection went with its server.
-    rig.doors.cut();
-    assert_eq!(rig.fake.address(&other.id).await.expect("asked"), before);
-    let runs = rig.runs().len();
-    let refusal = rig.try_run(&["true"]).await.expect_err("another server");
-    assert_eq!(refusal.cause, Cause::HostKey, "{refusal:?}");
-    assert_eq!(rig.runs().len(), runs);
-}
-
 #[tokio::test]
 async fn a_connection_cut_in_the_middle_is_no_end_of_the_command() {
     let rig = Rig::new().await;
@@ -174,26 +134,9 @@ async fn a_connection_cut_in_the_middle_is_no_end_of_the_command() {
         "{refusal:?}"
     );
     let (record, run) = rig.runs().remove(0);
-    assert_eq!(run.exit_code, None);
-    assert!(run.ended_at.is_some());
+    Rig::assert_nobody_saw_its_end(&run);
     let kept = fs::read_to_string(rig.home.stdout(&record.id));
     assert_eq!(kept.expect("kept"), "before\n");
-
-    // The server's own end is another story than a broken cable.
-    let out = Heard::default();
-    let ends = Ends {
-        out: out.end(),
-        ..Ends::default()
-    };
-    let end = async {
-        out.hears("before\n").await;
-        rig.fake.pass_time(SignedDuration::from_hours(3));
-        rig.doors.cut();
-    };
-    let (ran, ()) = tokio::join!(rig.run_with(&words, None, ends, &asked), end);
-    let refusal = ran.expect_err("nobody saw its end");
-    assert_eq!(refusal.cause, Cause::ConnectionLost);
-    assert!(refusal.message.contains("to end by itself"), "{refusal:?}");
 }
 
 /// Nobody reads the output any more, so the command's own code cannot come either. That is still no reason

@@ -31,6 +31,24 @@ impl Consent {
         }
     }
 
+    /// Waits for the whole name of something, for a question that a quick `y` must not answer.
+    pub(crate) fn type_name(name: &str, otherwise: &str) -> Result<(), Refusal> {
+        let _ = tcflush(io::stdin(), QueueSelector::IFlush);
+        let mut out = io::stdout().lock();
+        let _ = write!(out, "\nWhen this is right, type the whole name {name}: ")
+            .and_then(|()| out.flush());
+        let mut answer = String::new();
+        let read = io::stdin().read_line(&mut answer);
+        if read.is_ok() && answer.trim() == name {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            Cause::Stopped,
+            format!("The answer was not {name}, so {otherwise}"),
+            "Ask again, and type the whole name",
+        ))
+    }
+
     /// Puts the question, when there is one. Only `y` goes on.
     pub(crate) fn ask(self, question: &str, otherwise: &str) -> Result<(), Refusal> {
         if self == Self::Given {

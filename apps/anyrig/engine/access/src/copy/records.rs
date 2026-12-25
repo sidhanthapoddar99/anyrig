@@ -38,7 +38,7 @@ impl Host<'_> {
     ) -> Result<Record, Refusal> {
         let now = self.clock.now();
         // Two pushes in one moment still have an order, because commands run in the folder of the last one.
-        let before = self.pushes()?.into_iter().next();
+        let before = self.all_pushes()?.into_iter().next();
         let before = before.map(|(record, _)| record.created_at + SignedDuration::from_millis(1));
         let at = before.map_or(now, |before| before.max(now));
         let named = match direction {
@@ -67,6 +67,7 @@ impl Host<'_> {
                 bytes: None,
                 outcome: None,
                 ended_at: None,
+                cleaned_at: None,
             }),
         })
     }
@@ -101,7 +102,7 @@ impl Host<'_> {
     }
 
     /// The pushes to this server, the newest first, and whether each is still going on.
-    pub(crate) fn pushes(&self) -> Result<Vec<(Record, Copy)>, Refusal> {
+    fn all_pushes(&self) -> Result<Vec<(Record, Copy)>, Refusal> {
         let all = self.store.copies()?.sound.into_iter();
         let mut pushes: Vec<_> = all
             .filter_map(|record| match record.body.clone() {
@@ -115,6 +116,22 @@ impl Host<'_> {
             .collect();
         pushes.sort_by_key(|(record, _)| std::cmp::Reverse((record.created_at, record.id.clone())));
         Ok(pushes)
+    }
+
+    /// The pushes that count for where a command runs, the newest first. Once the folder of the last one was
+    /// deleted there again, none counts any more, or commands would go on in the folder of an older project.
+    pub(crate) fn pushes(&self) -> Result<Vec<(Record, Copy)>, Refusal> {
+        let all = self.all_pushes()?.into_iter();
+        Ok(all
+            .take_while(|(_, copy)| copy.cleaned_at.is_none())
+            .collect())
+    }
+
+    /// The pushes whose folder was not deleted there again, the newest first.
+    pub(crate) fn pushes_that_stand(&self) -> Result<Vec<(Record, Copy)>, Refusal> {
+        let mut all = self.all_pushes()?;
+        all.retain(|(_, copy)| copy.cleaned_at.is_none());
+        Ok(all)
     }
 
     /// When a copy was last changed whose record nobody can read. It may be a push to this server.

@@ -23,7 +23,10 @@ fn an_uninstall_keeps_the_home_and_refuses_while_a_server_runs() {
     });
     let program = fs::canonicalize(&computer.program).expect("it is there");
     let gone = computer.result(&["uninstall"]);
-    assert_eq!(gone, json!({"program": program, "kept": [computer.home()]}));
+    assert_eq!(
+        gone,
+        json!({"program": program, "kept": [computer.home()], "own_servers": []})
+    );
     assert!(!computer.program.exists());
     assert!(computer.home().join("anyrig.db").exists());
 }

@@ -9,7 +9,7 @@ import { pageVersion } from "./version";
 z.config({ jitless: true });
 
 /** The one envelope this page understands. */
-const SCHEMA = 1;
+const SCHEMA = 2;
 
 const success = z.object({ schema: z.literal(SCHEMA), ok: z.literal(true), result: z.unknown() });
 

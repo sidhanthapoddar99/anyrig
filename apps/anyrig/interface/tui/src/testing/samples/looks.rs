@@ -48,6 +48,8 @@ pub(crate) fn samples(has_gpu: bool) -> RunSamples {
         command: vec!["fastgate".to_owned(), "gate".to_owned()],
         started_at: from,
         ended_at: Some(at(-2925)),
+        ended_by: None,
+        may_still_run: false,
         from,
         step_seconds: 1,
         cores: Some(8),

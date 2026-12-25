@@ -9,6 +9,7 @@ mod holdings;
 pub(crate) mod jobs;
 mod node;
 mod overview;
+mod own_servers;
 mod planned;
 mod problems;
 mod project;
@@ -119,7 +120,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("spending", "limits") => spending::limits(cx),
         ("catalog", _) => catalog::types(cx),
         ("accounts", "cloud") => accounts::cloud(cx),
-        ("accounts", "own-servers") => accounts::own_servers(cx),
+        ("accounts", "own-servers") => own_servers::list(cx),
         ("nodes", _) => node::this_computer(cx),
         ("settings", "in-force") => settings::in_force(cx),
         ("settings", "project") => project::project(cx),

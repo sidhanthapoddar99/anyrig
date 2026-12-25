@@ -57,6 +57,9 @@ fn whatever_could_send_a_login_or_work_elsewhere_is_refused_with_its_line() {
         "command = \"sh\"",
         "servers = {}",
         "ssh.host = \"x\"",
+        "via = \"gate\"",
+        "key = \"~/.ssh/id_ed25519\"",
+        "tunnel = \"cloudflared\"",
     ] {
         let refusal = parse(&format!("name = \"loom\"\n\n{key}\n")).expect_err(key);
         assert_eq!(refusal.cause, Cause::Project);

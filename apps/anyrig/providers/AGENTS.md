@@ -33,3 +33,4 @@ Rules for the crates in this folder, beside those of the root brief. Each one is
 ## The fake
 
 - `Fake::be_a_market` makes it rent strangers' machines as containers. The first process of such a container is the real text that anyrig sends, and it runs for real over the files of that server, so its tests run only on Linux. It ends with its server and, when a test was killed, by itself.
+- `own.rs` stands in for a person's own servers: `sshd` doors with a home, a host key and an agent of the test's own. There the scripts of `engine/access/` read `/proc` through `ANYRIG_TEST_PROC`, so that a test can show them a restart or a number that was given out anew.

@@ -11,6 +11,7 @@ mod container;
 mod doors;
 mod inside;
 mod limits;
+mod own;
 mod provider;
 mod trouble;
 mod types;
@@ -27,6 +28,7 @@ use cloud::Cloud;
 pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
 pub use limits::Limits;
+pub use own::{Agent, OwnServers, Setup};
 pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";

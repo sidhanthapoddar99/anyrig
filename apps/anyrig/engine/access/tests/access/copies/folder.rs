@@ -59,18 +59,22 @@ async fn a_command_runs_in_the_folder_of_the_last_push() {
     let copies = Copies::new().await;
     copies.write(&[("sub/a", "one")]);
     fs::create_dir_all(copies.there("sub")).expect("made");
-    // Nothing was pushed, so it runs where a login begins.
-    assert_eq!(
-        copies.rig.host().stands().await.expect("it is known"),
-        Stands::InTheHome
-    );
+    // Nothing was pushed, so it runs where a login begins, and on an own server in the folder of this computer.
+    let work = format!("~/work/{}", copies.rig.node);
+    let (stands, folder) = if crate::IS_OWN {
+        (Stands::AtWork(work.clone()), Some(work))
+    } else {
+        (Stands::InTheHome, None)
+    };
+    let host = copies.rig.host();
+    assert_eq!(host.stands().await.expect("it is known"), stands);
     copies.runs_in(None).await.expect("it ran");
-    assert_eq!(copies.rig.runs()[0].1.folder, None);
+    assert_eq!(copies.rig.runs()[0].1.folder, folder);
     copies.push().await.expect("pushed");
-    assert_eq!(copies.runs_in(None).await.expect("it ran"), "work/app");
+    assert_eq!(copies.runs_in(None).await.expect("it ran"), copies.app());
     assert_eq!(
         copies.runs_in(Some("sub")).await.expect("it ran"),
-        "work/app/sub"
+        format!("{}/sub", copies.app())
     );
     assert_eq!(copies.runs_in(Some("~/sub")).await.expect("it ran"), "sub");
     assert_eq!(copies.runs_in(Some("~")).await.expect("it ran"), "");
@@ -104,7 +108,7 @@ async fn a_push_that_broke_off_stops_commands() {
     assert_eq!(copies.runs_in(Some("~")).await.expect("it was named"), "");
     copies.no_program("tar");
     copies.push().await.expect("pushed");
-    assert_eq!(copies.runs_in(None).await.expect("it ran"), "work/app");
+    assert_eq!(copies.runs_in(None).await.expect("it ran"), copies.app());
 }
 
 /// The anyrig that copied died, so its record stands open. The server knows what became of it.
@@ -120,7 +124,10 @@ async fn a_push_that_nobody_saw_end_is_asked_for() {
     };
     copies.change_the_last(open);
     let whole = Some(CopyOutcome::Whole);
-    assert_eq!(copies.runs_in(None).await.expect("it is whole"), "work/app");
+    assert_eq!(
+        copies.runs_in(None).await.expect("it is whole"),
+        copies.app()
+    );
     assert_eq!(copies.outcomes(), [whole]);
 
     // One of which nothing has arrived.
@@ -137,7 +144,7 @@ async fn a_push_that_nobody_saw_end_is_asked_for() {
         .expect("free");
     assert_eq!(
         copies.runs_in(None).await.expect("the one before"),
-        "work/app"
+        copies.app()
     );
     drop(lock);
     assert_cause(copies.runs_in(None).await, Cause::CopyBroken);

@@ -27,7 +27,7 @@ provider = "azure"
 profile = "5f2c9b1e-0c1d-4a77-9f0e-2b7f0f6f3a11"
 
 [servers.homelab]
-ssh = "homelab"
+ssh = "sid@homelab"
 "#;
 
 #[test]
@@ -36,7 +36,7 @@ fn reads_accounts_caps_and_servers() {
     assert_eq!(config.caps.day, Usd::parse("20"));
     assert_eq!(config.caps.month, Usd::parse("150.75"));
     assert_eq!(config.accounts["work"].day, Usd::parse("0.35"));
-    assert_eq!(config.servers["homelab"].ssh, "homelab");
+    assert_eq!(config.servers["homelab"].ssh, "sid@homelab");
     assert_eq!(config.defaults.hours, DEFAULT_HOURS);
 }
 
@@ -78,6 +78,20 @@ fn refuses_a_login_and_never_repeats_it() {
     }
     // A file that is no TOML at all must not show its content either.
     let refusal = parse("secret = hunter2hunter2\n").expect_err("no TOML");
+    assert!(!format!("{refusal:?}").contains("hunter2"), "{refusal:?}");
+}
+
+#[test]
+fn the_key_of_an_own_server_is_a_path_and_never_the_key_itself() {
+    let with = |key: &str| {
+        let text = format!("[servers.homelab]\nssh = \"sid@homelab\"\nkey = {key}\n");
+        parse(&text).map(|config| config.servers["homelab"].key.clone())
+    };
+    let path = "~/.ssh/id_ed25519";
+    assert_eq!(with(&format!("\"{path}\"")), Ok(Some(path.to_owned())));
+    let private = "\"\"\"-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2hunter2\n\"\"\"";
+    let refusal = with(private).expect_err("a key");
+    assert_eq!(refusal.cause, Cause::Config);
     assert!(!format!("{refusal:?}").contains("hunter2"), "{refusal:?}");
 }
 

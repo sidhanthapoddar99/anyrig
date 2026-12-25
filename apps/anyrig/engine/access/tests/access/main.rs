@@ -5,10 +5,14 @@ mod connections;
 mod containers;
 mod copies;
 mod ends;
+mod gone;
 mod host_keys;
 mod refusals;
 mod rig;
 mod runs;
 #[cfg(target_os = "linux")]
 mod samples;
+mod server;
 mod stops;
+
+use server::IS_OWN;

@@ -5,9 +5,12 @@ mod servers;
 pub(crate) mod work;
 
 use anyrig_config::{FIELDS, Project, Setting};
-use anyrig_inventory::view::{
-    AccountView, Computer, Day, Limit, OwnServerView, Problem, ProviderView, ServiceView,
-    SettingView, Settings, Share, Snapshot, Span, Spending, WorkView,
+use anyrig_inventory::{
+    standing::OwnState,
+    view::{
+        AccountView, Computer, Day, Limit, OwnServerView, Problem, ProviderView, ServiceView,
+        SettingView, Settings, Share, Snapshot, Span, Spending, WorkView,
+    },
 };
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -256,10 +259,30 @@ pub(crate) fn full() -> Snapshot {
         open_servers: 6,
     }];
     snapshot.own_servers = vec![OwnServerView {
+        id: None,
         name: "homelab".to_owned(),
-        ssh: "homelab".to_owned(),
+        state: OwnState::NotConfirmed,
+        next: OwnState::NotConfirmed.next("homelab"),
+        ssh: Some("sid@homelab".to_owned()),
         description: "Workstation in the office, 32 cores and one GPU".to_owned(),
         price_per_hour: Some(usd("0.12")),
+        host_key_fingerprint: None,
+        asked_at: None,
+        checked_at: None,
+        system: None,
+        specs: None,
+        has: None,
+        free_memory_mib: None,
+        free_disk_mib: None,
+        load_percent: None,
+        tools_missing: None,
+        clock_off_seconds: None,
+        folder: Some("~/anyrig-work".to_owned()),
+        via: None,
+        tunnel: None,
+        open_runs: 0,
+        seconds_used: Some(0),
+        cost: Some(Usd::ZERO),
     }];
     snapshot.settings = settings(&[
         ("defaults.account", json!("main"), 3),

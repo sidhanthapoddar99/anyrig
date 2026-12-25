@@ -6,6 +6,7 @@ use std::{fs, path::Path};
 
 use anyrig_types::{
     cause::{Cause, Refusal},
+    own::OWN,
     words::clean,
 };
 
@@ -24,9 +25,10 @@ pub struct Question {
 }
 
 impl Engine {
-    /// Whether the machines behind this login belong to strangers.
+    /// Whether the machines behind this login belong to strangers. The person's own servers have no provider that
+    /// could be asked, and do not.
     pub fn is_strangers(&self, provider: &str, profile: &str) -> Result<bool, Refusal> {
-        Ok(self.provider(provider, profile)?.is_strangers_machine())
+        Ok(provider != OWN && self.provider(provider, profile)?.is_strangers_machine())
     }
 
     /// What to ask before files of this folder go to a server of this login. Nothing when the machines there are no

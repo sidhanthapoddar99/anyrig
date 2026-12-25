@@ -159,6 +159,10 @@ fn looks() -> Router<Arc<App>> {
             post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.accounts()?))),
         )
         .route(
+            "/api/own-servers/check",
+            post(|app, body| act(app, body, |jobs, _: Nothing| Ok(jobs.own_servers()?))),
+        )
+        .route(
             "/api/types",
             post(|app, body| act(app, body, |jobs, search: Search| Ok(jobs.types(&search)?))),
         )

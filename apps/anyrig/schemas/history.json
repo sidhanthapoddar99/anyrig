@@ -256,6 +256,11 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
         }
       ]
     },
@@ -360,6 +365,31 @@
       "enum": [
         "push",
         "pull"
+      ]
+    },
+    "EndedBy": {
+      "description": "What ended a run that did not end by itself.",
+      "oneOf": [
+        {
+          "description": "The limit that it was given.",
+          "type": "string",
+          "const": "limit"
+        },
+        {
+          "description": "Somebody who told it to stop.",
+          "type": "string",
+          "const": "stop"
+        },
+        {
+          "description": "The server started again meanwhile.",
+          "type": "string",
+          "const": "restart"
+        },
+        {
+          "description": "Nobody saw it. The server said later that nothing of it is left.",
+          "type": "string",
+          "const": "not-seen"
+        }
       ]
     },
     "Group": {
@@ -505,7 +535,36 @@
             "type": "string"
           }
         },
+        "cost": {
+          "description": "What it cost on an own server, by the price that the person set. No provider bills it. Nothing when that\nis not known, and on a rented server, whose cost stands with the server.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended_by": {
+          "description": "Why it ended, when it did not end by itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ends_at": {
+          "description": "When the server ends it, because somebody gave it a limit.",
           "type": [
             "string",
             "null"
@@ -532,6 +591,10 @@
           "description": "Whether there are samples of what its server did meanwhile.",
           "type": "boolean"
         },
+        "may_still_run": {
+          "description": "Nobody follows it any more, and it may still run on the person's own server.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -540,6 +603,14 @@
             "string",
             "null"
           ]
+        },
+        "provider": {
+          "description": "The word of the server's provider, and `own` for one of the person's own servers.",
+          "type": "string"
+        },
+        "requester": {
+          "description": "The computer that asked for it.",
+          "$ref": "#/$defs/NodeId"
         },
         "server": {
           "$ref": "#/$defs/RecordId"
@@ -573,6 +644,9 @@
         "name",
         "command",
         "started_at",
+        "provider",
+        "requester",
+        "may_still_run",
         "is_sampled"
       ]
     },

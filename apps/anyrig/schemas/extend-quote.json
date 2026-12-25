@@ -274,6 +274,11 @@
           "description": "The update could not be found, checked or installed.",
           "type": "string",
           "const": "update"
+        },
+        {
+          "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
+          "type": "string",
+          "const": "not-confirmed"
         }
       ]
     },

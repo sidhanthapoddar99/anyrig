@@ -1,5 +1,5 @@
-//! How a person and a program reach a rented server: its keys, the one open connection, a shell, and a
-//! command with what it prints.
+//! How a person and a program reach a server, rented or their own: its keys, the one open connection, a shell,
+//! and a command with what it prints.
 //!
 //! All of it goes through the system's own `ssh`. For each server it gets a config of anyrig's own, with one
 //! key and one known host, and it never looks at the person's own ssh settings. So nothing there can send a
@@ -13,13 +13,17 @@
 //! - What the command printed, its code and a broken connection are told apart by marks that the server
 //!   sends, never by a guess from `ssh`'s own code.
 
+mod clean;
 mod connection;
 mod copy;
 mod end;
+mod forward;
 mod host;
 mod host_key;
 mod keys;
+mod left;
 mod marks;
+mod own;
 mod run;
 mod samples;
 mod script;
@@ -27,21 +31,27 @@ mod session;
 mod shell;
 mod step;
 mod tools;
+mod way;
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anyrig_base::home::Home;
 use anyrig_types::id::RecordId;
 use jiff::SignedDuration;
 
+pub use clean::{Cleaned, Folder, Kept as KeptFolder};
 pub use copy::{
     Fetch, LeftOut, Picked, Progress, Pulled, Pushed, Stands, Target, Why, WouldPush, settle_copies,
 };
 pub use end::{boot, container_boot};
-pub use host::Host;
+pub use forward::{Forward, Ports};
+pub use host::{Entry, Host};
+pub use left::{Remains, StopRun, leave_run};
+pub use own::{check::Checkup, scan::first_look};
 pub use run::{Ends, NotRun, Ran, Wanted};
 pub use samples::Sampling;
 pub use tools::check as check_tools;
+pub use way::{Known, Login, Own, not_confirmed};
 
 /// How long each step may take.
 #[derive(Clone, Copy, Debug)]
@@ -77,6 +87,8 @@ pub struct Access {
     /// connection's socket may not be longer than about 100 bytes, and a home can be deeper than that.
     folder: PathBuf,
     limits: Limits,
+    /// The way to it, for one of the person's own servers. A rented one is reached by what its start wrote down.
+    own: Option<Arc<Own>>,
 }
 
 impl Access {
@@ -85,6 +97,15 @@ impl Access {
             server: server.clone(),
             folder: home.keys(server),
             limits,
+            own: None,
+        }
+    }
+
+    /// The way to one of the person's own servers.
+    pub fn to_own(home: &Home, own: &Own, limits: Limits) -> Self {
+        Self {
+            own: Some(Arc::new(own.clone())),
+            ..Self::new(home, &own.alias, limits)
         }
     }
 }

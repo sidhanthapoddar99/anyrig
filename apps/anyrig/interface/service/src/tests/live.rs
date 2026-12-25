@@ -70,7 +70,7 @@ async fn the_first_line_has_everything_and_only_for_who_is_signed_in() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let token = rig.token().await;
     let line = rig.first_line(&token).await;
-    assert_eq!((&line["schema"], &line["ok"]), (&1.into(), &true.into()));
+    assert_eq!((&line["schema"], &line["ok"]), (&2.into(), &true.into()));
     assert_eq!(line["result"]["version"], "1.2.3");
     assert_eq!(line["result"]["jobs"], serde_json::json!([]));
     assert_eq!(line["result"]["snapshot"]["computer"]["version"], "1.2.3");

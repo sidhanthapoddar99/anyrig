@@ -16,11 +16,7 @@ fn sampled(rig: &Rig, begin: &str, ended: Option<i64>, step: u32, seconds: &[u32
         "tests",
         begin,
         Body::Run(Run {
-            server,
-            command: vec!["make".to_owned()],
-            folder: None,
             ended_at: ended.map(|seconds| from + SignedDuration::from_secs(seconds)),
-            exit_code: None,
             sampled: Some(Sampled {
                 from,
                 step,
@@ -29,6 +25,7 @@ fn sampled(rig: &Rig, begin: &str, ended: Option<i64>, step: u32, seconds: &[u32
                 gpus: Some(1),
                 gpu_memory: Some(16_000_000_000),
             }),
+            ..Run::new(server, vec!["make".to_owned()])
         }),
     );
     let one = |second: &u32| Sample {
@@ -166,14 +163,7 @@ fn without_an_id_it_is_the_last_run_that_has_some() {
     let without = rig.write(
         "tests",
         "2026-12-01T18:50:00Z",
-        Body::Run(Run {
-            server: server.clone(),
-            command: vec!["make".to_owned()],
-            folder: None,
-            ended_at: None,
-            exit_code: None,
-            sampled: None,
-        }),
+        Body::Run(Run::new(server.clone(), vec!["make".to_owned()])),
     );
     let found = rig.inventory.samples(None, None).expect("read");
     assert_eq!(

@@ -8,6 +8,7 @@ use std::{
     os::fd::AsFd,
     path::PathBuf,
     sync::Arc,
+    time::Duration,
 };
 
 use anyrig_access::{Ends, Ran, Wanted};
@@ -16,10 +17,11 @@ use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
+    own::Checked,
     record::Body,
     words::{clean, count},
 };
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -42,6 +44,10 @@ pub(crate) struct Exec {
     /// anyrig samples
     #[arg(long)]
     sample: bool,
+    /// End the command on the server after this time, such as 30m, with everything it started. The server does it
+    /// by its own clock, also when this computer is off by then
+    #[arg(long, value_name = "TIME", value_parser = given::time)]
+    limit: Option<SignedDuration>,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -72,21 +78,21 @@ pub(crate) struct Executed {
     pub(crate) is_whole: bool,
     /// How many samples of the server are kept. Nothing when none were asked for.
     pub(crate) samples: Option<usize>,
-    /// When the server ends by itself.
-    #[schemars(with = "String")]
-    pub(crate) server_ends_at: Timestamp,
+    /// When the server ends by itself. Nothing for one of the person's own servers, which has no end.
+    #[schemars(with = "Option<String>")]
+    pub(crate) server_ends_at: Option<Timestamp>,
 }
 
 /// Gives the code that the command ended with.
 pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
     let engine = Engine::to_look(PROVIDERS, Home::open()?)?;
-    let record = find::one(&engine, &exec.server)?.on_record(&engine)?;
+    let record = find::to_work_on(&engine, &exec.server)?.on_record(&engine)?;
     let host = engine.host(&record);
     let end = host.end()?;
     engine.find_again(&record);
     // Whoever reads the errors of the command in a file gets nothing but those.
     let has_a_reader = !output.json && io::stderr().is_terminal();
-    if has_a_reader {
+    if let Some(end) = end.filter(|_| has_a_reader) {
         output.note(&engine.runs_until(&clean(&record.name), end));
     }
     let ends = ends(output);
@@ -106,6 +112,10 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             command: &exec.command,
             folder: exec.cwd.as_deref(),
             samples: exec.sample,
+            // Longer than any limit that is taken, so it is refused and not cut.
+            limit: exec
+                .limit
+                .map(|limit| Duration::try_from(limit).unwrap_or(Duration::MAX)),
         };
         host.run(&wanted, ends, &asked).await
     })?;
@@ -116,6 +126,12 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         about(&engine.home, &ran)
             .iter()
             .for_each(|text| output.note(text));
+        let checked = record.own_server().and_then(|own| own.checked.as_ref());
+        if code == 127 && checked.is_some_and(Checked::is_a_mac) {
+            output.note(
+                "a Mac gives a command over ssh a short PATH. For the programs of Homebrew: -- zsh -lc '<command>'",
+            );
+        }
     }
     Ok(code)
 }
@@ -146,7 +162,7 @@ pub(crate) fn about(home: &Home, ran: &Ran) -> Vec<String> {
 }
 
 impl Executed {
-    pub(crate) fn of(ran: Ran, server_name: &str, end: Timestamp) -> Result<Self, Refusal> {
+    pub(crate) fn of(ran: Ran, server_name: &str, end: Option<Timestamp>) -> Result<Self, Refusal> {
         let Body::Run(run) = ran.record.body else {
             return Err(Refusal::internal("The record of a run is no run"));
         };

@@ -24,7 +24,9 @@ pub use several::{Missing, RentedGroup};
 
 use crate::{
     form::{Field, Wrong},
-    given, project,
+    given,
+    own::is_no_account,
+    project,
 };
 
 /// Said to whoever stops a start, before what was started is ended.
@@ -274,6 +276,12 @@ pub(crate) fn account<'c>(
         ));
     };
     let account = config.accounts.get(name).ok_or_else(|| {
+        if config.servers.contains_key(name) {
+            return Wrong {
+                field: Some(Field::Account),
+                refusal: is_no_account(name),
+            };
+        }
         let names: Vec<_> = config.accounts.keys().map(String::as_str).collect();
         missing(
             format!("config.toml has no account called {name}"),

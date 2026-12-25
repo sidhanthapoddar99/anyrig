@@ -5,6 +5,7 @@ pub mod answer;
 pub mod cause;
 pub mod id;
 pub mod money;
+pub mod own;
 pub mod record;
 pub mod sample;
 pub mod server;

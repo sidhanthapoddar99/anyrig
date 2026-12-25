@@ -129,22 +129,30 @@ impl Engine {
             clock: &*self.clock,
             record,
             limits: LIMITS,
+            own: record.own_server().map(|_| crate::own::entry(self, record)),
         }
     }
 
     /// Asks the provider where ssh answers on this server now, before work on it, when its machines can get another
     /// address. Without an answer the one from before stays, because it may still be right.
+    /// One of the person's own servers has no provider, and its address stands in config.toml.
     pub fn find_again(&self, record: &Record) {
+        let server = record.server();
+        let Some(id) = server.and_then(|server| server.provider_id.as_ref()) else {
+            return;
+        };
         let account = &record.account;
         let Ok(provider) = self.provider(&account.provider, &account.profile) else {
             return;
         };
-        let id = record
-            .server()
-            .and_then(|server| server.provider_id.as_ref());
-        if let Some(id) = id.filter(|_| provider.address_moves()) {
+        if provider.address_moves() {
             let _ = run(self.life(&*provider).find_again(&record.id, id));
         }
+    }
+
+    /// The names of the providers that the config may use.
+    pub(crate) const fn names(&self) -> &'static [&'static str] {
+        self.providers.names
     }
 
     /// Such as "demo ends by itself Fri 25 Dec 2026, 16:30, in 2h 00m".

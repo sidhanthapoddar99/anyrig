@@ -191,7 +191,7 @@ async fn nothing_is_changed_through_a_link() {
     assert!(refusal.message.contains("c/deep"), "{refusal:?}");
     assert_eq!(text(&copies.there("far/x")), "x");
 
-    copies.push_to(over("work/app")).await.expect("pushed");
+    copies.push_to(over(&copies.app())).await.expect("pushed");
     assert_eq!(text(&there.join("c/deep/x")), "changed");
     assert_eq!(text(&copies.there("far/x")), "x");
     copies.push().await.expect("pushed");
@@ -212,7 +212,7 @@ async fn a_folder_that_became_a_link_is_not_compared_through() {
     let there = copies.there("work/app");
     fs::rename(there.join("a"), copies.there("away")).expect("moved");
     link("../../away", &there.join("a"));
-    copies.push_to(over("work/app")).await.expect("pushed");
+    copies.push_to(over(&copies.app())).await.expect("pushed");
     assert_eq!(tree(&there), tree(&copies.here("app")));
     assert_eq!(text(&copies.there("away/one")), "one");
 }
@@ -228,7 +228,10 @@ async fn what_no_push_has_put_there_is_not_written_over() {
     assert_eq!(copies.records(), []);
     assert_eq!(names(&copies.there("work")), ["app"]);
 
-    copies.push_to(over("~/work/app")).await.expect("pushed");
+    copies
+        .push_to(over(&format!("~/{}", copies.app())))
+        .await
+        .expect("pushed");
     assert_eq!(text(&copies.there("work/app/a")), "mine");
     // From now on it is a folder of ours, and what the command made still stays.
     copies.write(&[("b", "mine")]);
@@ -249,7 +252,7 @@ async fn what_no_push_has_put_there_is_not_written_over() {
         .expect("the same content is in nobody's way");
     // Over it nothing is ever removed, also not what a push has put there.
     fs::remove_file(copies.here("app/b")).expect("removed");
-    copies.push_to(over("work/app")).await.expect("pushed");
+    copies.push_to(over(&copies.app())).await.expect("pushed");
     assert_eq!(names(&copies.there("work/app")), ["b", "c", "result"]);
     copies.push().await.expect("pushed");
     assert_eq!(names(&copies.there("work/app")), ["c", "result"]);
@@ -267,7 +270,7 @@ async fn a_folder_with_things_of_a_command_never_makes_room_for_a_file() {
         let made = copies.there("work/app").join(name).join("out");
         write(&made, "built");
         copies.write(&[(name, "a file")]);
-        for target in [Target::default(), over("work/app")] {
+        for target in [Target::default(), over(&copies.app())] {
             let refusal = assert_cause(copies.push_to(target).await, Cause::InTheWay);
             assert!(refusal.message.contains(name), "{refusal:?}");
             assert_eq!(text(&made), "built");
@@ -381,8 +384,10 @@ async fn another_folder_of_the_same_name_is_refused() {
         .push_with("other/app", Target::default(), &asked)
         .await;
     let refusal = assert_cause(pushed, Cause::InTheWay);
-    assert!(refusal.fix.contains("work/app"), "{refusal:?}");
-    let pushed = copies.push_with("other/app", to("work/app"), &asked).await;
+    assert!(refusal.fix.contains(&copies.app()), "{refusal:?}");
+    let pushed = copies
+        .push_with("other/app", to(&copies.app()), &asked)
+        .await;
     assert_eq!(pushed.expect("it was named").removed, 1);
     assert_eq!(names(&copies.there("work/app")), ["b"]);
 }

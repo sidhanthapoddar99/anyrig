@@ -31,14 +31,14 @@ use crate::{
 };
 
 const SSHD: &str = "/usr/sbin/sshd";
-const LOGINS: &str = "authorized-keys";
-const CONFIG: &str = "sshd-config";
+pub(crate) const LOGINS: &str = "authorized-keys";
+pub(crate) const CONFIG: &str = "sshd-config";
 /// Its name while the server stands still.
-const PAUSED: &str = "sshd-config-paused";
+pub(crate) const PAUSED: &str = "sshd-config-paused";
 /// It is there for a server that takes a connection and says nothing.
-const SILENT: &str = "silent";
+pub(crate) const SILENT: &str = "silent";
 /// The home that a login finds, so that no shell reads or writes the person's own files.
-const HOME: &str = "home";
+pub(crate) const HOME: &str = "home";
 /// Begins everything in the home of the server's user, as a real login does. The `sshd` of this computer would
 /// begin in the real home of whoever runs the tests, and what a command makes there would stay.
 ///
@@ -48,7 +48,9 @@ const IN_ITS_HOME: &str = "cd \"$HOME\" || exit 1; c=$SSH_ORIGINAL_COMMAND; unse
 /// The process ID of the test, beside its doors.
 pub(crate) const OWNER: &str = "owner";
 /// Programs that a test puts in the place of the system's own. It is empty until then.
-const PROGRAMS: &str = "programs";
+pub(crate) const PROGRAMS: &str = "programs";
+/// What `sshd` said about every connection so far.
+pub(crate) const LOG: &str = "sshd.log";
 /// Every command behind a door carries this with the folder of its doors, so that none of them outlives its
 /// test. A port would not do, because the next test may get the same one.
 const VARIABLE: &str = "ANYRIG_TEST_DOORS";
@@ -101,6 +103,10 @@ impl Door {
         }
     }
 
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub(crate) fn inside(&self) -> Inside<'_> {
         Inside(&self.folder)
     }
@@ -131,20 +137,31 @@ impl Door {
         if trouble == Some(Trouble::Silent) {
             write(SILENT, "");
         }
+        self.make_home();
+        // Last, because the door is open once this is there.
+        write(CONFIG, &self.config(&inside.host_key(), &inside.path(), ""));
+    }
+
+    pub(crate) fn make_home(&self) {
         for name in [HOME, PROGRAMS] {
             files::private_folder(&self.folder.join(name)).expect("a folder of the server");
         }
         // Without a file of its own, zsh asks a new person how it should be set up.
         for name in [".zshrc", ".profile"] {
-            write(&format!("{HOME}/{name}"), &format!("PS1='{PROMPT}'\n"));
+            let (file, text) = (
+                self.folder.join(HOME).join(name),
+                format!("PS1='{PROMPT}'\n"),
+            );
+            files::write_private(&file, text.as_bytes()).expect("written");
         }
+    }
+
+    /// What its `sshd` goes by. `more` is what else every command finds in its environment.
+    pub(crate) fn config(&self, host_key: &Path, path: &str, more: &str) -> String {
         let folder = self.folder.display();
         let all = self.folder.parent().expect("the folder of all doors");
-        // Last, because the door is open once this is there.
-        write(
-            CONFIG,
-            &format!(
-                "HostKey \"{}\"
+        format!(
+            "HostKey \"{}\"
 AuthorizedKeysFile \"{folder}/{LOGINS}\"
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -155,14 +172,12 @@ PermitUserRC no
 PermitUserEnvironment no
 PrintMotd no
 PrintLastLog no
-SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\" \"PATH={folder}/{PROGRAMS}:{}\" \"DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent\"
+SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\" \"PATH={folder}/{PROGRAMS}:{path}\" \"DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent\"{more}
 ForceCommand {IN_ITS_HOME}
 ",
-                inside.host_key().display(),
-                all.display(),
-                inside.path()
-            ),
-        );
+            host_key.display(),
+            all.display()
+        )
     }
 
     /// The server stands still, and nothing answers for it.
@@ -361,7 +376,11 @@ fn connect(stream: TcpStream, door: &Path) -> Option<Connection> {
         });
     }
     let other = stream.try_clone().expect("another handle");
-    let log = fs::File::create(door.join("sshd.log")).map_or_else(|_| Stdio::null(), Stdio::from);
+    let log = fs::File::options()
+        .append(true)
+        .create(true)
+        .open(door.join(LOG))
+        .map_or_else(|_| Stdio::null(), Stdio::from);
     let sshd = Command::new(SSHD)
         .args(["-i", "-e", "-f"])
         .arg(&config)
@@ -378,24 +397,25 @@ fn connect(stream: TcpStream, door: &Path) -> Option<Connection> {
     })
 }
 
-/// Ends what a test has left behind this door. Only Linux says what a program carries. Elsewhere such a
-/// command has to end by itself.
-fn end_commands(folder: &Path) {
-    let mark = format!("{VARIABLE}={}", folder.display());
-    let Ok(all) = fs::read_dir("/proc") else {
-        return;
-    };
-    for one in all.flatten() {
-        let Some(process) = one.file_name().to_str().and_then(|name| name.parse().ok()) else {
-            continue;
-        };
-        let its = fs::read(one.path().join("environ")).unwrap_or_default();
-        if its
-            .split(|byte| *byte == 0)
-            .any(|word| word == mark.as_bytes())
-            && let Some(process) = Pid::from_raw(process)
-        {
+/// Ends what a test has left behind these doors.
+pub(crate) fn end_commands(folder: &Path) {
+    for process in commands(folder) {
+        if let Some(process) = Pid::from_raw(process) {
             let _ = kill_process(process, Signal::KILL);
         }
     }
+}
+
+/// What runs behind these doors now, by its process ID. Only Linux says what a program carries. Elsewhere such a
+/// command has to end by itself.
+pub(crate) fn commands(folder: &Path) -> Vec<i32> {
+    let mark = format!("{VARIABLE}={}", folder.display());
+    let all = fs::read_dir("/proc").into_iter().flatten().flatten();
+    all.filter_map(|one| {
+        let process = one.file_name().to_str()?.parse().ok()?;
+        let its = fs::read(one.path().join("environ")).ok()?;
+        let mut words = its.split(|byte| *byte == 0);
+        words.any(|word| word == mark.as_bytes()).then_some(process)
+    })
+    .collect()
 }

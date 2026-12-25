@@ -1,7 +1,7 @@
-//! One server at the fake provider with its record, as a start leaves it.
+//! One server with its record: at the fake provider, as a start leaves it, or a person's own one, as adding it does.
+//! Which of the two it is says the module `server` of the program of tests that this belongs to.
 
 use std::{
-    collections::BTreeMap,
     ffi::OsString,
     fs,
     io::{self, Write},
@@ -10,22 +10,21 @@ use std::{
     time::Duration,
 };
 
-use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted, boot};
-use anyrig_base::{clock::Clock, home::Home, node::Node, random, stop::Asked};
-use anyrig_fake::{Doors, Fake, NAME, Operation, PRICE, REGION, TYPE, Trouble};
-use anyrig_provider_contract::{Order, Provider};
+use anyrig_access::{Access, Ends, Host, LIMITS, Limits, Ran, Wanted};
+use anyrig_base::{home::Home, stop::Asked};
+use anyrig_fake::Fake;
 use anyrig_store::Store;
 use anyrig_types::{
     cause::Refusal,
     id::NodeId,
-    record::{Body, RECORD_VERSION, Record, Run},
-    server::{Account, Capacity, Server, ServerState},
+    record::{Body, Record, Run},
 };
-use jiff::SignedDuration;
+
+use crate::server::{Behind, More};
 
 /// Short, so that what never comes is given up within a test. A computer that runs many tests at once still
 /// answers well within them.
-const SHORT: Limits = Limits {
+pub(crate) const SHORT: Limits = Limits {
     connect: Duration::from_secs(3),
     answer: Duration::from_secs(1),
     stop: Duration::from_millis(400),
@@ -34,17 +33,20 @@ const SHORT: Limits = Limits {
 
 pub(crate) struct Rig {
     /// Ends before the folder goes.
-    pub(crate) doors: Doors,
+    pub(crate) doors: Behind,
     pub(crate) home: Home,
     pub(crate) store: Store,
     pub(crate) fake: Fake,
     pub(crate) node: NodeId,
     pub(crate) record: Record,
     pub(crate) limits: Limits,
-    /// The key that opens the server.
-    pub(crate) login: String,
+    /// What only this kind of server has.
+    pub(crate) more: More,
     _dir: tempfile::TempDir,
 }
+
+/// A server with its record, and where it answers.
+pub(crate) type ItsOwn = (Record, Behind, More);
 
 /// Everything that was written into it so far.
 #[derive(Clone, Default)]
@@ -55,41 +57,32 @@ impl Rig {
         Self::with(None).await
     }
 
-    pub(crate) async fn with(trouble: Option<Trouble>) -> Self {
-        Self::make(trouble, false).await
-    }
-
-    /// Its server has a timer inside that ends it.
-    pub(crate) async fn timed(trouble: Option<Trouble>) -> Self {
-        Self::make(trouble, true).await
-    }
-
-    async fn make(trouble: Option<Trouble>, is_timed: bool) -> Self {
-        let dir = tempfile::tempdir().expect("a folder");
-        let home = Home::at(&dir.path().join("home")).expect("a home");
-        let fake = Fake::at(home.root());
-        let doors = fake.answer_ssh(1);
-        if is_timed {
-            fake.end_by_timers_inside();
-        }
+    /// Everything around the server, which `more` and `doors` tell of.
+    pub(crate) fn of(dir: tempfile::TempDir, home: Home, fake: Fake, server: ItsOwn) -> Self {
         let store = Store::open(&home).expect("a database");
-        let node = Node::load(&home).expect("a node").id;
-        if let Some(trouble) = trouble {
-            fake.make_trouble(Operation::Start, trouble);
-        }
-        let (record, login) = rent(&home, &fake, &node, is_timed).await;
+        let (record, doors, more) = server;
         store.write(|write| write.put(&record)).expect("written");
         Self {
+            node: record.owner.clone(),
             doors,
             home,
             store,
             fake,
-            node,
             record,
             limits: SHORT,
-            login,
+            more,
             _dir: dir,
         }
+    }
+
+    /// The record of a command whose end nobody here has seen. A rented server ends, and the command with it. On an
+    /// own one it may go on, so that record stays open.
+    pub(crate) fn assert_nobody_saw_its_end(run: &Run) {
+        assert_eq!(run.exit_code, None);
+        assert_eq!(
+            (run.ended_at.is_none(), run.lost_at.is_some()),
+            (crate::IS_OWN, crate::IS_OWN)
+        );
     }
 
     pub(crate) fn host(&self) -> Host<'_> {
@@ -100,11 +93,15 @@ impl Rig {
             clock: &self.fake,
             record: &self.record,
             limits: self.limits,
+            own: self.entry().map(Ok),
         }
     }
 
     pub(crate) fn access(&self) -> Access {
-        Access::new(&self.home, &self.record.id, SHORT)
+        match self.entry() {
+            Some(entry) => Access::to_own(&self.home, &entry.way, SHORT),
+            None => Access::new(&self.home, &self.record.id, SHORT),
+        }
     }
 
     pub(crate) async fn try_run(&self, words: &[&str]) -> Result<Ran, Refusal> {
@@ -124,6 +121,7 @@ impl Rig {
             command: &command,
             folder: folder.map(str::as_ref),
             samples: false,
+            limit: None,
         };
         self.host().run(&wanted, ends, asked).await
     }
@@ -135,6 +133,7 @@ impl Rig {
             command: &command,
             folder: None,
             samples: true,
+            limit: None,
         };
         self.host().run(&wanted, Ends::default(), asked).await
     }
@@ -155,70 +154,6 @@ impl Rig {
         };
         all.into_iter().filter_map(run).collect()
     }
-}
-
-/// What a start does, without its proofs.
-async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Record, String) {
-    let now = fake.now();
-    let id = random::record_id(now).expect("an ID");
-    let access = Access::new(home, &id, SHORT);
-    let end = now + SignedDuration::from_hours(2);
-    let keys = access.make_keys().await.expect("keys");
-    let order = Order {
-        tag: id.clone(),
-        name: "demo".to_owned(),
-        project: None,
-        server_type: TYPE.to_owned(),
-        region: REGION.to_owned(),
-        capacity: Capacity::OnDemand,
-        end,
-        boot: boot(&id, &keys, is_timed.then_some(end)),
-        keys,
-        wishes: anyrig_provider_contract::Wishes::default(),
-    };
-    let login = order.keys.login.clone();
-    let machine = fake.start(&order).await.expect("started");
-    // One that turned itself off while it booted has none.
-    if let Some(address) = fake.address(&machine.id).await.expect("an answer") {
-        access.point_at(&address).expect("written");
-    }
-    access.drop_host_key().expect("deleted");
-    let record = Record {
-        version: RECORD_VERSION,
-        id,
-        owner: node.clone(),
-        requester: node.clone(),
-        name: "demo".to_owned(),
-        description: String::new(),
-        project: Some("loom".to_owned()),
-        account: Account {
-            provider: NAME.to_owned(),
-            profile: "test".to_owned(),
-            account_id: "account-1".to_owned(),
-        },
-        labels: BTreeMap::new(),
-        created_at: now,
-        changed_at: now,
-        body: Body::Server(Server {
-            state: ServerState::Proved,
-            provider_id: Some(machine.id),
-            parts: machine.parts,
-            region: REGION.to_owned(),
-            server_type: TYPE.to_owned(),
-            capacity: Capacity::OnDemand,
-            price_per_hour: PRICE,
-            after_end_per_hour: None,
-            reserved_end: end,
-            proved_end: Some(end),
-            started_at: machine.started_at,
-            gone_at: None,
-            not_running_since: None,
-            request: None,
-            group: None,
-            job: None,
-        }),
-    };
-    (record, login)
 }
 
 pub(crate) fn read(path: &Path) -> String {

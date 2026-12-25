@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import type { Copy, Limit, Run, Server } from "./api";
+import type { Copy, Limit, Run, Server, Snapshot } from "./api";
 import { ServiceError } from "./api";
 import { copySays } from "./copy-state";
 import { capText, leftText, shortly, spent, taken, takenText } from "./limits";
-import { commandLine, runSays } from "./run-state";
+import { commandLine, endOf, goesOn, runSays, thereNow } from "./run-state";
 import { serverSays } from "./server-state";
 import { serviceState } from "./service-state";
 
@@ -43,6 +43,25 @@ test("a command says how it went, and never guesses", () => {
   expect(run(before, null, true)).toBe("Not known");
   expect(run(before, 0, false)).toBe("Done");
   expect(run(before, 101, false)).toBe("Failed");
+});
+
+test("a command whose end nobody saw has no time of an end, and brings no more samples", () => {
+  const own = { started_at: before, ended_at: null, exit_code: null, ended_by: null, provider: "own" } as Run;
+  expect([goesOn(own, false), endOf(own)]).toEqual([true, null]);
+  const lost = { ...own, may_still_run: true };
+  expect([goesOn(lost, true), endOf(lost), runSays(lost, true).is]).toEqual([false, null, "Not known"]);
+  for (const ended_by of ["restart", "not-seen"] as const) {
+    const found = { ...own, ended_at: later, ended_by };
+    expect([goesOn(found, true), endOf(found), runSays(found, true).is]).toEqual([false, null, "Not known"]);
+  }
+  for (const ended_by of ["limit", "stop", null] as const)
+    expect(endOf({ ...own, ended_at: later, ended_by })).toEqual({ at: later, took: expect.stringContaining("2h") });
+});
+
+test("the servers that may be there are the open ones and every own one that is confirmed", () => {
+  const servers = [{ id: "a", open: true }, { id: "b", open: false }];
+  const own_servers = [{ id: "c" }, { id: null }];
+  expect(thereNow({ servers, own_servers } as Snapshot)).toEqual(new Set(["a", "c"]));
 });
 
 const copy = (ended_at: string | null, outcome: Copy["outcome"], open: boolean) =>

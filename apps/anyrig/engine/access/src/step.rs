@@ -134,7 +134,7 @@ impl Session {
                         open_streams -= 1;
                         is_whole &= closed == Closed::Whole;
                     }
-                    Event::At(_) | Event::NoFolder | Event::Moving | Event::Reading(_) => {}
+                    _ => {}
                 },
                 _ = self.child.wait(), if !has_ended => has_ended = true,
             }

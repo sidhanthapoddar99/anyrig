@@ -1,9 +1,15 @@
 //! Where a server stands, in the words that every face uses.
 
-use anyrig_types::server::ServerState;
-use jiff::Timestamp;
+use anyrig_types::{
+    own::{OWN, Reach},
+    record::EndedBy,
+    server::ServerState,
+};
+use jiff::{SignedDuration, Timestamp};
+use schemars::JsonSchema;
+use serde::Serialize;
 
-use crate::view::ServerView;
+use crate::view::{RunView, ServerView};
 
 /// Where a server stands, as a person asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +84,128 @@ impl Standing {
             }
             Self::Running => "It runs, and it proved that it ends by itself.",
             Self::Gone => "The provider says that it is gone.",
+        }
+    }
+}
+
+/// How one of the person's own servers is, as far as anybody has asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum OwnState {
+    Reachable,
+    /// It is off, or nothing leads to it from here.
+    NotReachable,
+    /// Something answers there with another host key than the confirmed one.
+    AnotherHostKey,
+    LoginRefused,
+    /// Nobody has asked it yet.
+    NotAsked,
+    /// Nobody has confirmed its host key yet, so nothing is sent to it.
+    NotConfirmed,
+    /// anyrig knows it, and config.toml names it no more.
+    NotInTheFile,
+}
+
+impl From<Reach> for OwnState {
+    fn from(reach: Reach) -> Self {
+        match reach {
+            Reach::Reachable => Self::Reachable,
+            Reach::NotReachable => Self::NotReachable,
+            Reach::AnotherHostKey => Self::AnotherHostKey,
+            Reach::LoginRefused => Self::LoginRefused,
+        }
+    }
+}
+
+impl OwnState {
+    pub const ALL: [Self; 7] = [
+        Self::Reachable,
+        Self::NotReachable,
+        Self::AnotherHostKey,
+        Self::LoginRefused,
+        Self::NotAsked,
+        Self::NotConfirmed,
+        Self::NotInTheFile,
+    ];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Reachable => "reachable",
+            Self::NotReachable => "off or not reachable",
+            Self::AnotherHostKey => "another host key",
+            Self::LoginRefused => "login refused",
+            Self::NotAsked => "not asked yet",
+            Self::NotConfirmed => "not confirmed yet",
+            Self::NotInTheFile => "not in the config",
+        }
+    }
+
+    /// The word with its sign, for a terminal.
+    pub fn text(self) -> String {
+        let sign = match self {
+            Self::Reachable => '●',
+            Self::NotReachable => '○',
+            Self::AnotherHostKey | Self::LoginRefused => '▲',
+            Self::NotAsked | Self::NotConfirmed | Self::NotInTheFile => '◌',
+        };
+        format!("{sign} {}", self.word())
+    }
+
+    /// What a person types next, with the server's name. Nothing when all is well.
+    pub fn next(self, name: &str) -> Option<String> {
+        Some(match self {
+            Self::Reachable => return None,
+            Self::NotReachable | Self::LoginRefused | Self::NotAsked => {
+                format!("anyrig server check {name}")
+            }
+            Self::AnotherHostKey | Self::NotConfirmed => format!("anyrig server confirm {name}"),
+            Self::NotInTheFile => format!("anyrig server forget {name}"),
+        })
+    }
+}
+
+impl RunView {
+    /// Whether it was on one of the person's own servers.
+    pub fn is_own(&self) -> bool {
+        self.provider == OWN
+    }
+
+    /// Whether it runs as far as anybody knows. One that lost its connection may, and that is not the same.
+    pub const fn is_followed(&self) -> bool {
+        self.ended_at.is_none() && !self.may_still_run
+    }
+
+    /// Whether nobody saw when it ended, or whether it did.
+    fn has_unseen_end(&self) -> bool {
+        self.may_still_run || self.ended_by.is_some_and(EndedBy::was_not_seen)
+    }
+
+    /// When it ended, in words that a person can trust: the moment, or why there is none.
+    pub fn end(&self) -> Result<Timestamp, &'static str> {
+        match self.ended_at {
+            _ if self.has_unseen_end() => Err("not known"),
+            Some(at) => Ok(at),
+            None => Err("not yet"),
+        }
+    }
+
+    /// How long it took, or how long it runs by now. Nothing when nobody saw its end.
+    pub fn took(&self, now: Timestamp) -> Option<SignedDuration> {
+        let end = self.ended_at.unwrap_or(now);
+        (!self.has_unseen_end()).then(|| end.duration_since(self.started_at))
+    }
+
+    /// Why it did not end by itself, or why nobody knows how it stands. Nothing for any other run.
+    pub const fn why(&self) -> Option<&'static str> {
+        if self.may_still_run {
+            return Some("nobody follows it any more, and it may still run");
+        }
+        match self.ended_by {
+            Some(EndedBy::Limit) => Some("its limit ended it"),
+            Some(EndedBy::Stop) => Some("somebody stopped it"),
+            Some(EndedBy::Restart) => Some("the server started again"),
+            Some(EndedBy::NotSeen) => Some("it is over, and nobody saw how it ended"),
+            None => None,
         }
     }
 }

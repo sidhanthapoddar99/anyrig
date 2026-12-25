@@ -10,6 +10,15 @@ export const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform(
 
 /** The servers that one request started together, and the place of this one among them. */
 export const together = z.object({ id: z.string(), name: z.string(), number: z.number(), asked: z.number() });
+const gpus = z.object({ count: z.number(), model: maybe(z.string()), memory_mib: maybe(z.number()) });
+
+/** Null for what nobody knows. */
+export const specs = z.object({
+  cpus: maybe(z.number()),
+  memory_mib: maybe(z.number()),
+  gpus: maybe(gpus),
+  arch: maybe(z.enum(["x86_64", "arm64"])),
+});
 
 const server = z.object({
   id: z.string(),
@@ -70,6 +79,16 @@ const run = z.object({
   started_at: time,
   ended_at: maybe(time),
   exit_code: maybe(z.number().int()),
+  /** `own` for one of the person's own servers. */
+  provider: z.string(),
+  requester: z.string(),
+  /** When the server ends it, because somebody gave it a limit. */
+  ends_at: maybe(time),
+  ended_by: maybe(z.enum(["limit", "stop", "restart", "not-seen"])),
+  /** Nobody follows it any more, and it may still run. */
+  may_still_run: z.boolean(),
+  /** By the person's own price, for a run on their own server. No provider bills it. */
+  cost: maybe(usd),
   stdout: maybe(z.string()),
   stderr: maybe(z.string()),
   /** Whether there are samples of what its server did meanwhile. */
@@ -129,6 +148,45 @@ const account = z.object({
   today: usd,
   month: usd,
   open_servers: z.number(),
+});
+
+/** One of the person's own servers. What it said about itself is as old as `checked_at`. */
+const ownServer = z.object({
+  id: maybe(z.string()),
+  name: z.string(),
+  state: z.enum([
+    "reachable",
+    "not-reachable",
+    "another-host-key",
+    "login-refused",
+    "not-asked",
+    "not-confirmed",
+    "not-in-the-file",
+  ]),
+  /** The command to type next. No page does it, because a host key has to be compared. */
+  next: maybe(z.string()),
+  ssh: maybe(z.string()),
+  description: z.string(),
+  /** Null when the person set none, and then it is free. */
+  price_per_hour: maybe(usd),
+  host_key_fingerprint: maybe(z.string()),
+  asked_at: maybe(time),
+  checked_at: maybe(time),
+  system: maybe(z.string()),
+  specs: maybe(specs),
+  has: maybe(z.string()),
+  free_memory_mib: maybe(z.number()),
+  free_disk_mib: maybe(z.number()),
+  load_percent: maybe(z.number()),
+  tools_missing: maybe(z.array(z.string())),
+  clock_off_seconds: maybe(z.number()),
+  folder: maybe(z.string()),
+  via: maybe(z.string()),
+  tunnel: maybe(z.string()),
+  open_runs: z.number(),
+  seconds_used: maybe(z.number()),
+  /** By the person's own price. It is in no total and in no cap. */
+  cost: maybe(usd),
 });
 
 const field = z.intersection(
@@ -205,9 +263,7 @@ export const snapshot = z.object({
   limits: z.array(limit),
   providers: z.array(z.object({ name: z.string(), title: z.string(), built: z.boolean(), tried: z.boolean() })),
   accounts: z.array(account),
-  own_servers: z.array(
-    z.object({ name: z.string(), ssh: z.string(), description: z.string(), price_per_hour: maybe(usd) }),
-  ),
+  own_servers: z.array(ownServer),
   settings: z.object({ file: z.string(), fields: z.array(field), in_force: z.array(setting) }),
   project: maybe(project),
   problems: z.array(refusal.extend({ server: maybe(z.string()) })),
@@ -223,6 +279,7 @@ export type Spending = z.infer<typeof spending>;
 export type Share = z.infer<typeof share>;
 export type Limit = z.infer<typeof limit>;
 export type Account = z.infer<typeof account>;
+export type OwnServer = z.infer<typeof ownServer>;
 export type Field = z.infer<typeof field>;
 export type Project = z.infer<typeof project>;
 export type Setting = z.infer<typeof setting>;

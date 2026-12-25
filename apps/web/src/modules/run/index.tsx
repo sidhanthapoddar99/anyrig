@@ -6,17 +6,19 @@ import { Moment } from "@/components/moment";
 import { NoSuch } from "@/components/no-such";
 import { Page, Part } from "@/components/page";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
-import { commandLine, runSays } from "@/lib/run-state";
-import { between } from "@/lib/time";
+import { money } from "@/lib/money";
+import { commandLine, endOf, goesOn, runSays, thereNow } from "@/lib/run-state";
 import { Samples } from "./components/samples";
 
 /** Everything about one command. */
 export function RunPage({ id }: { id: string }) {
-  const { runs, servers } = useSnapshot();
+  const snapshot = useSnapshot();
+  const { runs, servers } = snapshot;
   const run = runs.find((one) => one.id === id);
   if (!run) return <NoSuch what="command" listed="/runs/commands" />;
   const server = servers.find((one) => one.id === run.server);
-  const says = runSays(run, server?.open ?? false);
+  const isThere = thereNow(snapshot).has(run.server);
+  const [says, end] = [runSays(run, isThere), endOf(run)];
   return (
     <Page
       title={run.name}
@@ -33,8 +35,8 @@ export function RunPage({ id }: { id: string }) {
             ["Result", says.more ?? says.is],
             ["Exit code", run.exit_code ?? "not known"],
             ["Started", <Moment key="started" at={run.started_at} />],
-            ["Ended", run.ended_at ? <Moment key="ended" at={run.ended_at} /> : says.is === "Running" ? "Not yet" : "not known"],
-            ["Took", run.ended_at ? between(run.started_at, run.ended_at) : null],
+            ["Ended", end ? <Moment key="ended" at={end.at} /> : says.is === "Running" ? "Not yet" : "not known"],
+            ["Took", end && end.took],
             [
               "Server",
               server ? (
@@ -45,6 +47,9 @@ export function RunPage({ id }: { id: string }) {
                 (run.server_name ?? "not known")
               ),
             ],
+            ["Its limit", run.ends_at && !run.ended_at ? <Moment key="limit" at={run.ends_at} /> : null],
+            // No provider bills it, so it is in no total.
+            ["Own cost", run.provider === "own" ? (run.cost === null ? "not known" : money(run.cost)) : null],
             ["Folder on the server", run.folder ?? "The user's home"],
             ["Project", run.project ?? "No project"],
             ["Record", <span key="record" className="font-mono text-xs">{run.id}</span>],
@@ -53,7 +58,7 @@ export function RunPage({ id }: { id: string }) {
       </Part>
       {run.is_sampled && (
         <Part title="What its server did">
-          <Samples id={run.id} hasEnded={run.ended_at !== null || !server?.open} />
+          <Samples id={run.id} hasEnded={!goesOn(run, isThere)} />
         </Part>
       )}
       <Part title="What it printed">

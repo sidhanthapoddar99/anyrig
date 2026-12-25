@@ -199,7 +199,7 @@ fn usd(text: &str) -> Usd {
     Usd::parse(text).expect("an amount")
 }
 
-const CONFIG: &str = "[caps]\nday = 5\n\n[defaults]\naccount = \"main\"\n\n[accounts.main]\nprovider = \"aws\"\nprofile = \"work\"\nmonth = 50\n\n[servers.homelab]\nssh = \"homelab\"\n";
+const CONFIG: &str = "[caps]\nday = 5\n\n[defaults]\naccount = \"main\"\n\n[accounts.main]\nprovider = \"aws\"\nprofile = \"work\"\nmonth = 50\n\n[servers.homelab]\nssh = \"sid@homelab\"\n";
 
 #[test]
 fn an_empty_home_shows_nothing_and_no_problem() {
@@ -351,14 +351,10 @@ fn a_run_names_its_server() {
     rig.write(
         "tests",
         "2026-12-01T18:10:00Z",
-        Body::Run(Run {
+        Body::Run(Run::new(
             server,
-            command: vec!["cargo".to_owned(), "test".to_owned()],
-            ended_at: None,
-            folder: None,
-            exit_code: None,
-            sampled: None,
-        }),
+            vec!["cargo".to_owned(), "test".to_owned()],
+        )),
     );
     let runs = rig.read().runs;
     assert_eq!(runs[0].server_name.as_deref(), Some("build"));

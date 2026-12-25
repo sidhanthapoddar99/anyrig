@@ -14,6 +14,7 @@ use anyrig_actions::{
     form::{Field, paid},
     jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
     need::SHORT,
+    own::check::Trouble,
     start::{Rented, RentedGroup},
     types::{Listing, Offered},
 };
@@ -21,6 +22,7 @@ use anyrig_config::Project;
 use anyrig_inventory::{
     measure::{Measure, length, rhythm, unseen},
     samples::{Amount, Gap, Percent, RunSamples, SampleView, Summary},
+    standing::OwnState,
     view::{ServiceView, Snapshot, Span},
 };
 use anyrig_service::{Entered, Live, PAGES, Pages};
@@ -36,9 +38,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::commands::{
+    clean::Emptied,
     config::Settings,
     cost::Costs,
     exec::Executed,
+    forward::Opened,
     history::Past,
     ps::Listed,
     pull::Fetched,
@@ -46,7 +50,9 @@ use crate::commands::{
     run,
     samples::Sampled,
     serve::Serving,
+    server::{Forgotten, Owned},
     status::{Ready, Rights},
+    stop::Halted,
     uninstall::Uninstalled,
     update::Updated,
     web::WebOpened,
@@ -55,7 +61,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 33] = [
+    let all: [(&str, Schema); 39] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("up-count", schema_for!(Envelope<RentedGroup>)),
@@ -66,6 +72,12 @@ fn the_schema_files_match_the_answers() {
         ("pull", schema_for!(Envelope<Fetched>)),
         ("exec", schema_for!(Envelope<Executed>)),
         ("run", schema_for!(Envelope<run::Job>)),
+        ("server", schema_for!(Envelope<Owned>)),
+        ("server-forget", schema_for!(Envelope<Forgotten>)),
+        ("own-servers", schema_for!(Envelope<Vec<Trouble>>)),
+        ("stop", schema_for!(Envelope<Halted>)),
+        ("clean", schema_for!(Envelope<Emptied>)),
+        ("forward", schema_for!(Envelope<Opened>)),
         ("history", schema_for!(Envelope<Past>)),
         ("samples", schema_for!(Envelope<Sampled>)),
         ("status", schema_for!(Envelope<Ready>)),
@@ -130,6 +142,7 @@ fn the_words_file_matches_the_words() {
     };
     let ready = |it: accounts::State| json!({"is": it, "word": it.word()});
     let whose = |it: Whose| json!({"is": it, "word": it.word(), "means": it.means()});
+    let own = |it: OwnState| json!({"is": it, "word": it.word()});
     let project = Project {
         file: "/code/loom/anyrig.toml".to_owned(),
         name: "loom".to_owned(),
@@ -148,6 +161,7 @@ fn the_words_file_matches_the_words() {
         "accounts": accounts::State::ALL.map(ready),
         "whose": Whose::ALL.map(whose),
         "need": SHORT,
+        "own_servers": OwnState::ALL.map(own),
         "project": {"says": project.text(), "file": project},
         "samples": measured(),
     });
@@ -180,6 +194,8 @@ fn measured() -> Value {
         command: vec!["make".to_owned()],
         started_at: at(0),
         ended_at: Some(at(9)),
+        ended_by: None,
+        may_still_run: false,
         from: at(0),
         step_seconds: 1,
         cores: Some(8),

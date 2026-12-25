@@ -62,6 +62,8 @@ pub(crate) struct Computer {
     pub(crate) lingers: u32,
     pub(crate) dir: tempfile::TempDir,
     pub(crate) program: PathBuf,
+    /// The ssh agent of the person. The one of whoever runs the tests is never asked.
+    pub(crate) agent: Option<PathBuf>,
 }
 
 impl Computer {
@@ -82,6 +84,7 @@ impl Computer {
             lingers: 60,
             dir,
             program,
+            agent: None,
         }
     }
 
@@ -234,6 +237,8 @@ impl Computer {
             .env("HOME", self.dir.path().join("user"))
             .env("ANYRIG_HOME", self.home())
             .env("ANYRIG_RELEASES", self.dir.path().join("releases"))
+            .env_remove("SSH_AUTH_SOCK")
+            .envs(self.agent.iter().map(|agent| ("SSH_AUTH_SOCK", agent)))
             .stdin(Stdio::null());
         if self.tether.is_some() {
             command.env("ANYRIG_TEST_TETHER", self.dir.path().join("tether"));
@@ -268,7 +273,7 @@ impl Computer {
         );
         let answer: Value =
             serde_json::from_slice(&output.stdout).expect("one JSON answer and nothing else");
-        assert_eq!(answer["schema"], 1);
+        assert_eq!(answer["schema"], 2);
         (output.status.code().expect("an exit code"), answer)
     }
 

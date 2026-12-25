@@ -98,7 +98,8 @@ impl Lifecycle<'_> {
         });
         let settled = together(settled.collect()).await;
         let mut recovered: Vec<_> = settled.into_iter().flatten().collect();
-        // The record of a command, of a copy or of money that was set aside can end no server.
+        // The record of a command, of a copy, of money that was set aside or of one of the person's own servers can
+        // end no server.
         let servers = records.damaged.into_iter();
         for damaged in servers.filter(Damaged::may_be_a_server) {
             let refusal = Refusal::new(

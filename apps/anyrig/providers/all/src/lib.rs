@@ -26,7 +26,6 @@ pub const NAMES: &[&str] = &[
     "akash",
     "vast-ai",
     "google-colab",
-    "ssh",
     #[cfg(feature = "fake")]
     anyrig_fake::NAME,
 ];
@@ -53,7 +52,6 @@ pub fn title(name: &str) -> &str {
         "akash" => "Akash Network",
         "vast-ai" => "Vast.ai",
         "google-colab" => "Google Colab",
-        "ssh" => "Your own servers",
         other => other,
     }
 }
@@ -75,7 +73,6 @@ pub fn is_built(name: &str) -> bool {
         "akash" => cfg!(feature = "akash"),
         "vast-ai" => cfg!(feature = "vast-ai"),
         "google-colab" => cfg!(feature = "google-colab"),
-        "ssh" => cfg!(feature = "own-servers"),
         _ => false,
     }
 }
@@ -216,16 +213,6 @@ fn alone(name: &str, profile: &str, home: &Home) -> Result<(Box<dyn Provider>, D
     #[cfg(feature = "google-colab")]
     if name == anyrig_google_colab::NAME {
         let provider = anyrig_google_colab::open(anyrig_google_colab::Settings {
-            profile: profile.to_owned(),
-            place: anyrig_http::Place::Real,
-            home: home.root().to_owned(),
-            clock: clock(home.root()),
-        })?;
-        return Ok((provider, PATIENCE));
-    }
-    #[cfg(feature = "own-servers")]
-    if name == anyrig_own_servers::NAME {
-        let provider = anyrig_own_servers::open(anyrig_own_servers::Settings {
             profile: profile.to_owned(),
             place: anyrig_http::Place::Real,
             home: home.root().to_owned(),

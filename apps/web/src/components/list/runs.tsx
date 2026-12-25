@@ -1,8 +1,8 @@
 import type { Run } from "@/lib/api";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
-import { commandLine, runSays } from "@/lib/run-state";
+import { commandLine, endOf, runSays, thereNow } from "@/lib/run-state";
 import { useNow } from "@/lib/stores/clock";
-import { between, length } from "@/lib/time";
+import { length } from "@/lib/time";
 import { Badge } from "../badge";
 import { Moment, Whole } from "../moment";
 import { type Column, DataTable } from "./data-table";
@@ -11,7 +11,7 @@ import { RowLink } from "./row-link";
 /** Commands that ran on servers. */
 export function Runs({ runs }: { runs: Run[] }) {
   const now = useNow();
-  const open = new Set(useSnapshot().servers.flatMap((server) => (server.open ? [server.id] : [])));
+  const open = thereNow(useSnapshot());
   const columns: Column<Run>[] = [
     {
       head: "Command",
@@ -36,8 +36,9 @@ export function Runs({ runs }: { runs: Run[] }) {
     {
       head: "Took",
       cell: (run) => {
-        if (run.ended_at) return <Whole>{between(run.started_at, run.ended_at)}</Whole>;
-        if (!open.has(run.server)) return "not known";
+        const end = endOf(run);
+        if (end) return <Whole>{end.took}</Whole>;
+        if (runSays(run, open.has(run.server)).is !== "Running") return "not known";
         return (
           <>
             <Whole>{length(now - Date.parse(run.started_at))}</Whole> so far

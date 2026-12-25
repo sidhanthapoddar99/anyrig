@@ -178,6 +178,12 @@ pub(super) fn runs() -> Vec<RunView> {
                 started_at: at(times.0),
                 ended_at: times.1.map(at),
                 exit_code: code,
+                provider: "aws".to_owned(),
+                requester: NodeId::from_key_hash(&[7; 32]),
+                ends_at: None,
+                ended_by: None,
+                may_still_run: false,
+                cost: None,
                 stdout: Some(format!(
                     "/home/me/.anyrig/runs/{}/stdout",
                     record(100 + number)

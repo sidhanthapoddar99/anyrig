@@ -52,7 +52,7 @@ r() {
 }
 e() { for x in "$@"; do read -r v v v k v <"/proc/$x/stat" && [ "$k" = $$ ] && kill "$x"; done; }
 S= G=
-if [ -r /proc/uptime ]; then
+if [ -r "$proc/uptime" ]; then
   p; r s
   (
     l=; ANYRIG_SAMPLER=1 sleep 0.01 || l=1
@@ -115,7 +115,7 @@ mod tests {
         // No other test on this computer has this run, because one of them ends all that belongs to its own.
         let id = RecordId::from_parts(1, random::bytes().expect("random bytes"));
         let words = ["sh", "-c", command].map(Into::into);
-        let script = crate::script::plain("5ec", &id, &words, true);
+        let script = crate::script::plain("5ec", &id, &words);
         let path = format!("{}:/usr/bin:/bin", folder.display());
         let mut child = Command::new(shell[0]);
         child.args(&shell[1..]).arg("-c").arg(script);

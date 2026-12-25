@@ -437,25 +437,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "anyrig-own-servers"
-version = "0.0.0"
-dependencies = [
- "anyrig-base",
- "anyrig-http",
- "anyrig-provider-contract",
- "anyrig-types",
- "async-trait",
- "base64",
- "jiff",
- "ring",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "anyrig-pages"
 version = "0.0.0"
 dependencies = [
@@ -485,7 +466,6 @@ dependencies = [
  "anyrig-google-cloud",
  "anyrig-google-colab",
  "anyrig-http",
- "anyrig-own-servers",
  "anyrig-provider-contract",
  "anyrig-types",
  "anyrig-vast-ai",
