@@ -6,7 +6,6 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     server::{Account, ServerState},
-    words::span,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -166,12 +165,14 @@ impl Book<'_> {
         if time <= SignedDuration::from_hours(most.into()) {
             return Ok(());
         }
+        // In hours as the most is, and up to the next minute, or one second too many would read as no more.
+        let minutes = (time.as_secs() + 59) / 60;
         Err(Refusal::new(
             Cause::CapReached,
-            // Up to the next minute, or one second too many would read as no more than the most.
             format!(
-                "It would end in {}, and caps.hours allows at most {most} hours from now",
-                span(time + SignedDuration::from_secs(59))
+                "It would end in {}h {:02}m, and caps.hours allows at most {most} hours from now",
+                minutes / 60,
+                minutes % 60
             ),
             "Ask for less time, and extend the server while it runs, or raise caps.hours in config.toml",
         ))

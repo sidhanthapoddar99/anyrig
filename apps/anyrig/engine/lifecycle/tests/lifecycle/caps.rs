@@ -159,6 +159,12 @@ async fn no_start_and_no_extension_ends_later_than_the_longest_hours() {
         "It would end in 6h 01m, and caps.hours allows at most 6 hours from now"
     );
     assert!(refusal.fix.contains("raise caps.hours"), "{refusal:?}");
+    let days = Request {
+        time: SignedDuration::from_mins(24 * 60 + 30),
+        ..request()
+    };
+    let refusal = refused(&rig, &days).await;
+    assert!(refusal.message.contains("in 24h 30m,"), "{refusal:?}");
     let id = rig.start(&for_hours(6)).await;
     // The hours count from now, so a server that is asked for again and again may run on.
     for _ in 0..6 {
