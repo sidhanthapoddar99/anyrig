@@ -5,7 +5,10 @@ use anyrig_actions::{
     need::{Need, SHORT},
     types::{Listing, Offered},
 };
-use anyrig_types::{server::Capacity, words::clean};
+use anyrig_types::{
+    server::Capacity,
+    words::{clean, count},
+};
 
 use super::{Cx, Details, View, asked};
 use crate::{
@@ -54,8 +57,8 @@ fn accounts(listing: &Listing) -> impl Iterator<Item = Item> {
         let region = one.region.as_deref().unwrap_or("no region");
         let age = one.age.as_deref().unwrap_or("not known");
         let words = format!(
-            "{account}: {} types in {}, the list is {age} old",
-            one.types,
+            "{account}: {} in {}, the list is {age} old",
+            count(one.types, "type"),
             clean(region)
         );
         Item::Words(words, Role::Dim)

@@ -63,6 +63,11 @@ pub fn time(text: &str) -> Result<SignedDuration, String> {
         .ok_or_else(|| "write it such as 2h, 90m or 1h30m".to_owned())
 }
 
+pub fn number(text: &str) -> Result<u32, String> {
+    text.parse()
+        .map_err(|_| "write it as a whole number, such as 3".to_owned())
+}
+
 pub fn dollars(text: &str) -> Result<Usd, String> {
     Usd::parse(text)
         .ok_or_else(|| "write it as an amount of US dollars, such as 5 or 0.75".to_owned())

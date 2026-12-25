@@ -2,9 +2,12 @@
 //! of anyrig. It asks no provider and changes no record.
 
 mod damaged;
+mod groups;
 mod limits;
 mod lost;
+pub mod measure;
 mod problems;
+pub mod samples;
 mod spending;
 pub mod standing;
 pub mod view;
@@ -145,6 +148,8 @@ impl Inventory {
         let damaged = &records.damaged;
         let spending = add_up(&costs, &calendar, damaged)?;
         let is_lost = !lost.ids.is_empty();
+        let servers: Vec<_> = costs.iter().map(|(server, _)| server).collect();
+        let groups = groups::among(&servers)?;
         Ok(Snapshot {
             read_at: now,
             computer: Computer {
@@ -159,6 +164,7 @@ impl Inventory {
                 newer: (self.program.newer)(&self.home),
                 home: self.home.root().display().to_string(),
             },
+            groups,
             runs: runs(&records.sound, &names, &self.home),
             copies: copies(&records.sound, &names),
             spending: Spending {
@@ -245,6 +251,8 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         still_reserved: money.still_reserved,
         requester: record.requester.clone(),
         mine: record.requester == *this,
+        group: server.group.clone(),
+        is_of_a_job: server.job.is_some(),
     }
 }
 
@@ -266,6 +274,7 @@ fn runs(records: &[Record], names: &BTreeMap<RecordId, String>, home: &Home) -> 
                 exit_code: run.exit_code,
                 stdout: kept(home.stdout(&record.id)),
                 stderr: kept(home.stderr(&record.id)),
+                is_sampled: run.sampled.is_some(),
             }),
             _ => None,
         })

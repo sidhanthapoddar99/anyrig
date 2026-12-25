@@ -9,7 +9,10 @@ use anyrig_types::{
 };
 use jiff::SignedDuration;
 
-use crate::{Lifecycle, Stop, stop::nothing_started};
+use crate::{
+    Lifecycle,
+    stop::{Halt, nothing_started},
+};
 
 /// How far a start is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +34,7 @@ impl Lifecycle<'_> {
         &self,
         id: &RecordId,
         provider_id: &str,
-        stop: &Stop,
+        stop: &Halt<'_>,
     ) -> Result<(), Refusal> {
         let access = self.access(id);
         let (from, began) = (self.clock.now(), Instant::now());

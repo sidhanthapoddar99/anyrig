@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Start a server  Which machine, at what price, until when?
-│ 1     │ Running   Past   Start a server   On the accounts   Groups ◇      3 ›
+│ 1     │ Running   Past   Start a server   On the accounts   Groups        3 ›
 │       │ │ Time              2h                                              │
 │▌2  ●6 │╭ Start this server? ────────────────────────────────────────╮       │
 │ 3     ││ Server            render-7                                 │       │
@@ -15,7 +15,7 @@
 │ 8   ↑ ││                   $326.72 of $400.00, this month, all      │       │
 │ 9     ││                   accounts                                 │       │
 │       ││                                                            │       │
-│       ││ It costs money from now until it ends.                     │       │
+│       ││ This costs money from now until the end.                   │       │
 │ 0     │╰────────────────────────────────────────────────────────────╯       │
 │ H  ▲1 │ │ Nothing starts before you have seen all of it and pressed y.      │
 │ ?     │ │                                                                   │

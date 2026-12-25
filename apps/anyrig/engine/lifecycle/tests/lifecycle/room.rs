@@ -146,6 +146,8 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             started_at: (!is_unseen).then_some(started),
             gone_at: is_gone.then_some(gone),
             request: None,
+            group: None,
+            job: None,
         }),
     );
     let mut damaged = vec![id.clone()];
@@ -165,6 +167,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
         ended_at: None,
         folder: None,
         exit_code: None,
+        sampled: None,
     };
     let run = put(rig, profile, created, changed, Body::Run(run));
     if dice.one_in(3) {

@@ -23,6 +23,7 @@ use jiff::Timestamp;
 use crate::{
     Access, Host,
     copy::{Stands, from_the_last, place},
+    samples::{Samples, Sampling},
     script::{self, ALL_GONE},
     session::{Closed, Event, Failed, Session, Sink},
     tools,
@@ -38,6 +39,8 @@ pub struct Wanted<'w> {
     /// The folder on the server. Without one it is the folder of the last push, and the user's home there only
     /// when nothing was ever pushed. One without `/` or `~` in front begins in that same folder.
     pub folder: Option<&'w OsStr>,
+    /// Whether to keep what the server does meanwhile, once a second.
+    pub samples: bool,
 }
 
 /// The caller's own ends of the three streams. What the command prints is kept here with and without them.
@@ -59,6 +62,28 @@ pub struct Ran {
     pub stderr: PathBuf,
     /// Whether the two files hold all that it printed.
     pub is_whole: bool,
+    /// Nothing when no samples were asked for.
+    pub samples: Option<Sampling>,
+}
+
+/// A command that gave no code, or that never ran.
+#[derive(Clone, Debug)]
+pub struct NotRun {
+    pub why: Refusal,
+    /// What of that is true also once the server is gone.
+    pub happened: String,
+    /// The folder with what it had printed. Nothing when it certainly never ran.
+    pub printed: Option<PathBuf>,
+}
+
+impl From<Refusal> for NotRun {
+    fn from(why: Refusal) -> Self {
+        Self {
+            happened: why.message.clone(),
+            why,
+            printed: None,
+        }
+    }
 }
 
 /// How a command went, as far as it can be told from here.
@@ -70,6 +95,7 @@ struct Seen {
     stopped: Option<Stopped>,
     /// What `ssh` said.
     said: String,
+    samples: Option<Sampling>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -92,6 +118,17 @@ impl Host<'_> {
         ends: Ends,
         asked: &Asked,
     ) -> Result<Ran, Refusal> {
+        let ran = self.run_or_say(wanted, ends, asked).await;
+        ran.map_err(|not| not.why)
+    }
+
+    /// The same, for a caller that has to know whether the command ran at all.
+    pub async fn run_or_say(
+        &self,
+        wanted: &Wanted<'_>,
+        ends: Ends,
+        asked: &Asked,
+    ) -> Result<Ran, NotRun> {
         self.end()?;
         self.settle_runs()?;
         let mut record = self.plan(wanted)?;
@@ -100,11 +137,11 @@ impl Host<'_> {
         let (mut session, runs_in) = tokio::select! {
             begun = begun => begun?,
             // Its script goes when the connection to it does, because the word to begin never comes.
-            () = asked.reaches(1) => return Err(Refusal::new(
+            () = asked.reaches(1) => return Err(NotRun::from(Refusal::new(
                 Cause::Stopped,
                 "It was told to stop, and nothing ran",
                 "Ask again when you need it",
-            )),
+            ))),
         };
         if let Body::Run(run) = &mut record.body {
             run.folder = runs_in.map(|folder| folder.to_string_lossy().into_owned());
@@ -125,13 +162,31 @@ impl Host<'_> {
         steps::reached("run.recorded");
         session.go(ends.input, out, err);
         steps::reached("run.started");
-        let seen = watch(&access, session, &record.id, asked).await;
+        let id = record.id.clone();
+        let samples = wanted
+            .samples
+            .then(|| Samples::new(self.store, self.clock, &mut record));
+        let seen = watch(&access, session, &id, samples, asked).await;
         steps::reached("run.ended");
         let ended_at = self.clock.now();
-        self.close_run(&mut record, ended_at, seen.code)?;
+        let not = |why: Refusal, happened| NotRun {
+            happened,
+            why,
+            printed: Some(folder.clone()),
+        };
+        if let Err(why) = self.close_run(&mut record, ended_at, seen.code) {
+            let happened = why.message.clone();
+            return Err(not(why, happened));
+        }
         match (&seen.stopped, seen.code) {
-            (Some(stopped), _) => Err(self.stopped(stopped, &folder)),
-            (None, None) => Err(self.lost(&seen.said, ended_at, &folder)),
+            (Some(stopped), _) => Err(not(
+                self.stopped(stopped, &folder),
+                "It was told to stop".to_owned(),
+            )),
+            (None, None) => {
+                let (why, happened) = self.lost(&seen.said, ended_at, &folder);
+                Err(not(why, happened))
+            }
             (None, Some(exit_code)) => Ok(Ran {
                 record,
                 exit_code,
@@ -139,6 +194,7 @@ impl Host<'_> {
                 stdout,
                 stderr,
                 is_whole: seen.is_whole,
+                samples: seen.samples,
             }),
         }
     }
@@ -168,7 +224,8 @@ impl Host<'_> {
             let places = places.as_ref().map_or(&[][..], |both| &both[..]);
             let secret = random::bytes::<16>()?.map(|byte| format!("{byte:02x}"));
             let secret = secret.concat();
-            let script = script::run(&secret, id, wanted.command, folder.as_deref(), places)?;
+            let (command, samples) = (wanted.command, wanted.samples);
+            let script = script::run(&secret, id, command, folder.as_deref(), places, samples)?;
             match access.begin(&secret, &script).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
@@ -221,6 +278,7 @@ impl Host<'_> {
                 folder: None,
                 ended_at: None,
                 exit_code: None,
+                sampled: None,
             }),
         })
     }
@@ -279,36 +337,44 @@ impl Host<'_> {
         }
     }
 
-    fn lost(&self, said: &str, now: Timestamp, folder: &Path) -> Refusal {
+    /// The refusal, and what of it is true also once the server is gone.
+    fn lost(&self, said: &str, now: Timestamp, folder: &Path) -> (Refusal, String) {
         let (name, id) = (clean(&self.record.name), &self.record.id);
         let kept = format!("What it had printed is in {}", folder.display());
         let end = self.record.server().and_then(|server| server.proved_end);
         if let Some(end) = end.filter(|end| *end <= now) {
             let past = span(now.duration_since(end));
-            return Refusal::new(
+            let happened = format!(
+                "The connection to {name} broke while the command ran. The server was to end by itself {past} \
+                 ago, and the command with it"
+            );
+            let why = Refusal::new(
                 Cause::ConnectionLost,
-                format!(
-                    "The connection to {name} broke while the command ran. The server was to end by itself \
-                     {past} ago, and the command with it"
-                ),
+                happened.clone(),
                 format!("Give the next one more time: anyrig extend. {kept}"),
             );
+            return (why, happened);
         }
         let last = said.lines().rev().find(|line| !line.trim().is_empty());
         let why = last.map_or_else(String::new, |line| format!(" ({})", clean(line.trim())));
-        Refusal::new(
+        let happened = format!("The connection to {name} broke while the command ran{why}");
+        let why = Refusal::new(
             Cause::ConnectionLost,
-            format!(
-                "The connection to {name} broke while the command ran{why}. Nobody can tell how it ends, and it \
-                 may still run there"
-            ),
+            format!("{happened}. Nobody can tell how it ends, and it may still run there"),
             format!("Look at it: anyrig exec {id} -- ps -ef. {kept}"),
-        )
+        );
+        (why, happened)
     }
 }
 
 /// Follows a command until it has ended and everything that it printed is here.
-async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &Asked) -> Seen {
+async fn watch(
+    access: &Access,
+    mut session: Session,
+    run: &RecordId,
+    mut samples: Option<Samples<'_>>,
+    asked: &Asked,
+) -> Seen {
     let mut seen = Seen {
         is_whole: true,
         ..Seen::default()
@@ -335,6 +401,11 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
         tokio::select! {
             Some(event) = session.events.recv(), if open_streams > 0 => match event {
                 Event::Code(code) => seen.code = Some(code),
+                Event::Reading(word) => {
+                    if let Some(samples) = &mut samples {
+                        samples.take(&word);
+                    }
+                }
                 Event::Closed(closed) => {
                     open_streams -= 1;
                     seen.is_whole &= closed == Closed::Whole;
@@ -373,6 +444,7 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
         seen.code = code.filter(|code| *code != 255);
     }
     seen.said = session.said();
+    seen.samples = samples.map(Samples::end);
     seen
 }
 

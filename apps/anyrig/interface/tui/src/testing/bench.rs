@@ -48,7 +48,7 @@ pub(crate) struct Bench {
     // Before the folder, because the doors live in it.
     _doors: Doors,
     pub(crate) fake: Fake,
-    inventory: Inventory,
+    pub(crate) inventory: Inventory,
     /// Every question that the screen asked.
     pub(crate) asked: Vec<Ask>,
     /// The screen wanted to leave.
@@ -131,7 +131,7 @@ impl Bench {
             match effect {
                 Effect::Ask { number, ask } => {
                     self.asked.push((*ask).clone());
-                    let answer = Box::new(ask_of(&self.jobs, *ask));
+                    let answer = Box::new(ask_of(&self.inventory, &self.jobs, *ask));
                     waits.extend(self.stage.app.take(Msg::Heard { number, answer }));
                 }
                 Effect::Quit => self.has_quit = true,
@@ -173,9 +173,7 @@ impl Bench {
         self.key(KeyCode::Enter);
         self.keys("t3.small");
         self.key(KeyCode::Enter);
-        for _ in 0..3 {
-            self.key(KeyCode::Down);
-        }
+        self.down_to_the_time();
         self.key(KeyCode::Enter);
         self.keys("2h");
         self.key(KeyCode::Enter);
@@ -183,6 +181,13 @@ impl Bench {
         self.keys(name);
         self.key(KeyCode::Enter);
         self.key(KeyCode::End);
+    }
+
+    /// From the row after the type.
+    pub(crate) fn down_to_the_time(&mut self) {
+        for _ in 0..5 {
+            self.key(KeyCode::Down);
+        }
     }
 
     /// A server that runs, started without the screen.

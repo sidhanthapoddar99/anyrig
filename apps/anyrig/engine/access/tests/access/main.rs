@@ -8,4 +8,6 @@ mod host_keys;
 mod refusals;
 mod rig;
 mod runs;
+#[cfg(target_os = "linux")]
+mod samples;
 mod stops;

@@ -19,7 +19,10 @@ pub(crate) trait Answer: Serialize {
     fn text(&self) -> String;
 }
 
-/// What `anyrig exec` ends with when anyrig itself was asked wrongly or is broken. Its own codes for that are
+/// The commands that end with the code of a command on a server.
+const RUNNERS: [&str; 2] = ["exec", "run"];
+
+/// What `anyrig exec` and `anyrig run` end with when anyrig itself was asked wrongly or is broken. Its own codes for that are
 /// 1 and 2, and nearly every other program uses those too.
 pub(crate) const NOT_THE_COMMAND: u8 = 125;
 
@@ -38,7 +41,7 @@ impl Output {
             json: own().any(|word| word == "--json"),
             is_exec: own()
                 .find(|word| !word.as_encoded_bytes().starts_with(b"-"))
-                .is_some_and(|word| word == "exec"),
+                .is_some_and(|word| RUNNERS.iter().any(|one| word == *one)),
         }
     }
 
@@ -78,7 +81,12 @@ impl Output {
         let _ = writeln!(io::stderr(), "anyrig: {text}");
     }
 
-    /// The same, while a shell on a server has the terminal.
+    /// A text for a person whose output goes to a command on a server.
+    pub(crate) fn beside(self, text: &str) {
+        let _ = writeln!(io::stderr(), "{}", text.trim_end());
+    }
+
+    /// The same as a note, while a shell on a server has the terminal.
     pub(crate) fn note_in_a_shell(self, text: &str) {
         let _ = write!(io::stderr(), "\r\nanyrig: {text}\r\n");
     }

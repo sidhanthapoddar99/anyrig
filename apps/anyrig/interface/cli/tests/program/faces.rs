@@ -110,7 +110,7 @@ fn asks_to_start(computer: &Computer) -> Pty {
     let typed = [
         DOWN.to_owned(),
         words("t3.small"),
-        DOWN.repeat(3),
+        DOWN.repeat(5),
         words("2h"),
         words("demo"),
         words("weave"),
@@ -145,7 +145,9 @@ fn by_the_terminal(computer: &Computer) -> Life {
     then("demo", "x");
     then("whole", "demo");
     then("now", ENTER);
-    then("done", "q");
+    // The start and the extension are done too, and their lines may be drawn again. Only an end that is over has
+    // a frame with what came of it.
+    then("came", "q");
     assert!(pty.ended().success());
     pty.given_back();
     [started, longer, after(computer)]

@@ -6,6 +6,7 @@ pub mod cause;
 pub mod id;
 pub mod money;
 pub mod record;
+pub mod sample;
 pub mod server;
 pub mod specs;
 pub mod words;

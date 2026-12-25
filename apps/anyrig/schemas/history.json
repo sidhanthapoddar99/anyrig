@@ -362,6 +362,37 @@
         "pull"
       ]
     },
+    "Group": {
+      "description": "The servers that one request started together, and the place of this one among them.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. There may be fewer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The ID of its first server, so that two groups with one name are never taken for one.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "description": "From 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "number",
+        "asked"
+      ]
+    },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
@@ -497,6 +528,10 @@
         "id": {
           "$ref": "#/$defs/RecordId"
         },
+        "is_sampled": {
+          "description": "Whether there are samples of what its server did meanwhile.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -537,7 +572,8 @@
         "server",
         "name",
         "command",
-        "started_at"
+        "started_at",
+        "is_sampled"
       ]
     },
     "ServerState": {
@@ -609,8 +645,23 @@
             "null"
           ]
         },
+        "group": {
+          "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Group"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "$ref": "#/$defs/RecordId"
+        },
+        "is_of_a_job": {
+          "description": "Whether a job started it, and ends it once its work is done.",
+          "type": "boolean"
         },
         "labels": {
           "type": "object",
@@ -719,7 +770,8 @@
         "created_at",
         "reserved_end",
         "requester",
-        "mine"
+        "mine",
+        "is_of_a_job"
       ]
     },
     "Usd": {

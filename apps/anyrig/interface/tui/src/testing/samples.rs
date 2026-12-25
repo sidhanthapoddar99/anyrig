@@ -17,7 +17,7 @@ use anyrig_types::{
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
-use self::servers::{SERVERS, copies, runs, server};
+use self::servers::{SERVERS, copies, groups, runs, server};
 
 const FILE: &str = "/home/sample/.anyrig/config.toml";
 
@@ -69,6 +69,7 @@ pub(crate) fn empty() -> Snapshot {
         },
         servers: Vec::new(),
         open_servers: 0,
+        groups: Vec::new(),
         runs: Vec::new(),
         copies: Vec::new(),
         spending: Spending {
@@ -148,6 +149,7 @@ pub(crate) fn full() -> Snapshot {
     snapshot.open_servers = snapshot.servers.iter().filter(|it| it.open).count();
     snapshot.runs = runs();
     snapshot.copies = copies();
+    snapshot.groups = groups();
     snapshot.spending = Spending {
         zone: "UTC".to_owned(),
         today: usd("8.204561"),
@@ -294,6 +296,11 @@ pub(crate) fn long_names() -> Snapshot {
         server.project = Some(LONG.to_owned());
         server.price_per_hour = Usd::from_micros(u64::MAX);
         server.cost_so_far = Some(Usd::from_micros(u64::MAX));
+    }
+    for group in &mut snapshot.groups {
+        long(&mut group.name);
+        group.price_per_hour = Usd::from_micros(u64::MAX);
+        group.most_it_can_cost = Some(Usd::from_micros(u64::MAX));
     }
     for run in &mut snapshot.runs {
         run.command = vec![LONG.repeat(9)];

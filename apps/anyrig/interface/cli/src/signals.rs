@@ -8,13 +8,13 @@ use tokio::signal::unix::{Signal, SignalKind, signal};
 use crate::output::Output;
 
 pub(crate) struct Asked {
-    signals: Vec<Signal>,
+    signals: Vec<(SignalKind, Signal)>,
 }
 
 impl Asked {
     /// From now on these signals no longer end the program. It has to look for them.
     fn by(kinds: &[SignalKind]) -> io::Result<Self> {
-        let signals = kinds.iter().map(|kind| signal(*kind));
+        let signals = kinds.iter().map(|kind| Ok((*kind, signal(*kind)?)));
         Ok(Self {
             signals: signals.collect::<io::Result<_>>()?,
         })
@@ -22,10 +22,11 @@ impl Asked {
 
     /// By everything that tells a program to stop.
     pub(crate) fn to_stop() -> io::Result<Self> {
+        // Ctrl+C stands last, so that it counts as the second one when it comes together with another.
         let mut kinds = vec![
-            SignalKind::interrupt(),
             SignalKind::terminate(),
             SignalKind::hangup(),
+            SignalKind::interrupt(),
         ];
         // Under nohup the work goes on when the terminal closes. Where the system does not say whether it
         // runs under it, a closed terminal ends the program where it stands, and the next start settles what
@@ -41,20 +42,28 @@ impl Asked {
 
     /// Done once one of them comes.
     pub(crate) async fn comes(&mut self) {
+        self.which().await;
+    }
+
+    /// The same, and says which one it was.
+    async fn which(&mut self) -> SignalKind {
         poll_fn(|cx| {
-            let mut all = self.signals.iter_mut();
-            if all.any(|one| one.poll_recv(cx).is_ready()) {
-                Poll::Ready(())
-            } else {
-                Poll::Pending
+            for (kind, one) in &mut self.signals {
+                if one.poll_recv(cx).is_ready() {
+                    return Poll::Ready(*kind);
+                }
             }
+            Poll::Pending
         })
-        .await;
+        .await
     }
 }
 
 /// Calls `asked` each time, also while the command is at work. A refusal that it gives back is the
 /// program's last word.
+///
+/// Only Ctrl+C asks a second time. A terminal that closes says so more than once, through the system and
+/// through its shell, and a program that took that for "at once" would leave its server behind.
 pub(crate) fn watch(
     output: Output,
     mut asked: impl FnMut() -> Option<Refusal> + Send + 'static,
@@ -62,8 +71,13 @@ pub(crate) fn watch(
     let mut signals = Asked::to_stop()
         .map_err(|e| Refusal::internal(format!("Ctrl+C cannot be watched for: {e}")))?;
     tokio::spawn(async move {
+        let mut is_asked = false;
         loop {
-            signals.comes().await;
+            let by = signals.which().await;
+            if is_asked && by != SignalKind::interrupt() {
+                continue;
+            }
+            is_asked = true;
             if let Some(refusal) = asked() {
                 let code = output.code(refusal.cause);
                 let _ = output.refuse(refusal);

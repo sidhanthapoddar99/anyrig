@@ -160,8 +160,9 @@ impl Lifecycle<'_> {
                     self.close(&mut record, gone_at, None).await?;
                     return Ok(Outcome::HadEnded);
                 }
-                if self.clock.now().duration_since(reserved) > LATE {
-                    // Its own end did not work, so nothing else will ever end it.
+                let is_late = self.clock.now().duration_since(reserved) > LATE;
+                if is_late || self.is_left_by_its_job(server)? {
+                    // Its own end did not work, or its job died, so nothing else will ever end it.
                     return self.finish(&mut record).await.map(|_| Outcome::Ended);
                 }
                 if !has_proof {

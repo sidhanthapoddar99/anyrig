@@ -1,22 +1,22 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Start a server  Which machine, at what price, until when?
-│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups ◇   Fleets ◇   Kept ready ◇     1 ›
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Fleets ◇   Kept ready ◇       1 ›
 │                      │ ╭ The server ────────────────────────────────────────────────────────────────────────────────╮
 │ Work                 │ │ Account           main, your default                                                       │
 │▌Servers         ●6 2 │ │ Type              t3.small                                                                 │
 │ Runs               3 │ │ Region            us-east-1, the account's region                                          │
 │ Storage            4 │ │ How it is paid    ‹ on demand ›                                                            │
-│                      │ │ Time              2h                                                                       │
-│ Money                │ │ Name              render-7                                                                 │
-│ Spending           5 │ │ Project           none                                                                     │
-│ Catalog            6 │ │ Labels            none                                                                     │
-│                      │ │ What for          none                                                                     │
-│ Connect              │ │ Most to pay       only your caps                                                           │
-│ Accounts           7 │ │                                                                                            │
-│ Nodes            ↑ 8 │ │▌Start it                                                          Enter shows it once more │
-│ Integrations       9 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│                      │
-│ anyrig               │
+│                      │ │ How many          one                                                                      │
+│ Money                │ │ At least          all of them                                                              │
+│ Spending           5 │ │ Time              2h                                                                       │
+│ Catalog            6 │ │ Name              render-7                                                                 │
+│                      │ │ Project           none                                                                     │
+│ Connect              │ │ Labels            none                                                                     │
+│ Accounts           7 │ │ What for          none                                                                     │
+│ Nodes            ↑ 8 │ │ Most to pay       only your caps                                                           │
+│ Integrations       9 │ │                                                                                            │
+│                      │ │▌Start it                                                          Enter shows it once more │
+│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Settings           0 │
 │ Health          ▲1 H │
 │ Help               ? │

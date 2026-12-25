@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use anyrig_inventory::view::{CopyView, RunView, ServerView};
+use anyrig_inventory::view::{CopyView, GroupView, RunView, ServerView};
 use anyrig_types::{
     id::NodeId,
     money::Usd,
     record::{CopyOutcome, Direction},
-    server::{Capacity, ServerState},
+    server::{Capacity, Group, ServerState},
 };
 use jiff::SignedDuration;
 
@@ -84,6 +84,22 @@ pub(super) const SERVERS: [Sample; 9] = [
     ),
 ];
 
+/// Those of them that were started together, first to last. One is gone, and a fourth never came up.
+const GROUP: [u8; 3] = [4, 5, 7];
+
+pub(super) fn groups() -> Vec<GroupView> {
+    vec![GroupView {
+        name: "nightly".to_owned(),
+        servers: GROUP.map(record).into(),
+        open_servers: 2,
+        asked: Some(4),
+        price_per_hour: usd("1.2204"),
+        cost_so_far: Some(usd("4.17")),
+        most_it_can_cost: Some(usd("6.2")),
+        first_end: at(144),
+    }]
+}
+
 pub(super) fn server((number, name, project, state, started, end, gone): Sample) -> ServerView {
     let is_asked = state == ServerState::Wanted;
     let is_new = is_asked || state == ServerState::Pending;
@@ -95,12 +111,25 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
     let ran = SignedDuration::from_mins(gone.unwrap_or(0) - started);
     let cost = usd(price).per_hour_for(ran).filter(|_| !is_asked);
     let most = usd(price).per_hour_for(SignedDuration::from_mins(end - started));
+    let mut labels = BTreeMap::from([("purpose".to_owned(), "sample".to_owned())]);
+    let place = GROUP.iter().position(|one| *one == number);
+    let group = place.map(|at| Group {
+        id: record(GROUP[0]),
+        name: "nightly".to_owned(),
+        number: u32::try_from(at).expect("a few") + 1,
+        asked: 4,
+    });
+    labels.extend(
+        group
+            .iter()
+            .map(|it| (Group::LABEL.to_owned(), it.name.clone())),
+    );
     ServerView {
         id: record(number),
         name: name.to_owned(),
         description: String::new(),
         project: (!project.is_empty()).then(|| project.to_owned()),
-        labels: BTreeMap::from([("purpose".to_owned(), "sample".to_owned())]),
+        labels,
         provider: provider.to_owned(),
         account: (number != 9).then(|| "main".to_owned()),
         profile: "sample-main".to_owned(),
@@ -127,6 +156,8 @@ pub(super) fn server((number, name, project, state, started, end, gone): Sample)
             let spent = cost.map_or(0, Usd::micros);
             Usd::from_micros(most.micros().saturating_sub(spent))
         }),
+        group,
+        is_of_a_job: false,
         requester: NodeId::from_key_hash(&[7; 32]),
         mine: true,
     }
@@ -154,6 +185,8 @@ pub(super) fn runs() -> Vec<RunView> {
                     "/home/me/.anyrig/runs/{}/stderr",
                     record(100 + number)
                 )),
+                // The one that goes on, and one that broke off.
+                is_sampled: [1, 4].contains(&number),
             }
         };
     vec![

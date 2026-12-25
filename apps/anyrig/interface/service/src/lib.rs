@@ -15,15 +15,16 @@ use std::{
 
 use anyrig_actions::{Providers, jobs::Jobs};
 use anyrig_config::Place;
-use anyrig_inventory::{Inventory, view::Snapshot};
+use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_pages::{PHASES, SECTIONS, Section};
 use anyrig_types::{
     answer::{Envelope, Version},
     cause::{Cause, Refusal},
+    id::RecordId,
 };
 use axum::{
     Json, Router,
-    extract::{Request, State, rejection::JsonRejection},
+    extract::{Path, Request, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -152,6 +153,7 @@ fn router(app: Arc<App>) -> Router {
         ));
     let signed_in = Router::new()
         .route("/api/snapshot", get(snapshot))
+        .route("/api/runs/{id}/samples", get(samples))
         .route("/api/live", get(live::live))
         .merge(actions)
         .layer(middleware::from_fn_with_state(app.clone(), signed_in));
@@ -206,6 +208,21 @@ async fn enter(State(app): State<Arc<App>>, body: Result<Json<Enter>, JsonReject
 
 async fn snapshot(State(app): State<Arc<App>>) -> Response {
     answer(read(app, Inventory::read).await)
+}
+
+/// `GET /api/runs/{id}/samples`: what the server did while this command ran on it.
+async fn samples(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let run = id.parse::<RecordId>().map_err(|_| {
+        Refusal::new(
+            Cause::Usage,
+            "This is not the ID of a run",
+            "Open the run from the list of runs",
+        )
+    });
+    answer(match run {
+        Ok(run) => read(app, move |all| all.samples(Some(&run), Some(DRAWN))).await,
+        Err(refusal) => Err(refusal),
+    })
 }
 
 /// Answers with everything as it stands after the change, so the page needs no second question.

@@ -10,6 +10,8 @@ pub(crate) mod last;
 pub(crate) mod ps;
 pub(crate) mod pull;
 pub(crate) mod push;
+pub(crate) mod run;
+pub(crate) mod samples;
 pub(crate) mod serve;
 pub(crate) mod ssh;
 pub(crate) mod status;
@@ -22,9 +24,9 @@ pub(crate) mod version;
 
 use anyrig_actions::Providers;
 use anyrig_base::home::Home;
-use anyrig_config::{Config, Place};
+use anyrig_config::{CLOCKS, Config, Place};
 use anyrig_inventory::{Inventory, Program, view::ProviderView};
-use anyrig_types::cause::Refusal;
+use anyrig_types::{cause::Refusal, words::Times};
 use jiff::tz::TimeZone;
 
 use crate::VERSION;
@@ -66,8 +68,18 @@ fn inventory() -> Result<Inventory, Refusal> {
     })
 }
 
+/// How this person wants times to be written. An error in the config is told elsewhere, and they are then written
+/// the usual way.
+fn times(home: &Home) -> Times {
+    let config = Config::read(&home.config(), PROVIDERS.names);
+    Times {
+        zone: TimeZone::system(),
+        twelve_hours: config.is_ok_and(|config| config.tui.clock == CLOCKS[1]),
+    }
+}
+
 /// The person's config, with the project file that is in force in this folder.
-fn config(home: &Home) -> Result<Config, Refusal> {
+pub(crate) fn config(home: &Home) -> Result<Config, Refusal> {
     let place = Place::here()?;
     Config::read(&home.config(), PROVIDERS.names)?.in_project(Some(&place), PROVIDERS.names)
 }

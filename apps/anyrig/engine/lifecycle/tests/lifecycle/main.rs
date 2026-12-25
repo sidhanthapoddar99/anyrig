@@ -3,6 +3,7 @@
 mod caps;
 mod crashes;
 mod failures;
+mod groups;
 mod keys;
 mod own_server;
 mod plans;

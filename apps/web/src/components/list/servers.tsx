@@ -78,8 +78,14 @@ const pick = ({ picked, onPick }: Picking): Column<Server> => ({
     ),
 });
 
-/** Servers that may still bill. */
-export function OpenServers({ servers, picking }: { servers: Server[]; picking?: Picking }) {
+interface Props {
+  servers: Server[];
+  picking?: Picking;
+  label?: string;
+}
+
+/** Servers that may still bill, and beside them those of the same group that are gone. */
+export function OpenServers({ servers, picking, label = "Open servers" }: Props) {
   const now = useNow();
   const columns: Column<Server>[] = [
     name,
@@ -91,12 +97,12 @@ export function OpenServers({ servers, picking }: { servers: Server[]; picking?:
         return <Badge tone={says.tone}>{says.label}</Badge>;
       },
     },
-    { head: "Ends", cell: (server) => <Ends server={server} /> },
+    { head: "Ends", cell: (server) => (server.open ? <Ends server={server} /> : <Moment at={server.gone_at} />) },
     cost,
     hourly,
     ...useWhere(),
   ];
-  return <DataTable label="Open servers" columns={columns} rows={servers} rowId={(server) => server.id} needs="much" />;
+  return <DataTable label={label} columns={columns} rows={servers} rowId={(server) => server.id} needs="much" />;
 }
 
 /** Servers that are gone. */

@@ -9,6 +9,7 @@ const snapshot = {
   servers: [],
   open_servers: 0,
   runs: [],
+  groups: [],
   copies: [],
   spending: {
     zone: "UTC",

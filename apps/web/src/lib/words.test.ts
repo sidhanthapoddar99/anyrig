@@ -5,6 +5,8 @@ import { calmPress, isRash, TOO_SOON } from "./hooks/use-calm-yes";
 import { JOB_SAYS, STEP_SAYS } from "./job-state";
 import type { Limit } from "./api";
 import { ACCOUNT_SAYS, isNeed, NEED, WHOSE_SAYS } from "./looks";
+import { sampled } from "./api/samples";
+import { figuresOf, MEASURES, rhythm, secondsOf, topOf, unseen } from "./measure";
 import { projectText } from "./project";
 import { capPlaces, covers } from "./quote";
 import { CAPACITIES, FIELDS } from "./start-fields";
@@ -34,6 +36,24 @@ test("accounts, owners and the project file have the program's words", () => {
   expect(projectText({ ...words.project.file, labels: {} })).toBe(words.project.says);
   expect(NEED).toBe(words.need);
   expect([isNeed(NEED), isNeed("t3.small")]).toEqual([true, false]);
+});
+
+/** Here a space that never breaks stands before a unit. */
+const plain = (text: string | null) => text?.replaceAll("\u00a0", " ") ?? null;
+
+test("samples and their charts have the program's words and tops", () => {
+  const { charts, run, ...around } = words.samples;
+  const all = sampled.parse(run);
+  const ours = MEASURES.map((one) => ({
+    is: one.is,
+    title: one.title,
+    limit: plain(one.limit(all)),
+    most: one.most(all),
+    top: plain(one.text(topOf(one, all))),
+    figures: figuresOf(one, all)?.map(plain),
+  }));
+  expect(ours).toEqual(charts);
+  expect({ length: secondsOf(all), rhythm: plain(rhythm(all)), unseen: plain(unseen(all)) }).toEqual(around);
 });
 
 const limit = (account: string | null, span: Limit["span"], cap: number | null, project: string | null = null) =>

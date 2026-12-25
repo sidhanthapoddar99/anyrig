@@ -1,5 +1,6 @@
 mod actions;
 mod live;
+mod samples;
 
 use std::time::Duration;
 

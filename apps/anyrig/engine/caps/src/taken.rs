@@ -112,7 +112,7 @@ impl Taken {
             Cause::CapReached,
             format!(
                 "It could cost {adds}, and {left} is left of {named}: {used} is spent and {reserved} is set \
-                 aside for servers that still run"
+                 aside for other servers"
             ),
             format!(
                 "Ask for a shorter time or a cheaper type, end a server you no longer need, or raise {key} \

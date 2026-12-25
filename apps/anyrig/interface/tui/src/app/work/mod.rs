@@ -18,6 +18,7 @@ use anyrig_actions::{
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
+use anyrig_inventory::samples::RunSamples;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use jiff::Timestamp;
 
@@ -55,10 +56,11 @@ pub(crate) enum Ask {
     },
     Stop(String),
     Forget(String),
-    /// These three change nothing.
+    /// These four change nothing.
     Types,
     Accounts,
     Everything,
+    Samples(RecordId),
 }
 
 /// What it says to that.
@@ -73,6 +75,7 @@ pub(crate) enum Answer {
     Types(Result<Listing, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
+    Samples(Result<Box<RunSamples>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.
@@ -87,6 +90,8 @@ pub(crate) struct Quote {
     pub(crate) project: Option<Project>,
     /// The new end of an extension.
     pub(crate) end: Option<Timestamp>,
+    /// The question before a start.
+    pub(crate) asks: String,
     /// What to know besides.
     pub(crate) note: Option<String>,
 }
@@ -99,7 +104,8 @@ impl From<StartQuote> for Quote {
             most: quote.most,
             project: quote.project,
             end: None,
-            note: quote.same_name.map(|what| format!("Same name: {what}")),
+            asks: quote.asks,
+            note: quote.note,
         }
     }
 }
@@ -112,6 +118,7 @@ impl From<ExtendQuote> for Quote {
             most: quote.most,
             project: None,
             end: Some(quote.end),
+            asks: String::new(),
             note: None,
         }
     }

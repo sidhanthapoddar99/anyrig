@@ -10,6 +10,8 @@
 mod ask;
 mod engine;
 mod room;
+#[cfg(test)]
+mod testing;
 
 pub mod accounts;
 pub mod end;
@@ -20,6 +22,7 @@ pub mod form;
 pub mod given;
 pub mod jobs;
 pub mod need;
+pub mod oneshot;
 pub mod project;
 pub mod start;
 pub mod types;

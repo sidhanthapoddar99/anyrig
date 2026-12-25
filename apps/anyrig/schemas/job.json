@@ -294,6 +294,8 @@
         "server_type",
         "region",
         "capacity",
+        "count",
+        "at_least",
         "time",
         "name",
         "description",

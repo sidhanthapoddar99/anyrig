@@ -3,7 +3,7 @@
 
 use std::{env, fs, path::Path};
 
-use crossterm::event::KeyCode::{Down, End, Enter, Esc};
+use crossterm::event::KeyCode::{Down, End, Enter, Esc, PageDown};
 
 use anyrig_actions::jobs::State;
 
@@ -33,11 +33,12 @@ fn check(name: &str, stage: &Stage) {
     );
 }
 
-const PAGES: [&str; 14] = [
+const PAGES: [&str; 15] = [
     "overview",
     "servers/running",
     "servers/past",
     "servers/start",
+    "servers/groups",
     "runs/commands",
     "spending/cost",
     "spending/limits",
@@ -109,6 +110,26 @@ fn what_the_providers_say_looks_as_it_was_kept() {
         all.key(Down);
         all.key(Enter);
         check("everything-one", &all);
+        for has_gpu in [false, true] {
+            let mut run = Stage::new(samples::full(), size, "runs/commands");
+            run.key(End);
+            let asked = run.key(Enter);
+            let samples = Box::new(looks::samples(has_gpu));
+            answer(&mut run, &asked, Answer::Samples(Ok(samples)));
+            check(if has_gpu { "samples-gpu" } else { "samples" }, &run);
+            run.key(PageDown);
+            check(
+                if has_gpu {
+                    "samples-gpu-below"
+                } else {
+                    "samples-below"
+                },
+                &run,
+            );
+        }
+        let mut group = Stage::new(samples::full(), size, "servers/groups");
+        group.key(Enter);
+        check("group", &group);
         for page in ["settings/project", "servers/start", "spending/limits"] {
             let stage = Stage::new(samples::in_a_project(), size, page);
             check(&format!("project-{}", page.replace('/', "-")), &stage);
@@ -135,7 +156,7 @@ fn filled(size: (u16, u16)) -> Stage {
     stage.key(Enter);
     stage.keys("t3.small");
     stage.key(Enter);
-    for _ in 0..3 {
+    for _ in 0..5 {
         stage.key(Down);
     }
     stage.key(Enter);

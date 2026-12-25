@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    run::Run, samples::Samples, ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -46,8 +46,12 @@ pub(crate) enum Command {
     Ssh(Ssh),
     /// Run one command on a server. It prints what the command prints, and ends with its exit code
     Exec(Exec),
+    /// Run one command on a server of its own: start it, push, run, pull, and end it whatever happens
+    Run(Box<Run>),
     /// List past servers, and what was run on them and copied
     History(History),
+    /// Show what a server did while a command ran on it: CPU, memory, disks, network and GPUs
+    Samples(Samples),
     /// Show whether anyrig is ready: its home, each account's login and rights, and what is wrong
     Status(Status),
     /// List the types of server your accounts can have, the cheapest first

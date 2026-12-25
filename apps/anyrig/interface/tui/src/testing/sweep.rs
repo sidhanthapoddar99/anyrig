@@ -13,7 +13,7 @@ use crate::{
     theme::{Depth, Ground},
 };
 
-const SIZES: [(u16, u16); 6] = [
+pub(super) const SIZES: [(u16, u16); 6] = [
     (80, 22),
     (80, 24),
     (100, 30),
@@ -34,7 +34,7 @@ fn homes() -> Vec<(&'static str, Option<Snapshot>)> {
 }
 
 /// Every line of the page is as wide as its place, and nothing else would be cut or left open.
-fn fits(stage: &Stage, what: &str) {
+pub(super) fn fits(stage: &Stage, what: &str) {
     let shown = &stage.app.shown;
     let layout = shown.layout;
     let side = layout.side.map_or(0, |side| side.width);

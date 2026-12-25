@@ -256,6 +256,8 @@ impl Samples<'_> {
             started_at: Some(at(times.started)),
             gone_at: times.gone.map(at),
             request: None,
+            group: None,
+            job: None,
         };
         let mut put = |minutes: i64, name: &str, body: Body| -> Result<RecordId, Refusal> {
             let created_at = at(minutes);
@@ -311,6 +313,7 @@ impl Samples<'_> {
             folder: Some(format!("~/{name}")),
             ended_at: ended.then(|| at(until - 2)),
             exit_code: ended.then_some(i32::from(work == 4)),
+            sampled: None,
         };
         put(times.started + 4, name, Body::Run(run)).map(drop)
     }

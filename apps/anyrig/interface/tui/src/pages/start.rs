@@ -119,6 +119,8 @@ fn left_out(field: Field, cx: &Cx<'_>) -> String {
         ),
         Field::Name => "made up from the type".to_owned(),
         Field::MaxUsd => "only your caps".to_owned(),
+        Field::Count => "one".to_owned(),
+        Field::AtLeast => "all of them".to_owned(),
         _ => "none".to_owned(),
     }
 }

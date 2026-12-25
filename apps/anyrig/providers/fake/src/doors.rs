@@ -37,6 +37,12 @@ const CONFIG: &str = "sshd-config";
 const SILENT: &str = "silent";
 /// The home that a login finds, so that no shell reads or writes the person's own files.
 const HOME: &str = "home";
+/// Begins everything in the home of the server's user, as a real login does. The `sshd` of this computer would
+/// begin in the real home of whoever runs the tests, and what a command makes there would stay.
+///
+/// The variable goes first, because no real server has one with the whole command in it.
+const IN_ITS_HOME: &str = "cd \"$HOME\" || exit 1; c=$SSH_ORIGINAL_COMMAND; unset SSH_ORIGINAL_COMMAND; \
+                           [ -z \"$c\" ] && exec \"$SHELL\" -l; exec \"$SHELL\" -c \"$c\"";
 /// Programs that a test puts in the place of the system's own. It is empty until then.
 const PROGRAMS: &str = "programs";
 /// Every command behind a door carries this with the folder of its doors, so that none of them outlives its
@@ -140,6 +146,7 @@ PermitUserEnvironment no
 PrintMotd no
 PrintLastLog no
 SetEnv \"{VARIABLE}={}\" \"HOME={folder}/{HOME}\" \"PATH={folder}/{PROGRAMS}:{}\" \"DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent\"
+ForceCommand {IN_ITS_HOME}
 ",
                 inside.host_key().display(),
                 all.display(),

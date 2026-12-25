@@ -83,6 +83,7 @@ fn a_command_that_cannot_be_read_costs_nothing() {
             ended_at: Some(at(TODAY)),
             folder: None,
             exit_code: Some(0),
+            sampled: None,
         }),
     );
     rig.damage(&run, "body = '{}'");

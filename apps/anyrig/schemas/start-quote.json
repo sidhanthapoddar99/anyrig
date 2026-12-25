@@ -309,6 +309,57 @@
         "value"
       ]
     },
+    "Group": {
+      "description": "The servers that one request started together, and the place of this one among them.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for. There may be fewer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "The ID of its first server, so that two groups with one name are never taken for one.",
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "description": "From 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "number",
+        "asked"
+      ]
+    },
+    "Missing": {
+      "description": "A server of the group that did not come up.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "why": {
+          "$ref": "#/$defs/Refusal"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "why"
+      ]
+    },
     "NodeId": {
       "description": "One computer that runs anyrig. It comes from the node's public key, so nobody else can claim it.",
       "type": "string"
@@ -418,6 +469,17 @@
         "fix"
       ]
     },
+    "Rental": {
+      "description": "One server, or the servers of a group. A program that asked for a number of servers always gets a group,\nalso when the number was one.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rented"
+        },
+        {
+          "$ref": "#/$defs/RentedGroup"
+        }
+      ]
+    },
     "Rented": {
       "description": "A server that a start gave, or would give.",
       "type": "object",
@@ -438,6 +500,17 @@
         },
         "description": {
           "type": "string"
+        },
+        "group": {
+          "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Group"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "description": "anyrig's own ID of the server. A plan has none, unless the request key has a server already.",
@@ -546,6 +619,106 @@
         "requester"
       ]
     },
+    "RentedGroup": {
+      "description": "Several servers that one request started together, or would start.",
+      "type": "object",
+      "properties": {
+        "asked": {
+          "description": "How many were asked for, and how many at least had to come up.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "at_least": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "caps": {
+          "description": "What is left of each cap that covers them, with their money set aside. Empty when nothing new starts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CapLeft"
+          }
+        },
+        "id": {
+          "description": "The ID of its first server, which every server of the group names. A plan has none, unless the request\nkey has a group already.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missing": {
+          "description": "Those that there was room for and that did not come up. They are gone, unless their refusal says\notherwise.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Missing"
+          }
+        },
+        "most_they_can_cost": {
+          "description": "The most that they can cost together until their end. Nothing when it cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "description": "The group's name. Its servers have this name and their number.",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "price_per_hour": {
+          "description": "What all of `servers` together cost in an hour.",
+          "$ref": "#/$defs/Usd"
+        },
+        "servers": {
+          "description": "Those that are ready for use, or that would start. Each one has its own ID, end and record. What is left\nof the caps and what was settled stands only beside them, because it is about all of them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rented"
+          }
+        },
+        "settled": {
+          "description": "What earlier programs had left halfway. A plan settles nothing.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Settled"
+          }
+        },
+        "why_not_all": {
+          "description": "Why there was no room for all that were asked for.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "outcome",
+        "name",
+        "asked",
+        "at_least",
+        "servers",
+        "missing",
+        "price_per_hour",
+        "caps",
+        "settled"
+      ]
+    },
     "Settled": {
       "description": "A server that an earlier anyrig had left halfway, and what was done about it before the start.",
       "type": "object",
@@ -616,11 +789,15 @@
       "type": "object",
       "properties": {
         "all": {
-          "description": "Everything about it, for the question whether to start it.",
+          "description": "Everything about it, for that question.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Fact"
           }
+        },
+        "asks": {
+          "description": "The question whether to start it.",
+          "type": "string"
         },
         "facts": {
           "description": "The price, the end and what is left of each cap, in words.",
@@ -633,8 +810,15 @@
           "description": "What the start has to carry, so that it is refused when it could cost more by then.",
           "$ref": "#/$defs/Usd"
         },
+        "note": {
+          "description": "What to know besides: another open server has the same name, or there is no room for all.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "plan": {
-          "$ref": "#/$defs/Rented"
+          "$ref": "#/$defs/Rental"
         },
         "project": {
           "description": "The project file that is in force. The start has to carry this too.",
@@ -646,18 +830,12 @@
               "type": "null"
             }
           ]
-        },
-        "same_name": {
-          "description": "What to know when an open server has the same name.",
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
       "required": [
         "plan",
         "facts",
+        "asks",
         "all",
         "most"
       ]

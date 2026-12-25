@@ -43,7 +43,7 @@ export function Cost({ form, price: { quote, wrong, fresh }, refused, sending }:
       <p className="mt-2 text-xs text-fg-2" role="status">
         {says}
       </p>
-      {ready && quote.same_name && <p className="mt-2 text-warn wrap-anywhere">{quote.same_name}</p>}
+      {ready && quote.note && <p className="mt-2 text-warn wrap-anywhere">{quote.note}</p>}
       {why && !isField(why.field) && (
         <div className="mt-2">
           <Refusal why={why} />

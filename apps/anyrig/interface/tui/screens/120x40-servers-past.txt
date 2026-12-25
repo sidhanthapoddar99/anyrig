@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0                                               read just now · sample-desk · Fri 25 Dec · 14:05
 ╭──────────────────────╮ Past  What ran before, and what did it cost?
-│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups ◇   Fleets ◇   Kept ready ◇     1 ›
+│ Overview           1 │ Running   Past   Start a server   On the accounts   Groups   Fleets ◇   Kept ready ◇       1 ›
 │                      │ ╭ Past servers ──────────────────────────────────────────────────────────── 1 column hidden ─╮
 │ Work                 │ │ STARTED       NAME        PROJECT   TYPE           ACCOUNT     PROVIDER     RAN FOR   COST │
 │▌Servers         ●6 2 │ │▌24 Dec 09:45  fuzz-night  loom      c7a.8xlarge    main        aws           1h 59m  $3.26 │

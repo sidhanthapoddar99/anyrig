@@ -104,7 +104,7 @@ pub(super) fn sure(sure: &Sure) -> Vec<Item> {
     items.push(match sure.stage {
         Stage::Sent => Item::Words("Starting…".to_owned(), Role::Dim),
         _ => Item::Words(
-            "It costs money from now until it ends.".to_owned(),
+            "This costs money from now until the end.".to_owned(),
             Role::Text,
         ),
     });

@@ -1,7 +1,7 @@
 //! Servers that run, and those that ran.
 
 use anyrig_inventory::{standing::Standing, view::ServerView};
-use anyrig_types::words;
+use anyrig_types::{id::RecordId, words};
 
 use super::{
     Cx, View, cost_cell, jobs, project_cell,
@@ -23,18 +23,6 @@ pub(super) fn running(cx: &Cx<'_>) -> View {
 /// Every server that may still cost money.
 pub(super) fn open(cx: &Cx<'_>) -> Table {
     let servers = cx.snapshot.servers.iter().filter(|server| server.open);
-    let columns = vec![
-        Column::new("State", 15, 15, 0),
-        Column::new("Name", 10, 30, 0),
-        Column::new("Project", 6, 18, 6),
-        Column::new("Type", 14, 20, 5),
-        Column::new("Provider", 6, 14, 7),
-        Column::new("Region", 6, 16, 8),
-        Column::new("Age", 7, 7, 4).right(),
-        Column::new("Time left", 10, 10, 0).right(),
-        Column::new("Cost", 12, 24, 0).right(),
-        Column::new("Per hour", 12, 24, 3).right(),
-    ];
     let entries: Vec<_> = servers.map(|server| open_entry(server, cx)).collect();
     let hidden = cx.snapshot.open_servers.saturating_sub(entries.len());
     let (none, note) = if hidden == 0 {
@@ -48,19 +36,46 @@ pub(super) fn open(cx: &Cx<'_>) -> Table {
         (_, true) => format!("{picked} picked"),
         (_, false) => format!("{picked} picked · {note}"),
     };
-    Table::new("Running", columns, none)
+    Table::new("Running", columns(), none)
         .entries(entries)
         .note(note)
+}
+
+/// The servers of a group, also those that are gone.
+pub(super) fn of_a_group(ids: &[RecordId], cx: &Cx<'_>) -> Table {
+    let find = |id: &RecordId| cx.snapshot.servers.iter().find(|one| one.id == *id);
+    let its = ids.iter().filter_map(find);
+    let entries = its.map(|server| open_entry(server, cx)).collect();
+    Table::new("Its servers", columns(), "None of them can be read.").entries(entries)
+}
+
+fn columns() -> Vec<Column> {
+    vec![
+        Column::new("State", 15, 15, 0),
+        Column::new("Name", 10, 30, 0),
+        Column::new("Project", 6, 18, 6),
+        Column::new("Type", 14, 20, 5),
+        Column::new("Provider", 6, 14, 7),
+        Column::new("Region", 6, 16, 8),
+        Column::new("Age", 7, 7, 4).right(),
+        Column::new("Time left", 10, 10, 0).right(),
+        Column::new("Cost", 12, 24, 0).right(),
+        Column::new("Per hour", 12, 24, 3).right(),
+    ]
 }
 
 fn open_entry(server: &ServerView, cx: &Cx<'_>) -> Entry {
     let standing = Standing::of(server, cx.now);
     let (age, left) = (
-        cx.now.duration_since(server.begin()),
+        server
+            .gone_at
+            .unwrap_or(cx.now)
+            .duration_since(server.begin()),
         server.end().duration_since(cx.now),
     );
     let seconds = i128::from(left.as_secs());
     let left = match standing {
+        Standing::Gone => Cell::missing("—"),
         _ if server.proved_end.is_none() => Cell::missing("not proved"),
         Standing::PastItsEnd => Cell::number("none".to_owned(), seconds, Role::Bad),
         Standing::Ending if !left.is_positive() => {

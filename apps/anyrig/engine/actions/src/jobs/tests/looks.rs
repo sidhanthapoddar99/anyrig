@@ -6,7 +6,10 @@ use anyrig_base::{clock::Clock, random};
 use anyrig_config::Config;
 use anyrig_provider_contract::Provider;
 
+use anyrig_fake::NAME;
+
 use super::*;
+use crate::Providers;
 use crate::{
     accounts::{self, Checked, State as Ready},
     everything::{Held, Kind, Whose},

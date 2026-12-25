@@ -10,10 +10,15 @@ use std::{
     sync::Arc,
 };
 
-use anyrig_access::{Ends, Wanted};
+use anyrig_access::{Ends, Ran, Wanted};
 use anyrig_actions::{Engine, find, given};
 use anyrig_base::{home::Home, stop::Asked};
-use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
+use anyrig_types::{
+    cause::Refusal,
+    id::RecordId,
+    record::Body,
+    words::{clean, count},
+};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -33,6 +38,10 @@ pub(crate) struct Exec {
     /// ~ in front begins there too
     #[arg(long, value_name = "DIR")]
     cwd: Option<OsString>,
+    /// Keep what the server does meanwhile, once a second: CPU, memory, disks, network and GPUs. See it with
+    /// anyrig samples
+    #[arg(long)]
+    sample: bool,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -61,6 +70,8 @@ pub(crate) struct Executed {
     pub(crate) stderr: PathBuf,
     /// Whether the two files hold all of it. They do not when this computer's disk was full.
     pub(crate) is_whole: bool,
+    /// How many samples of the server are kept. Nothing when none were asked for.
+    pub(crate) samples: Option<usize>,
     /// When the server ends by itself.
     #[schemars(with = "String")]
     pub(crate) server_ends_at: Timestamp,
@@ -77,18 +88,7 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
     if has_a_reader {
         output.note(&engine.runs_until(&clean(&record.name), end));
     }
-    let ends = if output.json {
-        Ends {
-            input: input(),
-            ..Ends::default()
-        }
-    } else {
-        Ends {
-            input: input(),
-            out: copy_of(io::stdout()),
-            err: copy_of(io::stderr()),
-        }
-    };
+    let ends = ends(output);
     let ran = anyrig_actions::run(async {
         let asked = Arc::new(Asked::default());
         let told = asked.clone();
@@ -104,37 +104,84 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
         let wanted = Wanted {
             command: &exec.command,
             folder: exec.cwd.as_deref(),
+            samples: exec.sample,
         };
         host.run(&wanted, ends, &asked).await
     })?;
+    let code = ran.exit_code;
     if output.json {
-        let code = ran.exit_code;
+        output.answer(&Executed::of(ran, &record.name, end)?)?;
+    } else if has_a_reader {
+        about(&engine.home, &ran)
+            .iter()
+            .for_each(|text| output.note(text));
+    }
+    Ok(code)
+}
+
+/// What to know about what is kept of a run.
+pub(crate) fn about(home: &Home, ran: &Ran) -> Vec<String> {
+    let id = &ran.record.id;
+    let mut all = Vec::new();
+    // This computer's disk was full.
+    if !ran.is_whole {
+        let folder = home.run(id);
+        all.push(format!(
+            "not all that it printed is kept in {}",
+            folder.display()
+        ));
+    }
+    let Some(samples) = &ran.samples else {
+        return all;
+    };
+    all.extend(samples.problem.clone());
+    if samples.count > 0 {
+        let count = count(samples.count, "sample");
+        all.push(format!(
+            "{count} of the server are kept. See them: anyrig samples {id}"
+        ));
+    }
+    all
+}
+
+impl Executed {
+    pub(crate) fn of(ran: Ran, server_name: &str, end: Timestamp) -> Result<Self, Refusal> {
         let Body::Run(run) = ran.record.body else {
             return Err(Refusal::internal("The record of a run is no run"));
         };
-        output.answer(&Executed {
+        Ok(Self {
             id: ran.record.id,
             server: run.server,
-            server_name: record.name.clone(),
+            server_name: server_name.to_owned(),
             command: run.command,
             folder: run.folder,
-            exit_code: code,
+            exit_code: ran.exit_code,
             started_at: ran.record.created_at,
             ended_at: ran.ended_at,
             stdout: ran.stdout,
             stderr: ran.stderr,
             is_whole: ran.is_whole,
+            samples: ran.samples.map(|samples| samples.count),
             server_ends_at: end,
-        })?;
-        return Ok(code);
+        })
     }
-    if !ran.is_whole && has_a_reader {
-        output.note(&format!(
-            "not all that it printed is kept in {}",
-            engine.home.run(&ran.record.id).display()
-        ));
+}
+
+/// This program's own three streams, for the command. A program that asked for JSON finds what the command
+/// printed in its two files.
+pub(crate) fn ends(output: Output) -> Ends {
+    let input = input();
+    if output.json {
+        return Ends {
+            input,
+            ..Ends::default()
+        };
     }
-    Ok(ran.exit_code)
+    Ends {
+        input,
+        out: copy_of(io::stdout()),
+        err: copy_of(io::stderr()),
+    }
 }
 
 /// What is piped into this program is for the command. A person's own typing is not, because Ctrl+C belongs

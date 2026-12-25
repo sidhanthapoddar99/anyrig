@@ -122,9 +122,8 @@ fn a_refusal_stands_under_its_field_and_nothing_else_moves() {
     let place = |bench: &Bench, words: &str| bench.stage.find(words).1;
     let (price, button) = (place(&bench, "Most it can cost"), place(&bench, "Start it"));
     bench.key(Home);
-    for _ in 0..4 {
-        bench.key(Down);
-    }
+    bench.key(Down);
+    bench.down_to_the_time();
     bench.key(Enter);
     bench.keys("x");
     bench.stage.shows("Time              2hx▏");

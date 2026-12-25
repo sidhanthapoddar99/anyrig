@@ -4,6 +4,7 @@
 
 use std::{collections::BTreeMap, sync::Barrier, thread};
 
+use anyrig_lifecycle::{Request, Size, Stop};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -73,11 +74,30 @@ async fn one_act(rig: &Rig, dice: &mut Dice) -> Result<bool, Refusal> {
                     wanted.time = SignedDuration::from_hours(1 + key.cast_signed());
                     wanted.project = None;
                 }
+            } else if dice.below(3) == 0 {
+                // Short enough that some of them have room together, and all of the project, whose cap is the
+                // lowest.
+                wanted.time = dice.time(3 * 60);
+                wanted.project = Some(PROJECT.to_owned());
+                return some_together(rig, &wanted, dice).await;
             }
             let started = rig.life().start(&wanted).await?;
             Ok(started.is_reused)
         }
     }
+}
+
+/// Several at once, which take all the room they want, or what is left of it when fewer will do.
+async fn some_together(rig: &Rig, wanted: &Request, dice: &mut Dice) -> Result<bool, Refusal> {
+    let small = |number: u64| u32::try_from(number).expect("small");
+    let count = 2 + small(dice.below(3));
+    let at_least = 1 + small(dice.below(count.into()));
+    let size = Size { count, at_least };
+    let stop = Stop::default();
+    let group = rig.life().start_group(wanted, Some(size), &stop).await?;
+    let got = group.servers.len();
+    assert!((at_least as usize..=count as usize).contains(&got), "{got}");
+    Ok(group.is_reused)
 }
 
 fn key_of(record: &Record) -> Option<&str> {
@@ -219,8 +239,11 @@ fn the_providers_own_bill_never_passes_a_cap() {
         })
         .max()
         .expect("some");
+    let records = rig.records();
+    let servers = records.iter().filter_map(Record::server);
+    let in_groups = servers.filter(|server| server.group.is_some()).count();
     println!(
-        "{} starts, {reused} reused, {taken} keys taken, refused {refused:?}, most in a day {most_in_a_day} and {most_of_the_project} of the project, in a month {most_in_a_month}",
+        "{} starts, {in_groups} of them in groups, {reused} reused, {taken} keys taken, refused {refused:?}, most in a day {most_in_a_day} and {most_of_the_project} of the project, in a month {most_in_a_month}",
         rig.fake.starts()
     );
     assert!(most_in_a_day <= DAY_CAP, "{most_in_a_day} in 24 hours");
@@ -229,7 +252,8 @@ fn the_providers_own_bill_never_passes_a_cap() {
         "{most_of_the_project} of the project in 24 hours"
     );
     assert!(most_in_a_month <= MONTH_CAP, "{most_in_a_month} in a month");
-    // Or the caps were never near, and the test says nothing.
+    // Or the caps were never near and no group was tried, and the test says nothing.
+    assert!(in_groups > 2, "{in_groups}");
     assert!(refused.iter().all(|times| *times > 5), "{refused:?}");
     assert!(
         most_in_a_day > DAY_CAP / 2,

@@ -1,14 +1,14 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Start a server  Which machine, at what price, until when?
-│ 1     │ Running   Past   Start a server   On the accounts   Groups ◇      3 ›
+│ 1     │ Running   Past   Start a server   On the accounts   Groups        3 ›
 │       │ ╭ The server ───────────────────────────────────────────────────────╮
 │▌2  ●6 │ │▌Account           main, your default                              │
 │ 3     │ │ Type              you choose                                      │
 │ 4     │ │ Region            us-east-1, the only one in loom                 │
 │       │ │ How it is paid    ‹ on demand ›                                   │
-│       │ │ Time              4 hours, your default                           │
-│ 5     │ │ Name              made up from the type                           │
-│ 6     │  ↓ 11 lines below
+│       │ │ How many          one                                             │
+│ 5     │ │ At least          all of them                                     │
+│ 6     │  ↓ 13 lines below
 │       │ ╭ What it costs ────────────────────────────────────────────────────╮
 │       │ │ Price             —                                               │
 │ 7     │ │ Ends by itself    —                                               │

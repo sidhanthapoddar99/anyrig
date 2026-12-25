@@ -2,7 +2,7 @@
 
 use anyrig_base::steps;
 use anyrig_config::Config;
-use anyrig_lifecycle::{Lifecycle, Progress, Request};
+use anyrig_lifecycle::{Lifecycle, Progress, Request, Size};
 use anyrig_store::Row;
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -22,7 +22,7 @@ use crate::{
     find::Server,
     form::Wrong,
     run,
-    start::{self, Rented},
+    start::{self, Rental},
 };
 
 pub(super) const START_STEPS: [&str; 3] = [
@@ -33,16 +33,24 @@ pub(super) const START_STEPS: [&str; 3] = [
 pub(super) const EXTEND_STEPS: [&str; 1] =
     ["Ask for the later end, and read it back from the server"];
 
-pub(super) fn start(
-    handle: &Handle,
-    config: Config,
-    account: &str,
-    request: Request,
-    seen: Usd,
-) -> Result<Finished, Failed> {
+/// What a person asked for, and the price that they saw with it.
+pub(super) struct Asked {
+    pub(super) account: String,
+    pub(super) request: Request,
+    pub(super) size: Option<Size>,
+    pub(super) seen: Usd,
+}
+
+pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Finished, Failed> {
+    let Asked {
+        account,
+        request,
+        size,
+        seen,
+    } = asked;
     handle.at(0);
     let home = handle.shared.home.clone();
-    let login = &config.accounts[account];
+    let login = &config.accounts[&account];
     let provider = (handle.shared.providers.open)(&login.provider, &login.profile, home.root());
     let provider = provider.map_err(|why| nothing(Wrong::told(why)))?;
     let engine = Engine::open(handle.shared.providers, home, config);
@@ -52,39 +60,44 @@ pub(super) fn start(
         if !settled.is_empty() {
             handle.change(|job| job.notes = settled.iter().map(|one| one.text()).collect());
         }
+        let quote = engine.life(&*provider);
+        let quote = quote.quote_group(&request, size).await?;
+        let heard = start::Heard::of(quote.servers.len());
         let say = |progress| {
-            handle.at(match progress {
-                Progress::Made => 1,
-                Progress::Answered => 2,
-            });
+            // Of several, the slowest says how far they are.
+            if heard.hears(progress) {
+                handle.at(match progress {
+                    Progress::Made => 1,
+                    Progress::Answered => 2,
+                });
+            }
         };
         let life = Lifecycle {
             progress: &say,
             ..engine.life(&*provider)
         };
-        let quote = life.quote(&request).await?;
         if !quote.is_reused {
-            let most = quote.most.ok_or_else(|| {
-                Refusal::internal("What this server can cost at most is not known")
-            })?;
+            let most = quote
+                .most
+                .ok_or_else(|| Refusal::internal("What this can cost at most is not known"))?;
             is_as_seen(most, seen)?;
         }
         steps::reached("up.agreed");
-        let started = start::agreed(&life, request, &quote, &handle.stop).await?;
-        Rented::done(started, account.to_owned(), settled, &engine)
+        let started = start::agreed(&life, request, size, &quote, &handle.stop).await?;
+        Rental::done(started, size, &account, settled, &engine)
     });
     let rented = done.map_err(|why: Refusal| Failed {
         left: left_of_a_start(&engine, handle),
         wrong: Wrong::told(why),
     })?;
     Ok(Finished {
-        title: match rented.outcome {
-            start::Outcome::Reused => format!("{} still runs", clean(&rented.name)),
-            _ => format!("{} was started", clean(&rented.name)),
+        title: match rented.outcome() {
+            start::Outcome::Reused => format!("{} still runs", clean(rented.name())),
+            _ => format!("{} was started", clean(rented.name())),
         },
         says: rented.says(),
         facts: Fact::all(rented.next()),
-        servers: rented.id.into_iter().collect(),
+        servers: rented.servers(),
     })
 }
 
@@ -114,7 +127,8 @@ fn nothing(wrong: Wrong) -> Failed {
 /// What the records say about a start that did not work. An earlier start with the same key may have left a
 /// server too, such as one whose program was killed.
 fn left_of_a_start(engine: &Engine, handle: &Handle) -> Left {
-    let Some(id) = handle.stop.server() else {
+    let servers = handle.stop.servers();
+    if servers.is_empty() {
         let Ok(open) = engine.store.list(true) else {
             return Left::nothing(
                 "anyrig cannot read its records, so nobody can tell whether an earlier start with this form \
@@ -126,18 +140,24 @@ fn left_of_a_start(engine: &Engine, handle: &Handle) -> Left {
             record.requester == engine.node && request.is_some_and(|its| its.key == handle.key)
         });
         return may_run(with_key.map(|record| record.id).collect());
-    };
-    match engine.store.get(id) {
-        Ok(Some(Row::Sound(record))) if !record.is_open() => {
-            let had_one = record.server().is_some_and(|it| it.provider_id.is_some());
-            Left::nothing(if had_one {
-                "The provider says that the server is gone again."
-            } else {
-                "Nothing was started."
-            })
-        }
-        _ => may_run(vec![id.clone()]),
     }
+    let (mut left, mut had_one) = (Vec::new(), false);
+    for id in servers {
+        match engine.store.get(id) {
+            Ok(Some(Row::Sound(record))) if !record.is_open() => {
+                had_one |= record.server().is_some_and(|it| it.provider_id.is_some());
+            }
+            _ => left.push(id.clone()),
+        }
+    }
+    if !left.is_empty() {
+        return may_run(left);
+    }
+    Left::nothing(match (had_one, servers.len()) {
+        (false, _) => "Nothing was started.",
+        (true, 1) => "The provider says that the server is gone again.",
+        (true, _) => "The provider says that all of them are gone again.",
+    })
 }
 
 /// These servers may still cost money, and how a person ends them.

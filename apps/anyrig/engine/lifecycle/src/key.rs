@@ -1,7 +1,7 @@
 //! The key of a request. Asking again with it gives the same server back, so a program that lost the
 //! answer, or crashed and tries again, never pays for two.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyrig_base::lock::Lock;
 use anyrig_store::{Records, Row};
@@ -9,7 +9,7 @@ use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     record::Record,
-    server::{Capacity, RequestKey, ServerState},
+    server::{Capacity, Group, RequestKey, ServerState},
 };
 
 use crate::{Lifecycle, not_a_server, server_mut};
@@ -40,25 +40,34 @@ fn key_of(record: &Record) -> Option<&RequestKey> {
     record.server()?.request.as_ref()
 }
 
-/// The open server that the same requester asked for with the same key. A closed one frees its key, because
-/// a program that starts again after its server ended needs a new server. An open record that cannot be
-/// read may hold the key too, and then the caps refuse the start.
-pub(crate) fn holder<'a>(records: &'a Records, wanted: &Record) -> Option<&'a Record> {
-    let key = &key_of(wanted)?.key;
-    records.sound.iter().find(|one| {
+fn group_of(record: &Record) -> Option<&Group> {
+    record.server()?.group.as_ref()
+}
+
+/// The open servers that the same requester asked for with the same key: one, or those of a group. A closed
+/// one frees its key, because a program that starts again after its server ended needs a new server. An open
+/// record that cannot be read may hold the key too, and then the caps refuse the start.
+pub(crate) fn holders<'a>(records: &'a Records, wanted: &Record) -> Vec<&'a Record> {
+    let Some(key) = key_of(wanted).map(|its| &its.key) else {
+        return Vec::new();
+    };
+    let has_it = |one: &&Record| {
         one.is_open()
             && one.requester == wanted.requester
             && key_of(one).is_some_and(|its| its.key == *key)
-    })
+    };
+    let mut holders: Vec<_> = records.sound.iter().filter(has_it).collect();
+    holders.sort_by_key(|one| group_of(one).map(|group| group.number));
+    holders
 }
 
 /// Refuses when the first request with this key asked for something else.
 ///
-/// What counts is what the work gets and what is paid for: the account, the type, the region, the capacity
-/// and the time. The project and the labels count too, because a program finds and ends its servers by
+/// What counts is what the work gets and what is paid for: the account, the type, the region, the capacity,
+/// the time and the number of servers. The project and the labels count too, because a program finds and ends its servers by
 /// them, and would never see one that carries others. The name and the description are words for people,
 /// and a program may word them anew each time. The most it may cost is no part of the request but a limit
-/// on starting, and a repeat starts nothing.
+/// on starting, and a repeat starts nothing. So is the number of servers that will do.
 pub(crate) fn same_request(first: &Record, wanted: &Record) -> Result<(), Refusal> {
     let other: Vec<_> = asked_for(first)
         .into_iter()
@@ -85,6 +94,13 @@ pub(crate) fn same_request(first: &Record, wanted: &Record) -> Result<(), Refusa
 fn asked_for(record: &Record) -> Vec<(&'static str, String)> {
     let account = &record.account;
     let project = record.project.as_ref();
+    let group = group_of(record);
+    let mut labels = record.labels.clone();
+    // The one that anyrig itself makes from the group's name is no more part of the request than the name is.
+    if labels.get(Group::LABEL) == group.map(|group| &group.name) {
+        labels.remove(Group::LABEL);
+    }
+    let servers = group.map_or_else(|| "one alone".to_owned(), |group| group.asked.to_string());
     let mut all = vec![
         ("provider", format!("{:?}", account.provider)),
         ("profile", format!("{:?}", account.profile)),
@@ -93,7 +109,8 @@ fn asked_for(record: &Record) -> Vec<(&'static str, String)> {
             "project",
             project.map_or_else(|| "none".to_owned(), |project| format!("{project:?}")),
         ),
-        ("labels", format!("{:?}", record.labels)),
+        ("labels", format!("{labels:?}")),
+        ("number of servers", servers),
     ];
     if let Some(server) = record.server() {
         let capacity = match server.capacity {
@@ -111,13 +128,54 @@ fn asked_for(record: &Record) -> Vec<(&'static str, String)> {
 }
 
 impl Lifecycle<'_> {
+    /// The servers that have the key already, once they are known to be of use. `None` when all of them are gone
+    /// by now, so the key is free again. Fewer than `at_least` are refused, because the rest of a group that was
+    /// asked for before never comes back.
+    pub(crate) async fn first_servers(
+        &self,
+        ids: &[RecordId],
+        at_least: usize,
+        most: Duration,
+    ) -> Result<Option<Vec<Record>>, Refusal> {
+        let began = Instant::now();
+        let (mut servers, mut why) = (Vec::new(), None);
+        for id in ids {
+            let left = most.saturating_sub(began.elapsed());
+            match self.first_server(id, left).await {
+                Ok(Some(server)) => servers.push(server),
+                Ok(None) => {}
+                // One of them that is of no use leaves the others as they are.
+                Err(its) if its.cause == Cause::NotHealthy => why = why.or(Some(its)),
+                Err(its) => return Err(its),
+            }
+        }
+        if servers.len() >= at_least {
+            return Ok(Some(servers));
+        }
+        match (servers.first(), why) {
+            (None, None) => Ok(None),
+            (None, Some(why)) => Err(why),
+            (Some(first), why) => {
+                let why = why.map_or_else(String::new, |why| format!(". {}", why.message));
+                Err(Refusal::new(
+                    Cause::NotHealthy,
+                    format!(
+                        "Only {} of the servers with this request key still run, and at least {at_least} were \
+                         asked for{why}. Nothing was started",
+                        servers.len()
+                    ),
+                    format!(
+                        "End those that are left, then ask again with the same key: anyrig down {}",
+                        first.id
+                    ),
+                ))
+            }
+        }
+    }
+
     /// The server that has the key already, once it is known to be of use. `None` when it is gone by now, so
     /// the key is free again. While a program is at work on it, this waits, but not longer than `most`.
-    pub(crate) async fn first_server(
-        &self,
-        id: &RecordId,
-        most: Duration,
-    ) -> Result<Option<Record>, Refusal> {
+    async fn first_server(&self, id: &RecordId, most: Duration) -> Result<Option<Record>, Refusal> {
         let Some(_lock) = Lock::wait_for(&self.home.lock(id.as_str()), most).await? else {
             return Err(Refusal::new(
                 Cause::Busy,

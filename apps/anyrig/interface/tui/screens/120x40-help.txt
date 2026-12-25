@@ -19,7 +19,7 @@
 │ anyrig               │ │ c                     stop a start, and end what it started                                │
 │ Settings           0 │ │ d                     take something that is done off the list                             │
 │ Health          ▲1 H │ │ e                     let the selected server run longer                                   │
-│▌Help               ? │ │ x                     end the selected server, or those that you picked                    │
+│▌Help               ? │ │ x                     end the selected server or group, or those that you picked           │
 │                      │ │ Space                 pick servers one by one, to end them together                        │
 │                      │ │ ←→                    change a switch or a choice at once                                  │
 │                      │ │ d                     put the selected setting back to its default                         │

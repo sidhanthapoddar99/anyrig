@@ -1,6 +1,7 @@
 //! What a page is made of. A page says what stands in its blocks, and this module turns them into lines
 //! of one width. The window then shows the part of those lines that fits.
 
+mod area;
 mod arrange;
 mod boxed;
 mod chart;
@@ -13,6 +14,7 @@ use ratatui::{
 };
 
 pub(crate) use self::{
+    area::{Area, UNSEEN},
     boxed::{Boxed, FieldRow, Item, Row},
     chart::Chart,
     table::{By, Cell, Column, Entry, Table},
@@ -31,6 +33,7 @@ pub(crate) enum Block {
     Table(Table),
     Boxed(Boxed),
     Chart(Chart),
+    Area(Area),
     /// Beside each other when there is room.
     Pair(Box<[Self; 2]>),
 }
@@ -133,6 +136,7 @@ impl Block {
             Self::Table(table) => table.sheet(width, theme),
             Self::Boxed(boxed) => boxed.sheet(width, theme),
             Self::Chart(chart) => chart.sheet(width, theme),
+            Self::Area(area) => area.sheet(width, theme),
             Self::Pair(two) if width >= BESIDE => {
                 let left = width / 2;
                 let right = two[1].sheet(width - left - 1, theme);

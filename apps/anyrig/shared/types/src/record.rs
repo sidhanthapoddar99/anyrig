@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     id::{NodeId, RecordId},
     money::Usd,
+    sample::Sampled,
     server::{Account, LATE, Server, ServerState},
 };
 
@@ -63,6 +64,9 @@ pub struct Run {
     pub ended_at: Option<Timestamp>,
     /// Its own code. Nothing while it runs, and nothing when nobody saw how it ended.
     pub exit_code: Option<i32>,
+    /// What the samples of its server are, when some were asked for and came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampled: Option<Sampled>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

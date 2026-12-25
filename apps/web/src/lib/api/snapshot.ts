@@ -8,6 +8,9 @@ export const usd = z.number().int().nonnegative();
 export const time = z.string().refine((text) => !Number.isNaN(Date.parse(text)));
 export const maybe = <T extends z.ZodType>(type: T) => type.nullish().transform((value) => value ?? null);
 
+/** The servers that one request started together, and the place of this one among them. */
+export const together = z.object({ id: z.string(), name: z.string(), number: z.number(), asked: z.number() });
+
 const server = z.object({
   id: z.string(),
   name: z.string(),
@@ -36,6 +39,22 @@ const server = z.object({
   still_reserved: maybe(usd),
   requester: z.string(),
   mine: z.boolean(),
+  group: maybe(together),
+  /** Whether a job started it, and ends it once its work is done. */
+  is_of_a_job: z.boolean(),
+});
+
+/** The servers with one value of the label `group`, of which one at least may still bill. */
+const group = z.object({
+  name: z.string(),
+  servers: z.array(z.string()),
+  open_servers: z.number(),
+  /** Null when they do not all come from one request. */
+  asked: maybe(z.number()),
+  price_per_hour: usd,
+  cost_so_far: maybe(usd),
+  most_it_can_cost: maybe(usd),
+  first_end: time,
 });
 
 const run = z.object({
@@ -51,6 +70,8 @@ const run = z.object({
   exit_code: maybe(z.number().int()),
   stdout: maybe(z.string()),
   stderr: maybe(z.string()),
+  /** Whether there are samples of what its server did meanwhile. */
+  is_sampled: z.boolean(),
 });
 
 const copy = z.object({
@@ -157,6 +178,7 @@ export const snapshot = z.object({
   servers: z.array(server),
   /** More than `servers` holds when the record of one cannot be read. */
   open_servers: z.number(),
+  groups: z.array(group),
   runs: z.array(run),
   copies: z.array(copy),
   spending,
@@ -174,6 +196,7 @@ export const snapshot = z.object({
 export type Snapshot = z.infer<typeof snapshot>;
 export type Problem = Snapshot["problems"][number];
 export type Server = z.infer<typeof server>;
+export type Group = z.infer<typeof group>;
 export type Run = z.infer<typeof run>;
 export type Copy = z.infer<typeof copy>;
 export type Spending = z.infer<typeof spending>;

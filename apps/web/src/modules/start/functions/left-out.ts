@@ -23,6 +23,10 @@ export function leftOut(field: Exclude<TextField, "account">, form: StartForm, k
       const hours = known.settings.fields.find((setting) => setting.key === "defaults.hours");
       return hours ? `${valueText(hours.value, false)} hours, your default` : "your default";
     }
+    case "count":
+      return "one";
+    case "at_least":
+      return "all of them";
     case "name":
       return "made up from the type";
     case "project":

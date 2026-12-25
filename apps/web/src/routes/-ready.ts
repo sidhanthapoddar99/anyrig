@@ -4,6 +4,7 @@ import type { PageProps } from "@/lib/page-props";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
+import { Groups } from "@/modules/groups";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
 import { Limits } from "@/modules/limits";
@@ -25,6 +26,7 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/past": PastServersPage,
   "servers/start": Start,
   "servers/all": OnTheAccounts,
+  "servers/groups": Groups,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "spending/cost": Cost,

@@ -16,6 +16,8 @@
 
 mod end;
 mod extend;
+mod group;
+mod job;
 mod key;
 mod own_end;
 mod proof;
@@ -44,9 +46,11 @@ use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 pub use end::Ended;
 pub use extend::Longer;
+pub use group::{GroupQuote, NotStarted, StartedGroup};
+pub use job::AtWork;
 pub use reach::Progress;
 pub use recover::{Outcome, Recovered};
-pub use request::{Quote, Request, SHORTEST};
+pub use request::{Quote, Request, SHORTEST, Size};
 pub use start::Started;
 pub use stop::Stop;
 

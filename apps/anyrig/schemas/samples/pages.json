@@ -62,24 +62,7 @@
             "title": "Groups",
             "question": "Which servers belong together?",
             "state": {
-              "is": "planned",
-              "phase": 1,
-              "says": [
-                "Servers that share a label are one group. You will see them, run a command on them and end them together."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Groups",
-                  "columns": [
-                    "Label",
-                    "Servers",
-                    "Running",
-                    "Cost so far",
-                    "Ends"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {

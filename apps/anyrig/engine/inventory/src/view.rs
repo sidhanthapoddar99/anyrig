@@ -9,7 +9,7 @@ use anyrig_types::{
     id::{NodeId, RecordId},
     money::Usd,
     record::{CopyOutcome, Direction},
-    server::{Capacity, ServerState},
+    server::{Capacity, Group, ServerState},
 };
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -27,6 +27,9 @@ pub struct Snapshot {
     /// How many may still bill. It counts those too whose record cannot be read or was lost. They are not in
     /// `servers`, and each is one of the `problems`.
     pub open_servers: usize,
+    /// The servers that belong together, the group that ends soonest on top. A group whose servers are all gone
+    /// is none any more.
+    pub groups: Vec<GroupView>,
     /// Newest first.
     pub runs: Vec<RunView>,
     /// Newest first.
@@ -111,6 +114,33 @@ pub struct ServerView {
     /// The computer that asked for it, and whether that is this one.
     pub requester: NodeId,
     pub mine: bool,
+    /// The servers that were asked for with it. Nothing for one that was asked for alone.
+    pub group: Option<Group>,
+    /// Whether a job started it, and ends it once its work is done.
+    pub is_of_a_job: bool,
+}
+
+/// The servers with one value of the label `group`, of which one at least may still bill.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct GroupView {
+    /// The value of the label.
+    pub name: String,
+    /// Those that may still bill, and those that were asked for together with one of them and are gone. First to
+    /// last, as they were asked for.
+    pub servers: Vec<RecordId>,
+    /// How many of them may still bill.
+    pub open_servers: usize,
+    /// How many were asked for. Nothing when they do not all come from one request.
+    pub asked: Option<u32>,
+    /// What those that may still bill cost together.
+    pub price_per_hour: Usd,
+    /// What all of them cost until now. Nothing when that cannot be told for one of them.
+    pub cost_so_far: Option<Usd>,
+    /// The most that all of them can cost until their ends. Nothing when that cannot be told for one of them.
+    pub most_it_can_cost: Option<Usd>,
+    /// When the first of them ends that may still bill.
+    #[schemars(with = "String")]
+    pub first_end: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -131,6 +161,8 @@ pub struct RunView {
     /// The files on this computer with what it printed. Nothing when they are not here.
     pub stdout: Option<String>,
     pub stderr: Option<String>,
+    /// Whether there are samples of what its server did meanwhile.
+    pub is_sampled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

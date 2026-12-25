@@ -21,6 +21,7 @@ mod host_key;
 mod keys;
 mod marks;
 mod run;
+mod samples;
 mod script;
 mod session;
 mod shell;
@@ -38,7 +39,8 @@ pub use copy::{
 };
 pub use end::boot;
 pub use host::Host;
-pub use run::{Ends, Ran, Wanted};
+pub use run::{Ends, NotRun, Ran, Wanted};
+pub use samples::Sampling;
 pub use tools::check as check_tools;
 
 /// How long each step may take.

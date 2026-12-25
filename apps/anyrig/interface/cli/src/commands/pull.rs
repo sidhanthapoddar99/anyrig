@@ -2,10 +2,15 @@
 
 use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
-use anyrig_access::{Fetch, LeftOut, Progress};
+use anyrig_access::{Fetch, LeftOut, Progress, Pulled};
 use anyrig_actions::{Engine, find, given};
 use anyrig_base::{home::Home, stop::Asked};
-use anyrig_types::{cause::Refusal, id::RecordId, record::Body, words::clean};
+use anyrig_types::{
+    cause::Refusal,
+    id::RecordId,
+    record::{Body, Record},
+    words::clean,
+};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -66,23 +71,29 @@ pub(crate) fn run(pull: &Pull, output: Output) -> Result<(), Refusal> {
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.pull(fetch, &progress, &asked);
     let pulled = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
-    let ended_at = match &pulled.record.body {
-        Body::Copy(copy) => copy.ended_at,
-        _ => None,
-    };
-    output.answer(&Fetched {
-        id: pulled.record.id,
-        server: record.id.clone(),
-        server_name: record.name.clone(),
-        from: pulled.from,
-        to: pulled.to,
-        files: pulled.files,
-        bytes: pulled.bytes,
-        left_out: pulled.left_out,
-        started_at: pulled.record.created_at,
-        ended_at,
-        server_ends_at: end,
-    })
+    output.answer(&Fetched::of(pulled, &record, end))
+}
+
+impl Fetched {
+    pub(crate) fn of(pulled: Pulled, server: &Record, end: Timestamp) -> Self {
+        let ended_at = match &pulled.record.body {
+            Body::Copy(copy) => copy.ended_at,
+            _ => None,
+        };
+        Self {
+            id: pulled.record.id,
+            server: server.id.clone(),
+            server_name: server.name.clone(),
+            from: pulled.from,
+            to: pulled.to,
+            files: pulled.files,
+            bytes: pulled.bytes,
+            left_out: pulled.left_out,
+            started_at: pulled.record.created_at,
+            ended_at,
+            server_ends_at: end,
+        }
+    }
 }
 
 impl Answer for Fetched {

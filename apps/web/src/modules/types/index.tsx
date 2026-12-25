@@ -17,7 +17,7 @@ import { useSnapshot } from "@/lib/hooks/use-snapshot";
 import { NEED } from "@/lib/looks";
 import type { PageProps } from "@/lib/page-props";
 import { CAPACITIES } from "@/lib/start-fields";
-import { cn } from "@/lib/utils";
+import { cn, count } from "@/lib/utils";
 import { TypeTable } from "./table";
 
 /** The types of server that the accounts can have, cheapest first. */
@@ -108,7 +108,7 @@ export const Lists = ({ said }: { said: Listing }) => (
         </Callout>
       ) : (
         <p key={account} className="text-fg-2">
-          {account}: {types} types in {region ?? "no region"}, the list is {age ?? "not known"} old
+          {account}: {count(types, "type")} in {region ?? "no region"}, the list is {age ?? "not known"} old
         </p>
       ),
     )}

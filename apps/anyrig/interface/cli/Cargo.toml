@@ -17,6 +17,7 @@ anyrig-base.workspace = true
 anyrig-config.workspace = true
 anyrig-inventory.workspace = true
 anyrig-lifecycle.workspace = true
+anyrig-provider-contract.workspace = true
 anyrig-providers.workspace = true
 anyrig-service.workspace = true
 anyrig-store.workspace = true

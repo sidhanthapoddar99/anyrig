@@ -10,7 +10,7 @@ use std::{
 };
 
 use anyrig_actions::jobs::{Job, Jobs, Search};
-use anyrig_inventory::{Inventory, view::Snapshot};
+use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_types::cause::Refusal;
 use serde_json::Value;
 
@@ -47,7 +47,7 @@ impl Source for Own {
     }
 
     fn ask(&self, ask: Ask) -> Answer {
-        ask_of(&self.jobs, ask)
+        ask_of(&self.inventory, &self.jobs, ask)
     }
 
     fn jobs(&self) -> Vec<Job> {
@@ -55,7 +55,7 @@ impl Source for Own {
     }
 }
 
-pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
+pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
     match ask {
         Ask::QuoteStart(form) => Answer::Quote(jobs.quote_start(&form).map(Quote::from)),
         Ask::Offers(search) => Answer::Offers(jobs.offers(&search)),
@@ -76,6 +76,9 @@ pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Types => Answer::Types(jobs.types(&Search::default())),
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::Everything => Answer::Everything(jobs.everything()),
+        Ask::Samples(run) => {
+            Answer::Samples(inventory.samples(Some(&run), Some(DRAWN)).map(Box::new))
+        }
     }
 }
 

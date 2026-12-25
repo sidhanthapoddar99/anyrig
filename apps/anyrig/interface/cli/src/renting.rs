@@ -1,0 +1,319 @@
+//! What `anyrig up` and `anyrig run` share: the kind of server that is wanted, what it can cost, the question,
+//! and the start.
+
+use std::io::{self, IsTerminal};
+
+use anyrig_actions::{
+    Engine, Settled, given,
+    need::Need,
+    project::is_as_seen,
+    start::{Heard, Outcome, Rental, Wanted, agreed},
+    types::{Wish, cheapest},
+};
+use anyrig_base::{home::Home, steps};
+use anyrig_config::Config;
+use anyrig_lifecycle::{GroupQuote, Lifecycle, Request, Size, StartedGroup, Stop};
+use anyrig_provider_contract::Provider;
+use anyrig_types::{
+    cause::{Cause, Refusal},
+    money::Usd,
+    server::Capacity,
+};
+use clap::ValueEnum;
+use jiff::SignedDuration;
+
+use crate::{
+    ask::Consent,
+    commands::{self, PROVIDERS},
+    output::{Answer, Output},
+    table::facts,
+};
+
+/// The kind of server that is wanted, and what it may cost.
+#[derive(Debug, clap::Args)]
+pub(crate) struct Kind {
+    /// The provider's own word for the size of the server, such as t3.small
+    #[arg(long = "type", value_name = "TYPE", value_parser = given::word)]
+    server_type: Option<String>,
+    /// What it needs instead of a type: cpus=32,mem=64G. It takes the cheapest type that certainly has all of
+    /// it. See what fits: anyrig types --need cpus=32,mem=64G
+    #[arg(long, conflicts_with = "server_type")]
+    need: Option<Need>,
+    /// The account in config.toml that pays. The default is defaults.account
+    #[arg(long, value_name = "NAME", value_parser = given::word)]
+    account: Option<String>,
+    /// Where it runs. The default is the region of the account in config.toml
+    #[arg(long, value_parser = given::word)]
+    region: Option<String>,
+    /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time
+    #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
+    capacity: How,
+    /// When it ends by itself, counted from now: 2h, or 90m. An hour at least. The default is
+    /// defaults.hours in config.toml
+    #[arg(long = "for", value_name = "TIME", value_parser = given::time)]
+    time: Option<SignedDuration>,
+    /// Refuse when it could cost more than this until its end
+    #[arg(long, value_name = "DOLLARS", value_parser = given::dollars)]
+    max_usd: Option<Usd>,
+    /// What to call it. The default is its type and four random letters
+    #[arg(long, value_parser = given::name)]
+    name: Option<String>,
+    /// What it is for, in your own words
+    #[arg(long, value_name = "TEXT", value_parser = given::word)]
+    description: Option<String>,
+    /// The project it belongs to
+    #[arg(long, value_name = "NAME", value_parser = given::word)]
+    project: Option<String>,
+    /// A label to find it by. Give the option again for another one
+    #[arg(long = "label", value_name = "NAME=VALUE", value_parser = given::label)]
+    labels: Vec<(String, String)>,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(crate) enum How {
+    OnDemand,
+    Spot,
+}
+
+impl How {
+    pub(crate) const fn capacity(self) -> Capacity {
+        match self {
+            Self::OnDemand => Capacity::OnDemand,
+            Self::Spot => Capacity::Spot,
+        }
+    }
+}
+
+/// How the request goes on once it is known what it would start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Then {
+    /// Only show it.
+    Show,
+    Start(Consent),
+}
+
+impl Then {
+    pub(crate) fn of(dry_run: bool, yes: bool, output: Output) -> Result<Self, Refusal> {
+        if dry_run {
+            Ok(Self::Show)
+        } else {
+            Consent::of(yes, output).map(Self::Start)
+        }
+    }
+}
+
+/// A request that nothing is wrong with, as far as that can be told before anybody is asked.
+pub(crate) struct Renting {
+    pub(crate) engine: Engine,
+    pub(crate) provider: Box<dyn Provider>,
+    /// The account's name in config.toml.
+    pub(crate) account: String,
+    pub(crate) request: Request,
+    pub(crate) size: Option<Size>,
+}
+
+/// What a person agreed to, and what was settled before.
+#[derive(Default)]
+pub(crate) struct Agreed {
+    pub(crate) settled: Vec<Settled>,
+    /// Nothing for a program, which was not asked.
+    quote: Option<GroupQuote>,
+}
+
+impl Kind {
+    /// Reads the config and what is asked for. A mistake is said here, before anybody is asked and before
+    /// anything is written. `then` is found out in between, because it can refuse too.
+    pub(crate) fn opens<T>(
+        &self,
+        key: Option<&str>,
+        size: Option<Size>,
+        output: Output,
+        then: impl FnOnce() -> Result<T, Refusal>,
+    ) -> Result<(Renting, T), Refusal> {
+        let home = Home::open()?;
+        let config = commands::config(&home)?;
+        opted_in(&config, output)?;
+        let wanted = self.wanted(key);
+        let (account, region) = wanted.place(&config).map_err(|wrong| wrong.refusal)?;
+        // With a need the type is not known yet.
+        if self.need.is_none() {
+            wanted.request(&config).map_err(|wrong| wrong.refusal)?;
+        }
+        let login = &config.accounts[&account];
+        // Before the first record, so that a provider that is not built yet leaves nothing behind.
+        let provider = (PROVIDERS.open)(&login.provider, &login.profile, home.root())?;
+        let then = then()?;
+        let engine = Engine::open(PROVIDERS, home, config)?;
+        let request = self.request(wanted, &engine, &engine.life(&*provider), &region, output)?;
+        let renting = Renting {
+            engine,
+            provider,
+            account,
+            request,
+            size,
+        };
+        Ok((renting, then))
+    }
+
+    /// What is asked for, with the type that a need comes to.
+    fn request(
+        &self,
+        mut wanted: Wanted,
+        engine: &Engine,
+        life: &Lifecycle<'_>,
+        region: &str,
+        output: Output,
+    ) -> Result<Request, Refusal> {
+        if let Some(need) = &self.need {
+            let key = wanted.key.clone();
+            let wish = Wish {
+                need,
+                region,
+                capacity: wanted.capacity,
+                key: key.as_deref(),
+            };
+            let its = cheapest(life, wish);
+            let its = anyrig_actions::run(its)?;
+            if !output.json {
+                output.note(&format!(
+                    "{its} is the cheapest type in {region} with {}",
+                    need.text()
+                ));
+            }
+            wanted.server_type = Some(its);
+        }
+        let request = wanted.request(&engine.config);
+        Ok(request.map_err(|wrong| wrong.refusal)?.1)
+    }
+
+    fn wanted(&self, key: Option<&str>) -> Wanted {
+        Wanted {
+            account: self.account.clone(),
+            server_type: self.server_type.clone(),
+            region: self.region.clone(),
+            capacity: self.capacity.capacity(),
+            time: self.time,
+            max_usd: self.max_usd,
+            key: key.map(ToOwned::to_owned),
+            name: self.name.clone(),
+            description: self.description.clone(),
+            project: self.project.clone(),
+            labels: self.labels.clone(),
+            size: None,
+        }
+    }
+}
+
+impl Renting {
+    /// What a start would do now. It starts nothing.
+    pub(crate) async fn plan(&self) -> Result<(GroupQuote, Rental), Refusal> {
+        let life = self.engine.life(&*self.provider);
+        let quote = life.quote_group(&self.request, self.size).await?;
+        let plan = Rental::planned(quote.clone(), self.size, &self.account, &self.engine)?;
+        Ok((quote, plan))
+    }
+
+    /// Settles what earlier programs had left, shows a person what would start, and asks. `show` gets the
+    /// plan, and `more` stands below it.
+    pub(crate) async fn agree(
+        &self,
+        consent: Consent,
+        output: Output,
+        show: impl Fn(&str),
+        more: &str,
+    ) -> Result<Agreed, Refusal> {
+        let settled = self.engine.settle().await?;
+        if output.json {
+            steps::reached("up.agreed");
+            return Ok(Agreed {
+                settled,
+                quote: None,
+            });
+        }
+        for one in &settled {
+            output.note(&one.text());
+        }
+        let (quote, plan) = self.plan().await?;
+        show(&(plan.text() + more));
+        if !quote.is_reused {
+            let question = if quote.servers.len() == 1 {
+                "Start it?"
+            } else {
+                "Start them?"
+            };
+            consent.ask(question, "nothing was started")?;
+            // The answer may have taken a while, and it was about the file that was in force then.
+            let now = commands::config(&self.engine.home)?.project;
+            is_as_seen(now.as_ref(), self.engine.config.project.as_ref())?;
+            output.note("starting. This can take a few minutes. Ctrl+C ends what was started");
+        }
+        steps::reached("up.agreed");
+        Ok(Agreed {
+            settled,
+            quote: Some(quote),
+        })
+    }
+
+    /// Starts what was agreed to.
+    pub(crate) async fn start(
+        &self,
+        agreed_to: &Agreed,
+        stop: &Stop,
+        output: Output,
+    ) -> Result<StartedGroup, Refusal> {
+        let quote = agreed_to.quote.as_ref();
+        let heard = Heard::of(quote.map_or(1, |quote| quote.servers.len()));
+        let say = |progress| {
+            if !output.json {
+                heard.hears(progress);
+                output.note(&heard.says(progress));
+            }
+        };
+        let life = Lifecycle {
+            progress: &say,
+            ..self.engine.life(&*self.provider)
+        };
+        let request = self.request.clone();
+        match quote {
+            Some(quote) => agreed(&life, request, self.size, quote, stop).await,
+            None => life.start_group(&request, self.size, stop).await,
+        }
+    }
+}
+
+/// A program may only start a server where somebody has said so in the project itself. A person at a terminal
+/// needs nobody's leave but their own config.
+fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
+    let is_program = output.json || !io::stdin().is_terminal();
+    if !is_program || config.project.is_some() {
+        return Ok(());
+    }
+    Err(Refusal::new(
+        Cause::NotOptedIn,
+        "A program asked for a server, and there is no anyrig.toml in this folder or above it that lets \
+         programs start any",
+        "Write an anyrig.toml into the project's folder with its name and the providers it may use. See how: \
+         anyrig up --help",
+    ))
+}
+
+impl Answer for Rental {
+    fn text(&self) -> String {
+        if self.is_new_plan() {
+            return facts(&self.plan());
+        }
+        let says = self.says();
+        let lines = |all: Vec<(&str, String)>| -> String {
+            let line = |(name, value): (&str, String)| format!("{name}: {value}\n");
+            all.into_iter().map(line).collect()
+        };
+        match self.outcome() {
+            Outcome::Planned => format!("{says}\n"),
+            Outcome::Started => format!("\n{says}\n{}", lines(self.next())),
+            Outcome::Reused => {
+                let last = self.next().pop().into_iter().collect();
+                format!("\n{says}\n{}", lines(last))
+            }
+        }
+    }
+}

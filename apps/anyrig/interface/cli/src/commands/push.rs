@@ -8,7 +8,7 @@ use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
-    record::Body,
+    record::{Body, Record},
     words::{clean, count},
 };
 use jiff::Timestamp;
@@ -80,23 +80,9 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
         folder: push.remote.as_deref(),
         overwrites: push.overwrite,
     };
-    let mut sent = Sent {
-        id: None,
-        is_dry_run: push.dry_run,
-        server: record.id.clone(),
-        server_name: record.name.clone(),
-        from: picked.from().to_string_lossy().into_owned(),
-        to: String::new(),
-        files: 0,
-        bytes: 0,
-        removed: 0,
-        left_out: picked.left_out.clone(),
-        would_copy: None,
-        started_at: None,
-        ended_at: None,
-        server_ends_at: end,
-    };
+    let mut sent = Sent::of(&picked, &record, end);
     if push.dry_run {
+        sent.is_dry_run = true;
         let WouldPush {
             to,
             files,
@@ -109,20 +95,47 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
     }
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.push(&picked, target, &progress, &asked);
-    let Pushed {
-        record,
-        to,
-        files,
-        bytes,
-        removed,
-    } = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
-    if let Body::Copy(copy) = record.body {
-        sent.ended_at = copy.ended_at;
+    let pushed = anyrig_actions::run(follow(copy, &progress, &asked, output))?;
+    output.answer(&sent.arrived(pushed))
+}
+
+impl Sent {
+    /// Before anything went.
+    pub(crate) fn of(picked: &Picked, server: &Record, end: Timestamp) -> Self {
+        Self {
+            id: None,
+            is_dry_run: false,
+            server: server.id.clone(),
+            server_name: server.name.clone(),
+            from: picked.from().to_string_lossy().into_owned(),
+            to: String::new(),
+            files: 0,
+            bytes: 0,
+            removed: 0,
+            left_out: picked.left_out.clone(),
+            would_copy: None,
+            started_at: None,
+            ended_at: None,
+            server_ends_at: end,
+        }
     }
-    sent.id = Some(record.id);
-    sent.started_at = Some(record.created_at);
-    (sent.to, sent.files, sent.bytes, sent.removed) = (to, files, bytes, removed);
-    output.answer(&sent)
+
+    pub(crate) fn arrived(mut self, pushed: Pushed) -> Self {
+        let Pushed {
+            record,
+            to,
+            files,
+            bytes,
+            removed,
+        } = pushed;
+        if let Body::Copy(copy) = record.body {
+            self.ended_at = copy.ended_at;
+        }
+        self.id = Some(record.id);
+        self.started_at = Some(record.created_at);
+        (self.to, self.files, self.bytes, self.removed) = (to, files, bytes, removed);
+        self
+    }
 }
 
 impl Answer for Sent {

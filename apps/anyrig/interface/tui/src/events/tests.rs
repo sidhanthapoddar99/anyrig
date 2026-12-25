@@ -14,15 +14,15 @@ use std::{
 use anyrig_actions::{form::Form, jobs::Job};
 use anyrig_inventory::view::Snapshot;
 use anyrig_types::cause::Refusal;
-use crossterm::event::KeyCode::{self, Char};
-use jiff::{Timestamp, tz::TimeZone};
+use crossterm::event::KeyCode::{self, Char, Enter};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use serde_json::Value;
 
 use super::{Links, Mail, Source, deal_with, turn};
 use crate::{
     app::{
         App, Terminal,
-        msg::Msg,
+        msg::{Effect, Msg},
         work::{Answer, Ask},
     },
     terminal::Screen,
@@ -97,18 +97,16 @@ impl Screen for Drawn {
 }
 
 fn app() -> App {
+    app_since(Timestamp::now())
+}
+
+fn app_since(now: Timestamp) -> App {
     let terminal = Terminal {
         depth: Depth::Full,
         ground: None,
         size: (120, 40),
     };
-    App::new(
-        terminal,
-        TimeZone::UTC,
-        Timestamp::now(),
-        (0, 0),
-        "k".to_owned(),
-    )
+    App::new(terminal, TimeZone::UTC, now, (0, 0), "k".to_owned())
 }
 
 fn key(code: KeyCode) -> Mail {
@@ -193,6 +191,33 @@ fn an_idle_screen_is_drawn_about_once_a_second() {
         "{}",
         screen.pages.len()
     );
+}
+
+/// The samples of a run that goes on, and a price that got old.
+#[test]
+fn what_only_the_clock_asks_for_is_asked() {
+    let numbers = Arc::new(Numbers::default());
+    let (mut links, mail, inbox) = Links::with(numbers.clone(), quiet()).expect("threads");
+    let mut app = app_since(Timestamp::now() - SignedDuration::from_secs(60));
+    app.take(Msg::Read(Ok(Box::new(samples::full()))));
+    app.take(Msg::Key(Char('3').into()));
+    let opened = app.take(Msg::Key(Enter.into()));
+    let [Effect::Ask { number, .. }] = &opened[..] else {
+        panic!("it asks for the samples: {opened:?}");
+    };
+    let answer = Answer::Samples(Err(Refusal::internal("none yet")));
+    app.take(Msg::Heard {
+        number: *number,
+        answer: Box::new(answer),
+    });
+    press(&mail, "q");
+    turn(&mut app, &mut Drawn::default(), &mut links, &inbox).expect("a good end");
+    let end = Instant::now() + Duration::from_secs(20);
+    let is_asked = || matches!(numbers.asks.lock().expect("a list")[..], [Ask::Samples(_)]);
+    while !is_asked() {
+        assert!(Instant::now() < end, "nobody asked again");
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]

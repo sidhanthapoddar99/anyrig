@@ -293,6 +293,7 @@ impl Lifecycle<'_> {
         record.changed_at = now;
         // It also removes what a killed copy has left on this computer. That never keeps a server open.
         let _ = anyrig_access::settle_copies(self.home, self.store, self.node, now);
+        self.forget_job(record);
         self.store.write(|write| {
             write.put(record)?;
             let open = write.list(true)?.sound;

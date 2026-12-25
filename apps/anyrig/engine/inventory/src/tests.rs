@@ -10,9 +10,11 @@ use serde_json::json;
 use super::*;
 
 mod damaged;
+mod groups;
 mod limits;
 mod lost;
 mod problems;
+mod samples;
 
 /// Half past midnight on the 2nd in Kolkata, and still the 1st in UTC.
 const NOW: &str = "2026-12-01T19:00:00Z";
@@ -106,6 +108,8 @@ impl Rig {
                 started_at: Some(at(started)),
                 gone_at: gone.map(|(time, _)| at(time)),
                 request: None,
+                group: None,
+                job: None,
             }),
         );
         self.write(
@@ -138,6 +142,8 @@ impl Rig {
                 started_at: started.map(at),
                 gone_at: (state == ServerState::Gone).then(|| at(changed)),
                 request: None,
+                group: None,
+                job: None,
             }),
         );
         self.write(
@@ -325,6 +331,7 @@ fn a_run_names_its_server() {
             ended_at: None,
             folder: None,
             exit_code: None,
+            sampled: None,
         }),
     );
     let runs = rig.read().runs;

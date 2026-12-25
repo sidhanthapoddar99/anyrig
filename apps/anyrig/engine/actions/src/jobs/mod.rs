@@ -18,11 +18,12 @@ use std::{
 
 use anyrig_base::{home::Home, random};
 use anyrig_config::{Config, Place, Project};
-use anyrig_lifecycle::Stop;
+use anyrig_lifecycle::{Size, Stop};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
     money::Usd,
+    words::count,
 };
 use jiff::Timestamp;
 
@@ -94,18 +95,18 @@ enum Asked {
 }
 
 impl Entry {
-    /// The job as it stands now. A start learns its server's ID while it runs.
+    /// The job as it stands now. A start learns the IDs of its servers while it runs.
     fn seen(&self) -> Job {
         let mut job = self.job.clone();
         if job.servers.is_empty() {
-            job.servers.extend(self.stop.server().cloned());
+            job.servers.extend_from_slice(self.stop.servers());
         }
         job
     }
 
     fn cut_off(&self) -> Refusal {
         match &self.asked {
-            Asked::Start { .. } => start::cut_off(self.stop.server()),
+            Asked::Start { .. } => start::cut_off(self.stop.servers()),
             Asked::Extend { id, .. } => extend::cut_off(id),
             Asked::End { ids } => end::cut_off(ids),
         }
@@ -159,11 +160,21 @@ impl Jobs {
         }
         let config = self.0.config()?;
         is_as_seen(config.project.as_ref(), project.as_ref())?;
-        let (account, mut request) = form.wanted(&config)?.request(&config)?;
+        let wanted = form.wanted(&config)?;
+        let (account, mut request) = wanted.request(&config)?;
         request.key = Some(key.to_owned());
-        let title = format!("Starting {}", request.name);
+        let title = match wanted.size {
+            Some(size) => format!("Starting {}, {}", request.name, count_of(size)),
+            None => format!("Starting {}", request.name),
+        };
         let steps = work::START_STEPS.map(Step::to_do).into();
-        let work = move |handle: &Handle| work::start(handle, config, &account, request, most);
+        let asked_for = work::Asked {
+            account,
+            request,
+            size: wanted.size,
+            seen: most,
+        };
+        let work = move |handle: &Handle| work::start(handle, config, asked_for);
         Ok(self.begin(key, asked, Kind::Start, title, steps, work)?)
     }
 
@@ -418,6 +429,11 @@ impl Shared {
         let names = self.providers.names;
         Config::read(&self.home.config(), names)?.in_project(self.place.as_ref(), names)
     }
+}
+
+/// Such as "3 servers".
+fn count_of(size: Size) -> String {
+    count(size.count as usize, "server")
 }
 
 fn no_such_job() -> Refusal {

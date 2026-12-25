@@ -7,11 +7,12 @@ use anyrig_actions::{
 };
 use anyrig_base::home::Home;
 use anyrig_config::Config;
-use anyrig_types::cause::Refusal;
+use anyrig_types::{cause::Refusal, words::count};
 
 use crate::{
-    commands::{PROVIDERS, up::How},
+    commands::PROVIDERS,
     output::{Answer, Output},
+    renting::How,
     table::table,
 };
 
@@ -121,8 +122,9 @@ impl Answer for Shown {
                     why.fix
                 ),
                 (None, Some(age)) => format!(
-                    "{}: {} types in {region}, from a list that is {age} old\n",
-                    one.account, one.types
+                    "{}: {} in {region}, from a list that is {age} old\n",
+                    one.account,
+                    count(one.types, "type")
                 ),
                 (None, None) => format!("{}: no types in {region}\n", one.account),
             };

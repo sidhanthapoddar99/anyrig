@@ -7,7 +7,7 @@ use std::{
 
 use anyrig_base::{files, home::Home};
 use anyrig_config::Place;
-use anyrig_fake::{Doors, Fake, NAME, Operation, TYPE, Trouble};
+use anyrig_fake::{Doors, Fake, Operation, TYPE, Trouble};
 use anyrig_store::{Row, Store};
 use anyrig_types::{
     cause::Cause,
@@ -19,22 +19,13 @@ use jiff::SignedDuration;
 
 use super::{Job, Jobs, Search, State, StepState};
 use crate::{
-    Providers,
     form::{Field, Form},
+    testing::PROVIDERS,
 };
 
+mod groups;
 mod looks;
 mod projects;
-
-const PROVIDERS: Providers = Providers {
-    names: &[NAME],
-    title: |name| name,
-    is_built: |_| true,
-    is_tried: |_| false,
-    open: |_, _, home| Ok(Box::new(Fake::at(home))),
-    policy: |_| None,
-    clock: |home| Box::new(Fake::at(home)),
-};
 
 /// $0.36 an hour for two hours.
 const TWO_HOURS: Usd = Usd::from_micros(720_000);

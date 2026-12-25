@@ -120,6 +120,7 @@ fn what_stands_on_the_accounts_can_be_seen_and_never_ended() {
 fn an_old_answer_stays_beside_the_reason_why_there_is_no_new_one() {
     let mut bench = Bench::new(SIZE, "catalog/types");
     bench.stage.shows("t3.small");
+    bench.stage.shows("work: 1 type in nowhere-1");
     // Both accounts are asked, so both have it.
     bench.fake.make_trouble(Operation::Offers, Trouble::Offline);
     bench.fake.make_trouble(Operation::Offers, Trouble::Offline);

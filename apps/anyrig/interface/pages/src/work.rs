@@ -24,21 +24,7 @@ pub(crate) const SERVERS: Section = Section {
             "On the accounts",
             "What costs money there, whoever started it?",
         ),
-        Page {
-            id: "groups",
-            title: "Groups",
-            question: "Which servers belong together?",
-            state: State::Planned(Plan {
-                phase: 1,
-                says: &[
-                    "Servers that share a label are one group. You will see them, run a command on them and end them together.",
-                ],
-                parts: &[Part::Table {
-                    title: "Groups",
-                    columns: &["Label", "Servers", "Running", "Cost so far", "Ends"],
-                }],
-            }),
-        },
+        ready("groups", "Groups", "Which servers belong together?"),
         Page {
             id: "fleets",
             title: "Fleets",

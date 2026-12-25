@@ -7,6 +7,8 @@ mod caps;
 mod crashes;
 #[path = "../lifecycle/failures.rs"]
 mod failures;
+#[path = "../lifecycle/groups.rs"]
+mod groups;
 mod inside;
 #[path = "../lifecycle/keys.rs"]
 mod keys;

@@ -1,8 +1,6 @@
 //! Ending servers: what a person has to type first, all of the ends side by side, and what came of them.
 
-use std::{future::poll_fn, pin::Pin, task::Poll};
-
-use anyrig_base::home::Home;
+use anyrig_base::{home::Home, together::together};
 use anyrig_config::Config;
 use anyrig_lifecycle::Ended;
 use anyrig_store::Store;
@@ -315,36 +313,4 @@ pub fn cut_off(ids: &[RecordId]) -> Refusal {
         ),
         format!("Ask again: anyrig down {first}"),
     )
-}
-
-/// Runs them side by side, and gives each result in its place.
-async fn together<F: Future>(work: Vec<F>) -> Vec<F::Output> {
-    let mut work: Vec<_> = work.into_iter().map(Box::pin).map(Doing::Work).collect();
-    poll_fn(|cx| {
-        let mut is_done = true;
-        for one in &mut work {
-            if let Doing::Work(future) = one {
-                match Pin::as_mut(future).poll(cx) {
-                    Poll::Ready(result) => *one = Doing::Done(result),
-                    Poll::Pending => is_done = false,
-                }
-            }
-        }
-        if is_done {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
-    })
-    .await;
-    let done = work.into_iter().filter_map(|one| match one {
-        Doing::Done(result) => Some(result),
-        Doing::Work(_) => None,
-    });
-    done.collect()
-}
-
-enum Doing<F: Future> {
-    Work(Pin<Box<F>>),
-    Done(F::Output),
 }

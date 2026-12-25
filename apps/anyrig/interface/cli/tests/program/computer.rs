@@ -182,7 +182,19 @@ impl Computer {
 
     /// Runs with `--json` and checks what every such answer promises.
     pub(crate) fn json(&self, words: &[&str]) -> (i32, Value) {
-        let output = self.run(&[words, &["--json"]].concat());
+        let (code, answer) = self.json_of(&[words, &["--json"]].concat());
+        assert_eq!(answer["ok"], code == 0);
+        (code, answer)
+    }
+
+    /// The same for words that may end with a command for a server, whose code says nothing about anyrig.
+    pub(crate) fn json_of(&self, words: &[&str]) -> (i32, Value) {
+        let (first, rest) = words.split_first().expect("a command");
+        let output = if words.contains(&"--json") {
+            self.run(words)
+        } else {
+            self.run(&[&[*first, "--json"], rest].concat())
+        };
         assert_eq!(
             text(&output.stderr),
             "",
@@ -191,12 +203,17 @@ impl Computer {
         let answer: Value =
             serde_json::from_slice(&output.stdout).expect("one JSON answer and nothing else");
         assert_eq!(answer["schema"], 1);
-        assert_eq!(answer["ok"], output.status.success());
         (output.status.code().expect("an exit code"), answer)
     }
 
     pub(crate) fn result(&self, words: &[&str]) -> Value {
         let (code, mut answer) = self.json(words);
+        assert_eq!(code, 0, "{answer}");
+        answer["result"].take()
+    }
+
+    pub(crate) fn result_of(&self, words: &[&str]) -> Value {
+        let (code, mut answer) = self.json_of(words);
         assert_eq!(code, 0, "{answer}");
         answer["result"].take()
     }

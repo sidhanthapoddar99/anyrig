@@ -3,6 +3,7 @@
 
 mod accounts;
 mod catalog;
+pub(crate) mod groups;
 mod help;
 mod holdings;
 pub(crate) mod jobs;
@@ -12,6 +13,7 @@ mod planned;
 mod problems;
 mod project;
 mod runs;
+mod samples;
 mod server;
 mod servers;
 pub(crate) mod settings;
@@ -42,6 +44,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) desk: &'a Desk,
     /// The ID of the selected row.
     pub(crate) selected: Option<&'a str>,
+    /// The ID of the opened row, when the page is about one.
+    pub(crate) opened: Option<&'a str>,
     pub(crate) find: &'a str,
     pub(crate) sort: Option<(usize, bool)>,
 }
@@ -107,6 +111,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
         ("servers", "past") => servers::past(cx),
         ("servers", "start") => start::start(cx),
         ("servers", "all") => holdings::everything(cx),
+        ("servers", "groups") => groups::groups(cx),
         ("runs", "commands") => runs::commands(cx),
         ("runs", "copies") => runs::copies(cx),
         ("spending", "cost") => spending::cost(cx),
@@ -126,6 +131,7 @@ pub(crate) fn view(section: &Section, page: &Page, cx: &Cx<'_>) -> View {
 /// Everything about the row with this ID, when there is more to say than the row does.
 pub(crate) fn details(id: &str, cx: &Cx<'_>) -> Option<Details> {
     server::details(id, cx)
+        .or_else(|| groups::details(id, cx))
         .or_else(|| jobs::details(id, cx))
         .or_else(|| runs::run_details(id, cx))
         .or_else(|| runs::copy_details(id, cx))

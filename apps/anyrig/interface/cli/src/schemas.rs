@@ -14,20 +14,26 @@ use anyrig_actions::{
     form::{Field, paid},
     jobs::{EndQuote, ExtendQuote, Job, StartQuote, State, StepState},
     need::SHORT,
-    start::Rented,
+    start::{Rented, RentedGroup},
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
-use anyrig_inventory::view::{Snapshot, Span};
+use anyrig_inventory::{
+    measure::{Measure, length, rhythm, unseen},
+    samples::{Amount, Gap, Percent, RunSamples, SampleView, Summary},
+    view::{Snapshot, Span},
+};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
     answer::{Envelope, Version},
+    id::RecordId,
     money::Usd,
     server::Capacity,
 };
+use jiff::Timestamp;
 use schemars::{Schema, schema_for};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::commands::{
     config::Settings,
@@ -36,6 +42,8 @@ use crate::commands::{
     ps::Listed,
     pull::Fetched,
     push::Sent,
+    run,
+    samples::Sampled,
     serve::Serving,
     status::{Ready, Rights},
     uninstall::Uninstalled,
@@ -45,16 +53,19 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 30] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
+        ("up-count", schema_for!(Envelope<RentedGroup>)),
         ("ps", schema_for!(Envelope<Listed>)),
         ("extend", schema_for!(Envelope<Extended>)),
         ("down", schema_for!(Envelope<Downed>)),
         ("push", schema_for!(Envelope<Sent>)),
         ("pull", schema_for!(Envelope<Fetched>)),
         ("exec", schema_for!(Envelope<Executed>)),
+        ("run", schema_for!(Envelope<run::Job>)),
         ("history", schema_for!(Envelope<Past>)),
+        ("samples", schema_for!(Envelope<Sampled>)),
         ("status", schema_for!(Envelope<Ready>)),
         ("status-policy", schema_for!(Envelope<Rights>)),
         ("types", schema_for!(Envelope<Listing>)),
@@ -133,9 +144,69 @@ fn the_words_file_matches_the_words() {
         "whose": Whose::ALL.map(whose),
         "need": SHORT,
         "project": {"says": project.text(), "file": project},
+        "samples": measured(),
     });
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/samples/words.json");
     compare(&path, &words);
+}
+
+/// A run with a gap, and the words that stand around its charts.
+fn measured() -> Value {
+    let at = |second: i64| Timestamp::from_second(1_798_207_200 + second).expect("a time");
+    let sample = |second: u32, share: f64, amount: u64| SampleView {
+        at: at(second.into()),
+        second,
+        seen_seconds: 1,
+        cpu_percent: share,
+        memory_bytes: amount,
+        disk_read_bytes_per_second: 0,
+        disk_written_bytes_per_second: amount / 1000,
+        received_bytes_per_second: amount / 7,
+        sent_bytes_per_second: 12,
+        gpu_percent: Some(share),
+        gpu_memory_bytes: Some(amount),
+    };
+    let share = |average, highest| Percent { average, highest };
+    let amount = |average, highest| Amount { average, highest };
+    let all = RunSamples {
+        run: RecordId::from_parts(1, [1; 10]),
+        server: RecordId::from_parts(1, [2; 10]),
+        server_name: Some("loom-bench".to_owned()),
+        command: vec!["make".to_owned()],
+        started_at: at(0),
+        ended_at: Some(at(9)),
+        from: at(0),
+        step_seconds: 1,
+        cores: Some(8),
+        memory_total_bytes: 32_000_000_000,
+        gpus: Some(1),
+        gpu_memory_total_bytes: Some(24_000_000_000),
+        summary: Some(Summary {
+            cpu_percent: share(4.2, 97.4),
+            memory_bytes: amount(1_500_000_000, 12_000_000_000),
+            disk_read_bytes_per_second: amount(0, 0),
+            disk_written_bytes_per_second: amount(1_500_000, 12_000_000),
+            received_bytes_per_second: amount(214_285_714, 1_714_285_714),
+            sent_bytes_per_second: amount(12, 12),
+            gpu_percent: Some(share(9.96, 100.0)),
+            gpu_memory_bytes: Some(amount(999, 1000)),
+        }),
+        samples: vec![
+            sample(1, 3.0, 2_000_000_000),
+            sample(8, 97.4, 12_000_000_000),
+        ],
+        gaps: vec![Gap {
+            from: at(1),
+            to: at(7),
+            after_second: 1,
+            seconds: 6,
+        }],
+    };
+    let summary = all.summary.expect("it has one");
+    let charts = Measure::ALL.map(|it| {
+        json!({"is": it, "title": it.title(), "limit": it.limit(&all), "most": it.most(&all), "top": it.text(it.top(&all)), "figures": it.figures(&summary)})
+    });
+    json!({"charts": charts, "length": length(&all), "rhythm": rhythm(&all), "unseen": unseen(&all), "run": all})
 }
 
 fn compare(path: &Path, answer: &impl Serialize) {

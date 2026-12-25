@@ -15,7 +15,7 @@ use anyrig_types::{
 #[derive(Debug, Default)]
 pub struct Stop {
     asked: Asked,
-    server: OnceLock<RecordId>,
+    servers: OnceLock<Vec<RecordId>>,
 }
 
 impl Stop {
@@ -24,22 +24,54 @@ impl Stop {
         self.asked.ask() == 1
     }
 
-    /// The server that the start wrote down. Until then nothing can have started.
-    pub fn server(&self) -> Option<&RecordId> {
-        self.server.get()
+    /// The servers that the start wrote down, at one moment. Until then nothing can have started.
+    pub fn servers(&self) -> &[RecordId] {
+        self.servers.get().map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn is_asked(&self) -> bool {
         self.asked.times() > 0
     }
 
-    pub(crate) fn is_for(&self, server: &RecordId) {
-        let _ = self.server.set(server.clone());
+    pub(crate) fn is_for(&self, servers: Vec<RecordId>) {
+        let _ = self.servers.set(servers);
     }
 
     /// Done once it was asked for.
     pub(crate) async fn comes(&self) {
         self.asked.reaches(1).await;
+    }
+}
+
+/// Tells one start of a group to stop: because somebody asked for it, or because the group has failed.
+pub(crate) struct Halt<'s> {
+    stop: &'s Stop,
+    group: Asked,
+}
+
+impl<'s> Halt<'s> {
+    pub(crate) fn by(stop: &'s Stop) -> Self {
+        Self {
+            stop,
+            group: Asked::default(),
+        }
+    }
+
+    /// The group has failed, so none of its servers is worth its money.
+    pub(crate) fn ask(&self) {
+        self.group.ask();
+    }
+
+    pub(crate) fn is_asked(&self) -> bool {
+        self.stop.is_asked() || self.group.times() > 0
+    }
+
+    /// Done once it was asked for.
+    pub(crate) async fn comes(&self) {
+        tokio::select! {
+            () = self.stop.comes() => {}
+            () = self.group.reaches(1) => {}
+        }
     }
 }
 
