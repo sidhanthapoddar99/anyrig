@@ -373,7 +373,7 @@
   "whose": [
     {
       "is": "ours",
-      "means": "This computer started it. End it under Servers, Running.",
+      "means": "This computer started it. End a server under Servers, Running, and delete what is kept under Storage. A disk or an address that a server left goes only in the provider's own console.",
       "word": "this computer"
     },
     {

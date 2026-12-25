@@ -1,6 +1,7 @@
 //! The one interface every provider fills in. The rules about money and safety live above it and never
 //! ask which provider they talk to: what a provider cannot do, it says in its [`Abilities`].
 
+mod age;
 mod billing;
 mod failure;
 /// Its names are taken with the module, because a bucket has links too.
@@ -17,12 +18,13 @@ use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+pub use age::{AgeRule, Sooner};
 pub use billing::{Amount, Balance, Bill, Billing, Line, LineKind, Part, Tags, Worth};
 pub use failure::{Failure, FailureKind};
 pub use market::{Beside, Gets, Market, Notice, PricePoint, Quota, Region, Reservation};
 pub use storage::{
-    Bucket, Buckets, ContainerImage, Images, Kept, KeptKind, Label, Link, Object, Page, Registry,
-    RegistryLogin, Way,
+    Bucket, Buckets, ContainerImage, Content, Images, Kept, KeptKind, Label, Link, Object, Page,
+    Registry, RegistryLogin, Way,
 };
 pub use tool::{Does, Tool};
 
@@ -227,6 +229,7 @@ pub struct Order {
 pub struct Wishes {
     /// An image or a snapshot of this account, by the ID that [`Kept::id`] has.
     pub image: Option<String>,
+    /// At least so large a disk. Where the usual one is larger, the server gets that, because its price holds it.
     pub disk_gib: Option<u32>,
     /// The most that an hour may cost where the price is a bid.
     pub bid: Option<Usd>,
@@ -306,6 +309,41 @@ pub struct Seen {
     pub price_per_hour: Option<Usd>,
 }
 
+impl Seen {
+    /// Something of which only this much is known.
+    pub fn bare(thing: Thing, id: String, state: &str) -> Self {
+        Self {
+            thing,
+            id,
+            tag: None,
+            pending: false,
+            name: None,
+            project: None,
+            server_type: None,
+            state: state.to_owned(),
+            started_at: None,
+            planned_end: None,
+            bytes: None,
+            price_per_hour: None,
+        }
+    }
+
+    /// The things of one kind. A login that only starts servers may not list what is kept, and then one line says so:
+    /// without it the list would look as if there were none, and as an error it would hide the servers.
+    pub fn listed(
+        thing: Thing,
+        what: &str,
+        answer: Result<Vec<Self>, Failure>,
+    ) -> Result<Vec<Self>, Failure> {
+        match answer {
+            Err(why) if why.kind == FailureKind::NotAllowed => {
+                let state = format!("not known: {}", names::nameless(&why.message));
+                Ok(vec![Self::bare(thing, format!("all {what}"), &state)])
+            }
+            answer => answer,
+        }
+    }
+}
 /// A price list that was asked for so short ago still says what something costs now.
 pub const MOMENT: SignedDuration = SignedDuration::from_mins(5);
 
@@ -341,12 +379,26 @@ pub trait Provider: Send + Sync {
         self.offers(region).await
     }
 
+    /// The same offers with a disk of at least so many GiB in the price, as a start from an image may need one. They
+    /// may come from the adapter's own list. The usual disk stays in the price of a type where that one is larger.
+    async fn offers_with_disk(&self, _region: &str, _gib: u32) -> Result<Vec<Offer>, Failure> {
+        Err(self.cannot("say what a server with a disk of another size costs"))
+    }
+
     /// What this one type costs now, which is what a person says yes to and what a start sets aside. Empty when it is
     /// not sold there. A provider that can be asked for one type alone does so. One that has only its whole list may
     /// take that from its own file while it is no older than [`MOMENT`], so that the start after a quote does not
-    /// fetch all of it twice.
-    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
-        let mut offers = self.offers_anew(region).await?;
+    /// fetch all of it twice. With `disk_gib` it costs what [`Self::offers_with_disk`] says.
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        let mut offers = match disk_gib {
+            None => self.offers_anew(region).await?,
+            Some(gib) => self.offers_with_disk(region, gib).await?,
+        };
         offers.retain(|offer| offer.server_type == server_type);
         Ok(offers)
     }

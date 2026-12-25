@@ -219,6 +219,7 @@ impl Chosen {
         mut found: Found,
         wish: &Wish,
         time: SignedDuration,
+        from: &str,
     ) -> Self {
         let mut counts = BTreeMap::new();
         for one in &choice.left_out {
@@ -244,7 +245,7 @@ impl Chosen {
             ));
         }
         let machine = Machine::from(&chosen.candidate);
-        let command = |machine: &Machine| Some(machine.command(time)? + &wish.options());
+        let command = |machine: &Machine| Some(machine.command(time)? + from + &wish.options());
         Self {
             // One number for what is shown, what meets the caps and what a start may take.
             sets_aside: Some(chosen.costs.most),
@@ -345,6 +346,7 @@ mod tests {
             key: None,
             size: None,
             asking: Asking::Never,
+            from: None,
             more: " --key k".to_owned(),
         };
         assert_eq!(wish.options(), " --traffic-out 100G --max-usd 1.50 --key k");

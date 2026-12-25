@@ -2,7 +2,7 @@
 
 mod many;
 
-use anyrig_provider_contract::{Failure, FailureKind, Machine, Seen, Thing};
+use anyrig_provider_contract::{Bucket, Failure, FailureKind, Kept, Machine, Seen, Thing};
 use jiff::Timestamp;
 use roxmltree::Node;
 
@@ -236,13 +236,33 @@ impl Caller {
         Ok(found.into_iter().filter(is_ours).collect())
     }
 
-    /// The servers that run or could run again, and the disks that no server holds, whoever made them.
+    /// The servers that run or could run again, the disks that no server holds, and what is kept without a server,
+    /// whoever made them.
     pub(crate) async fn everything(&self, region: &str) -> Result<Vec<Seen>, Refused> {
         let servers = filters(&[("instance-state-name", &THERE)]);
         let disks = filters(&[("status", &["available"])]);
-        let (servers, disks) = tokio::try_join!(
+        let (servers, disks, kept, buckets) = tokio::try_join!(
             self.all(region, "DescribeInstances", servers, self::servers),
             self.all(region, "DescribeVolumes", disks, free_disks),
+            async {
+                let all = self.all_kept(region).await;
+                let all = all.map(|all| all.into_iter().map(Kept::seen).collect());
+                let what = "images and snapshots";
+                Ok(Seen::listed(
+                    Thing::Snapshot,
+                    what,
+                    all.map_err(Failure::from),
+                )?)
+            },
+            async {
+                let all = self.all_buckets(region).await;
+                let all = all.map(|all| all.into_iter().map(Bucket::seen).collect());
+                Ok(Seen::listed(
+                    Thing::Bucket,
+                    "buckets",
+                    all.map_err(Failure::from),
+                )?)
+            },
         )?;
         let servers = servers.into_iter().filter(Server::is_there);
         let servers = servers.map(|server| Seen {
@@ -255,7 +275,7 @@ impl Caller {
                 server.state,
             )
         });
-        Ok(servers.chain(disks).collect())
+        Ok(servers.chain(disks).chain(kept).chain(buckets).collect())
     }
 
     /// Which of these volumes are still there.

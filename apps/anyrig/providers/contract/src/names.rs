@@ -10,7 +10,7 @@ const LEFT_OUT: &str = "(left out)";
 /// Numbers of accounts and projects are at least this long. Prices, ports and counts are shorter.
 const LONG_NUMBER: usize = 9;
 /// The words before a name in a path or an option, in small letters.
-const BEFORE: [&str; 11] = [
+const BEFORE: [&str; 22] = [
     "projects/",
     "project=",
     "project:",
@@ -22,21 +22,50 @@ const BEFORE: [&str; 11] = [
     "serviceaccounts/",
     "accounts/",
     "users/",
+    "buckets/",
+    "bucket/",
+    "bucket=",
+    "/b/",
+    "containers/",
+    "repositories/",
+    "s3://",
+    "gs://",
+    "storage.googleapis.com/",
+    "amazonaws.com/",
+    ".core.windows.net/",
+];
+/// The ends of the addresses in which a name comes first, such as `films.s3.eu-central-1.amazonaws.com`.
+const BEHIND: [&str; 7] = [
+    ".s3.",
+    ".s3-",
+    ".dkr.ecr.",
+    ".storage.googleapis.com",
+    ".blob.core.",
+    ".dfs.core.",
+    ".azurecr.io",
 ];
 /// The words that a name follows. After the first ones every word is a name that is none of [`ORDINARY`]. After the
 /// others one is when it looks like a name.
-const ALWAYS: [&str; 5] = [
+const ALWAYS: [&str; 6] = [
     "project",
     "subscription",
     "tenant",
     "directory",
     "--subscription",
+    "bucket",
 ];
-const SOMETIMES: [&str; 4] = ["account", "user", "team", "organization"];
-const ORDINARY: [&str; 28] = [
+const SOMETIMES: [&str; 6] = [
+    "account",
+    "user",
+    "team",
+    "organization",
+    "container",
+    "repository",
+];
+const ORDINARY: [&str; 34] = [
     "a", "an", "and", "anyrig", "are", "at", "before", "budget", "by", "can", "cannot", "file",
     "for", "has", "holds", "in", "is", "it", "may", "must", "names", "of", "on", "or", "that",
-    "to", "was", "with",
+    "to", "was", "with", "name", "owner", "policy", "you", "does", "from",
 ];
 
 /// The same refusal as it may be kept.
@@ -80,7 +109,7 @@ fn one(before: &str, word: &str) -> String {
     if let Some((front, _)) = word.split_once("arn:") {
         return format!("{front}{LEFT_OUT}");
     }
-    let parts = after_a_word(word);
+    let parts = after_a_word(&before_an_end(word));
     let hide = |part: &str| {
         let inside = bare(part);
         if is_private(inside) {
@@ -110,6 +139,24 @@ fn has_uuid(word: &str) -> bool {
     parts
         .windows(LENGTHS.len())
         .any(|its| its.iter().map(|part| part.len()).eq(LENGTHS))
+}
+
+/// Leaves out the name in front of each end in [`BEHIND`], back to the sign before it.
+fn before_an_end(word: &str) -> String {
+    let small = word.to_ascii_lowercase();
+    let found = BEHIND.iter().filter_map(|end| small.find(end)).min();
+    let Some(at) = found.filter(|at| word.is_char_boundary(*at)) else {
+        return word.to_owned();
+    };
+    let (front, behind) = word.split_at(at);
+    let is_sign = |c: char| !(c.is_alphanumeric() || "-_.".contains(c));
+    let begin = front.rfind(is_sign).map_or(0, |sign| {
+        sign + front[sign..].chars().next().map_or(0, char::len_utf8)
+    });
+    if begin == at {
+        return word.to_owned();
+    }
+    format!("{}{LEFT_OUT}{behind}", &front[..begin])
 }
 
 /// Leaves out what stands behind each word of [`BEFORE`], up to the next sign that ends a name, and every long number
@@ -164,6 +211,17 @@ fn numbers(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Failure, FailureKind, Seen, Thing};
+
+    /// The list of all that costs money is kept and shown beside the others, so what a login may not see says no name.
+    #[test]
+    fn a_list_that_may_not_be_read_names_nobody() {
+        let why = "s3:ListBucket was refused for arn:aws:s3:::ada-films and bucket ada-films";
+        let why = Failure::new(FailureKind::NotAllowed, why);
+        let all = Seen::listed(Thing::Bucket, "buckets", Err(why)).expect("one line");
+        assert!(all[0].state.starts_with("not known: s3:ListBucket"));
+        assert!(!all[0].state.contains("ada-films"), "{}", all[0].state);
+    }
 
     #[test]
     fn every_form_of_a_name_is_left_out_and_the_rest_stays() {
@@ -206,6 +264,27 @@ mod tests {
                 "The user 'ada' is unknown",
                 "The user '(left out)' is unknown",
             ),
+            // A bucket is often called after its owner, and some names have the number of the account in them.
+            (
+                "The bucket ada-films is not empty, and bucket \"loom\" is not there",
+                "The bucket (left out) is not empty, and bucket \"(left out)\" is not there",
+            ),
+            (
+                "PUT https://ada-films.s3.eu-central-1.amazonaws.com/one.bin failed",
+                "PUT https://(left out).s3.eu-central-1.amazonaws.com/(left out) failed",
+            ),
+            (
+                "No access to https://adastore.blob.core.windows.net/films",
+                "No access to https://(left out).blob.core.windows.net/(left out)",
+            ),
+            (
+                "GET /storage/v1/b/ada-films/o and gs://ada-films/one were refused",
+                "GET /storage/v1/b/(left out)/o and gs://(left out)/one were refused",
+            ),
+            (
+                "denied on projects/_/buckets/ada-films/objects/one",
+                "denied on projects/(left out)/buckets/(left out)/objects/one",
+            ),
         ] {
             assert_eq!(nameless(text), shown);
         }
@@ -213,6 +292,7 @@ mod tests {
             "AWS refused ec2:RunInstances: InsufficientInstanceCapacity: no c7a.8xlarge in eu-central-1a",
             "The project is not ready, and the user may ask again in 30 seconds",
             "Vast.ai refused a list with 429: API requests too frequent",
+            "The bucket is not there, and the bucket policy says who may look",
         ] {
             assert_eq!(nameless(same), same);
         }

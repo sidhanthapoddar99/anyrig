@@ -132,9 +132,16 @@ impl Lifecycle<'_> {
         proof: &Proof,
         keys: Option<Keys>,
     ) -> Result<Machine, Refusal> {
+        let from = match self.source(record) {
+            Ok(from) => from,
+            Err(why) => {
+                self.close_unasked(record).await?;
+                return Err(why);
+            }
+        };
         let (tag, project) = (record.id.clone(), record.project.clone());
         let end = server_mut(record)?.reserved_end;
-        let boot = match self.boot_text(&tag, keys.as_ref(), end) {
+        let boot = match self.boot_text(&tag, keys.as_ref(), end, from.is_some()) {
             Ok(boot) => boot,
             Err(why) => {
                 self.close_unasked(record).await?;
@@ -160,6 +167,8 @@ impl Lifecycle<'_> {
                 // account pays in units the dollars go by a rate that the provider may not know, and what was
                 // agreed to are the units of this type.
                 most_per_hour: server.own_price.is_none().then_some(server.price_per_hour),
+                disk_gib: from.as_ref().and_then(|from| from.disk_gib),
+                image: from.map(|from| from.id),
                 ..Wishes::default()
             },
         };

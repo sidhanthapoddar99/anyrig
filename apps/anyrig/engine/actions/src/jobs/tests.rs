@@ -30,6 +30,8 @@ mod choosing;
 mod ends;
 mod first;
 mod groups;
+mod images;
+mod kept;
 mod looks;
 mod money;
 mod projects;

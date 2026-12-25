@@ -143,7 +143,15 @@ impl Provider for Azure {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        Ok(self.caller.prices(region).await?.offers())
+        Ok(self.caller.prices(region).await?.offers(price::DISK))
+    }
+
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
+        Ok(self
+            .caller
+            .prices(region)
+            .await?
+            .offers(gib.max(price::DISK)))
     }
 
     async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
@@ -151,11 +159,17 @@ impl Provider for Azure {
             .caller
             .prices_anew(region, SignedDuration::ZERO)
             .await?;
-        Ok(prices.offers())
+        Ok(prices.offers(price::DISK))
     }
 
-    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
-        let mut offers = self.caller.prices_anew(region, MOMENT).await?.offers();
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        let prices = self.caller.prices_anew(region, MOMENT).await?;
+        let mut offers = prices.offers(disk_gib.unwrap_or_default().max(price::DISK));
         offers.retain(|offer| offer.server_type == server_type);
         Ok(offers)
     }

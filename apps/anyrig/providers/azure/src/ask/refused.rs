@@ -312,4 +312,18 @@ mod tests {
             assert!(!text.contains(name), "{name}: {text}");
         }
     }
+
+    /// The name of a storage account is a part of every address of its files.
+    #[test]
+    fn a_kept_refusal_of_a_bucket_names_no_storage_account() {
+        let message = "The resource https://loomstore.blob.core.windows.net/films of storage account 'loomstore' \
+                       does not allow it";
+        let body = json!({ "error": { "code": "AuthorizationFailure", "message": message } });
+        let failure = Refused::read("list the files", &answer(403, &body)).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["loomstore", "films"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
 }

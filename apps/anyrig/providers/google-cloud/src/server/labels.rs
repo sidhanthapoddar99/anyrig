@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use anyrig_provider_contract::{Label, Seen, Thing};
+use anyrig_provider_contract::{Bucket, Label, Seen, Thing};
 use anyrig_types::{id::RecordId, server::Capacity};
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -122,25 +122,7 @@ impl Caller {
         let buckets = buckets
             .into_iter()
             .filter(|bucket| shows_in(&bucket.region, region));
-        seen.extend(buckets.map(|bucket| Seen {
-            thing: Thing::Bucket,
-            id: bucket.id,
-            tag: bucket.tag,
-            pending: false,
-            name: Some(bucket.name),
-            project: None,
-            server_type: None,
-            // Whether anybody can read it is what a person wants to know of a bucket.
-            state: if bucket.is_public == Some(false) {
-                "closed to the public".to_owned()
-            } else {
-                "may be open to the public".to_owned()
-            },
-            started_at: bucket.made_at,
-            planned_end: None,
-            bytes: None,
-            price_per_hour: None,
-        }));
+        seen.extend(buckets.map(Bucket::seen));
         Ok(seen)
     }
 }

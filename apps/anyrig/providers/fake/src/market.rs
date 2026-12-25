@@ -2,7 +2,7 @@
 //! for already.
 
 use anyrig_provider_contract::{
-    Failure, FailureKind, Market, More, Notice, Offer, PricePoint, Provider, Quota, Region,
+    Beside, Failure, FailureKind, Market, More, Notice, Offer, PricePoint, Provider, Quota, Region,
     Reservation,
 };
 use anyrig_types::{money::Usd, server::Capacity};
@@ -13,6 +13,8 @@ use crate::{ELSEWHERE, Fake, OFF, Operation, REGION, cloud::Cloud, types};
 
 /// How many times a day the Spot price changes.
 const CHANGES: i64 = 4;
+/// The largest disk that a server gets, in GiB.
+const LARGEST: u32 = 1000;
 
 /// This much of a price, in percent.
 const fn share(price: Usd, percent: u64) -> Usd {
@@ -28,15 +30,21 @@ fn spot(price: Usd, at: Timestamp) -> Usd {
 
 /// Everything that can be rented in this region now.
 pub(crate) fn offers(cloud: &Cloud, region: &str, is_dearer: bool) -> Vec<Offer> {
+    offers_with(cloud, region, is_dearer, types::USUAL_GIB)
+}
+
+/// The same with a disk of at least this many GiB. It has none above [`LARGEST`].
+pub(crate) fn offers_with(cloud: &Cloud, region: &str, is_dearer: bool, gib: u32) -> Vec<Offer> {
     let has_it = region == REGION || region == ELSEWHERE && cloud.is_wide;
-    if !has_it {
+    if !has_it || gib > LARGEST {
         return Vec::new();
     }
     let times = if is_dearer { 2 } else { 1 };
     let mut all = Vec::new();
     let all_types = types::all(cloud.rents_more).into_iter();
     for kind in all_types.filter(|kind| !cloud.is_taken(kind.name)) {
-        let price = Usd::from_micros(kind.price.micros() * times);
+        let price = kind.price.micros() + types::more_disk(gib).micros();
+        let price = Usd::from_micros(price * times);
         let on_demand = Offer {
             server_type: kind.name.to_owned(),
             region: region.to_owned(),
@@ -117,6 +125,18 @@ impl Market for Fake {
         known(region)?;
         self.call(Operation::Reservations, |cloud, _| cloud.reservations())
             .await?
+    }
+
+    /// Only what a GiB to the internet costs, and only once a test has said it.
+    async fn beside(&self, region: &str) -> Result<Beside, Failure> {
+        known(region)?;
+        let traffic = self.with(|cloud| cloud.beside.map(|(_, traffic)| traffic));
+        let traffic = traffic.ok_or_else(|| self.cannot("say what traffic costs"))?;
+        self.call(Operation::Prices, |_, _| Beside {
+            traffic_out: vec![(0, traffic)],
+            ..Beside::default()
+        })
+        .await
     }
 
     async fn price_history(

@@ -140,7 +140,16 @@ impl Provider for Akash {
         self.caller.offers(&self.prices, region, anew).await
     }
 
-    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        // The size of the disk belongs to the type here, and no server starts from an image.
+        if disk_gib.is_some() {
+            return Err(self.cannot("say what a server with a disk of another size costs"));
+        }
         let mut offers = self.caller.offers(&self.prices, region, MOMENT).await?;
         offers.retain(|offer| offer.server_type == server_type);
         Ok(offers)

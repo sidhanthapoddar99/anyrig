@@ -23,7 +23,7 @@ async fn a_start_takes_a_newer_list_than_a_look_around() {
             let now = bench.hands.read();
             let its = match which {
                 0 => bench.akash.offers(ANYWHERE).await,
-                1 => bench.akash.offers_of(ANYWHERE, "cpu.2").await,
+                1 => bench.akash.offers_of(ANYWHERE, "cpu.2", None).await,
                 _ => bench.akash.offers_anew(ANYWHERE).await,
             };
             let its = its.expect("a list");

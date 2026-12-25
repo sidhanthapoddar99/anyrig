@@ -31,7 +31,7 @@ const FACTS: [&str; 5] = [
     "Most it can cost",
 ];
 
-fn typed(before: &'static str, words: &str, theme: Theme) -> Item {
+pub(super) fn typed(before: &'static str, words: &str, theme: Theme) -> Item {
     let room = usize::from(WIDTH) - 6 - text::width(before);
     Item::Line(Line::from(vec![
         Span::styled(before, theme.style(Role::Dim)),

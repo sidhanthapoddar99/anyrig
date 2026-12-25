@@ -12,6 +12,7 @@ use anyrig_base::{
     lock::Lock,
     proof::{Found, Proof},
 };
+use anyrig_provider_contract::names::nameless;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -162,8 +163,9 @@ pub async fn look(engine: &Engine, which: Which<'_>) -> Result<Vec<Looked>, Refu
     Ok(done)
 }
 
+/// As it may be kept, and shown on a page: without the names of the account.
 fn short(why: &str) -> String {
-    plain(why).chars().take(WORDS).collect()
+    plain(&nameless(why)).chars().take(WORDS).collect()
 }
 
 async fn ask(looker: Looker, server: RecordId) -> (RecordId, Result<Load, Refusal>) {

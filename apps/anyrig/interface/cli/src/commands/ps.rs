@@ -56,6 +56,8 @@ pub(crate) struct Listed {
     /// The commands of anyrig that are open on the person's own servers, newest first. Those servers have no end
     /// and no provider bills them, so they are not in `servers`. Empty when only some servers were asked for.
     pub(crate) own_runs: Vec<RunView>,
+    /// What is kept without a server and what it costs in a month. Nothing when nothing is kept.
+    pub(crate) kept: Option<String>,
     /// What needs a person. Empty when all is well.
     pub(crate) problems: Vec<Problem>,
     /// With `--all`, what each account holds as its provider says, whoever started it.
@@ -90,6 +92,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         all.map(|all| all.servers)
     });
     let mut usage = usage.transpose()?;
+    let kept = now.kept_text();
     let Snapshot {
         read_at,
         mut servers,
@@ -121,6 +124,7 @@ pub(crate) fn run(ps: &Ps, output: Output) -> Result<(), Refusal> {
         servers,
         open_servers,
         own_runs: runs,
+        kept,
         problems,
         notices,
     })
@@ -172,6 +176,11 @@ impl Answer for Listed {
         );
         if !self.own_runs.is_empty() {
             text += &self.own();
+        }
+        if let Some(kept) = &self.kept {
+            text += &format!(
+                "\nStill billing without a server: {kept}. All that bills: anyrig cost --still-billing\n"
+            );
         }
         if let Some(all) = &self.everything {
             text += &everything::text(all, self.read_at);

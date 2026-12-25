@@ -13,6 +13,7 @@ use crate::{
     choose::{self, Chosen, Wish},
     form::{Field, Wrong, read},
     given as rules,
+    kept::find::of_project,
     prices::{self, Prices},
     regions::{self, Regions},
     types,
@@ -98,6 +99,7 @@ impl JobSearch {
             key: None,
             size: None,
             asking: asking(self.refresh),
+            from: None,
             more: String::new(),
         })
     }
@@ -148,8 +150,9 @@ impl Jobs {
     /// Where this job should run, with the reason and the next best. The project file in force counts, because a
     /// start may follow.
     pub fn choose(&self, search: &JobSearch) -> Result<Chosen, Wrong> {
-        let wish = search.wish()?;
+        let mut wish = search.wish()?;
         let engine = Engine::open(self.0.providers, self.0.home.clone(), self.0.config()?)?;
+        wish.from = of_project(&engine)?.map(|image| image.id);
         Ok(choose::choose(&engine, self.0.providers, &wish)?)
     }
 

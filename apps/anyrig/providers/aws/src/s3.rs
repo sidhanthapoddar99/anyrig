@@ -10,7 +10,7 @@ mod object;
 
 use anyrig_http::Answer;
 use anyrig_provider_contract::{
-    Bucket, Buckets, Failure, FailureKind, Label, Link, Object, Page, Way,
+    AgeRule, Bucket, Buckets, Content, Failure, FailureKind, Label, Link, Object, Page, Way,
 };
 use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
@@ -133,7 +133,22 @@ impl Buckets for Aws {
         until: Timestamp,
     ) -> Result<Link, Failure> {
         let name = Name::read(bucket)?;
-        self.caller.link(name, key, way, None, until).await
+        self.caller.link(name, key, way, None, None, until).await
+    }
+
+    async fn held_link(
+        &self,
+        bucket: &str,
+        key: &str,
+        piece: Option<(&str, u32)>,
+        content: &Content,
+        until: Timestamp,
+    ) -> Result<Link, Failure> {
+        let name = Name::read(bucket)?;
+        let content = Some(content);
+        self.caller
+            .link(name, key, Way::Put, piece, content, until)
+            .await
     }
 
     async fn delete_object(&self, bucket: &str, key: &str) -> Result<(), Failure> {
@@ -165,7 +180,12 @@ impl Buckets for Aws {
         Ok(self.caller.is_locked(Name::read(bucket)?).await?)
     }
 
-    async fn delete_after(&self, bucket: &str, prefix: &str, days: u32) -> Result<(), Failure> {
+    async fn delete_after(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        days: u32,
+    ) -> Result<AgeRule, Failure> {
         let name = Name::read(bucket)?;
         self.caller.delete_after(name, prefix, days).await
     }
@@ -184,7 +204,9 @@ impl Buckets for Aws {
     ) -> Result<Link, Failure> {
         let piece = Some((copy, number));
         let name = Name::read(bucket)?;
-        self.caller.link(name, key, Way::Put, piece, until).await
+        self.caller
+            .link(name, key, Way::Put, piece, None, until)
+            .await
     }
 
     async fn finish_pieces(

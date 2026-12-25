@@ -24,7 +24,7 @@ pub fn hours_seen(
     config: &Config,
     from: Timestamp,
 ) -> Result<BTreeMap<RecordId, Vec<HourUse>>, Refusal> {
-    let work = work::of(&records.sound);
+    let work = work::of(store, &records.sound)?;
     let mut sampled: BTreeMap<&RecordId, Vec<&Record>> = BTreeMap::new();
     for record in &records.sound {
         if let Body::Run(run) = &record.body

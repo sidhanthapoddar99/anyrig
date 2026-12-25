@@ -7,10 +7,12 @@ use std::{collections::BTreeMap, time::Duration};
 
 use anyrig_base::{
     home::Home,
+    kept_proof::{FoundKept, KeptProof},
     proof::{Found, Proof},
 };
 use anyrig_caps::Book;
 use anyrig_config::{Account, Config};
+use anyrig_lifecycle::lost_kept;
 use anyrig_money::{
     Bills, Comparison, CreditChanged, Credits, Desk, Format, HoursSeen, Month, NewCredit, Report,
     Rows, add_credit, export,
@@ -73,6 +75,7 @@ fn at_desk<T>(
     let store = Store::open(home)?;
     let records = store.list(false)?;
     lost.retain(|id| !records.know(id));
+    let lost_kept = lost_kept(home, &store, &records)?;
     let mut things = Vec::new();
     for id in &lost {
         if let Found::Whole(proof) = Proof::read(home, id)?
@@ -82,8 +85,16 @@ fn at_desk<T>(
             things.extend(made.parts);
         }
     }
+    for id in &lost_kept {
+        if let FoundKept::Whole(proof) = KeptProof::read(home, id)?
+            && let Some(made) = proof.made
+        {
+            things.push(made.id);
+            things.extend(made.parts);
+        }
+    }
     let (now, zone) = (now(providers, home), TimeZone::system());
-    let book = Book::open(&records, &lost, config, now, &zone)?;
+    let book = Book::open(&records, &lost, config, now, &zone)?.and_lost_kept(&lost_kept);
     let desk = Desk {
         store: &store,
         config,

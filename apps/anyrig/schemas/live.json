@@ -91,6 +91,43 @@
         "arm64"
       ]
     },
+    "Built": {
+      "description": "What an image was built from.",
+      "type": "object",
+      "properties": {
+        "is_tried": {
+          "description": "Whether a server from it has answered ssh, proved its end and passed the check.",
+          "type": "boolean"
+        },
+        "list_name": {
+          "description": "The name under `[images]` in the person's config.",
+          "type": "string"
+        },
+        "needs_try": {
+          "description": "Whether it counts only after such a server. False for one that was built without a try, because the person\nsaid so.",
+          "type": "boolean",
+          "default": false
+        },
+        "recipe": {
+          "description": "The SHA-256 of everything in the recipe's folder, so that a changed recipe shows.",
+          "type": "string"
+        },
+        "setup_seconds": {
+          "description": "How long the recipe ran, in seconds. A start from the image saves that much.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "list_name",
+        "recipe",
+        "is_tried"
+      ]
+    },
     "Capacity": {
       "description": "How the capacity is bought.",
       "oneOf": [
@@ -314,6 +351,31 @@
           "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
           "type": "string",
           "const": "not-confirmed"
+        },
+        {
+          "description": "The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.",
+          "type": "string",
+          "const": "not-private"
+        },
+        {
+          "description": "It cannot be deleted, because something still needs it.",
+          "type": "string",
+          "const": "in-use"
+        },
+        {
+          "description": "There is no such image that is ready, for that account, region and processor.",
+          "type": "string",
+          "const": "no-image"
+        },
+        {
+          "description": "The server has no docker, so no container runs there.",
+          "type": "string",
+          "const": "no-containers"
+        },
+        {
+          "description": "Something is still kept at a provider and bills there.",
+          "type": "string",
+          "const": "things-kept"
         }
       ]
     },
@@ -778,12 +840,244 @@
         "facts"
       ]
     },
+    "KeptState": {
+      "description": "Where a kept thing stands. A crash can stop anyrig between any two of these, so each one says what the next\ncommand has to check.",
+      "oneOf": [
+        {
+          "description": "The record is written and the provider may have been asked. Look for it by its tag.",
+          "type": "string",
+          "const": "wanted"
+        },
+        {
+          "description": "The provider has it and is not done with it, or nobody has checked yet that it is closed to others.",
+          "type": "string",
+          "const": "making"
+        },
+        {
+          "description": "It can be used.",
+          "type": "string",
+          "const": "ready"
+        },
+        {
+          "description": "It is being deleted. Delete it again until the provider says that it is gone.",
+          "type": "string",
+          "const": "ending"
+        },
+        {
+          "description": "The provider says that it is gone, or it never existed. Nothing bills any more.",
+          "type": "string",
+          "const": "gone"
+        }
+      ]
+    },
+    "KeptView": {
+      "description": "A bucket, a snapshot or an image. It bills until it is gone.",
+      "type": "object",
+      "properties": {
+        "account": {
+          "description": "The account's name in the config, and nothing when it stands there no more.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "account_id": {
+          "type": "string"
+        },
+        "arch": {
+          "description": "The processor that a server from it needs, and the least disk.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "built": {
+          "description": "What an image was built from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Built"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bytes": {
+          "description": "The size that was read last. Nothing while nobody has read it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "cost_so_far": {
+          "description": "anyrig's own count, never too low.",
+          "$ref": "#/$defs/Usd"
+        },
+        "counts_as": {
+          "description": "The size that its cost is counted from now.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "delete_on": {
+          "type": "string"
+        },
+        "disk_gib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "goes_at_its_date": {
+          "description": "Whether anyrig deletes it at that date. A bucket for files stays until a person deletes it.",
+          "type": "boolean"
+        },
+        "gone_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "is_past": {
+          "description": "Whether that date has passed, and whether it comes within three days.",
+          "type": "boolean"
+        },
+        "is_soon": {
+          "type": "boolean"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "of": {
+          "description": "The server that it came from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open": {
+          "description": "True until the provider says that it is gone.",
+          "type": "boolean"
+        },
+        "per_gib_month": {
+          "$ref": "#/$defs/Usd"
+        },
+        "per_month": {
+          "description": "Zero once it is gone.",
+          "$ref": "#/$defs/Usd"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "provider_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "read_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "size_is_most": {
+          "description": "Whether the provider may bill for less, such as for a snapshot that shares its blocks.",
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/KeptState"
+        },
+        "use_for": {
+          "description": "Only for a bucket.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseFor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "what": {
+          "$ref": "#/$defs/What"
+        }
+      },
+      "required": [
+        "id",
+        "what",
+        "name",
+        "labels",
+        "provider",
+        "profile",
+        "account_id",
+        "region",
+        "state",
+        "open",
+        "created_at",
+        "delete_on",
+        "is_past",
+        "is_soon",
+        "goes_at_its_date",
+        "counts_as",
+        "size_is_most",
+        "per_gib_month",
+        "per_month",
+        "cost_so_far"
+      ]
+    },
     "Kind": {
-      "type": "string",
-      "enum": [
-        "start",
-        "extend",
-        "end"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "start",
+            "extend",
+            "end"
+          ]
+        },
+        {
+          "description": "Making a bucket or a snapshot, or moving a date.",
+          "type": "string",
+          "const": "keep"
+        },
+        {
+          "description": "Deleting something that is kept.",
+          "type": "string",
+          "const": "delete"
+        }
       ]
     },
     "Left": {
@@ -1269,6 +1563,13 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "image": {
+          "description": "The image that a server starts from, by its name in the person's own list. Never the ID of one.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "labels": {
           "description": "Every server that starts under it gets them.",
@@ -2074,6 +2375,13 @@
             "$ref": "#/$defs/GroupView"
           }
         },
+        "kept": {
+          "description": "Buckets, snapshots and images. Those that still bill come first, the one whose date comes next on top. Then\nthe past ones, newest first. One whose record cannot be read is one of the `problems`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptView"
+          }
+        },
         "limits": {
           "description": "All accounts together first, then each account in the order of the config: its day, then its month. Last\nthe day of the project file, when it sets a cap.",
           "type": "array",
@@ -2166,6 +2474,7 @@
         "groups",
         "runs",
         "copies",
+        "kept",
         "spending",
         "limits",
         "units",
@@ -2263,6 +2572,17 @@
             "$ref": "#/$defs/Day"
           }
         },
+        "kept_at_least": {
+          "description": "Something kept cannot be read here, so both can be more than that.",
+          "type": "boolean"
+        },
+        "kept_month": {
+          "description": "What buckets, snapshots and images cost this month until now, and in a whole month at their size of now. The\nfirst is part of `month`.",
+          "$ref": "#/$defs/Usd"
+        },
+        "kept_per_month": {
+          "$ref": "#/$defs/Usd"
+        },
         "month": {
           "$ref": "#/$defs/Usd"
         },
@@ -2291,6 +2611,9 @@
         "month",
         "per_hour",
         "still_reserved",
+        "kept_month",
+        "kept_per_month",
+        "kept_at_least",
         "days",
         "by_account",
         "by_project",
@@ -2405,6 +2728,30 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "UseFor": {
+      "description": "What a bucket is for. It decides what happens at its date.",
+      "oneOf": [
+        {
+          "description": "Data and results. What lies in it may exist nowhere else, so no date ever deletes it.",
+          "type": "string",
+          "const": "files"
+        },
+        {
+          "description": "What jobs put away while they run. Its files and the bucket go at its date.",
+          "type": "string",
+          "const": "saves"
+        }
+      ]
+    },
+    "What": {
+      "description": "One record kind holds all three, because their state, proof, date and money follow the same rules.",
+      "type": "string",
+      "enum": [
+        "bucket",
+        "snapshot",
+        "image"
+      ]
     },
     "WorkView": {
       "description": "One kind of work that the service does again and again.",

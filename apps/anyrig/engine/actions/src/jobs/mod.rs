@@ -8,6 +8,7 @@ mod catalog;
 mod choosing;
 mod handle;
 mod job;
+mod kept;
 mod look;
 mod money;
 mod quote;
@@ -33,6 +34,7 @@ use jiff::Timestamp;
 
 pub use catalog::{JobSearch, Paid, PriceSearch, RegionSearch};
 pub use job::{Fact, Failure, Job, Kind, Left, State, Step, StepState};
+pub use kept::{KeptAct, KeptQuote, Seen as KeptSeen};
 pub use look::Search;
 pub use money::{Asking, BillSearch, CreditSearch, ReportSearch, Saved};
 pub use quote::{EndQuote, EndRow, ExtendQuote, StartQuote};
@@ -102,6 +104,10 @@ enum Asked {
     End {
         ids: Vec<RecordId>,
     },
+    Kept {
+        act: Box<KeptAct>,
+        seen: KeptSeen,
+    },
 }
 
 impl Entry {
@@ -119,6 +125,7 @@ impl Entry {
             Asked::Start { .. } => start::cut_off(self.stop.servers()),
             Asked::Extend { id, .. } => extend::cut_off(id),
             Asked::End { ids } => end::cut_off(ids),
+            Asked::Kept { .. } => kept::cut_off(),
         }
     }
 }
@@ -174,8 +181,8 @@ impl Jobs {
         if let Some(job) = self.again(key, &asked)? {
             return Ok(job);
         }
-        choosing::is_closed(form)?;
         let config = self.0.config()?;
+        choosing::is_closed(form, &config)?;
         is_as_seen(config.project.as_ref(), project.as_ref())?;
         let wanted = form.wanted(&config)?;
         let (account, mut request) = wanted.request(&config)?;
@@ -354,7 +361,7 @@ impl Jobs {
             ));
         }
         let servers = match &asked {
-            Asked::Start { .. } => Vec::new(),
+            Asked::Start { .. } | Asked::Kept { .. } => Vec::new(),
             Asked::Extend { id, .. } => vec![id.clone()],
             Asked::End { ids } => ids.clone(),
         };

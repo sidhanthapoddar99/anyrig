@@ -89,6 +89,20 @@ pub struct Beside {
     /// where nobody knows the price.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traffic: Option<Usd>,
+    /// What a GiB to the internet costs from this one machine, where its provider said so with the offer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic_each: Option<Usd>,
+    /// What the copies into buckets have cost in traffic. The database adds it up at each reading, so it is no part of
+    /// what is written, and a copy never waits for whoever works on the server.
+    #[serde(skip)]
+    pub copied: Usd,
+}
+
+impl Beside {
+    /// What its copies cost above the traffic that money was set aside for from the start.
+    pub fn copied_beyond(&self) -> Usd {
+        self.copied.less(self.traffic.unwrap_or_default())
+    }
 }
 
 /// The server part of a record.
@@ -146,4 +160,7 @@ pub struct Server {
     /// at work, so a free one says that its program died and that nobody ends the server any more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<RecordId>,
+    /// The record of the image or snapshot that it started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<RecordId>,
 }

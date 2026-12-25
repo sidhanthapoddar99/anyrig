@@ -8,7 +8,7 @@ const FILE: &str = "name = \"loom\"\nproviders = [\"fake\"]\nregion = \"nowhere-
 
 impl Rig {
     /// Writes the project file, and gives its path.
-    fn project(&self, text: &str) -> String {
+    pub(super) fn project(&self, text: &str) -> String {
         let file = self
             .home
             .root()

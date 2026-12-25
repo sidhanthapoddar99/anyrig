@@ -118,6 +118,7 @@ impl Rig {
             folder: folder.map(str::as_ref),
             samples: false,
             limit: None,
+            container: None,
         };
         self.host().run(&wanted, ends, asked).await
     }
@@ -129,6 +130,7 @@ impl Rig {
             command: &command,
             folder: None,
             samples: true,
+            container: None,
             limit: None,
         };
         self.host().run(&wanted, Ends::default(), asked).await

@@ -8,7 +8,7 @@ mod names;
 mod sides;
 
 use anyrig_caps::{Book, sum};
-use anyrig_provider_contract::{LineKind, Part};
+use anyrig_provider_contract::Part;
 use anyrig_store::money::{KeptBill, KeptLine, Of};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, server};
 use jiff::{Timestamp, tz::TimeZone};
@@ -18,6 +18,10 @@ use serde::Serialize;
 pub use names::{Name, State};
 
 use crate::{Desk, Month, Net, fresh, keep};
+
+/// What [`Comparison::not_told`] is, in the words of every face.
+pub const NOT_TOLD: &str = "Storage and traffic without a tag of anyrig. The bill does not say whose it is. It is in \
+                            no other number.";
 
 /// What one question about the bills gives: one row for each account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -45,10 +49,12 @@ pub struct Gap {
     pub says: String,
 }
 
-/// One server in both.
+/// One server or one kept thing in both.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct ServerBill {
+pub struct ThingBill {
     pub id: RecordId,
+    /// Such as `server` or `snapshot`.
+    pub kind: String,
     pub name: String,
     /// anyrig's own count in this month. Nothing when it cannot be told.
     pub counted: Option<Usd>,
@@ -74,7 +80,7 @@ pub struct Comparison {
     pub fix: Option<String>,
     /// anyrig's own count for this month.
     pub counted: Usd,
-    /// True when the cost of a server cannot be told, or when a record cannot be read. The count is then the least it
+    /// True when the cost of something cannot be told, or when a record cannot be read. The count is then the least it
     /// can be.
     pub at_least: bool,
     /// What the provider bills for what anyrig started, with the tax, the credits and the refunds of the whole
@@ -86,9 +92,13 @@ pub struct Comparison {
     pub gaps: Vec<Gap>,
     /// What the bill has for things that this computer's anyrig did not start. It is in no other number here.
     pub not_ours: Option<Usd>,
+    /// What it has for storage and traffic without a tag and without an ID. Nobody can tell whose it is, so it is not
+    /// explained, and it is in no other number here either.
+    pub not_told: Option<Usd>,
     /// The bill of the whole account.
     pub whole: Option<Net>,
-    pub servers: Vec<ServerBill>,
+    /// The servers first, and then what is kept.
+    pub things: Vec<ThingBill>,
     /// Until when the provider had counted.
     #[schemars(with = "Option<String>")]
     pub counted_until: Option<Timestamp>,
@@ -201,7 +211,7 @@ impl Bills {
     }
 }
 
-/// Puts both side by side. `book` holds every server, open or gone.
+/// Puts both side by side. `book` holds every server and every kept thing, open or gone.
 pub(crate) fn compare(
     desk: Desk<'_>,
     whom: Whom<'_>,
@@ -227,13 +237,39 @@ pub(crate) fn compare(
         let ran = money.cost.is_none_or(|cost| {
             cost.seconds_between(edges.0, edges.1) > 0 || cost.between(edges.0, edges.1) > Usd::ZERO
         });
-        let lines = its_lines(&mut free, money)?;
+        let lines = its_lines(&mut free, |line, part| match (&line.tag, &line.thing) {
+            // A snapshot that somebody made of its disk can carry its tag too. That one is another thing.
+            (Some(tag), _) => *tag == money.record.id && !sides::is_kept(part),
+            (None, Some(thing)) => {
+                money.server.provider_id.as_ref() == Some(thing)
+                    || money.server.parts.contains(thing)
+            }
+            (None, None) => false,
+        })?;
         if ran || !lines.is_empty() {
             servers.push(explain::Its { money, lines });
         }
     }
+    let mut kept = Vec::new();
+    for money in book.kept.iter().filter(|one| whom.has(&one.record.account)) {
+        let lines = its_lines(&mut free, |line, _| match (&line.tag, &line.thing) {
+            (Some(tag), _) => tag == money.id(),
+            (None, Some(thing)) => {
+                money.kept.provider_id.as_ref() == Some(thing) || money.kept.parts.contains(thing)
+            }
+            (None, None) => false,
+        })?;
+        if money.was_there(edges.0, edges.1) || !lines.is_empty() {
+            kept.push(explain::ItsKept { money, lines });
+        }
+    }
     let known = servers.iter().filter_map(|its| its.money.cost);
-    let counted = sum(known.map(|cost| cost.between(edges.0, edges.1)))?;
+    let known = known.map(|cost| cost.between(edges.0, edges.1));
+    let of_kept = kept
+        .iter()
+        .map(|its| its.money.between(edges.0, edges.1))
+        .collect::<Result<Vec<_>, _>>()?;
+    let counted = sum(known.chain(of_kept))?;
     let cannot_tell = |its: &explain::Its<'_, '_>| {
         its.money.cost.is_none() && its.money.server.gone_at.is_none_or(|gone| gone >= edges.0)
     };
@@ -241,6 +277,7 @@ pub(crate) fn compare(
     let is_ours = |its: &anyrig_caps::Stated<'_>| its.account.is_none() || whom.has(its.at);
     let mut stated = book.stated().filter(is_ours);
     let at_least = book.may_miss_a_server(edges.0)
+        || book.may_miss_kept(edges.0)
         || servers.iter().any(cannot_tell)
         || stated.any(|its| its.cost.between(edges.0, edges.1) > Usd::ZERO);
     let mut out = Comparison {
@@ -258,10 +295,12 @@ pub(crate) fn compare(
         difference: None,
         gaps: Vec::new(),
         not_ours: None,
+        not_told: None,
         whole: None,
-        servers: servers
+        things: servers
             .iter()
             .map(|its| its.row(edges))
+            .chain(kept.iter().map(|its| its.row(edges)))
             .collect::<Result<_, _>>()?,
         counted_until: bill.and_then(|bill| bill.counted_until),
         read_at: bill.map(|bill| bill.read_at),
@@ -270,32 +309,38 @@ pub(crate) fn compare(
         problem: None,
     };
     if let Some(bill) = bill {
-        let unread = bill.lines.iter();
-        let unread: Vec<_> = unread
-            .filter(|line| sides::is_unread(desk, book, line))
-            .collect();
-        sides::side_by_side(&mut out, bill, &servers, &unread, (&zone, edges))?;
+        let (unread, free): (Vec<_>, Vec<_>) = free
+            .into_iter()
+            .partition(|line| sides::is_unread(desk, book, line));
+        let ours = sides::Ours {
+            book,
+            servers: &servers,
+            kept: &kept,
+            unread: &unread,
+            free: &free,
+        };
+        sides::side_by_side(&mut out, bill, &ours, (&zone, edges))?;
     }
     out.word = out.state.word().to_owned();
     Ok(out)
 }
 
-/// The lines about one server: those with its tag, and those that name it or a part of it by the provider's own
-/// ID. A tag goes before an ID. They are taken out of `free`.
+/// The lines about one thing: those with its tag, and those that name it or a part of it by the provider's own ID. A
+/// tag goes before an ID. They are taken out of `free`.
 fn its_lines<'a>(
     free: &mut Vec<&'a KeptLine>,
-    money: &anyrig_caps::Money<'_>,
-) -> Result<Vec<(LineKind, Part, &'a KeptLine)>, Refusal> {
-    let is_its = |line: &&KeptLine| match (&line.tag, &line.thing) {
-        (Some(tag), _) => *tag == money.record.id,
-        (None, Some(thing)) => {
-            money.server.provider_id.as_ref() == Some(thing) || money.server.parts.contains(thing)
+    is_its: impl Fn(&KeptLine, Part) -> bool,
+) -> Result<Vec<explain::Read<'a>>, Refusal> {
+    let mut its = Vec::new();
+    let mut others = Vec::new();
+    for line in free.iter().copied() {
+        let (kind, part) = keep::read(line)?;
+        if is_its(line, part) {
+            its.push((kind, part, line));
+        } else {
+            others.push(line);
         }
-        (None, None) => false,
-    };
-    let (its, others) = free.iter().partition::<Vec<_>, _>(|line| is_its(line));
+    }
     *free = others;
-    its.into_iter()
-        .map(|line| keep::read(line).map(|(kind, part)| (kind, part, line)))
-        .collect()
+    Ok(its)
 }

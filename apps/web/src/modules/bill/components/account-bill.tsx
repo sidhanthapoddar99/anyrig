@@ -7,10 +7,11 @@ import type { Comparison } from "@/lib/api";
 import { money } from "@/lib/money";
 import { net, signed } from "@/lib/net";
 
-type ServerBill = Comparison["servers"][number];
+type ThingBill = Comparison["things"][number];
 
-const SERVERS: Column<ServerBill>[] = [
-  { head: "Server", cell: ({ id, name }) => <RowLink to={`/server/${id}`}>{name}</RowLink> },
+const THINGS: Column<ThingBill>[] = [
+  { head: "Name", cell: ({ id, kind, name }) => (kind === "server" ? <RowLink to={`/server/${id}`}>{name}</RowLink> : name) },
+  { head: "What", cell: ({ kind }) => kind },
   { head: "Counted", number: true, cell: ({ counted }) => (counted === null ? "not known" : money(counted)) },
   { head: "Billed", number: true, cell: ({ billed }) => (billed === null ? "no line" : money(billed)) },
 ];
@@ -39,20 +40,26 @@ export const AccountBill = ({ one }: { one: Comparison }) => (
       </dl>
     )}
     <Beside one={one} />
-    {one.servers.length > 0 && (
+    {one.things.length > 0 && (
       <details>
-        <summary className="cursor-pointer text-fg-2">Show the servers</summary>
+        <summary className="cursor-pointer text-fg-2">Show each server and what is kept</summary>
         <div className="mt-2">
-          <DataTable label={`Servers of ${one.account}`} columns={SERVERS} rows={one.servers} rowId={({ id }) => id} needs="little" />
+          <DataTable label={`Billed on ${one.account}`} columns={THINGS} rows={one.things} rowId={({ id }) => id} needs="little" />
         </div>
       </details>
     )}
   </Part>
 );
 
-/** What stands on the bill beside anyrig's servers, and how far the provider had counted. */
+/** What stands on the bill beside what anyrig made, and how far the provider had counted. */
 const Beside = ({ one }: { one: Comparison }) => (
   <div className="text-fg-2">
+    {one.not_told !== null && one.not_told > 0 && (
+      <p>
+        Not explained, no tag: {money(one.not_told)}. Storage and traffic without a tag of anyrig. The bill does not say whose it is. It is in no
+        other number.
+      </p>
+    )}
     {one.not_ours !== null && one.not_ours > 0 && (
       <p>{money(one.not_ours)} on this bill is for things that anyrig did not start here. It is in no other number.</p>
     )}

@@ -3,6 +3,7 @@
 
 mod damaged;
 mod groups;
+mod kept;
 mod limits;
 mod lost;
 pub mod measure;
@@ -16,7 +17,7 @@ pub mod view;
 use std::{collections::BTreeMap, path::PathBuf};
 
 use anyrig_base::{clock::Clock, home::Home, node::Node, proof::Proof};
-use anyrig_caps::{Book, Cost, Money, Stated, sum};
+use anyrig_caps::{Book, Cost, KeptMoney, Money, Stated, sum};
 use anyrig_config::{Config, FIELDS, Place};
 use anyrig_store::{Damaged, Store};
 use anyrig_types::{
@@ -119,10 +120,12 @@ impl Inventory {
         let now = self.clock.now();
         let node = Node::load(&self.home)?;
         let proofs = self.home.proofs()?;
+        let kept_proofs = self.home.kept_proofs()?;
         let store = Store::open(&self.home)?;
         let records = store.list(false)?;
         let mut reasons = store.choices()?;
         let mut lost = Lost::among(proofs, &records, &self.home);
+        let (lost_kept, lost_problems) = kept::lost(kept_proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
         let mut config =
             Config::read(&self.home.config(), &self.provider_names()).unwrap_or_else(|e| {
@@ -153,10 +156,17 @@ impl Inventory {
             );
         }
         problems.append(&mut lost.problems);
+        problems.extend(lost_problems);
         problems.extend(records.sound.iter().filter_map(|record| stuck(record, now)));
+        problems.extend(
+            records
+                .sound
+                .iter()
+                .filter_map(|record| kept::problem(record, now)),
+        );
         let zone = (self.zone)();
         let calendar = Calendar::at(now, zone.clone())?;
-        let book = Book::open(&records, &lost.ids, &config, now, &zone)?;
+        let book = Book::open(&records, &lost.ids, &config, now, &zone)?.and_lost_kept(&lost_kept);
         let is_missed = |one: &Money<'_>| one.record.is_open() && one.reservation.is_none();
         problems.extend(damaged::problems(
             &records.damaged,
@@ -184,7 +194,7 @@ impl Inventory {
             .collect();
         let damaged = &records.damaged;
         let stated: Vec<_> = book.stated().collect();
-        let spending = add_up(&costs, &stated, &calendar, &book.hidden)?;
+        let spending = add_up(&costs, &stated, &book.kept, &calendar, &book.hidden)?;
         let is_lost = !lost.ids.is_empty();
         let servers: Vec<_> = costs.iter().map(|(server, _)| server).collect();
         let groups = groups::among(&servers)?;
@@ -195,6 +205,14 @@ impl Inventory {
         if open_servers > 0 && !service.runs {
             service.note = Some(NOT_WATCHED.to_owned());
         }
+        let mut kept: Vec<_> = book
+            .kept
+            .iter()
+            .map(|money| kept::view(money, now))
+            .collect();
+        kept::sort(&mut kept);
+        // Something kept that nobody can read here may cost more every day.
+        let is_kept_hidden = !lost_kept.is_empty() || damaged::open_kept(damaged).next().is_some();
         let mut snapshot = Snapshot {
             read_at: now,
             computer: Computer {
@@ -212,13 +230,16 @@ impl Inventory {
             groups,
             runs: runs(&records.sound, &names, &self.home, now),
             copies: copies(&records.sound, &names),
+            kept,
             spending: Spending {
                 at_least: spending.at_least
                     || is_lost
+                    || is_kept_hidden
                     || damaged::open_servers(damaged).next().is_some(),
                 open_at_least: spending.open_at_least
                     || is_lost
                     || damaged::open_servers(damaged).next().is_some(),
+                kept_at_least: is_kept_hidden,
                 ..spending
             },
             limits: book.taken()?.into_iter().map(Limit::from).collect(),
@@ -228,7 +249,14 @@ impl Inventory {
                 .map(UnitsLimit::from)
                 .collect(),
             providers: self.program.providers.clone(),
-            accounts: accounts(&config, &costs, &stated, &calendar, damaged, &lost.proofs)?,
+            accounts: accounts(
+                &config,
+                &costs,
+                (&stated, &book.kept),
+                &calendar,
+                damaged,
+                &lost.proofs,
+            )?,
             own_servers: own::own_servers(&config, &records.sound, now),
             settings: self.settings(&config),
             project: config.project.clone(),
@@ -327,7 +355,7 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
             let used = money.units_since(Timestamp::MIN);
             units::spent(cost.amount, server.own_price.as_deref(), used)
         }),
-        most_it_can_cost: money.reservation.map(|its| its.amount),
+        most_it_can_cost: money.most(),
         still_reserved: money.still_reserved,
         requester: record.requester.clone(),
         mine: record.requester == *this,
@@ -403,7 +431,7 @@ fn copies(records: &[Record], names: &BTreeMap<RecordId, String>) -> Vec<CopyVie
 fn accounts(
     config: &Config,
     costs: &[(ServerView, Option<Cost>)],
-    stated: &[Stated<'_>],
+    (stated, kept): (&[Stated<'_>], &[KeptMoney<'_>]),
     calendar: &Calendar,
     damaged: &[Damaged],
     lost: &[Proof],
@@ -422,10 +450,14 @@ fn accounts(
                 stated.iter().filter(its).map(|one| &one.cost)
             };
             let since = |from| {
+                let kept = kept.iter().filter(|one| one.account == Some(name));
+                let kept = kept.map(|one| one.between(from, calendar.end));
+                let kept = kept.collect::<Result<Vec<_>, _>>()?;
                 sum(its()
                     .filter_map(|(_, cost)| cost.as_ref())
                     .chain(said())
-                    .map(|cost| cost.between(from, calendar.end)))
+                    .map(|cost| cost.between(from, calendar.end))
+                    .chain(kept))
             };
             Ok(AccountView {
                 name: name.clone(),

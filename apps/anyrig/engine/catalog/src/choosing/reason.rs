@@ -10,7 +10,11 @@ use anyrig_types::{
 };
 use jiff::{Timestamp, tz::TimeZone};
 
-use super::{Allowed, By, Candidate, Choice, Job, LeftOut, NoneFits, Out, Pick, Why, World};
+use super::{
+    Allowed, By, Candidate, Choice, Job, LeftOut, NoneFits, Out, Pick, Source, Why, World,
+};
+
+const NOT_FROM_IT: &str = "Ask for less, build the image where you need it, or start without it";
 
 /// The day in UTC, because that is how a provider names the last day of a credit.
 fn day(at: Timestamp) -> String {
@@ -126,6 +130,9 @@ pub fn says(choice: &Choice, job: &Job, world: &World) -> String {
         text += &format!("; {without} it would be {}", beside(other, job, regions));
     }
     text += ".";
+    if let Some(from) = &job.from {
+        text += &format!(" {}.", starts_from(from, world));
+    }
     let its = &chosen.candidate;
     if chosen.paid.is_some() {
         text += &format!(
@@ -148,6 +155,25 @@ pub fn says(choice: &Choice, job: &Job, world: &World) -> String {
     }
     if !missing.is_empty() {
         text += &format!(" Not compared: {}.", missing.join("; "));
+    }
+    text
+}
+
+/// Where the image lies, and who is out for that. A person who asked for every account has to hear why only one
+/// was looked at.
+fn starts_from(from: &Source, world: &World) -> String {
+    let out = world.closed.iter();
+    let out = out.filter(|one| one.out == Out::ImageElsewhere);
+    let out: BTreeSet<_> = out.map(|one| plain(&one.account)).collect();
+    let mut text = format!(
+        "It starts from {}, which lies only in {}, {}",
+        plain(&from.called),
+        plain(&from.owner),
+        plain(&from.region)
+    );
+    if !out.is_empty() {
+        let out: Vec<_> = out.into_iter().collect();
+        text += &format!(". Left out for that: {}", out.join(", "));
     }
     text
 }
@@ -200,6 +226,11 @@ pub fn none_fits(none: &NoneFits, job: &Job, world: &World) -> Refusal {
         }
         (_, Some(closest)) => {
             let (cause, fix) = help(&closest.out);
+            let fix = match (&closest.out, &job.from) {
+                // It lies in one region, so no other one helps.
+                (Out::DoesNotFit, Some(_)) => NOT_FROM_IT,
+                _ => fix,
+            };
             refusal(cause, &stopped(closest, job), fix)
         }
         (_, None) => nothing_offered(job),
@@ -207,6 +238,22 @@ pub fn none_fits(none: &NoneFits, job: &Job, world: &World) -> Refusal {
 }
 
 fn nothing_offered(job: &Job) -> Refusal {
+    if let Some(from) = &job.from {
+        let what = match &job.server_type {
+            Some(name) => plain(name),
+            None => "a machine".to_owned(),
+        };
+        return Refusal::new(
+            Cause::WrongRegion,
+            format!(
+                "No machine fits, because {} lies only in {}, {}, and {what} cannot be rented there",
+                plain(&from.called),
+                plain(&from.owner),
+                plain(&from.region)
+            ),
+            NOT_FROM_IT,
+        );
+    }
     let what = match (&job.server_type, job.capacity) {
         (Some(name), _) => format!("no account can rent {} there", plain(name)),
         (None, Allowed::Only(Capacity::Spot)) => "no account has a Spot price there".to_owned(),
@@ -229,7 +276,14 @@ fn stopped(closest: &LeftOut, job: &Job) -> String {
         Out::Strangers => format!("{its} is a stranger's machine, and nobody named it"),
         Out::Session => format!("{its} is a session and no server, and nobody named it"),
         Out::RegionOff => format!("the region of {its} is not turned on for the account"),
-        Out::DoesNotFit => format!("none is certain to have {}", job.need.text()),
+        Out::DoesNotFit => match &job.from {
+            Some(from) => lacks_for(from, job),
+            None => format!("none is certain to have {}", job.need.text()),
+        },
+        Out::ImageElsewhere => format!("the image does not lie in the account of {its}"),
+        Out::NoSuchDisk(gib) => {
+            format!("{its} is not sold with a disk of {gib} GiB, which the image needs")
+        }
         Out::NoAnswer => format!("the provider of {its} did not answer"),
         Out::TooOld => format!("the price of {its} is old, and its provider did not answer"),
         Out::NoPrice => format!("nobody knows what {its} costs in dollars"),
@@ -268,6 +322,22 @@ fn stopped(closest: &LeftOut, job: &Job) -> String {
     }
 }
 
+/// Why nothing beside this image has what the job needs.
+fn lacks_for(from: &Source, job: &Job) -> String {
+    let arch = from
+        .arch
+        .map(|arch| format!("the processor {}", arch.word()));
+    let need = Some(job.need.text()).filter(|need| !need.is_empty());
+    let what: Vec<_> = arch.into_iter().chain(need).collect();
+    format!(
+        "{} starts only in {}, {}, and nothing there is certain to have {}",
+        plain(&from.called),
+        plain(&from.owner),
+        plain(&from.region),
+        what.join(" and ")
+    )
+}
+
 /// The cause for a program, and what would help most.
 fn help(out: &Out) -> (Cause, &'static str) {
     match out {
@@ -276,6 +346,14 @@ fn help(out: &Out) -> (Cause, &'static str) {
             "Add the provider to the `providers` of the project's anyrig.toml",
         ),
         Out::NotBuilt => (Cause::Unsupported, "Name an account of another provider"),
+        Out::ImageElsewhere => (
+            Cause::NoImage,
+            "Name the account of the image with --account",
+        ),
+        Out::NoSuchDisk(_) => (
+            Cause::NoCapacity,
+            "Take another type, or build the image on a server with a smaller disk",
+        ),
         Out::Strangers | Out::Session => (Cause::NotOptedIn, "Name its account with --account"),
         Out::RegionOff => (
             Cause::WrongRegion,

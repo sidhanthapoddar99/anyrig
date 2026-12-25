@@ -113,3 +113,54 @@ async fn an_image_is_gone_only_with_its_snapshots() {
     again.expect("the rest of it");
     assert_eq!(gone().await, Ok(true));
 }
+
+/// What AWS gave up bills like any other, so it is given back with that word and never as if nothing had come.
+#[tokio::test]
+async fn what_aws_gave_up_is_given_back_as_failed() {
+    let rig = Rig::new();
+    let machine = rig.start().await;
+    rig.stand_in.gives_up_images();
+    for kind in [KeptKind::Image, KeptKind::Snapshot] {
+        let kept = images(&rig).keep(&machine.id, kind, &rig.label()).await;
+        let kept = kept.expect("it is there");
+        assert_eq!((kept.is_ready, kept.has_failed), (false, true), "{kind:?}");
+        let found = images(&rig).kept(REGION).await.expect("a list");
+        assert_eq!((found.len(), found[0].has_failed), (1, true), "{kind:?}");
+        let order = Order {
+            wishes: Wishes {
+                image: Some(kept.id.clone()),
+                ..Wishes::default()
+            },
+            ..rig.order()
+        };
+        rig.aws.start(&order).await.expect_err("nobody can use it");
+        let deleted = images(&rig).delete_kept(&kept.id, &kept.parts).await;
+        deleted.expect("deleted like any other");
+    }
+    assert!(rig.stand_in.kept().is_empty());
+}
+
+/// AWS names it with an image. Of a snapshot it says it only to whoever asks for those that everybody can use.
+#[tokio::test]
+async fn what_everybody_can_use_is_named_also_when_only_a_snapshot_below_is_open() {
+    let rig = Rig::new();
+    let machine = rig.start().await;
+    let mut ids = Vec::new();
+    for kind in [KeptKind::Image, KeptKind::Image, KeptKind::Snapshot] {
+        let kept = images(&rig).keep(&machine.id, kind, &rig.label()).await;
+        ids.push(kept.expect("kept"));
+    }
+    let open = async || {
+        let all = images(&rig).kept(REGION).await.expect("a list");
+        let its = |id: &String| all.iter().find(|one| one.id == *id).expect("listed");
+        let each = ids.iter().map(|one| its(&one.id).is_public);
+        each.collect::<Vec<_>>()
+    };
+    assert_eq!(open().await, [Some(false); 3]);
+    let own = |id: &str| id.split('/').nth(1).expect("AWS's ID").to_owned();
+    rig.stand_in.opens_to_all(&own(&ids[0].id));
+    rig.stand_in.opens_to_all(&ids[1].parts[0]);
+    assert_eq!(open().await, [Some(true), Some(true), Some(false)]);
+    rig.stand_in.opens_to_all(&own(&ids[2].id));
+    assert_eq!(open().await, [Some(true); 3]);
+}

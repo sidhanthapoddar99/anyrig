@@ -111,20 +111,23 @@ async fn the_price_of_one_type_is_always_that_of_this_moment() {
     };
     for name in [TYPE, "t4g.small", "g5.xlarge", "x9.new"] {
         assert_eq!(
-            rig.aws.offers_of(REGION, name).await,
+            rig.aws.offers_of(REGION, name, None).await,
             Ok(of(name)),
             "{name}"
         );
     }
     for nothing in ["x1.free", "t9.*"] {
         let before = rig.times(LIST);
-        assert_eq!(rig.aws.offers_of(REGION, nothing).await, Ok(Vec::new()));
+        assert_eq!(
+            rig.aws.offers_of(REGION, nothing, None).await,
+            Ok(Vec::new())
+        );
         // The disk and the address take two pages each here, and the whole list more than five in all.
         assert!(rig.times(LIST) - before <= 5, "no whole list");
     }
     rig.fake.raise_price();
     assert_eq!(rig.aws.offers(REGION).await, Ok(list.clone()), "the file");
-    let now = rig.aws.offers_of(REGION, TYPE).await.expect("offers");
+    let now = rig.aws.offers_of(REGION, TYPE, None).await.expect("offers");
     assert!(now[0].price_per_hour > PRICE, "{now:?}");
 }
 

@@ -1,7 +1,7 @@
 //! Giving a running server more time.
 
 use anyrig_base::steps;
-use anyrig_caps::{Room, cost_of, cost_with};
+use anyrig_caps::{Room, cost_with};
 use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Records, Row};
 use anyrig_types::{
@@ -138,7 +138,8 @@ impl Lifecycle<'_> {
     ) -> Result<(), Refusal> {
         let (now, asked_at) = (self.clock.now(), record.created_at);
         let server = server_mut(record)?;
-        let amount = cost_of(server.price_per_hour, asked_at, end)?;
+        let beyond = server.beside.copied_beyond();
+        let amount = cost_with(server, asked_at, end)?.less(beyond);
         server.reserved_end = end;
         server.proved_end = Some(end);
         record.changed_at = now;
@@ -239,7 +240,10 @@ impl Lifecycle<'_> {
             let mut reservation =
                 reservation_of(records.sound, id).ok_or_else(|| not_a_server(id))?;
             if let Some(body) = reservation_mut(&mut reservation) {
-                body.amount = body.amount.max(longer.most);
+                // What its copies cost beyond the first reservation is counted beside it.
+                let beyond = longer.record.server().map(|its| its.beside.copied_beyond());
+                let most = longer.most.less(beyond.unwrap_or_default());
+                body.amount = body.amount.max(most);
             }
             reservation.changed_at = longer.record.changed_at;
             write.put(&reservation)?;

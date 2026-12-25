@@ -1,31 +1,20 @@
-//! What costs money although no server runs: kept disks, snapshots, images, addresses and buckets. It is only
+//! What costs money although no server runs: buckets, snapshots, images, kept disks and addresses. It is only
 //! for looking. Nothing here is offered for deletion, because a tag proves nothing.
 
-use anyrig_caps::sum;
-use anyrig_provider_contract::Beside;
-use anyrig_types::{
-    cause::Refusal,
-    money::Usd,
-    words::{bytes, cost, price},
-};
+use anyrig_caps::{Running, sum};
+use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, words::bytes};
 use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-const GIB: u128 = 1 << 30;
-/// The hours of the shortest month. A price for a month that is divided by them is never too low.
-const HOURS_OF_A_MONTH: u64 = 28 * 24;
-/// The hours of the longest one, so that what a month costs is never too low either.
-const HOURS_IN_A_MONTH: u64 = 31 * 24;
-
-/// Everything beside the servers on the accounts that were asked.
+/// Everything beside the servers that this computer keeps, and that stands on the accounts that were asked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct StillBilling {
-    /// The most expensive first, and then those whose price nobody knows.
+    /// Each one once. The most expensive first, and then those whose price nobody knows.
     pub things: Vec<Thing>,
     /// What those with a known price cost together.
     pub per_hour: Usd,
-    /// The same for a month of 31 days.
+    /// The same for a month. What bills by the hour counts with the 31 days of the longest one.
     pub per_month: Usd,
     /// How many have no known price. They are never counted as free.
     pub not_priced: usize,
@@ -39,22 +28,26 @@ pub struct StillBilling {
     pub at_least: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Thing {
     /// Such as `disk` or `snapshot`.
     pub kind: String,
-    pub id: String,
+    /// The provider's own ID. Nothing while nobody knows whether the provider made what this computer asked for.
+    pub id: Option<String>,
+    /// The record of a bucket, a snapshot or an image that this computer keeps.
+    pub record: Option<RecordId>,
     pub name: Option<String>,
-    /// The account's name in the config.
+    /// The account's name in the config, or else the name of the login.
     pub account: String,
     pub region: String,
     /// Whose it is, in words.
     pub whose: String,
     pub project: Option<String>,
-    /// The provider's own word, such as `available`.
+    /// The provider's own word, such as `available`, or what the record of this computer says.
     pub state: String,
     #[schemars(with = "Option<String>")]
     pub since: Option<Timestamp>,
+    /// The size that its price goes by.
     pub bytes: Option<u64>,
     /// The same in words, such as `30.0 GB`.
     pub size: Option<String>,
@@ -63,77 +56,63 @@ pub struct Thing {
     pub per_month: Option<Usd>,
     /// True when it may cost less, because the provider bills only a part of its size.
     pub at_most: bool,
-    /// The price in words, such as `at most $1.61 a month`, or that nobody knows it.
+    /// Who can end it and where, in a sentence.
     pub says: String,
 }
 
-/// What the price of a thing goes by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Price {
-    Disk,
-    Address,
-    Snapshot,
-    Image,
-    Bucket,
-}
-
-/// What an hour of it costs by the provider's list. Nothing when the list or the size is not known.
-pub fn price_of(kind: Price, bytes: Option<u64>, list: &Beside) -> Option<Usd> {
-    let month = match kind {
-        Price::Address => return list.address_hour,
-        Price::Disk => list.disk_gib_month,
-        Price::Snapshot => list.snapshot_gib_month,
-        Price::Image => list.image_gib_month,
-        Price::Bucket => list.bucket_gib_month,
-    }?;
-    // Both steps round up, so that nothing with a size ever costs nothing.
-    let all = u128::from(month.micros()) * u128::from(bytes?);
-    let hour = all.div_ceil(GIB * u128::from(HOURS_OF_A_MONTH));
-    u64::try_from(hour).ok().map(Usd::from_micros)
-}
-
-/// A month of this price.
-fn month(per_hour: Usd) -> Option<Usd> {
-    per_hour
-        .micros()
-        .checked_mul(HOURS_IN_A_MONTH)
-        .map(Usd::from_micros)
-}
-
 impl Thing {
-    /// Fills in what follows from its price and its size.
-    fn priced(mut self) -> Self {
-        self.size = self.bytes.map(bytes);
-        self.per_month = self.per_hour.and_then(month);
-        self.says = match (self.per_hour, self.per_month) {
-            (Some(hour), Some(month)) => {
-                let at_most = if self.at_most { "at most " } else { "" };
-                format!("{at_most}{} a month, {}", cost(month), price(hour))
-            }
-            _ => "price not known".to_owned(),
-        };
-        self
+    /// What tells it apart from any other one: the provider's own ID, or else that of its record.
+    pub fn key(&self) -> &str {
+        let record = self.record.as_ref().map(RecordId::as_str);
+        self.id.as_deref().or(record).unwrap_or_default()
+    }
+
+    /// The name that a person knows it by.
+    pub fn title(&self) -> &str {
+        self.name.as_deref().unwrap_or_else(|| self.key())
+    }
+
+    /// With its size in words, and with what it costs. Nothing is a price that nobody knows.
+    #[must_use]
+    pub fn priced(self, costs: Option<Running>) -> Self {
+        Self {
+            size: self.bytes.map(bytes),
+            per_hour: costs.map(|its| its.per_hour),
+            per_month: costs.map(|its| its.per_month),
+            at_most: self.at_most && costs.is_some(),
+            ..self
+        }
     }
 }
 
-/// Adds up what was found. `looked_in` names what answered, and `not_seen` what did not.
-pub fn still_billing(
-    things: Vec<Thing>,
-    looked_in: Vec<String>,
-    not_seen: Vec<String>,
-    problems: Vec<Refusal>,
-) -> Result<StillBilling, Refusal> {
-    let mut things: Vec<_> = things.into_iter().map(Thing::priced).collect();
+/// Where somebody looked, and what got no answer.
+#[derive(Debug, Default)]
+pub struct Looked {
+    pub looked_in: Vec<String>,
+    pub not_seen: Vec<String>,
+    pub problems: Vec<Refusal>,
+    /// Whether something that this computer keeps cannot be read here.
+    pub may_miss: bool,
+}
+
+/// Adds up what was found.
+pub fn still_billing(mut things: Vec<Thing>, looked: Looked) -> Result<StillBilling, Refusal> {
+    let Looked {
+        looked_in,
+        not_seen,
+        problems,
+        may_miss,
+    } = looked;
     things.sort_by(|a, b| {
-        b.per_hour
-            .cmp(&a.per_hour)
-            .then_with(|| (&a.account, &a.id).cmp(&(&b.account, &b.id)))
+        b.per_month
+            .cmp(&a.per_month)
+            .then_with(|| (&a.account, a.key()).cmp(&(&b.account, b.key())))
     });
     let not_priced = things.iter().filter(|one| one.per_month.is_none()).count();
     Ok(StillBilling {
         per_hour: sum(things.iter().filter_map(|one| one.per_hour))?,
         per_month: sum(things.iter().filter_map(|one| one.per_month))?,
-        at_least: not_priced > 0 || !not_seen.is_empty(),
+        at_least: not_priced > 0 || !not_seen.is_empty() || may_miss,
         not_priced,
         things,
         looked_in,
@@ -148,21 +127,25 @@ mod tests {
 
     #[test]
     fn a_price_that_nobody_knows_is_never_nothing() {
-        let list = Beside {
-            snapshot_gib_month: Usd::parse("0.05"),
-            address_hour: Usd::parse("0.005"),
-            ..Beside::default()
+        let costs = Running {
+            per_hour: Usd::from_micros(7441),
+            per_month: Usd::from_micros(5_000_000),
         };
-        let size = Some(100 << 30);
-        // 5 dollars over 672 hours, rounded up.
-        assert_eq!(
-            price_of(Price::Snapshot, size, &list),
-            Some(Usd::from_micros(7441))
-        );
-        assert_eq!(price_of(Price::Snapshot, None, &list), None);
-        assert_eq!(price_of(Price::Disk, size, &list), None);
-        assert_eq!(price_of(Price::Address, None, &list), Usd::parse("0.005"));
-        let found = still_billing(Vec::new(), Vec::new(), vec!["work".to_owned()], Vec::new());
-        assert!(found.expect("a sum").at_least);
+        let sized = || Thing {
+            bytes: Some(100 << 30),
+            at_most: true,
+            ..Thing::default()
+        };
+        let all = vec![sized().priced(None), sized().priced(Some(costs))];
+        let all = still_billing(all, Looked::default()).expect("a sum");
+        assert_eq!((all.per_month, all.not_priced), (costs.per_month, 1));
+        assert!(all.at_least, "one of them is in no sum");
+        assert_eq!(all.things[1].per_month, None);
+        assert!(all.things[0].at_most && !all.things[1].at_most);
+        let nobody = Looked {
+            not_seen: vec!["work".to_owned()],
+            ..Looked::default()
+        };
+        assert!(still_billing(Vec::new(), nobody).expect("a sum").at_least);
     }
 }

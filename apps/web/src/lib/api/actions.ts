@@ -24,6 +24,8 @@ export const filled = z.object({
   project: text,
   labels: text,
   max_usd: text,
+  /** The image or snapshot that it starts from, by its ID. The quote puts the project's own here. */
+  image: maybe(text),
 });
 
 export const startQuote = z.object({

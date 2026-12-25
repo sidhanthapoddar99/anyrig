@@ -16,6 +16,7 @@ anyrig-inventory.workspace = true
 anyrig-lifecycle.workspace = true
 anyrig-money.workspace = true
 anyrig-provider-contract.workspace = true
+anyrig-storage.workspace = true
 anyrig-store.workspace = true
 anyrig-types.workspace = true
 jiff.workspace = true

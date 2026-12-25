@@ -6,7 +6,7 @@ use jiff::{SignedDuration, Timestamp, ToSpan, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 use super::{Cloud, Server};
-use crate::{BILL_CREDIT, DISK_PRICE, TRAFFIC, Trouble, types};
+use crate::{BILL_CREDIT, DISK_PRICE, TRAFFIC, Trouble};
 
 /// After this long the bill of a month does not change any more.
 const FINAL_AFTER: SignedDuration = SignedDuration::from_hours(3 * 24);
@@ -22,8 +22,6 @@ pub(crate) struct Purse {
     /// The units that are left, in thousandths, when it is paid in units.
     pub(crate) units: Option<u64>,
     pub(crate) bill_questions: usize,
-    /// Kept snapshots, each with its size.
-    pub(super) snapshots: Vec<(String, u64)>,
 }
 
 impl Default for Purse {
@@ -33,12 +31,11 @@ impl Default for Purse {
             credit_expires: Some("2026-03-01T00:00:00Z".parse().expect("a time")),
             units: None,
             bill_questions: 0,
-            snapshots: Vec::new(),
         }
     }
 }
 
-fn midnight(day: Date) -> Timestamp {
+pub(super) fn midnight(day: Date) -> Timestamp {
     let day = day.to_zoned_datetime(TimeZone::UTC);
     day.expect("a day in the calendar").timestamp()
 }
@@ -61,7 +58,7 @@ impl Cloud {
             .fold(Usd::ZERO, |sum, server| {
                 let ended = server.gone_at.unwrap_or(self.now);
                 let cleared = server.disk_gone_at.unwrap_or(self.now).max(ended);
-                let price = types::price(&server.server_type);
+                let price = server.price();
                 let hours = price.per_hour_for(ended.duration_since(server.started_at));
                 let after = DISK_PRICE.per_hour_for(cleared.duration_since(ended));
                 [hours, after].into_iter().fold(sum, |sum, cost| {
@@ -77,7 +74,7 @@ impl Cloud {
     }
 
     /// The bill of the days from `from` until before `end`, by the second: each server, the disk that it left,
-    /// its traffic, tax of 10 percent and one credit. Tax and credit are for the whole account and carry no tag.
+    /// its traffic, what is kept, tax of 10 percent and one credit. Tax and credit are for the whole account and carry no tag.
     pub(crate) fn bill_for(&self, from: Date, end: Date, trouble: Option<Trouble>) -> Bill {
         let counted = match trouble {
             Some(Trouble::CountsLate) => self.now - LATE,
@@ -88,6 +85,14 @@ impl Cloud {
         for server in &self.servers {
             if server.account_id == self.account_id {
                 self.lines_of(server, (from, to), &mut lines);
+            }
+        }
+        let of_servers = lines.len();
+        self.kept_lines((from, to), &mut lines);
+        // Such a line says no more than what was used.
+        if matches!(trouble, Some(Trouble::TagsOff | Trouble::KeptTagOff)) {
+            for line in &mut lines[of_servers..] {
+                (line.tag, line.thing) = (None, None);
             }
         }
         let used: u64 = lines.iter().map(|line| line.amount.micros()).sum();
@@ -110,8 +115,7 @@ impl Cloud {
             LineKind::Credit,
             BILL_CREDIT.micros().min(used),
         );
-        let is_off = trouble == Some(Trouble::TagsOff);
-        if is_off {
+        if trouble == Some(Trouble::TagsOff) {
             for line in &mut lines {
                 line.tag = None;
             }
@@ -120,12 +124,14 @@ impl Cloud {
             lines,
             is_final: trouble != Some(Trouble::CountsLate)
                 && self.now >= midnight(end) + FINAL_AFTER,
-            tags: if is_off {
-                Tags::NotSwitchedOn {
+            tags: match trouble {
+                Some(Trouble::TagsOff) => Tags::NotSwitchedOn {
                     fix: "Switch anyrig's tag on for the bill in the fake's console".to_owned(),
-                }
-            } else {
-                Tags::Seen
+                },
+                Some(Trouble::KeptTagOff) => Tags::SeenOfServers {
+                    fix: "Switch the tag of what is kept on in the fake's console".to_owned(),
+                },
+                _ => Tags::Seen,
             },
             counted_until: Some(counted),
             as_of: self.now,
@@ -140,7 +146,7 @@ impl Cloud {
             (
                 Thing::Server,
                 Some(&server.id),
-                types::price(&server.server_type),
+                server.price(),
                 server.started_at,
                 ended,
             ),

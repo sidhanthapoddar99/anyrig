@@ -5,13 +5,13 @@
 //! person's own token never leaves this computer.
 
 use anyrig_provider_contract::{
-    Bucket, Buckets, Failure, FailureKind, Label, Link, Object, Page, Way,
+    AgeRule, Bucket, Buckets, Failure, FailureKind, Label, Link, Object, Page, Way,
 };
 use anyrig_types::money::Usd;
 use async_trait::async_trait;
 use jiff::Timestamp;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::{
     GoogleCloud,
@@ -129,6 +129,9 @@ impl Buckets for GoogleCloud {
 
     /// It ends when the token in it does, and that is what it says, also when a later time was asked for. A
     /// file that is there already is never written over.
+    ///
+    /// Nothing here holds it to one content, so `held_link` stays unsupported. Google can sign the size and the hash
+    /// of a file, and only with the key of a service account. A person's login has none.
     async fn link(
         &self,
         bucket: &str,
@@ -176,35 +179,13 @@ impl Buckets for GoogleCloud {
         Ok(self.caller.there(bucket).await?.is_shut())
     }
 
-    /// The bucket's other rules stay. Google changes nothing when somebody else changed the bucket in between.
-    async fn delete_after(&self, bucket: &str, prefix: &str, days: u32) -> Result<(), Failure> {
-        let found = self.caller.there(bucket).await?;
-        let right = "storage.buckets.update";
-        let was = found.metageneration.as_deref();
-        let was = was.filter(|text| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()));
-        let was = was.ok_or_else(|| unreadable(right, "the bucket has no version"))?;
-        let rules = found
-            .lifecycle
-            .as_ref()
-            .and_then(|all| all["rule"].as_array());
-        let mut rules = rules.cloned().unwrap_or_default();
-        let new = |days: &Value| {
-            json!({
-                "action": {"type": "Delete"},
-                "condition": {"age": days, "matchesPrefix": [prefix]},
-            })
-        };
-        // An earlier rule of this very shape for the same files is replaced, and no other one.
-        rules.retain(|rule| *rule != new(&rule["condition"]["age"]));
-        rules.push(new(&json!(days)));
-        let body = json!({"lifecycle": {"rule": rules}});
-        let path = format!(
-            "/storage/v1/b/{}?ifMetagenerationMatch={was}",
-            checked(bucket)?
-        );
-        let ask = Ask::send("PATCH", STORAGE, path, right, &body, Again::WhenTooMany);
-        self.caller.json(&ask).await?;
-        Ok(())
+    async fn delete_after(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        days: u32,
+    ) -> Result<AgeRule, Failure> {
+        self.caller.rule_by_age(bucket, prefix, days).await
     }
 
     async fn begin_pieces(&self, bucket: &str, key: &str) -> Result<String, Failure> {

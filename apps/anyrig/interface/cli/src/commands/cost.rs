@@ -9,7 +9,7 @@ use anyrig_actions::{
 };
 use anyrig_base::home::Home;
 use anyrig_config::Config;
-use anyrig_money::{Bills, By, Comparison, Month, Net, Sort, StillBilling, fetch::How};
+use anyrig_money::{Bills, By, Comparison, Month, NOT_TOLD, Net, Sort, StillBilling, fetch::How};
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
@@ -27,14 +27,15 @@ use crate::{
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Cost {
-    /// Write down what this past server did cost, because its record is damaged. The caps count it. It asks first
+    /// Write down what this past server, bucket, snapshot or image did cost, because its record is damaged. The caps
+    /// count it. It asks first
     #[arg(value_name = "ID", value_parser = given::word, requires = "dollars",
           conflicts_with_all = ["month", "since", "by", "account", "billed", "still_billing", "not_known"])]
     id: Option<String>,
     /// What the provider's own bill or console says that it did cost, in US dollars
     #[arg(value_name = "DOLLARS", value_parser = given::dollars)]
     dollars: Option<Usd>,
-    /// List the past servers whose cost anyrig cannot read, each with its ID
+    /// List what is past and whose cost anyrig cannot read, each by the ID of its record
     #[arg(long, conflicts_with_all = ["month", "since", "by", "account", "billed", "still_billing"])]
     not_known: bool,
     /// One month, such as 2026-12. The default is the one that runs now
@@ -211,6 +212,9 @@ fn under(one: &Comparison) -> String {
             gap.says
         );
     }
+    if let Some(other) = one.not_told.filter(|other| *other > Usd::ZERO) {
+        text += &format!("  {:>10}  Not explained, no tag. {NOT_TOLD}\n", cost(other));
+    }
     if let Some(other) = one.not_ours.filter(|other| *other > Usd::ZERO) {
         text += &format!(
             "  {:>10}  Not started by anyrig here. It is in no other number.\n",
@@ -278,14 +282,14 @@ impl Answer for StillBilling {
                     known(one.per_hour.map(price)),
                     known(one.per_month.map(cost)),
                     one.whose.clone(),
-                    one.id.clone(),
+                    one.id.clone().unwrap_or_else(|| "not known".to_owned()),
                 ]
             });
             table(columns, &rows.collect::<Vec<_>>())
         };
         let at_least = if self.at_least { "at least " } else { "" };
         text += &format!(
-            "\nAll together: {at_least}{} an hour, {at_least}{} a month of 31 days.\n",
+            "\nAll together: {at_least}{} an hour, {at_least}{} a month.\n",
             self.per_hour,
             cost(self.per_month)
         );

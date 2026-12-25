@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyrig_caps::most_units;
+use anyrig_store::Row;
 use anyrig_types::{
     cause::Refusal,
     id::{NodeId, RecordId},
@@ -46,6 +47,8 @@ pub struct Rented {
     pub region: String,
     pub server_type: String,
     pub capacity: Capacity,
+    /// The image or snapshot that it starts from, by anyrig's own ID. Nothing for the provider's plain system.
+    pub from: Option<RecordId>,
     pub price_per_hour: Usd,
     /// The price in words, with the units and their rate where the account pays in units.
     pub price: String,
@@ -84,6 +87,9 @@ pub struct Rented {
     /// Whether its owner is a stranger. A person hears that before they agree.
     #[serde(skip)]
     pub(super) is_strangers: bool,
+    /// The same in words, such as `image tools`.
+    #[serde(skip)]
+    pub(super) starts_from: Option<String>,
     #[serde(skip)]
     pub(super) view: View,
 }
@@ -121,6 +127,17 @@ pub(super) fn after_end(hour: Usd, together: &str) -> Line {
     ("After its end", what)
 }
 
+/// Its name now, or its ID when nobody can read its record any more.
+fn name_of(engine: &Engine, id: &RecordId) -> String {
+    match engine.store.get(id) {
+        Ok(Some(Row::Sound(record))) => {
+            let word = record.kept().map_or("disk", |kept| kept.what.word());
+            format!("{word} {}", clean(&record.name))
+        }
+        _ => id.to_string(),
+    }
+}
+
 impl Rented {
     pub(super) fn of(record: Record, account: String, engine: &Engine) -> Result<Self, Refusal> {
         let most_units = most_units(&record);
@@ -133,6 +150,7 @@ impl Rented {
         let login = &record.account;
         // It only adds a line to a plan, so it never keeps back what was just started.
         let is_strangers = engine.is_strangers(&login.provider, &login.profile);
+        let starts_from = server.from.as_ref().map(|id| name_of(engine, id));
         Ok(Self {
             outcome: Outcome::Planned,
             same_name,
@@ -148,6 +166,8 @@ impl Rented {
             region: server.region,
             server_type: server.server_type,
             capacity: server.capacity,
+            from: server.from,
+            starts_from,
             price_per_hour: server.price_per_hour,
             price: units::price(server.price_per_hour, server.own_price.as_deref()),
             has_ssh: !server.is_linked,
@@ -214,6 +234,11 @@ impl Rented {
             ("Where", format!("{} at {}", self.region, self.provider)),
             ("Account", self.account.clone()),
         ]);
+        lines.extend(
+            self.starts_from
+                .iter()
+                .map(|its| ("Starts from", its.clone())),
+        );
         if self.is_strangers {
             lines.push(("Whose it is", NOTE.to_owned()));
         }

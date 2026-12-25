@@ -245,8 +245,37 @@
           "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
           "type": "string",
           "const": "not-confirmed"
+        },
+        {
+          "description": "The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.",
+          "type": "string",
+          "const": "not-private"
+        },
+        {
+          "description": "It cannot be deleted, because something still needs it.",
+          "type": "string",
+          "const": "in-use"
+        },
+        {
+          "description": "There is no such image that is ready, for that account, region and processor.",
+          "type": "string",
+          "const": "no-image"
+        },
+        {
+          "description": "The server has no docker, so no container runs there.",
+          "type": "string",
+          "const": "no-containers"
+        },
+        {
+          "description": "Something is still kept at a provider and bills there.",
+          "type": "string",
+          "const": "things-kept"
         }
       ]
+    },
+    "RecordId": {
+      "description": "One record. It starts with the time it was made, so records sort in the order they were written.",
+      "type": "string"
     },
     "Refusal": {
       "description": "A refusal: its cause, one sentence, and what to do about it.",
@@ -269,7 +298,7 @@
       ]
     },
     "StillBilling": {
-      "description": "Everything beside the servers on the accounts that were asked.",
+      "description": "Everything beside the servers that this computer keeps, and that stands on the accounts that were asked.",
       "type": "object",
       "properties": {
         "at_least": {
@@ -301,7 +330,7 @@
           "$ref": "#/$defs/Usd"
         },
         "per_month": {
-          "description": "The same for a month of 31 days.",
+          "description": "The same for a month. What bills by the hour counts with the 31 days of the longest one.",
           "$ref": "#/$defs/Usd"
         },
         "problems": {
@@ -312,7 +341,7 @@
           }
         },
         "things": {
-          "description": "The most expensive first, and then those whose price nobody knows.",
+          "description": "Each one once. The most expensive first, and then those whose price nobody knows.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Thing"
@@ -334,7 +363,7 @@
       "type": "object",
       "properties": {
         "account": {
-          "description": "The account's name in the config.",
+          "description": "The account's name in the config, or else the name of the login.",
           "type": "string"
         },
         "at_most": {
@@ -342,6 +371,7 @@
           "type": "boolean"
         },
         "bytes": {
+          "description": "The size that its price goes by.",
           "type": [
             "integer",
             "null"
@@ -350,7 +380,11 @@
           "minimum": 0
         },
         "id": {
-          "type": "string"
+          "description": "The provider's own ID. Nothing while nobody knows whether the provider made what this computer asked for.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "kind": {
           "description": "Such as `disk` or `snapshot`.",
@@ -389,11 +423,22 @@
             "null"
           ]
         },
+        "record": {
+          "description": "The record of a bucket, a snapshot or an image that this computer keeps.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "region": {
           "type": "string"
         },
         "says": {
-          "description": "The price in words, such as `at most $1.61 a month`, or that nobody knows it.",
+          "description": "Who can end it and where, in a sentence.",
           "type": "string"
         },
         "since": {
@@ -410,7 +455,7 @@
           ]
         },
         "state": {
-          "description": "The provider's own word, such as `available`.",
+          "description": "The provider's own word, such as `available`, or what the record of this computer says.",
           "type": "string"
         },
         "whose": {
@@ -420,7 +465,6 @@
       },
       "required": [
         "kind",
-        "id",
         "account",
         "region",
         "whose",

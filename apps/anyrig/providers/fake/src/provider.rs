@@ -3,8 +3,8 @@
 use std::ffi::OsString;
 
 use anyrig_provider_contract::{
-    Abilities, Address, Billing, Boot, Does, Ends, Failure, FailureKind, Inside, Machine, Market,
-    Offer, Order, OwnEnd, Provider, Seen, Tool,
+    Abilities, Address, Billing, Boot, Buckets, Does, Ends, Failure, FailureKind, Images, Inside,
+    Machine, Market, Offer, Order, OwnEnd, Provider, Registry, Seen, Tool,
     link::{self, Identity, Link, SignIn},
 };
 use anyrig_types::{id::RecordId, money::Usd};
@@ -95,6 +95,13 @@ impl Provider for Fake {
         .await
     }
 
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
+        self.call(Operation::Offers, |cloud, _| {
+            market::offers_with(cloud, region, cloud.is_dearer, gib)
+        })
+        .await
+    }
+
     async fn may_start(&self, order: &Order) -> Result<(), Vec<Failure>> {
         let answer = self.call(Operation::MayStart, |cloud, _| {
             let limits = cloud.held_ends.map(|its| its.first(cloud.now, order.end));
@@ -121,10 +128,11 @@ impl Provider for Fake {
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {
+        let beside = self.beside();
         self.call(Operation::Start, |cloud, trouble| {
             let running = cloud.running_of(&order.server_type);
             cloud.allowance.may_start(&order.server_type, running)?;
-            let machine = cloud.start(order, trouble);
+            let machine = cloud.start(order, &beside, trouble);
             if let Ok(machine) = &machine
                 && cloud.is_linked
                 && trouble != Some(Trouble::NoAddress)
@@ -312,5 +320,17 @@ impl Provider for Fake {
             Some("--in") => Does::ChoosesAnother,
             _ => Does::CannotTell,
         }
+    }
+
+    fn buckets(&self) -> Option<&dyn Buckets> {
+        Some(self)
+    }
+
+    fn images(&self) -> Option<&dyn Images> {
+        Some(self)
+    }
+
+    fn registry(&self) -> Option<&dyn Registry> {
+        Some(self)
     }
 }

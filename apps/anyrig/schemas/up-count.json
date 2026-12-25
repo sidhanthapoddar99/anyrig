@@ -383,6 +383,31 @@
           "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
           "type": "string",
           "const": "not-confirmed"
+        },
+        {
+          "description": "The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.",
+          "type": "string",
+          "const": "not-private"
+        },
+        {
+          "description": "It cannot be deleted, because something still needs it.",
+          "type": "string",
+          "const": "in-use"
+        },
+        {
+          "description": "There is no such image that is ready, for that account, region and processor.",
+          "type": "string",
+          "const": "no-image"
+        },
+        {
+          "description": "The server has no docker, so no container runs there.",
+          "type": "string",
+          "const": "no-containers"
+        },
+        {
+          "description": "Something is still kept at a provider and bills there.",
+          "type": "string",
+          "const": "things-kept"
         }
       ]
     },
@@ -786,6 +811,17 @@
         "description": {
           "type": "string"
         },
+        "from": {
+          "description": "The image or snapshot that it starts from, by anyrig's own ID. Nothing for the provider's plain system.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "group": {
           "description": "The servers that were asked for with it. Nothing for one that was asked for alone.",
           "anyOf": [
@@ -1070,17 +1106,24 @@
       ]
     },
     "Settled": {
-      "description": "A server that did not stand as its record said, and what was done about it before anything else.",
+      "description": "A server or a kept thing that did not stand as its record said, and what was done about it before anything else.",
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
         },
+        "kept": {
+          "description": "What it is, when it is no server: a bucket, a snapshot, an image, or something kept that nobody can read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "outcome": {
           "$ref": "#/$defs/Settling"
         },
         "problem": {
-          "description": "Why it could not be settled.",
+          "description": "Why it could not be settled, or why it never became something that can be used.",
           "anyOf": [
             {
               "$ref": "#/$defs/Refusal"
@@ -1099,7 +1142,7 @@
     "Settling": {
       "oneOf": [
         {
-          "description": "Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone.",
+          "description": "Its start or its end had stopped halfway, or its own end did not come. It was ended and is gone. The same of\nsomething kept, also when somebody had deleted it elsewhere.",
           "type": "string",
           "const": "ended"
         },
@@ -1119,9 +1162,19 @@
           "const": "not-running"
         },
         {
+          "description": "The date of something that is kept had passed, and it is deleted.",
+          "type": "string",
+          "const": "past-its-date"
+        },
+        {
           "description": "It may still cost money. The background service and the next start try again.",
           "type": "string",
           "const": "unsettled"
+        },
+        {
+          "description": "It stands as its record says, and there is something about it that a person has to know.",
+          "type": "string",
+          "const": "noted"
         },
         {
           "description": "Its provider said nothing about it, so its record stays as it is.",

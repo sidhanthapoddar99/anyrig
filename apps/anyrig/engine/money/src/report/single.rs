@@ -1,6 +1,6 @@
 //! The single rows behind a report, for a file that another program reads.
 
-use anyrig_caps::Book;
+use anyrig_caps::{Book, KeptMoney};
 use anyrig_store::Records;
 use anyrig_types::{
     cause::Refusal,
@@ -142,6 +142,51 @@ pub(crate) fn servers(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Li
     })
 }
 
+/// One line for each bucket, snapshot and image that was there in this time, with what it cost in it.
+pub(crate) fn kept(book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Result<Lines, Refusal> {
+    let picked = Picked::of(book, ask, seen);
+    let is_in = |one: &&&KeptMoney<'_>| one.was_there(ask.from, ask.to);
+    let mut rows = Vec::new();
+    for one in picked.kept().iter().filter(is_in) {
+        let (record, kept) = (one.record, one.kept);
+        rows.push(vec![
+            text(record.id.as_str()),
+            text(kept.what.word()),
+            text(&record.name),
+            text(record.project.clone().unwrap_or_default()),
+            text(one.account.unwrap_or_default()),
+            text(&record.account.provider),
+            text(&kept.region),
+            time(Some(kept.made_at.unwrap_or(record.created_at))),
+            time(kept.gone_at),
+            Cell::Number(kept.counts_as().to_string()),
+            Cell::Is(one.is_at_most()),
+            money(kept.per_gib_month.micros()),
+            money(one.between(ask.from, ask.to)?.micros()),
+            text("USD"),
+        ]);
+    }
+    Ok(Lines {
+        head: vec![
+            "id",
+            "kind",
+            "name",
+            "project",
+            "account",
+            "provider",
+            "region",
+            "made_at",
+            "gone_at",
+            "bytes",
+            "bytes_is_at_most",
+            "usd_per_gib_month",
+            "cost_usd",
+            "currency",
+        ],
+        rows,
+    })
+}
+
 /// One line for each command that began in this time. A command line can hold a secret, so it is written only when
 /// somebody asked for the runs.
 pub(crate) fn runs(records: &Records, book: &Book<'_>, ask: &Ask, seen: &HoursSeen) -> Lines {
@@ -205,9 +250,11 @@ pub(crate) fn days(
         let mut cells = vec![
             text(plain(&row.name)),
             Cell::Number(row.servers.to_string()),
+            Cell::Number(row.kept.to_string()),
             Cell::Number(row.seconds.to_string()),
             amount,
             at_least,
+            money(row.kept_cost.micros()),
         ];
         cells.extend(idle(row.idle.as_ref()));
         cells.push(text("USD"));
@@ -217,9 +264,11 @@ pub(crate) fn days(
         head: vec![
             "day",
             "servers",
+            "kept",
             "seconds",
             "cost_usd",
             "cost_is_at_least",
+            "kept_cost_usd",
             IDLE[0],
             IDLE[1],
             IDLE[2],

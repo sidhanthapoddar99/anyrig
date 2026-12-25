@@ -245,6 +245,31 @@
           "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
           "type": "string",
           "const": "not-confirmed"
+        },
+        {
+          "description": "The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.",
+          "type": "string",
+          "const": "not-private"
+        },
+        {
+          "description": "It cannot be deleted, because something still needs it.",
+          "type": "string",
+          "const": "in-use"
+        },
+        {
+          "description": "There is no such image that is ready, for that account, region and processor.",
+          "type": "string",
+          "const": "no-image"
+        },
+        {
+          "description": "The server has no docker, so no container runs there.",
+          "type": "string",
+          "const": "no-containers"
+        },
+        {
+          "description": "Something is still kept at a provider and bills there.",
+          "type": "string",
+          "const": "things-kept"
         }
       ]
     },
@@ -342,7 +367,7 @@
       "type": "object",
       "properties": {
         "at_least": {
-          "description": "True when the cost of some server cannot be told, or when a record cannot be read. The sums are then the least\nit can be.",
+          "description": "True when the cost of something cannot be told, or when a record cannot be read. The sums are then the least it\ncan be.",
           "type": "boolean"
         },
         "by": {
@@ -384,11 +409,11 @@
       "type": "object",
       "properties": {
         "at_least": {
-          "description": "True when the cost of a server in this row cannot be told, so `cost` is only the least it can be.",
+          "description": "True when the cost of something in this row cannot be told, so `cost` is only the least it can be.",
           "type": "boolean"
         },
         "before": {
-          "description": "What it cost in the same length of time right before. Nothing for a day or a month, whose row above\nsays it, and nothing when it cannot be told.",
+          "description": "What all of it cost in the same length of time right before. Nothing for a day or a month, whose row above\nsays it, and nothing when it cannot be told.",
           "anyOf": [
             {
               "$ref": "#/$defs/Usd"
@@ -423,10 +448,32 @@
             }
           ]
         },
+        "kept": {
+          "description": "How many buckets, snapshots and images were there in that time.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "kept_cost": {
+          "description": "The part of `cost` for what is kept.",
+          "$ref": "#/$defs/Usd"
+        },
+        "kept_id": {
+          "description": "The bucket, the snapshot or the image that it is about, in the same kind of report.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "type": "string"
         },
         "seconds": {
+          "description": "How long the servers ran.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0
@@ -458,8 +505,10 @@
       "required": [
         "name",
         "servers",
+        "kept",
         "seconds",
         "cost",
+        "kept_cost",
         "at_least",
         "units"
       ]

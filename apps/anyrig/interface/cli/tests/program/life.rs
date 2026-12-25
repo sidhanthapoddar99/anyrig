@@ -303,7 +303,7 @@ fn a_start_settles_first_what_a_stopped_program_left() {
     assert!(text(&computer.run(&["ps"]).stdout).contains("not proved"));
     let started = computer.result(&["up", "--type", "t3.small"]);
     let left = &listed["servers"][0]["id"];
-    let settled = json!([{"id": left, "outcome": "ended", "problem": null}]);
+    let settled = json!([{"id": left, "outcome": "ended", "problem": null, "kept": null}]);
     assert_eq!(started["settled"], settled);
     assert_eq!(computer.cloud().left().len(), 1);
 }

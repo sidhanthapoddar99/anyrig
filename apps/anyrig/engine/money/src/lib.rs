@@ -23,7 +23,7 @@ use anyrig_config::Config;
 use anyrig_store::Store;
 use jiff::{Timestamp, tz::TimeZone};
 
-pub use compare::{Account, Bills, Comparison, Gap, Name, ServerBill, State};
+pub use compare::{Account, Bills, Comparison, Gap, NOT_TOLD, Name, State, ThingBill};
 pub use credits::{
     AccountCredits, CreditChanged, CreditState, CreditView, Credits, NewCredit, Source, add_credit,
     remove_credit,
@@ -31,7 +31,7 @@ pub use credits::{
 pub use export::{Format, Rows, export, write_file};
 pub use month::Month;
 pub use report::{Ask, By, HoursSeen, Idle, Report, ReportRow, Sort, UnitsUsed};
-pub use still::{Price, StillBilling, Thing, price_of, still_billing};
+pub use still::{Looked, StillBilling, Thing, still_billing};
 pub use view::{Net, Shown};
 pub use warn::notices;
 

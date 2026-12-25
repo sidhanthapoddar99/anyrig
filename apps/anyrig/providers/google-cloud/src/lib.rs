@@ -159,16 +159,26 @@ impl Provider for GoogleCloud {
     }
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
-        Ok(self.prices(region).await?.offers())
+        Ok(self.prices(region).await?.offers(0))
+    }
+
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
+        Ok(self.prices(region).await?.offers(gib.into()))
     }
 
     async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
         let prices = self.prices_within(region, SignedDuration::ZERO).await?;
-        Ok(prices.offers())
+        Ok(prices.offers(0))
     }
 
-    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
-        let mut offers = self.prices_within(region, MOMENT).await?.offers();
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        let prices = self.prices_within(region, MOMENT).await?;
+        let mut offers = prices.offers(disk_gib.map_or(0, u64::from));
         offers.retain(|offer| offer.server_type == server_type);
         Ok(offers)
     }

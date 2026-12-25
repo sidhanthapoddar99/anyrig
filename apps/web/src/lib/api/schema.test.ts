@@ -29,7 +29,7 @@ import { alternative, askedRegions, cheapGpu, chosen, machine, prices, priceView
 import { fact, job, live } from "./live";
 import { called, checked, held, holding, listing, offered, trouble } from "./looks";
 import { menu } from "./menu";
-import { accountCredits, bills, comparison, credit, creditChanged, credits, gap as billGap, net, report, reportRow, saved, serverBill, shown, stillBilling, thing } from "./money";
+import { accountCredits, bills, comparison, credit, creditChanged, credits, gap as billGap, net, report, reportRow, saved, thingBill, shown, stillBilling, thing } from "./money";
 import { figures, gap, sample, sampled, summary } from "./samples";
 import { project, snapshot, specs, together } from "./snapshot";
 import { hour, runReport, serversUse, serverUse } from "./usage";
@@ -45,6 +45,7 @@ test.each([
   ["ServerView", shape.servers.element.shape],
   ["Group", together.shape],
   ["GroupView", shape.groups.element.shape],
+  ["KeptView", shape.kept.element.shape],
   ["RunView", shape.runs.element.shape],
   ["CopyView", shape.copies.element.shape],
   ["Spending", shape.spending.shape],
@@ -118,7 +119,7 @@ test.each([
   ["Comparison", billSchema, comparison.shape],
   ["Gap", billSchema, billGap.shape],
   ["Net", billSchema, net.shape],
-  ["ServerBill", billSchema, serverBill.shape],
+  ["ThingBill", billSchema, thingBill.shape],
   ["Credits", creditsSchema, credits.shape],
   ["AccountCredits", creditsSchema, accountCredits.shape],
   ["CreditView", creditsSchema, credit.shape],

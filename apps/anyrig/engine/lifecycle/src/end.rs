@@ -352,7 +352,10 @@ impl Lifecycle<'_> {
         spent: Option<Usd>,
     ) -> Result<(), Refusal> {
         let now = self.clock.now();
+        // A copy may have begun since the record was read.
+        let copied = self.store.copied(&record.id)?;
         let server = server_mut(record)?;
+        server.beside.copied = copied;
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
             (None, Some(started_at)) => {

@@ -6,6 +6,7 @@ use anyrig_actions::{
     choose::Chosen,
     everything::Holding,
     jobs::{Asking, JobSearch, PriceSearch},
+    kept::registry::Registry,
     own::check::Trouble,
     prices::Prices,
     quota::Limits,
@@ -53,6 +54,7 @@ pub(crate) struct Looks {
     /// What went wrong. What the servers said about themselves is in the snapshot.
     pub(crate) own_servers: Look<Vec<Trouble>>,
     pub(crate) everything: Look<Vec<Holding>>,
+    pub(crate) registries: Look<Vec<Registry>>,
     pub(crate) bills: Look<Bills>,
     pub(crate) credits: Look<Credits>,
     pub(crate) still: Look<StillBilling>,
@@ -242,6 +244,7 @@ impl App {
                 let begins = again || looks.runs.is_old(now);
                 (looks.runs.begins(begins, number), Ask::Runs)
             }
+            ("storage", "registries") => (looks.registries.begins(again, number), Ask::Registries),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -300,6 +303,7 @@ impl App {
             Answer::Reports(said) => looks.report.heard(number, said, now),
             Answer::Usage(said) => looks.usage.heard(number, said, now),
             Answer::Runs(said) => looks.runs.heard(number, said, now),
+            Answer::Registries(said) => looks.registries.heard(number, said, now),
             other => return Some(other),
         }
         None

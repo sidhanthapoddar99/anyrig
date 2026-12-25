@@ -28,6 +28,7 @@ export {
   type Skipped,
 } from "./catalog";
 export { asServiceError, type Refusal, ServiceError } from "./client";
+export { doKept, type KeptAct, type KeptQuote, quoteKept, type Registry, registries } from "./kept";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {
   type Asked,
@@ -74,6 +75,7 @@ export {
   type Copy,
   type Field,
   type Group,
+  type Kept,
   type Limit,
   type OwnServer,
   type Notice,

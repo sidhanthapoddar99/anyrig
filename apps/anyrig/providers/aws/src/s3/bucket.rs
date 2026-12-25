@@ -1,7 +1,7 @@
 //! Making a bucket that nobody else can read, finding those that are there, and deleting an empty one.
 
 use anyrig_provider_contract::{Bucket, Failure, FailureKind, Label};
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 
 use super::{FRONT, Name, SAFE, WITHOUT, life, name_for, read, with_document};
 use crate::{
@@ -21,57 +21,103 @@ const LOCKS: [&str; 4] = [
 ];
 const LOOK_AT_LOCKS: &str = "s3:GetBucketPublicAccessBlock";
 /// How often a new bucket is asked for while nobody knows whether it was made, and the time between.
-const TRIES: u32 = 3;
-const PAUSE: SignedDuration = SignedDuration::from_secs(3);
+pub(super) const TRIES: u32 = 3;
+pub(super) const PAUSE: SignedDuration = SignedDuration::from_secs(3);
 
 impl Caller {
     /// The buckets of anyrig in every region. It asks each for its tag and its locks, so it costs two more questions
     /// for each bucket.
     pub(super) async fn buckets(&self) -> Result<Vec<Bucket>, Refused> {
+        let mut all = Vec::new();
+        for (name, made_at) in self.names("us-east-1", ("prefix", FRONT)).await? {
+            // One with another name was made by somebody else, although it begins like ours.
+            if let Ok(own) = Name::read(&name) {
+                all.extend(self.described(own, made_at).await?);
+            }
+        }
+        Ok(all)
+    }
+
+    /// The buckets of the account in this region, whoever made them. Of one that anyrig did not name only its name is
+    /// known, because nothing else is ever asked of it.
+    pub(crate) async fn all_buckets(&self, region: &str) -> Result<Vec<Bucket>, Refused> {
+        let mut all = Vec::new();
+        for (name, made_at) in self.names(region, ("bucket-region", region)).await? {
+            let own = Name::read(&name).ok();
+            let described = match own {
+                Some(own) => match self.described(own, made_at).await {
+                    // The list needs one right, and a look into a bucket needs more.
+                    Err(no) if no.failure.kind == FailureKind::NotAllowed => None,
+                    answer => Some(answer?),
+                },
+                None => None,
+            };
+            let by_name = || {
+                Some(Bucket {
+                    id: name.clone(),
+                    region: region.to_owned(),
+                    tag: None,
+                    made_at,
+                    is_public: None,
+                    name: name.clone(),
+                })
+            };
+            all.extend(described.unwrap_or_else(by_name));
+        }
+        Ok(all)
+    }
+
+    /// `None` when somebody deleted it since the list was made.
+    async fn described(
+        &self,
+        name: Name<'_>,
+        made_at: Option<Timestamp>,
+    ) -> Result<Option<Bucket>, Refused> {
+        let (tag, is_locked) = match tokio::try_join!(self.tag_of(name), self.is_locked(name)) {
+            Ok(said) => said,
+            Err(no) if no.code == "NoSuchBucket" => return Ok(None),
+            Err(other) => return Err(other),
+        };
+        Ok(Some(Bucket {
+            id: name.whole.to_owned(),
+            region: name.region.to_owned(),
+            tag,
+            made_at,
+            // Without all four locks it may be open or not. That takes more to know.
+            is_public: is_locked.then_some(false),
+            name: name.whole.to_owned(),
+        }))
+    }
+
+    /// The names that this question finds, each with the time when it was made. AWS takes a question about one region
+    /// only there.
+    async fn names(
+        &self,
+        region: &str,
+        only: (&'static str, &str),
+    ) -> Result<Vec<(String, Option<Timestamp>)>, Refused> {
         let right = "s3:ListAllMyBuckets";
         let mut all = Vec::new();
         let mut next: Option<String> = None;
         for _ in 0..PAGES {
-            let host = "s3.us-east-1.amazonaws.com".to_owned();
-            let mut call = Call::new("GET", host, ("us-east-1", "s3"), right);
+            let host = format!("s3.{region}.amazonaws.com");
+            let mut call = Call::new("GET", host, (region, "s3"), right);
             call.query = vec![
-                ("prefix", FRONT.to_owned()),
+                (only.0, only.1.to_owned()),
                 ("max-buckets", "1000".to_owned()),
             ];
             let token = next.iter().map(|next| ("continuation-token", next.clone()));
             call.query.extend(token);
             let answer = self.send(&call).await?;
-            let (page, after) = read(&answer, right, "ListAllMyBucketsResult", |root| {
+            let after = read(&answer, right, "ListAllMyBucketsResult", |root| {
                 let list = xml::child(root, "Buckets").ok_or("it has no Buckets")?;
-                let mut page = Vec::new();
                 for one in xml::each(list, "Bucket") {
                     let name = xml::needed(one, "Name")?.to_owned();
                     let made_at = xml::text(one, "CreationDate");
-                    page.push((name, made_at.and_then(|time| time.parse().ok())));
+                    all.push((name, made_at.and_then(|time| time.parse().ok())));
                 }
-                let after = xml::text(root, "ContinuationToken").map(str::to_owned);
-                Ok((page, after))
+                Ok(xml::text(root, "ContinuationToken").map(str::to_owned))
             })?;
-            for (name, made_at) in page {
-                // One with another name was made by somebody else, although it begins like ours.
-                let Ok(own) = Name::read(&name) else { continue };
-                let asked = tokio::try_join!(self.tag_of(own), self.is_locked(own));
-                let (tag, is_locked) = match asked {
-                    Ok(said) => said,
-                    // Somebody deleted it since the list was made.
-                    Err(no) if no.code == "NoSuchBucket" => continue,
-                    Err(other) => return Err(other),
-                };
-                all.push(Bucket {
-                    id: name.clone(),
-                    region: own.region.to_owned(),
-                    tag,
-                    made_at,
-                    // Without all four locks it may be open or not. That takes more to know.
-                    is_public: is_locked.then_some(false),
-                    name,
-                });
-            }
             if after.is_none() {
                 return Ok(all);
             }
@@ -188,7 +234,7 @@ impl Caller {
         let mut call = with_document(name.call("PUT", "s3:PutBucketPublicAccessBlock"), &document);
         call.query = vec![("publicAccessBlock", String::new())];
         self.send(&call).await?;
-        self.write_life(name, &[life::Rule::unfinished()]).await?;
+        self.write_life(name, &life::Written::first()).await?;
         if self.is_locked(name).await? {
             return Ok(());
         }

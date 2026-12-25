@@ -40,17 +40,17 @@ pub(crate) struct Report {
     /// Only so many lines. The total still counts all of them
     #[arg(long, value_name = "NUMBER")]
     top: Option<usize>,
-    /// Only the servers of this project
+    /// Only what belongs to this project
     #[arg(long, value_name = "NAME")]
     project: Option<String>,
-    /// Only the servers of this account in config.toml
+    /// Only what stands on this account in config.toml
     #[arg(long, value_name = "NAME")]
     account: Option<String>,
     /// Write it to this file, whose name ends with .csv or .json
     #[arg(long, value_name = "FILE")]
     export: Option<PathBuf>,
-    /// What goes into the file: groups, servers, runs or days. The runs hold every command line, and one can hold
-    /// a secret
+    /// What goes into the file: groups, servers, kept, runs or days. The runs hold every command line, and one
+    /// can hold a secret
     #[arg(
         long,
         value_name = "WHAT",
@@ -118,7 +118,7 @@ impl Answer for Exported {
 }
 
 /// Each cell of a line. `knows_idle` is false when nobody knows it of any line, and a sentence says so instead.
-fn row(row: &ReportRow, knows_idle: bool) -> [String; 9] {
+fn row(row: &ReportRow, knows_idle: bool) -> [String; 10] {
     let units: Vec<_> = row.units.iter().map(|its| its.text.clone()).collect();
     let or_none = |text: Option<String>| text.unwrap_or_else(|| NONE.to_owned());
     let at_least = if row.at_least { "at least " } else { "" };
@@ -132,6 +132,7 @@ fn row(row: &ReportRow, knows_idle: bool) -> [String; 9] {
         row.servers.to_string(),
         hours(row.seconds),
         format!("{at_least}{}", cost(row.cost)),
+        or_none((row.kept > 0).then(|| cost(row.kept_cost))),
         idle(|its| &its.time_words),
         idle(|its| &its.cost_words),
         or_none(row.before.map(cost)),
@@ -144,17 +145,18 @@ impl Answer for anyrig_money::Report {
     fn text(&self) -> String {
         if self.rows.is_empty() {
             let at_least = if self.at_least {
-                " The cost of some server cannot be told."
+                " The cost of something cannot be told."
             } else {
                 ""
             };
-            return format!("Nothing ran in that time.{at_least}\n");
+            return format!("Nothing ran and nothing was kept in that time.{at_least}\n");
         }
         let columns = [
             ("Name", false),
             ("Servers", true),
             ("Time", true),
             ("Cost", true),
+            ("Of it kept", true),
             ("Idle", true),
             ("Idle cost", true),
             ("The time before", true),
@@ -166,7 +168,7 @@ impl Answer for anyrig_money::Report {
         let rows: Vec<_> = all.map(|one| row(one, knows_idle)).collect();
         let mut text = table_of_used(columns, &rows);
         if self.at_least {
-            text += "\nThe cost of some server cannot be told, so the sums are the least it can be. To see the past \
+            text += "\nThe cost of something cannot be told, so the sums are the least it can be. To see the past \
                      ones: anyrig cost --not-known\n";
         }
         text += match &self.total.idle {

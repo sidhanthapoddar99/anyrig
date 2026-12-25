@@ -31,6 +31,7 @@ async fn with_a_limit(rig: &Rig, script: &str, samples: bool) -> Result<u8, Refu
         command: &command,
         folder: None,
         samples,
+        container: None,
         limit: Some(Duration::from_secs(2)),
     };
     let ran = rig

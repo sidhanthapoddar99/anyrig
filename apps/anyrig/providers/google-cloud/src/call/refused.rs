@@ -230,4 +230,26 @@ mod tests {
             assert!(!text.contains(name), "{name}: {text}");
         }
     }
+
+    /// The name of a bucket is one in all the world, so it says whose it is.
+    #[test]
+    fn a_kept_refusal_of_a_bucket_does_not_name_it() {
+        let message = "ada@example.com does not have storage.objects.list access to the Google Cloud Storage \
+                       bucket loomfilms. Permission denied on resource \
+                       '//storage.googleapis.com/projects/_/buckets/loomfilms/objects/one' (or it may not exist).";
+        let body = json!({ "error": { "code": 403, "message": message,
+            "errors": [{ "reason": "forbidden" }] } });
+        let answer = Answer {
+            status: 403,
+            date: None,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+        let failure = refused("storage.objects.list", "loomworks", &answer).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["loomfilms", "ada@"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
 }

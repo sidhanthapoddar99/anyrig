@@ -11,14 +11,20 @@ use crate::{Change, Store, failed};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeptTags {
     Seen,
+    /// Only that of the servers, and what a person has to do for the other one.
+    SeenOfServers {
+        fix: String,
+    },
     CannotTell,
-    NotSwitchedOn { fix: String },
+    NotSwitchedOn {
+        fix: String,
+    },
 }
 
 impl KeptTags {
     const fn word(&self) -> &'static str {
         match self {
-            Self::Seen => "seen",
+            Self::Seen | Self::SeenOfServers { .. } => "seen",
             Self::CannotTell => "cannot-tell",
             Self::NotSwitchedOn { .. } => "not-switched-on",
         }
@@ -26,7 +32,7 @@ impl KeptTags {
 
     fn fix(&self) -> Option<&str> {
         match self {
-            Self::NotSwitchedOn { fix } => Some(fix),
+            Self::NotSwitchedOn { fix } | Self::SeenOfServers { fix } => Some(fix),
             Self::Seen | Self::CannotTell => None,
         }
     }
@@ -212,7 +218,7 @@ fn bill(row: &Row<'_>) -> rusqlite::Result<KeptBill> {
         is_final: row.get("is_final")?,
         // The table takes no other word.
         tags: match tags.as_str() {
-            "seen" => KeptTags::Seen,
+            "seen" => fix.map_or(KeptTags::Seen, |fix| KeptTags::SeenOfServers { fix }),
             "not-switched-on" => KeptTags::NotSwitchedOn {
                 fix: fix.unwrap_or_default(),
             },

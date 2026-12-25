@@ -6,11 +6,12 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    choose::Choose, clean::Clean, cli::Cli, cost::Cost, credits::Credits, down::Down, exec::Exec,
-    extend::Extend, forward::Forward, history::History, login::Login, prices::Prices, ps::Ps,
-    pull::Pull, push::Push, quotas::Of, regions::Regions, report::Report, run::Run,
-    samples::Samples, server::Server, service::ServiceCommand, ssh::Ssh, status::Status,
-    stop::Stop, types::Types, unblock::Unblock, up::Up, usage::Usage,
+    bucket::Bucket, choose::Choose, clean::Clean, cli::Cli, cost::Cost, credits::Credits,
+    down::Down, exec::Exec, extend::Extend, forward::Forward, history::History, image::Image,
+    login::Login, prices::Prices, ps::Ps, pull::Pull, push::Push, quotas::Of, regions::Regions,
+    registry::Command as Registry, report::Report, run::Run, samples::Samples, server::Server,
+    service::ServiceCommand, snapshot::Snapshot, ssh::Ssh, status::Status, stop::Stop,
+    types::Types, unblock::Unblock, up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -88,6 +89,18 @@ pub(crate) enum Command {
     Quotas(Of),
     /// List what your accounts have paid for already, such as savings plans. anyrig never buys any
     Reserved(Of),
+    /// Keep files in buckets of your own accounts, and copy them to servers and back
+    #[command(subcommand)]
+    Bucket(Bucket),
+    /// Keep the disk of a server, to go on from it later
+    #[command(subcommand)]
+    Snapshot(Snapshot),
+    /// Build disks with your tools on them, so that a start needs no setup
+    #[command(subcommand)]
+    Image(Image),
+    /// See what the container images of your accounts take up
+    #[command(subcommand)]
+    Registry(Registry),
     /// Show what credit each account has left and when it expires, or type one in
     Credits(Credits),
     /// Show where the time and the money went, or write it to a file

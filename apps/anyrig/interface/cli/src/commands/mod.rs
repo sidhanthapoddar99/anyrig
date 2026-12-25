@@ -1,5 +1,6 @@
 //! One file for each command.
 
+pub(crate) mod bucket;
 pub(crate) mod calls;
 pub(crate) mod choose;
 pub(crate) mod clean;
@@ -14,6 +15,8 @@ pub(crate) mod exec;
 pub(crate) mod extend;
 pub(crate) mod forward;
 pub(crate) mod history;
+pub(crate) mod image;
+pub(crate) mod kept;
 pub(crate) mod last;
 pub(crate) mod login;
 pub(crate) mod prices;
@@ -22,6 +25,7 @@ pub(crate) mod pull;
 pub(crate) mod push;
 pub(crate) mod quotas;
 pub(crate) mod regions;
+pub(crate) mod registry;
 pub(crate) mod report;
 pub(crate) mod reserved;
 pub(crate) mod run;
@@ -29,6 +33,7 @@ pub(crate) mod samples;
 pub(crate) mod serve;
 pub(crate) mod server;
 pub(crate) mod service;
+pub(crate) mod snapshot;
 pub(crate) mod ssh;
 pub(crate) mod status;
 pub(crate) mod stop;

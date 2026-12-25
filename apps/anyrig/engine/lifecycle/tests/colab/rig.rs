@@ -218,6 +218,7 @@ impl Rig {
                 folder: None,
                 samples: false,
                 limit: None,
+                container: None,
             };
             host.run(&wanted, Ends::default(), &Asked::default()).await
         });
@@ -300,5 +301,6 @@ pub(crate) fn request(server_type: &str) -> Request {
         key: None,
         job: None,
         room: None,
+        from: None,
     }
 }

@@ -2,6 +2,7 @@
 
 mod ends;
 pub(crate) mod google;
+mod kept;
 mod prices;
 
 use anyrig_base::{budget, pace::Pace};

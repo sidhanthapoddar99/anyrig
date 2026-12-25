@@ -33,7 +33,7 @@ pub(in crate::pages) fn report(cx: &Cx<'_>) -> View {
         items.push(Item::Fact("Idle", words, Role::Text));
         items.push(Item::Fact("Cut in", clean(&first.zone), Role::Dim));
         if first.at_least {
-            let words = "▲ The cost of some server cannot be told, so the sums are the least it can be. To see the past ones: anyrig cost --not-known";
+            let words = "▲ The cost of something cannot be told, so the sums are the least it can be. To see the past ones: anyrig cost --not-known";
             items.push(Item::Words(words.to_owned(), Role::Warn));
         }
     }
@@ -54,21 +54,22 @@ pub(in crate::pages) fn report(cx: &Cx<'_>) -> View {
 fn table(report: &Report, cx: &Cx<'_>) -> Table {
     let columns = vec![
         Column::new("Name", 12, 34, 0),
-        Column::new("Servers", 7, 7, 5).right(),
-        Column::new("Time", 8, 11, 4).right(),
+        Column::new("Servers", 7, 7, 6).right(),
+        Column::new("Time", 8, 11, 5).right(),
         Column::new("Cost", 14, 22, 0).right(),
-        Column::new("Idle", 9, 20, 2).right(),
-        Column::new("Idle cost", 9, 34, 3).right(),
-        Column::new("Month before", 12, 14, 6).right(),
-        Column::new("Units", 8, 26, 7).right(),
-        Column::new("The bill", 9, 12, 1).right(),
+        Column::new("Of it kept", 10, 12, 1).right(),
+        Column::new("Idle", 9, 20, 3).right(),
+        Column::new("Idle cost", 9, 34, 4).right(),
+        Column::new("Month before", 12, 14, 7).right(),
+        Column::new("Units", 8, 26, 8).right(),
+        Column::new("The bill", 9, 12, 2).right(),
     ];
     let by = &report.by;
     let entries = report.rows.iter().map(|one| entry(by, one)).collect();
     Table::new(
         format!("By {}", clean(by)),
         columns,
-        "Nothing ran this month.",
+        "Nothing ran and nothing was kept this month.",
     )
     .entries(entries)
     .note(cx.times.month(cx.now))
@@ -85,16 +86,21 @@ fn entry(by: &str, one: &ReportRow) -> Entry {
         None => Cell::missing("not known"),
     };
     Entry {
-        // The row of a server opens the page of that server.
+        // The row of a server or of a kept thing opens its own page.
         id: one
             .server
             .as_ref()
+            .or(one.kept_id.as_ref())
             .map_or_else(|| format!("report:{by}:{}", one.name), |id| id.to_string()),
         cells: vec![
             Cell::words(&one.name, Role::Text),
             Cell::number(one.servers.to_string(), one.servers as i128, Role::Dim),
             Cell::number(hours(one.seconds), one.seconds, Role::Dim),
             Cell::number(sum(one.cost, one.at_least), one.cost.micros(), Role::Text),
+            match one.kept {
+                0 => Cell::missing("—"),
+                _ => Cell::number(cost(one.kept_cost), one.kept_cost.micros(), Role::Dim),
+            },
             idle(|its| &its.time_words, |its| its.seconds),
             idle(|its| &its.cost_words, |its| its.worth.micros()),
             or_none(one.before.map(cost)),

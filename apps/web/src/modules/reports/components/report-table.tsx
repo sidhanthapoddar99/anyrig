@@ -12,7 +12,7 @@ const TOTAL = "All together";
 
 /** The rows of a report, with the service's own total as the last one. */
 export function ReportTable({ said }: { said: Report }) {
-  if (said.rows.length === 0) return <p className="text-fg-2">Nothing ran in that month.</p>;
+  if (said.rows.length === 0) return <p className="text-fg-2">Nothing ran and nothing was kept in that month.</p>;
   const rows = [...said.rows, { ...said.total, name: TOTAL }];
   const columns: Column<ReportRow>[] = [
     { head: "Name", cell: (row) => (row.server ? <RowLink to={`/server/${row.server}`}>{row.name}</RowLink> : row.name) },
@@ -20,6 +20,9 @@ export function ReportTable({ said }: { said: Report }) {
     { head: "Time", number: true, cell: (row) => hours(row.seconds) },
     { head: "Cost", number: true, cell: (row) => spent(row.cost, row.at_least) },
   ];
+  if (rows.some((row) => row.kept > 0)) {
+    columns.push({ head: "Of it kept", number: true, cell: (row) => (row.kept > 0 ? money(row.kept_cost) : "–") });
+  }
   // A column that would say nothing in any line is left out.
   const knowsIdle = said.rows.some((row) => row.idle !== null);
   if (knowsIdle) {
@@ -39,14 +42,14 @@ export function ReportTable({ said }: { said: Report }) {
   }
   return (
     <div className="flex flex-col gap-3">
-      <DataTable label={`Cost by ${said.by}`} columns={columns} rows={rows} rowId={(row) => row.server ?? row.name} needs="much" />
+      <DataTable label={`Cost by ${said.by}`} columns={columns} rows={rows} rowId={(row) => row.server ?? row.kept_id ?? row.name} needs="much" />
       <p className="text-fg-2">
         Days and months are cut in {said.zone}.
         {!knowsIdle && " How long the servers stood idle is not known."}
         {knowsIdle &&
           said.total.idle?.at_least !== false &&
           " Nobody saw some of the time. It counts neither as idle nor as busy, so the servers may have stood idle for longer."}
-        {said.at_least && " The cost of some server cannot be told, so the sum is the least it can be. To see the past ones: anyrig cost --not-known"}
+        {said.at_least && " The cost of something cannot be told, so the sum is the least it can be. To see the past ones: anyrig cost --not-known"}
       </p>
     </div>
   );

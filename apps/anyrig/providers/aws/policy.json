@@ -10,10 +10,12 @@
         "ec2:DescribeInstanceTypes",
         "ec2:DescribeInstances",
         "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSnapshots",
         "ec2:DescribeSpotPriceHistory",
         "ec2:DescribeVolumes",
         "ec2:DescribeVpcs",
-        "pricing:GetProducts"
+        "pricing:GetProducts",
+        "s3:ListAllMyBuckets"
       ],
       "Resource": "*"
     },

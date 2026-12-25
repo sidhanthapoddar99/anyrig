@@ -1,6 +1,6 @@
 //! What the fake cloud holds, and what others do in it.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
 use anyrig_types::{id::RecordId, money::Usd};
@@ -8,16 +8,21 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Held, HeldEnds, Operation, Trouble, allowance::Allowance, doors::Door, linked,
-    trouble::lost_answer,
+    Held, HeldEnds, Operation, Trouble, allowance::Allowance, disk, doors::Door, linked,
+    trouble::lost_answer, types,
 };
 
+pub(crate) mod ages;
 mod behind;
 mod bill;
+mod files;
+mod keep;
 mod market;
 mod others;
 
 pub(crate) use bill::Purse;
+pub(crate) use files::Given;
+pub(crate) use keep::{DISK_BYTES, Stored};
 pub use market::Market;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,9 +56,17 @@ pub(crate) struct Server {
     /// It stands still, and its disk bills on.
     #[serde(default)]
     is_stopped: bool,
+    /// What it asked for, or nothing for the usual one.
+    #[serde(default)]
+    disk_gib: Option<u32>,
 }
 
 impl Server {
+    /// What an hour of it costs.
+    fn price(&self) -> Usd {
+        types::price_with(&self.server_type, self.disk_gib.unwrap_or_default())
+    }
+
     fn machine(&self) -> Machine {
         Machine {
             id: self.id.clone(),
@@ -139,6 +152,17 @@ pub(crate) struct Cloud {
     /// How many calls and servers the account may have, and what it has paid for already.
     #[serde(default)]
     pub(crate) allowance: Allowance,
+    /// What it keeps without a server, also what is gone by now.
+    #[serde(default)]
+    pub(crate) stored: Vec<Stored>,
+    /// The addresses that open a file, and the port where somebody answers for them.
+    #[serde(default)]
+    pub(crate) given: Vec<Given>,
+    #[serde(default)]
+    pub(crate) links_at: Option<u16>,
+    /// Its addresses take whatever comes, because it cannot hold one to a size and a hash.
+    #[serde(default)]
+    pub(crate) holds_none: bool,
     /// What is left of what it pays with, and what it was asked about that.
     #[serde(default)]
     pub(crate) purse: Purse,
@@ -148,6 +172,9 @@ pub(crate) struct Cloud {
     /// The least that a start costs, and what a GiB to the internet does.
     #[serde(default)]
     pub(crate) beside: Option<(Usd, Usd)>,
+    /// How large each disk is that is kept from now on.
+    #[serde(default)]
+    pub(crate) kept_gib: Option<u32>,
 }
 
 impl Cloud {
@@ -181,9 +208,14 @@ impl Cloud {
             tells_after_end: false,
             market: None,
             allowance: Allowance::default(),
+            stored: Vec::new(),
+            given: Vec::new(),
+            links_at: None,
+            holds_none: false,
             purse: Purse::default(),
             is_wide: false,
             beside: None,
+            kept_gib: None,
         }
     }
 
@@ -222,11 +254,30 @@ impl Cloud {
         disk
     }
 
+    /// `beside` is the folder that the cloud's file lies in.
     pub(crate) fn start(
         &mut self,
         order: &Order,
+        beside: &Path,
         trouble: Option<Trouble>,
     ) -> Result<Machine, Failure> {
+        let image = order.wishes.image.as_deref();
+        if image.is_some_and(|image| !self.starts_from(image)) {
+            return Err(Failure::new(
+                FailureKind::NotAllowed,
+                "fake: there is no such image that is ready",
+            ));
+        }
+        let kept = image.map(|image| disk::place(beside, image));
+        let disk_gib = order.wishes.disk_gib;
+        let price = types::price_with(&order.server_type, disk_gib.unwrap_or_default());
+        let most = order.wishes.most_per_hour;
+        if disk_gib.is_some() && most.is_some_and(|most| price > most) {
+            return Err(Failure::new(
+                FailureKind::NotAllowed,
+                "fake: that disk costs more than was agreed to",
+            ));
+        }
         let end = match &self.held_ends {
             Some(limits) => limits.first(self.now, order.end)?,
             None => order.end,
@@ -243,7 +294,7 @@ impl Cloud {
         let has_door = trouble != Some(Trouble::NoAddress) && !self.is_linked;
         let door = has_door.then(|| self.free_door());
         if let Some(Some(door)) = &door {
-            door.open(&order.boot, trouble);
+            door.open(&order.boot, trouble, kept.as_deref());
         }
         let server = Server {
             id,
@@ -265,6 +316,7 @@ impl Cloud {
             planned_end: Some(order.end),
             is_linked: self.is_linked,
             is_stopped: false,
+            disk_gib,
         };
         let machine = server.machine();
         self.servers.push(server);
@@ -275,6 +327,12 @@ impl Cloud {
             return Err(Failure::new(FailureKind::NoCapacity, why).after_it_ran());
         }
         Ok(machine)
+    }
+
+    pub(crate) fn disks_of_servers(&self) -> Vec<u32> {
+        let ours = self.servers.iter().filter(|server| server.ours);
+        ours.map(|server| server.disk_gib.unwrap_or(types::USUAL_GIB))
+            .collect()
     }
 
     /// Every machine that no ssh reaches.

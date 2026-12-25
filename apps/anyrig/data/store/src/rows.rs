@@ -1,9 +1,13 @@
 //! Reading records back. A record that cannot be read is never skipped in silence: it may be a server
 //! that still bills.
 
+use std::collections::BTreeMap;
+
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
+    kept::Size,
+    money::Usd,
     own::OWN,
     record::{RECORD_VERSION, Record},
     server::Account,
@@ -34,7 +38,12 @@ pub struct Damaged {
 impl Damaged {
     /// Whether it may be a server. A kind that this version does not know may be one.
     pub fn may_be_a_server(&self) -> bool {
-        self.may_hold_a_cost() && self.kind != "reservation"
+        self.may_hold_a_cost() && !matches!(self.kind.as_str(), "reservation" | "kept")
+    }
+
+    /// Whether it is a bucket, a snapshot or an image. It has a proof of its own and never ends like a server.
+    pub fn is_kept(&self) -> bool {
+        self.kind == "kept"
     }
 
     /// Whether some cost, or money set aside, may be missing with it. Without a statement that can be read, the
@@ -79,6 +88,10 @@ impl Row {
 pub struct Records {
     pub sound: Vec<Record>,
     pub damaged: Vec<Damaged>,
+    /// How large each kept thing was, oldest first, by its record.
+    pub sizes: BTreeMap<RecordId, Vec<Size>>,
+    /// What the traffic of its copies cost each bucket, and when, oldest first.
+    pub sent: BTreeMap<RecordId, Vec<(Timestamp, Usd)>>,
 }
 
 impl Records {

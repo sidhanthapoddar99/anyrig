@@ -32,7 +32,7 @@ impl Caller {
             .await
             .map_err(nothing_made)?
         {
-            return whole(there, id.region);
+            return Ok(there.kept(id.region));
         }
         let server = match self.server(id).await.map_err(nothing_made)? {
             Known::Server(server) if server.is_there() => *server,
@@ -52,7 +52,7 @@ impl Caller {
             Err(lost) if lost.failure.may_have_happened() || lost.code == TAKEN => {
                 let found = self.wait_for_tag(id.region, kind, label).await;
                 let lost = Failure::new(FailureKind::NoAnswer, lost.failure.message);
-                return found.map_or(Err(lost), |one| whole(one, id.region));
+                return found.map_or(Err(lost), |one| Ok(one.kept(id.region)));
             }
             Err(no) => return Err(no.into()),
         };
@@ -75,7 +75,8 @@ impl Caller {
             let why = format!("AWS made {made} in {} and does not show it yet", id.region);
             return Err(Failure::new(FailureKind::NoAnswer, why));
         };
-        whole(one, id.region)
+        // Also one that AWS gave up: it is there and can bill, and what it gives back says so.
+        Ok(one.kept(id.region))
     }
 
     /// Without a restart, because work runs on the server. So it holds what was written to the disk by now, as after
@@ -170,19 +171,6 @@ fn not_shown(id: Id<'_>) -> Failure {
         id.instance
     );
     Failure::new(FailureKind::Unsupported, why).with_fix("Try again in a minute")
-}
-
-/// It is there, but one that AWS gave up is of no use, and may still bill.
-fn whole(one: One, region: &str) -> Result<Kept, Failure> {
-    if one.has_failed() {
-        let why = format!(
-            "AWS could not finish {} in {region}: it is {}",
-            one.id, one.state
-        );
-        let fix = "Delete it, because it may bill, and then try again";
-        return Err(Failure::new(FailureKind::NoAnswer, why).with_fix(fix));
-    }
-    Ok(one.kept(region))
 }
 
 fn tagged(things: &[&str], label: &Label) -> Params {

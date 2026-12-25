@@ -91,6 +91,7 @@ impl Lifecycle<'_> {
         request: &Request,
         size: Option<Size>,
     ) -> Result<GroupQuote, Refusal> {
+        self.takes_a_source(request)?;
         self.check_block(&request.profile).await?;
         let offer = self.offer(request, size).await?;
         let proofs = self.home.proofs()?;
@@ -122,6 +123,7 @@ impl Lifecycle<'_> {
                 why_not_all: None,
             });
         }
+        self.can_start_from(&wanted[0], offer.specs.arch)?;
         let fit = self.fit(proofs, &mut records, &wanted, size, request)?;
         wanted.truncate(fit.count);
         let most = wanted.iter().map(|one| self.most_soon(one, request.time));
@@ -153,11 +155,16 @@ impl Lifecycle<'_> {
         stop: &Stop,
     ) -> Result<StartedGroup, Refusal> {
         let began = Instant::now();
+        self.takes_a_source(request)?;
         self.check_block(&request.profile).await?;
         loop {
             let offer = self.offer(request, size).await?;
             let account_id = self.provider.account_id().await?;
             let mut wanted = self.plan(request, size, &account_id, &offer)?;
+            // A repeated request starts nothing, so what it once started from may be gone by now.
+            if key::holders_of(&self.store.list(false)?, &wanted[0]).is_empty() {
+                self.check_source(&wanted[0], offer.specs.arch).await?;
+            }
             // Held until it is decided whether they stay, so a repeated request never gets one that is ended
             // a moment later.
             let mut locks = Vec::new();

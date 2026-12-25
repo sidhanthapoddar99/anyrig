@@ -6,6 +6,7 @@
 
 mod boot;
 mod make;
+mod shown;
 
 use anyrig_provider_contract::{Failure, FailureKind, Images, Kept, KeptKind, Label};
 use anyrig_types::{id::RecordId, money::Usd};
@@ -18,7 +19,6 @@ use crate::{
     call::Caller,
     group::{DISKS_API, Id, NO_THING, TAG, region, tags_of},
     refused::Refused,
-    value::{at, text, time},
 };
 
 const API: &str = "api-version=2024-03-03";
@@ -29,7 +29,9 @@ const PAUSE: SignedDuration = SignedDuration::from_secs(5);
 const LONGEST: SignedDuration = SignedDuration::from_mins(8);
 /// As with a server: until then a 404 can be about something that is still coming.
 const HIDES: SignedDuration = SignedDuration::from_mins(15);
-const GIB: u64 = 1 << 30;
+/// The tag of a snapshot that is only a part of an image. A program that was killed can leave it without its image, and
+/// then it still says whose cost it is.
+const PART: &str = "anyrig-part-of";
 
 /// The ID of something kept: `image/eastus/rec_…` or `snapshot/eastus/rec_…`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,77 +129,6 @@ impl Caller {
             Err(no) if no.is_missing(NO_THING) => Ok(None),
             Err(other) => Err(other),
         }
-    }
-
-    fn read_snapshot(&self, place: &Place, value: &Value) -> Result<Kept, Failure> {
-        Ok(Kept {
-            kind: KeptKind::Snapshot,
-            id: place.as_kind(KeptKind::Snapshot).text(),
-            name: tags_of(value).remove(crate::group::NAME),
-            region: place.region.clone(),
-            tag: Some(place.tag.clone()),
-            made_at: time(value, "properties/timeCreated"),
-            bytes: at(value, "properties/diskSizeBytes").and_then(Value::as_u64),
-            is_ready: text(value, "properties/provisioningState") == Some("Succeeded"),
-            parts: Vec::new(),
-        })
-    }
-
-    /// `version` is nothing while Azure has only the name of the image.
-    fn read_image(&self, place: &Place, version: Option<&Value>) -> Kept {
-        let of = |path: &str| version.and_then(|version| at(version, path));
-        let gib = of("properties/storageProfile/osDiskImage/sizeInGB").and_then(Value::as_u64);
-        Kept {
-            kind: KeptKind::Image,
-            id: place.as_kind(KeptKind::Image).text(),
-            name: version.and_then(|version| tags_of(version).remove(crate::group::NAME)),
-            region: place.region.clone(),
-            tag: Some(place.tag.clone()),
-            made_at: version
-                .and_then(|version| time(version, "properties/publishingProfile/publishedDate")),
-            bytes: gib.and_then(|gib| gib.checked_mul(GIB)),
-            is_ready: of("properties/provisioningState").and_then(Value::as_str)
-                == Some("Succeeded"),
-            // The copy that it was made from. Azure may still read it, so it goes only together with the image.
-            parts: vec![place.as_kind(KeptKind::Snapshot).text()],
-        }
-    }
-
-    /// Only what lies in anyrig's own group. Another snapshot of the account shows in the list of everything.
-    async fn kept_here(&self, place: &str) -> Result<Vec<Kept>, Failure> {
-        let place = region(place)?;
-        let what = "list what is kept";
-        let group = self.images_group(place);
-        let of = |value: &Value| {
-            let tag = text(value, "name")?.parse().ok()?;
-            Some(Place {
-                kind: KeptKind::Image,
-                region: place.to_owned(),
-                tag,
-            })
-        };
-        let list = async |path: String| match self.all(&path, what).await {
-            Err(no) if no.is_missing(NO_THING) => Ok(Vec::new()),
-            other => other,
-        };
-        let images = list(format!("{}/images?{API}", self.gallery(place))).await?;
-        let snapshots = list(format!(
-            "{group}/providers/Microsoft.Compute/snapshots?{DISKS_API}"
-        ))
-        .await?;
-        let mut all = Vec::new();
-        for its in images.iter().filter_map(of) {
-            let version = self.kept_thing(&self.version(&its), API).await?;
-            all.push(self.read_image(&its, version.as_ref()));
-        }
-        for snapshot in &snapshots {
-            let Some(its) = of(snapshot) else { continue };
-            let id = its.as_kind(KeptKind::Snapshot).text();
-            if !all.iter().any(|image| image.parts.contains(&id)) {
-                all.push(self.read_snapshot(&its, snapshot)?);
-            }
-        }
-        Ok(all)
     }
 
     /// The paths of all that is deleted with this, in the order in which Azure lets go of them.

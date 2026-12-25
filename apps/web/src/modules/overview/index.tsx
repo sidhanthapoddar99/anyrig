@@ -14,6 +14,7 @@ import { useJobs, useSnapshot } from "@/lib/hooks/use-snapshot";
 import type { PageProps } from "@/lib/page-props";
 import { FirstSteps } from "./components/first-steps";
 import { Numbers } from "./components/numbers";
+import { Stays } from "./components/stays";
 
 const FEW = 5;
 /** All of them stand on the page of the problems. */
@@ -37,12 +38,12 @@ const More = ({ to }: { to: string }) => (
 
 /** What runs, what it costs and what needs a person. A new computer sees the first steps instead. */
 export function Overview({ page }: PageProps) {
-  const { servers, open_servers, runs, spending, problems, notices, computer } = useSnapshot();
+  const { servers, open_servers, kept, runs, spending, problems, notices, computer } = useSnapshot();
   const failed = useJobs().filter((job) => job.state === "failed");
   const needsNobody = problems.length === 0 && failed.length === 0;
   const open = servers.filter((server) => server.open);
   // A record that cannot be read proves that something has run here.
-  const isNew = servers.length === 0 && open_servers === 0 && !spending.at_least;
+  const isNew = servers.length === 0 && open_servers === 0 && kept.length === 0 && !spending.at_least;
   return (
     <Page title={page.title} question={page.question} width="overview">
       {!needsNobody && (
@@ -72,6 +73,7 @@ export function Overview({ page }: PageProps) {
       ) : (
         <>
           <Numbers />
+          <Stays />
           {needsNobody && (
             <p className="flex items-center gap-2 text-fg-2">
               <CircleCheck className="size-4 text-good" aria-hidden />

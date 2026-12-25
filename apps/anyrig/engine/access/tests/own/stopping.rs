@@ -72,6 +72,7 @@ impl Rig {
             command: &command,
             folder: None,
             samples: false,
+            container: None,
             limit,
         };
         let (asked, host) = (Asked::default(), self.host());

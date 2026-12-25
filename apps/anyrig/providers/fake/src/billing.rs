@@ -72,7 +72,7 @@ impl Fake {
         self.with(|cloud| cloud.purse.bill_questions)
     }
 
-    /// Somebody keeps a snapshot of this size, and the fake says no price of it.
+    /// Somebody keeps a snapshot of this size, by hand and without anyrig's tag.
     pub fn keep_snapshot(&self, bytes: u64) -> String {
         self.with(|cloud| cloud.keep_snapshot(bytes))
     }

@@ -67,9 +67,19 @@ impl Provider for Through {
         self.aws.offers_anew(region).await
     }
 
-    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
         self.any(Operation::Offers)?;
-        self.aws.offers_of(region, server_type).await
+        self.aws.offers_with_disk(region, gib).await
+    }
+
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
+        self.any(Operation::Offers)?;
+        self.aws.offers_of(region, server_type, disk_gib).await
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {

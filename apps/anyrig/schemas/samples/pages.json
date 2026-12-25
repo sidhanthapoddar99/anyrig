@@ -239,24 +239,7 @@
             "title": "Buckets",
             "question": "What is kept at the providers?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "Data and results in S3, Cloud Storage and Blob, in one list. Copy between a bucket, a server and this computer."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Buckets",
-                  "columns": [
-                    "Bucket",
-                    "Account",
-                    "Region",
-                    "Size",
-                    "Costs per month"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -264,24 +247,7 @@
             "title": "Snapshots",
             "question": "Which disks can I bring back?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "A copy of a server's disk. A new server starts from it with everything in place."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Snapshots",
-                  "columns": [
-                    "Snapshot",
-                    "Of server",
-                    "Made",
-                    "Size",
-                    "Costs per month"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -289,24 +255,7 @@
             "title": "Machine images",
             "question": "What can a server start from?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "Images with your tools and warm caches inside, so that work starts in seconds. Only images from your own list are ever used."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Images",
-                  "columns": [
-                    "Image",
-                    "Account",
-                    "Region",
-                    "Made",
-                    "Used by"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {
@@ -314,23 +263,7 @@
             "title": "Registries",
             "question": "Where do my containers live?",
             "state": {
-              "is": "planned",
-              "phase": 2,
-              "says": [
-                "The container registries of your accounts, for jobs that run in a container."
-              ],
-              "parts": [
-                {
-                  "kind": "table",
-                  "title": "Registries",
-                  "columns": [
-                    "Registry",
-                    "Account",
-                    "Images",
-                    "Size"
-                  ]
-                }
-              ]
+              "is": "ready"
             }
           },
           {

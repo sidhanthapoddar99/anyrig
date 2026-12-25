@@ -5,6 +5,7 @@
 use std::sync::PoisonError;
 
 use anyrig_catalog::choosing::Allowed;
+use anyrig_config::Config;
 use anyrig_types::{cause::Refusal, server::Capacity};
 
 use super::{Shared, look::need};
@@ -13,6 +14,7 @@ use crate::{
     choose::{Chosen, Wish, choose},
     form::{Field, Form, Wrong, read},
     given,
+    kept::find::of_project,
     lists::Asking,
 };
 
@@ -55,18 +57,25 @@ impl Form {
             key: None,
             size: None,
             asking: Asking::WhenOld,
+            from: None,
             more: String::new(),
         })
     }
 }
 
 impl Shared {
-    /// The form with the place that was chosen for it, or as it is when it names one itself.
+    /// The form with the place that was chosen for it, or as it is when it names one itself. What starts from an image
+    /// always goes through the choice, because the image decides where it can run and what its disk costs.
     pub(super) fn filled(&self, form: &Form) -> Result<(Form, Option<Chosen>), Wrong> {
-        if !form.is_open() {
+        let config = self.config()?;
+        if !form.is_open() && form.image.is_none() && !has_image(&config) {
             return Ok((form.clone(), None));
         }
-        let engine = Engine::open(self.providers, self.home.clone(), self.config()?)?;
+        let engine = Engine::open(self.providers, self.home.clone(), config)?;
+        let image = match &form.image {
+            Some(image) => Some(image.clone()),
+            None => of_project(&engine)?.map(|image| image.id),
+        };
         // The name and the labels are the same wherever it runs, and only the place is open.
         let anywhere = Form {
             account: ANY.to_owned(),
@@ -76,6 +85,7 @@ impl Shared {
         let mut wish = form.wish()?;
         let wanted = anywhere.wanted(&engine.config)?;
         (wish.size, wish.more) = (wanted.size, wanted.options());
+        wish.from.clone_from(&image);
         let chosen = choose(&engine, self.providers, &wish).map_err(Wrong::told)?;
         let machine = chosen.machine.clone();
         let (Some(account), Some(region), Some(server_type)) =
@@ -88,6 +98,7 @@ impl Shared {
             region,
             server_type,
             capacity: machine.capacity,
+            image,
             ..form.clone()
         };
         let mut all = self.chose.lock().unwrap_or_else(PoisonError::into_inner);
@@ -108,15 +119,25 @@ impl Shared {
     }
 }
 
+/// Whether the project's file says what a server starts from.
+fn has_image(config: &Config) -> bool {
+    let project = config.project.as_ref();
+    project.is_some_and(|project| project.image.is_some())
+}
+
 /// Refuses a form that still leaves something open. Only a quote chooses, because a person has to see the place
 /// and its price before anything starts there.
-pub(super) fn is_closed(form: &Form) -> Result<(), Refusal> {
-    if !form.is_open() {
+pub(super) fn is_closed(form: &Form, config: &Config) -> Result<(), Refusal> {
+    let what = if form.is_open() {
+        "no account or no type"
+    } else if form.image.is_none() && has_image(config) {
+        "no image, and the project has one"
+    } else {
         return Ok(());
-    }
+    };
     Err(Refusal::new(
         anyrig_types::cause::Cause::Usage,
-        "This start names no account or no type",
+        format!("This start names {what}"),
         "Ask for its price first. The answer has the form with everything in it",
     ))
 }

@@ -33,7 +33,7 @@ async fn a_start_never_goes_by_the_prices_of_yesterday() {
             files::write_private(&file, kept.to_string().as_bytes()).expect("written");
             let said = match which {
                 0 => provider.offers(REGION).await,
-                1 => provider.offers_of(REGION, "e2-small").await,
+                1 => provider.offers_of(REGION, "e2-small", None).await,
                 _ => provider.offers_anew(REGION).await,
             };
             // Google knows nothing here, so whoever asks it gets no list.

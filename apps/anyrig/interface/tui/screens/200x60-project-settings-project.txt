@@ -6,26 +6,26 @@
 │ Servers         ●6 2 │ │ Project         loom                                                                                                                                                       │
 │ Runs               3 │ │ Providers       only aws                                                                                                                                                   │
 │ Storage            4 │ │ Region          only us-east-1                                                                                                                                             │
-│                      │ │ Dollars a day   at most $5.00 in 24 hours, for this project                                                                                                                │
-│ Money                │ │ End             within 4 hours                                                                                                                                             │
-│ Spending           5 │ │ Labels          team=red                                                                                                                                                   │
-│ Catalog            6 │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-│                      │ ╭ What it does ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Connect              │ │ · It counts in its folder and in every folder below. It only ever allows less than your own settings.                                                                      │
-│ Accounts           7 │ │ · A program needs one before it can start a server, so that no project starts any without saying so.                                                                       │
-│ Nodes            ↑ 8 │ │ · It never holds a login, an address or a command. anyrig refuses the file then.                                                                                           │
-│ Integrations       9 │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-│                      │ ╭ What can stand in anyrig.toml ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ anyrig               │ │   name = "loom"            # every server from here belongs to it                                                                                                          │
-│▌Settings           0 │ │   providers = ["aws"]      # the only ones it may use                                                                                                                      │
-│ Health          ▲1 H │ │   region = "us-east-1"     # the only one, may be left out                                                                                                                 │
-│ Help               ? │ │   [caps]                                                                                                                                                                   │
+│                      │ │ Image           a plain system                                                                                                                                             │
+│ Money                │ │ Dollars a day   at most $5.00 in 24 hours, for this project                                                                                                                │
+│ Spending           5 │ │ End             within 4 hours                                                                                                                                             │
+│ Catalog            6 │ │ Labels          team=red                                                                                                                                                   │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│ Connect              │ ╭ What it does ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Accounts           7 │ │ · It counts in its folder and in every folder below. It only ever allows less than your own settings.                                                                      │
+│ Nodes            ↑ 8 │ │ · A program needs one before it can start a server, so that no project starts any without saying so.                                                                       │
+│ Integrations       9 │ │ · It never holds a login, an address or a command. anyrig refuses the file then.                                                                                           │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│ anyrig               │ ╭ What can stand in anyrig.toml ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│▌Settings           0 │ │   name = "loom"            # every server from here belongs to it                                                                                                          │
+│ Health          ▲1 H │ │   providers = ["aws"]      # the only ones it may use                                                                                                                      │
+│ Help               ? │ │   region = "us-east-1"     # the only one, may be left out                                                                                                                 │
+│                      │ │   [caps]                                                                                                                                                                   │
 │                      │ │   day = 5                  # dollars in 24 hours, for this project                                                                                                         │
 │                      │ │   hours = 4                # the latest end of a server                                                                                                                    │
 │                      │ │   [labels]                                                                                                                                                                 │
 │                      │ │   team = "red"             # on every server from here                                                                                                                     │
 │                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-│                      │
 │                      │
 │                      │
 │                      │

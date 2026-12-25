@@ -245,11 +245,36 @@
           "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
           "type": "string",
           "const": "not-confirmed"
+        },
+        {
+          "description": "The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.",
+          "type": "string",
+          "const": "not-private"
+        },
+        {
+          "description": "It cannot be deleted, because something still needs it.",
+          "type": "string",
+          "const": "in-use"
+        },
+        {
+          "description": "There is no such image that is ready, for that account, region and processor.",
+          "type": "string",
+          "const": "no-image"
+        },
+        {
+          "description": "The server has no docker, so no container runs there.",
+          "type": "string",
+          "const": "no-containers"
+        },
+        {
+          "description": "Something is still kept at a provider and bills there.",
+          "type": "string",
+          "const": "things-kept"
         }
       ]
     },
     "Costs": {
-      "description": "The past servers whose own records do not say what they did cost.",
+      "description": "The past servers, buckets, snapshots and images whose own records do not say what they did cost.",
       "type": "object",
       "properties": {
         "servers": {
@@ -305,7 +330,7 @@
       ]
     },
     "Unsaid": {
-      "description": "A past server whose own record does not say what it did cost.",
+      "description": "A past server, bucket, snapshot or image whose own record does not say what it did cost.",
       "type": "object",
       "properties": {
         "account": {
@@ -315,6 +340,10 @@
         "id": {
           "description": "The ID of the record that hides it.",
           "type": "string"
+        },
+        "is_kept": {
+          "description": "True for a bucket, a snapshot or an image, and false for a server.",
+          "type": "boolean"
         },
         "is_newer": {
           "description": "Only a newer anyrig can read it, so an update tells the cost again and nobody has to say it.",
@@ -328,7 +357,7 @@
           "type": "string"
         },
         "provider_id": {
-          "description": "The provider's own ID of the server, to look for in its bill.",
+          "description": "The provider's own ID of it, to look for in its bill.",
           "type": [
             "string",
             "null"
@@ -357,6 +386,7 @@
         "id",
         "provider",
         "account",
+        "is_kept",
         "least",
         "why",
         "is_newer",

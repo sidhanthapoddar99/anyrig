@@ -128,6 +128,9 @@ fn asked_for(record: &Record) -> Vec<(&'static str, String)> {
         let traffic = server.beside.traffic_gib;
         let traffic = traffic.map_or_else(|| "not said".to_owned(), |gib| format!("{gib} GiB"));
         all.push(("traffic", traffic));
+        let from = server.from.as_ref();
+        let from = from.map_or_else(|| "none".to_owned(), ToString::to_string);
+        all.push(("image", from));
     }
     if let Some(key) = key_of(record) {
         all.push(("time", format!("{:#}", key.time)));

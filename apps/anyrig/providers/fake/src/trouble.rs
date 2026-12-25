@@ -33,6 +33,19 @@ pub enum Operation {
     LinkRead,
     /// The question whether a start can still bring a server.
     MayStillCome,
+    /// The making of a bucket, a snapshot or an image.
+    Keep,
+    /// The list of them, or of the files in a bucket.
+    LookKept,
+    DeleteKept,
+    KeptIsGone,
+    KeptPrice,
+    IsPrivate,
+    DeleteObject,
+    DeleteAfter,
+    /// The addresses that open a file, and copies in pieces.
+    FileLink,
+    Registry,
     Bill,
     Balances,
     Regions,
@@ -68,6 +81,22 @@ pub enum Trouble {
     TakenBack {
         minutes: u32,
     },
+    /// A bucket is made, and everybody can read it.
+    OpenToAll,
+    /// A snapshot or an image is made, and the provider works on it for this many minutes.
+    ReadyLate {
+        minutes: u32,
+    },
+    /// A snapshot or an image is made, and the provider gives up on it. It never gets ready, and it bills.
+    GivesUp,
+    /// The price list does not name what is asked for.
+    NoPrice,
+    /// The price list names a price of nothing.
+    FreeOfCharge,
+    /// The address opens nothing any more when it is used.
+    RunsOut,
+    /// Another file of the same size comes in over the address than the one that was announced.
+    AnotherFile,
     /// An end is accepted and never finishes, until the test says so.
     Hangs,
     /// The provider takes the question and never says a word.
@@ -85,6 +114,8 @@ pub enum Trouble {
     CountsLate,
     /// The bill does not show the tags of anyrig.
     TagsOff,
+    /// The bill shows the tag of the servers and not the one of what is kept.
+    KeptTagOff,
     /// One page of the bill does not come, so all of it is worth nothing.
     LosesAPage,
     /// The bill has an amount that is no number.
@@ -104,9 +135,17 @@ impl Trouble {
             | Self::Silent
             | Self::NoAddress
             | Self::TakenBack { .. }
+            | Self::OpenToAll
+            | Self::ReadyLate { .. }
+            | Self::GivesUp
+            | Self::NoPrice
+            | Self::FreeOfCharge
+            | Self::RunsOut
+            | Self::AnotherFile
             | Self::Hangs
             | Self::CountsLate
             | Self::TagsOff
+            | Self::KeptTagOff
             | Self::NeverAnswers => {
                 return None;
             }

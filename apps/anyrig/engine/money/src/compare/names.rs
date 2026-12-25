@@ -46,16 +46,18 @@ pub enum Name {
     FirstHour,
     OtherPrice,
     Traffic,
-    Snapshot,
-    Image,
     Storage,
+    /// What is kept was billed below its count.
+    KeptForLess,
+    /// The bill names something that is kept in no line.
+    KeptWithoutLine,
     Tax,
     Credit,
     Refund,
     NotYet,
     /// Billed less by a provider that does not say until when it counted.
     PerhapsNotYet,
-    /// Billed for servers whose records cannot be read.
+    /// Billed for something whose record cannot be read.
     Unread,
     Rounding,
     NotExplained,
@@ -67,9 +69,9 @@ impl Name {
             Self::FirstHour => "First hour",
             Self::OtherPrice => "Another price",
             Self::Traffic => "Traffic",
-            Self::Snapshot => "Snapshots",
-            Self::Image => "Images",
-            Self::Storage => "Storage",
+            Self::Storage => "Left after a server",
+            Self::KeptForLess => "Kept for less",
+            Self::KeptWithoutLine => "Kept, and in no line",
             Self::Tax => "Tax",
             Self::Credit => "Credits",
             Self::Refund => "Refunds",
@@ -89,11 +91,17 @@ impl Name {
             Self::OtherPrice => {
                 "The provider billed servers below the price that their start showed, such as with Spot or a discount."
             }
-            Self::Traffic => "Data that left the servers. anyrig's count does not have it.",
-            Self::Snapshot => "Snapshots bill on their own. anyrig's count does not have them.",
-            Self::Image => "Kept images bill on their own. anyrig's count does not have them.",
+            Self::Traffic => {
+                "Data that left the servers and the buckets. anyrig's count does not have it."
+            }
             Self::Storage => {
-                "Disks and addresses that stayed after their server, and buckets. anyrig's count does not have them."
+                "Disks and addresses that stayed after their server. anyrig's count does not have them. See them: anyrig cost --still-billing"
+            }
+            Self::KeptForLess => {
+                "anyrig counts a bucket, a snapshot and an image at the most it can be: its whole size, by the shortest month. The provider billed less."
+            }
+            Self::KeptWithoutLine => {
+                "No line of the bill has the tag of these buckets, snapshots or images. They may stand in what is not told apart, still come, or be free."
             }
             Self::Tax => "Tax on the whole account. anyrig's count is without tax.",
             Self::Credit => "Credits that paid a part of the whole account's bill.",
@@ -103,7 +111,7 @@ impl Name {
                 "The provider billed less and does not say until when it counted. So the rest may still come, or its price was lower."
             }
             Self::Unread => {
-                "This computer started these servers and cannot read their records, so its count does not have them. See anyrig status."
+                "This computer made these servers or kept things and cannot read their records, so its count does not have them. See anyrig status."
             }
             Self::Rounding => "Every line of a bill is rounded.",
             Self::NotExplained => {

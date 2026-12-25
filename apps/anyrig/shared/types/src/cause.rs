@@ -116,6 +116,16 @@ causes! {
     Update = 50, "update";
     /// Nobody has confirmed the host key of that own server yet, so nothing is sent to it.
     NotConfirmed = 51, "not-confirmed";
+    /// The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.
+    NotPrivate = 52, "not-private";
+    /// It cannot be deleted, because something still needs it.
+    InUse = 53, "in-use";
+    /// There is no such image that is ready, for that account, region and processor.
+    NoImage = 54, "no-image";
+    /// The server has no docker, so no container runs there.
+    NoContainers = 55, "no-containers";
+    /// Something is still kept at a provider and bills there.
+    ThingsKept = 56, "things-kept";
 }
 
 /// A refusal: its cause, one sentence, and what to do about it.

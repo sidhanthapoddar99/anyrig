@@ -10,7 +10,7 @@ use crate::args::Args;
 type Example = (&'static str, &'static str);
 
 /// What a person wants to do, and the commands for it.
-const GROUPS: [(&str, &[Example]); 7] = [
+const GROUPS: [(&str, &[Example]); 8] = [
     (
         "See if you are ready, and what you can start",
         &[
@@ -53,6 +53,15 @@ const GROUPS: [(&str, &[Example]); 7] = [
                 "anyrig server add homelab sid@192.168.1.20 --key ~/.ssh/id_ed25519",
             ),
             ("clean", "anyrig clean homelab --dry-run"),
+        ],
+    ),
+    (
+        "Keep files and disks after a server is gone",
+        &[
+            ("bucket", "anyrig bucket copy ./data bucket:runs/data"),
+            ("snapshot", "anyrig snapshot make demo --keep-for 14d"),
+            ("image", "anyrig image build tools"),
+            ("registry", "anyrig registry ls"),
         ],
     ),
     (

@@ -67,7 +67,7 @@ async fn rent(home: &Home, fake: &Fake, node: &NodeId, is_timed: bool) -> (Recor
     let access = Access::new(home, &id, SHORT);
     let end = rented::end(now);
     let keys = access.make_keys().await.expect("keys");
-    let boot = boot(&id, &keys, is_timed.then_some(end));
+    let boot = boot(&id, &keys, is_timed.then_some(end), false);
     let order = rented::order(&id, end, keys, boot);
     let login = order.keys.login.clone();
     let machine = fake.start(&order).await.expect("started");

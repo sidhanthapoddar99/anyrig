@@ -18,10 +18,10 @@
 │                      │                                                                                                          │ Record            rec_01m3250v000g2081040g208104                  │
 │ anyrig               │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
 │ Settings           0 │                                                                                                          ╭ Who can end it ───────────────────────────────────────────────────╮
-│ Health          ▲1 H │                                                                                                          │ This computer started it. End it under Servers, Running.          │
-│ Help               ? │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
-│                      │
-│                      │
+│ Health          ▲1 H │                                                                                                          │ This computer started it. End a server under Servers, Running,    │
+│ Help               ? │                                                                                                          │ and delete what is kept under Storage. A disk or an address that  │
+│                      │                                                                                                          │ a server left goes only in the provider's own console.            │
+│                      │                                                                                                          ╰───────────────────────────────────────────────────────────────────╯
 │                      │
 │                      │
 │                      │

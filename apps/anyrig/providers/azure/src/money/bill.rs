@@ -61,12 +61,15 @@ fn day(value: &Value) -> Option<Date> {
     Date::new(year, month.try_into().ok()?, day.try_into().ok()?).ok()
 }
 
-/// Which thing a service bills for. Disks, snapshots and buckets all stand under `Storage`, so nobody can tell
-/// them apart there.
-fn part_of(service: &str) -> Part {
+/// Which thing a service bills for. Disks, snapshots, images and buckets all stand under `Storage`. With the tag of
+/// anyrig it is the disk of a server, or a kept thing whose own record the tag names. A bucket cannot carry a tag there,
+/// so without one it may be a bucket of anyrig's as well as anything else.
+fn part_of(service: &str, has_tag: bool) -> Part {
     match service {
         "Virtual Machines" => Part::Of(Thing::Server),
         "Virtual Network" => Part::Of(Thing::Address),
+        "Storage" if has_tag => Part::Of(Thing::Disk),
+        "Storage" => Part::Of(Thing::Bucket),
         "Bandwidth" => Part::Traffic,
         _ => Part::Other,
     }
@@ -89,6 +92,7 @@ fn line(row: &Value, columns: &Columns, what: &str) -> Result<Option<Line>, Fail
     }
     let amount = parts(cost.abs()).and_then(|parts| usd(parts.into()));
     let tag = columns.tag.and_then(|at| cell(at).as_str());
+    let tag = tag.and_then(|tag| tag.parse::<RecordId>().ok());
     Ok(Some(Line {
         day: day(cell(columns.day)).ok_or_else(|| broken("day"))?,
         what: service.to_owned(),
@@ -98,8 +102,8 @@ fn line(row: &Value, columns: &Columns, what: &str) -> Result<Option<Line>, Fail
         } else {
             LineKind::Use
         },
-        part: part_of(service),
-        tag: tag.and_then(|tag| tag.parse::<RecordId>().ok()),
+        part: part_of(service, tag.is_some()),
+        tag,
         // An amount below a trillionth of a dollar is none that anybody pays.
         amount: amount.unwrap_or(Usd::ZERO),
         thing: None,
@@ -238,6 +242,25 @@ mod tests {
             assert_eq!(line.amount, Usd::from_micros(1_250_000));
             assert_eq!(line.day, Date::new(2026, 12, 24).expect("a day"));
             assert_eq!(line.tag.expect("a tag").as_str(), tag);
+        }
+    }
+
+    /// The comparison keeps what may be a bucket of anyrig's apart, and puts it on no server.
+    #[test]
+    fn storage_without_a_tag_may_be_a_bucket_and_with_one_it_is_none() {
+        let names = [
+            "PreTaxCost",
+            "UsageDate",
+            "TagValue",
+            "ServiceName",
+            "Currency",
+        ];
+        let columns = Columns::read(&columns(&names), "a test").expect("columns");
+        let tag = "rec_00000000000000000000000000";
+        for (tag, thing) in [(tag, Thing::Disk), ("", Thing::Bucket)] {
+            let row = json!([1.25, 20261224, tag, "Storage", "USD"]);
+            let line = line(&row, &columns, "a test").expect("a row");
+            assert_eq!(line.expect("a line").part, Part::Of(thing));
         }
     }
 

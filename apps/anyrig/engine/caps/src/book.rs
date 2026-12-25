@@ -1,4 +1,4 @@
-//! The money of every server at one moment.
+//! The money of every server and every kept thing at one moment.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +13,7 @@ use anyrig_types::{
 };
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{Hidden, cost::Cost, month_start};
+use crate::{Hidden, cost::Cost, kept::KeptMoney, month_start};
 
 /// What one server costs, and what is set aside for it.
 #[derive(Clone, Copy, Debug)]
@@ -51,9 +51,20 @@ impl<'a> Money<'a> {
             still_reserved: None,
         };
         if record.is_open() {
-            money.still_reserved = reservation.map(|its| its.amount.less(money.spent()));
+            money.still_reserved = money.most().map(|most| most.less(money.spent()));
         }
         money
+    }
+
+    /// The most that it can cost. The reservation was made before its copies, so what those cost beyond it comes on top.
+    pub fn most(&self) -> Option<Usd> {
+        let beyond = self.server.beside.copied_beyond();
+        let amount = self.reservation?.amount;
+        Some(
+            amount
+                .checked_add(beyond)
+                .unwrap_or(Usd::from_micros(u64::MAX)),
+        )
     }
 
     fn spent(&self) -> Usd {
@@ -72,10 +83,13 @@ impl<'a> Money<'a> {
 #[derive(Clone, Debug)]
 pub struct Book<'a> {
     pub servers: Vec<Money<'a>>,
-    /// The past servers whose own records do not say what they did cost.
+    /// The past servers and kept things whose own records do not say what they did cost.
     pub hidden: Vec<Hidden<'a>>,
+    /// Every bucket, snapshot and image, open and gone.
+    pub kept: Vec<KeptMoney<'a>>,
     pub(crate) damaged: &'a [Damaged],
     pub(crate) lost: &'a [RecordId],
+    pub(crate) lost_kept: &'a [RecordId],
     pub(crate) config: &'a Config,
     pub(crate) now: Timestamp,
     pub(crate) month: Timestamp,
@@ -112,29 +126,61 @@ impl<'a> Book<'a> {
         for one in &mut hidden {
             one.said = statements.get(one.id).map(|(record, _)| *record);
         }
+        let kept = records.sound.iter().map(|record| {
+            let sizes = records.sizes.get(&record.id).map_or(&[][..], Vec::as_slice);
+            let sent = records.sent.get(&record.id).map_or(&[][..], Vec::as_slice);
+            KeptMoney::of(record, (sizes, sent), config, now, zone)
+        });
         Ok(Self {
             servers,
             hidden,
+            kept: kept
+                .filter_map(Result::transpose)
+                .collect::<Result<_, _>>()?,
             damaged: &records.damaged,
             lost,
+            lost_kept: &[],
             config,
             now,
             month: month_start(now, zone)?,
         })
     }
 
+    /// The same, and it knows of the buckets, snapshots and images that have a proof in the home and no record.
+    /// Each of them hides a cost, as a lost server does.
+    #[must_use]
+    pub fn and_lost_kept(mut self, lost: &'a [RecordId]) -> Self {
+        self.lost_kept = lost;
+        self
+    }
+
     /// Whether a server that cost something since `from` may be missing here, because its record cannot be read or
     /// is lost. It may be one of any account.
     pub fn may_miss_a_server(&self, from: Timestamp) -> bool {
         let mut open = self.damaged.iter().filter(|one| one.open);
+        let mut hidden = self.hidden.iter().filter(|one| !one.is_kept);
         !self.lost.is_empty()
-            || open.any(anyrig_store::Damaged::may_be_a_server)
-            || self.hidden.iter().any(|one| one.may_count(from))
+            || open.any(Damaged::may_be_a_server)
+            || hidden.any(|one| one.may_count(from))
     }
 
-    /// Whether this computer started the server with this ID and cannot read its record.
+    /// The same for a bucket, a snapshot or an image.
+    pub fn may_miss_kept(&self, from: Timestamp) -> bool {
+        let mut hidden = self.hidden.iter().filter(|one| one.is_kept);
+        self.may_miss_open_kept() || hidden.any(|one| one.may_count(from))
+    }
+
+    /// Whether one of them may bill now and cannot be read here.
+    pub fn may_miss_open_kept(&self) -> bool {
+        let mut open = self.damaged.iter().filter(|one| one.open);
+        !self.lost_kept.is_empty() || open.any(Damaged::is_kept)
+    }
+
+    /// Whether this computer made the server or the kept thing with this ID and cannot read its record.
     pub fn is_unread(&self, id: &RecordId) -> bool {
-        self.lost.contains(id) || self.damaged.iter().any(|one| one.id == id.as_str())
+        self.lost.contains(id)
+            || self.lost_kept.contains(id)
+            || self.damaged.iter().any(|one| one.id == id.as_str())
     }
 
     /// The same by the provider's own ID, where the row still says it.

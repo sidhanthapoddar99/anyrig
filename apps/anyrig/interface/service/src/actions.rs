@@ -149,6 +149,7 @@ pub(crate) fn routes() -> Router<Arc<App>> {
             post(|app, body| act(app, body, |jobs, job: OfJob| Ok(jobs.forget(&job.key)?))),
         )
         .merge(looks())
+        .merge(crate::kept::routes())
         .merge(crate::money::routes())
         .merge(crate::catalog::routes())
 }

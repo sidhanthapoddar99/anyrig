@@ -13,7 +13,7 @@ use jiff::SignedDuration;
 use crate::{
     commands::{PROVIDERS, types::Age},
     output::{Answer, Output},
-    renting::Place,
+    renting::{Place, StartFrom},
     table::facts,
 };
 
@@ -31,6 +31,8 @@ pub(crate) struct Choose {
     time: Option<SignedDuration>,
     #[command(flatten)]
     place: Place,
+    #[command(flatten)]
+    start: StartFrom,
     #[command(flatten)]
     age: Age,
 }
@@ -54,6 +56,7 @@ pub(crate) fn run(asked: &Choose, output: Output) -> Result<(), Refusal> {
         key: None,
         size: None,
         asking: asked.age.asking(),
+        from: asked.start.record(&engine, output)?,
         more: String::new(),
     };
     output.answer(&choose(&engine, PROVIDERS, &wish)?)

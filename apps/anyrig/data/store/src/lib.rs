@@ -3,6 +3,7 @@
 
 mod agreements;
 pub mod catalog;
+mod kept;
 mod migrate;
 pub mod money;
 mod rows;
@@ -20,6 +21,7 @@ use anyrig_types::{
 use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
+pub use kept::{BucketCopy, KnownFile, Pieces, Sent};
 pub use rows::{Damaged, Records, Row};
 
 /// How long a program waits while another one writes. A write takes milliseconds, so a longer wait means
@@ -92,12 +94,15 @@ impl Store {
 
     /// One record, and `None` when there is none with that ID.
     pub fn get(&self, id: &RecordId) -> Result<Option<Row>, Refusal> {
-        rows::get(&self.connection, id)
+        kept::with_copies(&self.connection, rows::get(&self.connection, id)?)
     }
 
     /// Every record, or only those that may still run or bill, oldest first.
     pub fn list(&self, only_open: bool) -> Result<Records, Refusal> {
-        rows::list(&self.connection, rows::which(only_open))
+        kept::with_sizes(
+            &self.connection,
+            rows::list(&self.connection, rows::which(only_open))?,
+        )
     }
 
     /// Every copy to or from a server, oldest first.
@@ -129,7 +134,10 @@ impl Change<'_> {
                     account.provider,
                     account.profile,
                     account.account_id,
-                    record.server().and_then(|server| server.provider_id.as_deref()),
+                    record
+                        .server()
+                        .and_then(|server| server.provider_id.as_deref())
+                        .or_else(|| record.kept()?.provider_id.as_deref()),
                     record.created_at.as_millisecond(),
                     record.changed_at.as_millisecond(),
                     body,
@@ -139,9 +147,17 @@ impl Change<'_> {
         Ok(())
     }
 
+    /// One record as this change sees it, and `None` when there is none with that ID.
+    pub fn get(&self, id: &RecordId) -> Result<Option<Row>, Refusal> {
+        kept::with_copies(&self.transaction, rows::get(&self.transaction, id)?)
+    }
+
     /// Every record as this change sees it.
     pub fn list(&self, only_open: bool) -> Result<Records, Refusal> {
-        rows::list(&self.transaction, rows::which(only_open))
+        kept::with_sizes(
+            &self.transaction,
+            rows::list(&self.transaction, rows::which(only_open))?,
+        )
     }
 
     /// Closes a record whose body cannot be read, once its server is gone. The body stays for a person to

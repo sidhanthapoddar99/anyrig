@@ -1,10 +1,11 @@
-//! What a past server did cost, when anyrig's own record of that is lost: a person reads it at the provider and
-//! has it written down, so that the caps can be told again.
+//! What a past server or a kept thing did cost, when anyrig's own record of that is lost: a person reads it at the
+//! provider and has it written down, so that the caps can be told again.
 
 use anyrig_base::random;
 use anyrig_caps::{Book, Hidden};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record, Said, Statement},
 };
@@ -17,7 +18,7 @@ use crate::Engine;
 /// More than this is a slip of the finger. It could never be taken back, and it would close every cap.
 const MOST: Usd = Usd::from_micros(1_000_000_000_000);
 
-/// A past server whose own record does not say what it did cost.
+/// A past server, bucket, snapshot or image whose own record does not say what it did cost.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Unsaid {
     /// The ID of the record that hides it.
@@ -25,8 +26,10 @@ pub struct Unsaid {
     pub provider: String,
     /// The account's name in the config, or else the name of the login.
     pub account: String,
-    /// The provider's own ID of the server, to look for in its bill.
+    /// The provider's own ID of it, to look for in its bill.
     pub provider_id: Option<String>,
+    /// True for a bucket, a snapshot or an image, and false for a server.
+    pub is_kept: bool,
     /// The latest moment that it can have cost something. Nothing when nobody knows.
     #[schemars(with = "Option<String>")]
     pub until: Option<Timestamp>,
@@ -48,6 +51,7 @@ impl Unsaid {
             provider: one.account.provider.clone(),
             account: one.named.unwrap_or(&one.account.profile).to_owned(),
             provider_id: one.provider_id.map(ToOwned::to_owned),
+            is_kept: one.is_kept,
             until: Some(one.until).filter(|until| *until != Timestamp::MAX),
             least: one.least.max(
                 one.statement()
@@ -62,7 +66,7 @@ impl Unsaid {
 }
 
 impl Engine {
-    /// Every past server whose cost anyrig cannot read, also when somebody said it since.
+    /// Everything past whose cost anyrig cannot read, also when somebody said it since.
     pub fn unsaid(&self) -> Result<Vec<Unsaid>, Refusal> {
         let records = self.store.list(false)?;
         let book = Book::open(&records, &[], &self.config, self.now(), &self.zone)?;
@@ -135,9 +139,12 @@ impl Engine {
             return Err(self.not_hidden(book, id)?);
         };
         // Its proof goes only once the provider has said that it is gone.
-        let is_there = |its: anyrig_types::id::RecordId| its.as_str() == id;
+        let is_there = |its: RecordId| its.as_str() == id;
         if self.home.proofs()?.into_iter().any(is_there) {
             return Err(still_open(id));
+        }
+        if self.home.kept_proofs()?.into_iter().any(is_there) {
+            return Err(still_kept(id));
         }
         if one.is_newer {
             return Err(refused(
@@ -151,18 +158,24 @@ impl Engine {
                 Some(said) => format!("{} said {}", said.by, said.amount),
                 None => format!("the other records say {}", its.least),
             };
+            let what = if one.is_kept { "Record" } else { "Server" };
             return Err(refused(
                 format!(
-                    "Server {id} did cost {} at least: {who}. A known cost is never lowered",
+                    "{what} {id} did cost {} at least: {who}. A known cost is never lowered",
                     its.least
                 ),
                 "Give that amount or a higher one",
             ));
         }
         if amount > MOST {
+            let what = if one.is_kept {
+                "bucket, snapshot or image"
+            } else {
+                "server"
+            };
             return Err(refused(
                 format!(
-                    "{amount} is more than any server costs, and it could never be lowered again"
+                    "{amount} is more than any {what} costs, and it could never be lowered again"
                 ),
                 "Give the amount in US dollars, such as 1.25",
             ));
@@ -183,12 +196,29 @@ impl Engine {
                 "Nothing has to be written down for it",
             ));
         }
+        if let Some(kept) = book.kept.iter().find(|one| one.id().as_str() == id) {
+            if kept.record.is_open() {
+                return Ok(still_kept(id));
+            }
+            return Ok(Refusal::new(
+                Cause::Usage,
+                format!(
+                    "What {} {id} did cost is known: {}",
+                    kept.kept.what.word(),
+                    kept.cost
+                ),
+                "Nothing has to be written down for it",
+            ));
+        }
         if self.still_open()?.iter().any(|one| one.id == id) {
             return Ok(still_open(id));
         }
+        if self.still_kept()?.iter().any(|one| one == id) {
+            return Ok(still_kept(id));
+        }
         Ok(Refusal::new(
             Cause::NotFound,
-            format!("There is no past server {id} whose cost is not known"),
+            format!("There is nothing past with the ID {id} whose cost is not known"),
             "See each one with its ID: anyrig cost --not-known",
         ))
     }
@@ -199,5 +229,13 @@ fn still_open(id: &str) -> Refusal {
         Cause::ServersRunning,
         format!("Server {id} may still cost money, so nobody can say yet what it did cost"),
         format!("End it first: anyrig down {id}"),
+    )
+}
+
+fn still_kept(id: &str) -> Refusal {
+    Refusal::new(
+        Cause::ThingsKept,
+        format!("{id} is still kept and may cost money, so nobody can say yet what it did cost"),
+        format!("Delete it first: anyrig snapshot rm {id}, which takes any of these IDs"),
     )
 }

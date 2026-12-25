@@ -8,16 +8,21 @@
 
 mod allowance;
 mod billing;
+mod by_hand;
 mod cloud;
 mod container;
+mod disk;
 mod doors;
 mod ends;
 mod inside;
+mod keeping;
 mod link;
 mod linked;
+mod links;
 mod market;
 mod own;
 mod provider;
+mod registry;
 mod trouble;
 mod types;
 
@@ -34,6 +39,7 @@ pub use cloud::Market;
 pub use doors::{Doors, PROMPT};
 pub use ends::HeldEnds;
 pub use linked::{Machines, UNIT, UNITS};
+pub use links::Links;
 pub use own::{Agent, OwnServers, Setup};
 pub use trouble::{Operation, Trouble};
 
@@ -49,6 +55,12 @@ pub const TYPE: &str = "t3.small";
 pub const PRICE: Usd = Usd::from_micros(360_000);
 /// What a disk alone costs for an hour, once its server has ended and left it.
 pub const DISK_PRICE: Usd = Usd::from_micros(10_000);
+/// What each GiB of a server's disk above the usual one adds to an hour.
+pub const MORE_DISK: Usd = Usd::from_micros(500);
+/// What a GiB costs in a month in a bucket, a snapshot or an image.
+pub const KEPT_PRICE: Usd = Usd::from_micros(50_000);
+/// The password of its container registry. A test looks for it wherever it must not be.
+pub const REGISTRY_PASSWORD: &str = "fake-registry-password";
 
 /// What its bill has for the traffic of each server with a tag, whatever it sent.
 pub const TRAFFIC: Usd = Usd::from_micros(45_000);
@@ -251,12 +263,16 @@ impl Fake {
     }
 
     pub fn pass_time(&self, time: SignedDuration) {
-        self.with(|cloud| cloud.now += time);
+        self.with(|cloud| {
+            cloud.now += time;
+            cloud.age_files();
+        });
     }
 
     /// Deletions that hung go through now.
     pub fn finish_deletions(&self) {
         self.with(Cloud::finish_deletions);
+        self.with(Cloud::finish_kept_deletions);
     }
 
     /// Somebody switches off the timer inside the server, so nothing ends it any more.
@@ -324,6 +340,17 @@ impl Fake {
         self.with(|cloud| cloud.beside = Some((least, traffic)));
     }
 
+    /// From now on the servers show a disk of this many GiB. A copy of it is as large, and so is what a server from it
+    /// needs.
+    pub fn keeps_disks_of(&self, gib: u32) {
+        self.with(|cloud| cloud.kept_gib = Some(gib));
+    }
+
+    /// The disk of each server that somebody started, in GiB.
+    pub fn disks_of_servers(&self) -> Vec<u32> {
+        self.with(|cloud| cloud.disks_of_servers())
+    }
+
     /// Somebody starts a server of their own, without any tag of anyrig.
     pub fn start_by_hand(&self, name: &str) -> String {
         self.with(|cloud| cloud.start_by_other(name, None))
@@ -362,12 +389,15 @@ impl Fake {
 
     /// What everything anyrig started has cost until now.
     pub fn bill(&self) -> Usd {
-        self.with(|cloud| cloud.bill(None))
+        self.with(|cloud| cloud.bill(None).checked_add(cloud.kept_bill(None)))
+            .expect("a small sum")
     }
 
     /// The same for the servers of one project.
     pub fn bill_of(&self, project: &str) -> Usd {
-        self.with(|cloud| cloud.bill(Some(project)))
+        let of = Some(project);
+        self.with(|cloud| cloud.bill(of).checked_add(cloud.kept_bill(of)))
+            .expect("a small sum")
     }
 
     /// From now on it says "too many requests" to every call of this number: 2 is every second one, 1 is each

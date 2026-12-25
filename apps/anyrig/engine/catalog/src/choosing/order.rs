@@ -65,7 +65,7 @@ impl Costs {
 
 /// The first reason in the order of [`Out`].
 fn out(job: &Job, world: &World, one: &Candidate, costs: &Costs) -> Option<Out> {
-    let lacks = !job.need.fits(&one.specs, one.price_per_hour);
+    let lacks = !job.fits(one);
     let ends = one.until.is_some_and(|until| until < job.end);
     let few = one.most_servers.filter(|most| job.at_least > *most);
     let quota = one.quota.as_ref();

@@ -54,7 +54,8 @@ const row = (more: Partial<Comparison>): Comparison => ({
   gaps: [],
   not_ours: null,
   whole: null,
-  servers: [],
+  not_told: null,
+  things: [],
   counted_until: null,
   read_at: null,
   question_cost: 10_000,
@@ -89,6 +90,13 @@ test("every difference has its name and its sentence", () => {
   const gaps = [{ name: "tax", title: "Tax", amount: { amount: 900_000, is_less: false }, says: "Tax on the account." }];
   const one = row({ state: "compared", word: "compared", billed: { amount: 13_210_000, is_less: false }, difference: { amount: 900_000, is_less: false }, gaps });
   expect(draw(<Bill page={page} />, ["bills", ""], bills(one))).toContain("+$0.90 Tax Tax on the account.");
+});
+
+test("what the bill does not tell apart is named, and only where there is some", () => {
+  const compared = { state: "compared", word: "compared", billed: { amount: 12_310_000, is_less: false }, not_ours: 0 } as const;
+  const text = (not_told: number) => draw(<Bill page={page} />, ["bills", ""], bills(row({ ...compared, not_told })));
+  expect(text(700_000)).toContain("Not explained, no tag: $0.70.");
+  expect(text(0)).not.toContain("Not explained");
 });
 
 test("a credit stands with its rate, and one without a worth has no dollars", () => {
@@ -138,6 +146,7 @@ test("a thing without a price says so and is in no sum", () => {
       {
         kind: "snapshot",
         id: "snap-1",
+        record: null,
         name: null,
         account: "main",
         region: "us-west-2",
@@ -166,7 +175,7 @@ test("a thing without a price says so and is in no sum", () => {
 });
 
 test("a report ends with the service's own total", () => {
-  const line = { name: "loom", server: null, servers: 2, seconds: 9000, idle: null, cost: 5_000_000, at_least: false, before: null, units: [], billed: null };
+  const line = { name: "loom", server: null, kept_id: null, servers: 2, kept: 0, seconds: 9000, idle: null, cost: 5_000_000, kept_cost: 0, at_least: false, before: null, units: [], billed: null };
   const said: Report = {
     from: "2026-12-01T00:00:00Z",
     to: "2027-01-01T00:00:00Z",

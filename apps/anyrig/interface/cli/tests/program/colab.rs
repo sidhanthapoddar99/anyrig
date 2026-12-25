@@ -3,6 +3,8 @@
 #[cfg(target_os = "linux")]
 mod beside;
 mod jobs;
+#[cfg(target_os = "linux")]
+mod kept;
 mod money;
 
 use std::{fs, thread, time::Duration};

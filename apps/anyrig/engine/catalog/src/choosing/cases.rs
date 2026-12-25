@@ -8,7 +8,9 @@ use anyrig_types::{
 use jiff::Timestamp;
 
 use super::*;
-use crate::choosing::{Allowed, By, Closed, Named, Paid, Place, Quota, Room, none_fits, says};
+use crate::choosing::{
+    Allowed, By, Closed, Named, Paid, Place, Quota, Room, Source, none_fits, says,
+};
 
 const START: &str = "2027-01-10T12:00:00Z";
 
@@ -143,6 +145,7 @@ fn job() -> Job {
         servers: 1,
         at_least: 1,
         traffic_out_gib: None,
+        from: None,
     }
 }
 
@@ -537,4 +540,43 @@ fn a_session_says_that_it_is_no_server() {
         text.contains("nobody can log in with ssh, and the provider may take it away"),
         "{text}"
     );
+}
+
+/// An image lies in one account. The others stay out for that reason, and a machine without room for its disk too.
+#[test]
+fn a_job_from_an_image_runs_only_where_the_image_lies() {
+    let mut world = world();
+    let mut job = job();
+    job.from = Some(Source {
+        called: "image tools".to_owned(),
+        owner: "account birch".to_owned(),
+        region: "here".to_owned(),
+        arch: Some(Arch::X86),
+        disk_gib: Some(108),
+    });
+    world.candidates.retain(|one| one.place.account == "birch");
+    let away = |account: &str| Closed {
+        account: account.to_owned(),
+        out: Out::ImageElsewhere,
+        why: Refusal::new(
+            Cause::NoImage,
+            "image tools lies in account birch",
+            "Name it",
+        ),
+    };
+    world.closed = ["amber", "cedar"].map(away).into();
+    let choice = choose(&job, &world).expect("one is left");
+    assert_eq!(
+        says(&choice, &job, &world),
+        "b8 in birch for $1.20, because its credit covers the job and expires on 2027-01-31. It starts from image tools, which lies only in \
+         account birch, here. Left out for that: amber, cedar."
+    );
+    named(&mut world, "b8").barred = Some(Out::NoSuchDisk(108));
+    let none = choose(&job, &world).expect_err("nothing has such a disk");
+    let why = none_fits(&none, &job, &world);
+    assert!(why.message.contains("108 GiB"), "{why:?}");
+    // On another processor the image does not start.
+    let b8 = named(&mut world, "b8");
+    (b8.barred, b8.specs.arch) = (None, Some(Arch::Arm));
+    choose(&job, &world).expect_err("another processor");
 }

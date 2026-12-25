@@ -7,6 +7,7 @@ use anyrig_actions::{
     ANY, Asking, Engine, Settled, beforehand,
     choose::{Chosen, Wish, choose},
     given,
+    kept::find::{of_project, to_start_from},
     project::is_as_seen,
     start::{Heard, Outcome, Rental, Wanted, agreed, unseen},
 };
@@ -17,8 +18,11 @@ use anyrig_lifecycle::{GroupQuote, Lifecycle, Request, Size, StartedGroup, Stop}
 use anyrig_provider_contract::Provider;
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
+    kept::What,
     money::Usd,
     server::Capacity,
+    words::{clean, span},
 };
 use clap::ValueEnum;
 use jiff::SignedDuration;
@@ -61,6 +65,51 @@ pub(crate) struct Kind {
     /// A label to find it by. Give the option again for another one
     #[arg(long = "label", value_name = "NAME=VALUE", value_parser = given::label)]
     labels: Vec<(String, String)>,
+    #[command(flatten)]
+    start: StartFrom,
+}
+
+/// What a server starts from, for a choice alone and for a start.
+#[derive(Clone, Debug, clap::Args)]
+pub(crate) struct StartFrom {
+    /// Start it from this snapshot, by its name or its ID, instead of a plain system. It runs only where that lies
+    #[arg(long, value_name = "SNAPSHOT", value_parser = given::word, conflicts_with = "image")]
+    from: Option<String>,
+    /// Start it from the newest image of this name. The default is the image of the project's anyrig.toml
+    #[arg(long, value_name = "IMAGE", value_parser = given::word)]
+    image: Option<String>,
+}
+
+impl StartFrom {
+    /// The snapshot or image that it means. A name that means none is refused, and never becomes a plain start.
+    pub(crate) fn record(
+        &self,
+        engine: &Engine,
+        output: Output,
+    ) -> Result<Option<RecordId>, Refusal> {
+        let record = match (&self.from, &self.image) {
+            (Some(name), _) => Some(to_start_from(engine, What::Snapshot, name)?),
+            (None, Some(name)) => Some(to_start_from(engine, What::Image, name)?),
+            (None, None) => of_project(engine)?,
+        };
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        if !output.json {
+            let what = record.kept().map_or(What::Image, |kept| kept.what);
+            let age = span(engine.now().duration_since(record.created_at));
+            let (word, name) = (what.word(), clean(&record.name));
+            output.note(&format!(
+                "it starts from {word} {name}, {}, made {age} ago",
+                record.id
+            ));
+            let built = record.kept().and_then(|kept| kept.built.as_ref());
+            if built.is_some_and(|built| !built.is_tried) {
+                output.note("no server from this image has worked yet");
+            }
+        }
+        Ok(Some(record.id))
+    }
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -189,8 +238,10 @@ impl Kind {
         }
         let then = then()?;
         let engine = Engine::open(PROVIDERS, home, config)?;
+        wanted.from = self.start.record(&engine, output)?;
         let (mut chosen, mut settled) = (None, Vec::new());
-        if self.is_open() {
+        // An image decides where it can run and what its disk costs, so nothing starts from one without the choice.
+        if self.is_open() || wanted.from.is_some() {
             if then != Then::Show {
                 settled = leftovers(&engine, output)?;
             }
@@ -241,6 +292,7 @@ impl Kind {
             key: wanted.key.clone(),
             size: wanted.size,
             asking: Asking::WhenOld,
+            from: wanted.from.clone(),
             more: wanted.options(),
         }
     }
@@ -264,6 +316,7 @@ impl Kind {
             project: self.project.clone(),
             labels: self.labels.clone(),
             size,
+            from: None,
         }
     }
 }
@@ -406,7 +459,7 @@ fn leftovers(engine: &Engine, output: Output) -> Result<Vec<Settled>, Refusal> {
 
 /// A program may only start a server where somebody has said so in the project itself. A person at a terminal
 /// needs nobody's leave but their own config.
-fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
+pub(crate) fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
     let is_program = output.json || !io::stdin().is_terminal();
     if !is_program || config.project.is_some() {
         return Ok(());

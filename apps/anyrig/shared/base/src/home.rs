@@ -30,7 +30,7 @@ pub struct Home {
 
 /// How the files of a home stand. See [`Home::mark`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Mark([Option<(u64, u64, i64, i64)>; 6]);
+pub struct Mark([Option<(u64, u64, i64, i64)>; 7]);
 
 impl Home {
     /// The home of this user, made when it is missing.
@@ -74,12 +74,13 @@ impl Home {
     }
 
     /// Every folder that is always there.
-    fn folders(&self) -> [PathBuf; 8] {
+    fn folders(&self) -> [PathBuf; 9] {
         [
             self.node(),
             self.locks(),
             self.backups(),
             self.servers(),
+            self.all_kept(),
             self.all_keys(),
             self.runs(),
             self.service(),
@@ -123,15 +124,23 @@ impl Home {
 
     /// The servers that have such a proof, oldest first.
     pub fn proofs(&self) -> Result<Vec<RecordId>, Refusal> {
-        let files = inside(&self.servers())?;
-        let id = |path: PathBuf| {
-            path.file_name()?
-                .to_str()?
-                .strip_suffix(PROOF)?
-                .parse()
-                .ok()
-        };
-        Ok(files.into_iter().filter_map(id).collect())
+        proofs_in(&self.servers())
+    }
+
+    /// What belongs to one bucket, snapshot or image each. It is a folder of its own, because everything in the
+    /// one for servers is taken for a server.
+    fn all_kept(&self) -> PathBuf {
+        self.root.join("kept")
+    }
+
+    /// The proof that this computer made a bucket, a snapshot or an image. It lives as long as that of a server.
+    pub fn kept_proof(&self, kept: &RecordId) -> PathBuf {
+        self.all_kept().join(format!("{kept}{PROOF}"))
+    }
+
+    /// The kept things that have such a proof, oldest first.
+    pub fn kept_proofs(&self) -> Result<Vec<RecordId>, Refusal> {
+        proofs_in(&self.all_kept())
     }
 
     fn all_keys(&self) -> PathBuf {
@@ -237,6 +246,7 @@ impl Home {
             log.into(),
             self.config(),
             self.servers(),
+            self.all_kept(),
             self.update_state(),
             self.service_state(),
         ];
@@ -269,6 +279,7 @@ impl Home {
             (self.locks(), "", ".lock"),
             (self.backups(), "anyrig-version-", ".db"),
             (self.servers(), "rec_", PROOF),
+            (self.all_kept(), "rec_", PROOF),
             (self.root.clone(), WEB_SIGN_IN, ""),
             (self.answers(), "", ".json"),
             (self.service(), WAY_IN, ".html"),
@@ -313,6 +324,18 @@ impl Home {
     pub fn setup_lock(&self) -> Result<Lock, Refusal> {
         Lock::wait(&self.lock("setup"))
     }
+}
+
+/// The records whose proofs lie in this folder, oldest first.
+fn proofs_in(folder: &Path) -> Result<Vec<RecordId>, Refusal> {
+    let id = |path: PathBuf| {
+        path.file_name()?
+            .to_str()?
+            .strip_suffix(PROOF)?
+            .parse()
+            .ok()
+    };
+    Ok(inside(folder)?.into_iter().filter_map(id).collect())
 }
 
 /// Removes one path. One that is gone already is fine.

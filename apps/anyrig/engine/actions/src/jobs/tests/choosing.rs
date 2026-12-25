@@ -37,7 +37,7 @@ fn open(
     Ok(Box::new(cloud.with_login(profile)))
 }
 
-fn two() -> (Rig, Fake) {
+pub(super) fn two() -> (Rig, Fake) {
     let providers = Providers { open, ..PROVIDERS };
     let rig = Rig::with(TWO_ACCOUNTS, providers);
     rig.fake.rent_more_types();
@@ -338,6 +338,7 @@ fn form_wish() -> crate::choose::Wish {
         key: None,
         size: None,
         asking: crate::Asking::WhenOld,
+        from: None,
         more: String::new(),
     }
 }

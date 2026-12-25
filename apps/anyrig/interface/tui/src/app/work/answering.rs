@@ -58,6 +58,15 @@ impl App {
                     }];
                 }
             }
+            (Act::Keep, Dialog::Kept(mut its)) => {
+                let effects = its.go_on(number);
+                self.dialog = Some(Dialog::Kept(its));
+                return effects;
+            }
+            (Act::Leave, Dialog::Kept(mut its)) if its.stage == Stage::Asking => {
+                its.stage = Stage::Open;
+                self.dialog = Some(Dialog::Kept(its));
+            }
             (Act::Keep, Dialog::Stop { key, .. }) => {
                 let ask = Ask::Stop(key);
                 return vec![Effect::Ask {
@@ -129,6 +138,10 @@ impl App {
                 erase(&mut ending.typed);
                 ending.refusal = None;
             }
+            (Dialog::Kept(its), Act::Erase | Act::EraseAll) => {
+                erase(&mut its.typed);
+                effects = its.changed(number);
+            }
             _ => {}
         }
         self.dialog = Some(dialog);
@@ -176,6 +189,11 @@ impl App {
                     Err(why) => ending.refusal = Some(why),
                 }
             }
+            (Answer::KeptQuote(quote), Some(Dialog::Kept(its)))
+                if its.waits_for == Some(number) =>
+            {
+                its.heard(quote);
+            }
             (Answer::Begun(begun), _) => return self.begun(begun),
             (Answer::Told(Err(why)), _) => self.told(why),
             _ => {}
@@ -197,7 +215,7 @@ impl App {
                 match dialog {
                     Some(Dialog::Sure(_)) => self.desk.form.begun(),
                     Some(Dialog::Ending(_)) => self.desk.picked.clear(),
-                    Some(Dialog::Longer(_)) => {}
+                    Some(Dialog::Longer(_) | Dialog::Kept(_)) => {}
                     // The person has gone on to something else, and that stays open.
                     other => {
                         self.dialog = other;
@@ -226,6 +244,12 @@ impl App {
                 ending.stage = Stage::Open;
                 ending.refusal = Some(wrong.refusal);
                 self.dialog = Some(Dialog::Ending(ending));
+                Vec::new()
+            }
+            (Err(wrong), Some(Dialog::Kept(mut its))) => {
+                its.stage = Stage::Open;
+                its.refusal = Some(wrong.refusal);
+                self.dialog = Some(Dialog::Kept(its));
                 Vec::new()
             }
             (Err(wrong), _) => {

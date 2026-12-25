@@ -329,7 +329,7 @@ impl Host<'_> {
 
 impl Access {
     /// Makes the folder of this computer on an own server, before something is put under it.
-    async fn make_work_folder(&self, folder: &str) -> Result<(), Refusal> {
+    pub(crate) async fn make_work_folder(&self, folder: &str) -> Result<(), Refusal> {
         let body = format!("{}work && echo made", script::make_work_folder(folder));
         let said = self.step(&body).await?;
         if said.out.starts_with(b"made") {

@@ -297,7 +297,7 @@ fn a_click_on_a_head_sorts_and_a_second_one_turns_it() {
 fn the_wheel_moves_what_it_is_over_and_a_key_brings_the_selection_back() {
     let mut stage = Stage::new(samples::full(), (80, 22), "overview");
     let before = stage.selected();
-    for _ in 0..4 {
+    for _ in 0..7 {
         stage.mouse(MouseEventKind::ScrollDown, (40, 12));
     }
     assert!(!stage.has("old-crawler"));

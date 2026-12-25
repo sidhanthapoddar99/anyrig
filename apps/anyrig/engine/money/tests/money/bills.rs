@@ -15,17 +15,17 @@ use crate::rig::Rig;
 /// Nobody saw anything of any server.
 const NOBODY: HoursSeen = HoursSeen::new();
 
-fn month(text: &str) -> Month {
+pub(crate) fn month(text: &str) -> Month {
     text.parse().expect("a month")
 }
 
-fn signed(net: Net) -> i128 {
+pub(crate) fn signed(net: Net) -> i128 {
     let micros = i128::from(net.amount.micros());
     if net.is_less { -micros } else { micros }
 }
 
 /// Adds the comparison up by hand.
-fn adds_up(one: &Comparison) {
+pub(crate) fn adds_up(one: &Comparison) {
     let billed = signed(one.billed.expect("a bill"));
     let difference = signed(one.difference.expect("a difference"));
     assert_eq!(i128::from(one.counted.micros()) + difference, billed);
@@ -33,7 +33,7 @@ fn adds_up(one: &Comparison) {
     assert_eq!(gaps, difference, "{:?}", one.gaps);
 }
 
-fn gap(one: &Comparison, name: Name) -> i128 {
+pub(crate) fn gap(one: &Comparison, name: Name) -> i128 {
     let its = one.gaps.iter().filter(|gap| gap.name == name);
     its.map(|gap| signed(gap.amount)).sum()
 }
@@ -66,7 +66,7 @@ async fn what_somebody_else_started_is_in_no_number_of_ours() {
     rig.asked(january, How::IfOld).await.expect("asked");
     let one = rig.compared(january);
     assert!(one.not_ours.is_some_and(|its| its > Usd::ZERO));
-    assert_eq!(one.servers.len(), 1);
+    assert_eq!(one.things.len(), 1);
     adds_up(&one);
 }
 
@@ -211,7 +211,7 @@ fn a_line_that_fits_two_servers_counts_once() {
     adds_up(&one);
     assert_eq!(signed(one.billed.expect("a bill")), 100_000);
     assert_eq!(one.not_ours, Some(Usd::ZERO));
-    let billed = one.servers.iter().filter_map(|its| its.billed);
+    let billed = one.things.iter().filter_map(|its| its.billed);
     assert_eq!(billed.collect::<Vec<_>>(), [Usd::from_micros(100_000)]);
 }
 
@@ -292,7 +292,7 @@ async fn a_server_whose_record_is_lost_is_still_ours() {
     assert_eq!(one.not_ours, Some(Usd::ZERO));
     let its = 3 * PRICE.micros() + TRAFFIC.micros();
     assert_eq!(gap(&one, Name::Unread), i128::from(its));
-    let ids: Vec<_> = one.servers.iter().map(|its| &its.id).collect();
+    let ids: Vec<_> = one.things.iter().map(|its| &its.id).collect();
     assert_eq!(ids, [&known]);
 }
 
@@ -423,38 +423,5 @@ fn the_hour_of_a_server_that_ended_at_once_is_in_one_month_in_dollars_and_in_uni
     for other in ["2025-12", "2026-02"] {
         let other = report(other).total;
         assert_eq!((other.cost, other.units.len()), (Usd::ZERO, 0));
-    }
-}
-
-/// However a month is grouped, it is the same money.
-#[test]
-fn every_grouping_has_the_same_total() {
-    let rig = Rig::new();
-    rig.ran("one", 5);
-    rig.ran("two", 30);
-    let (from, to) = month("2026-01").edges(&TimeZone::UTC).expect("a month");
-    let by = [
-        "project",
-        "account",
-        "server",
-        "type",
-        "day",
-        "month",
-        "label:team",
-    ];
-    for by in by {
-        let ask = Ask {
-            from,
-            to,
-            by: by.parse::<By>().expect(by),
-            sort: Sort::Cost,
-            top: None,
-            project: None,
-            account: None,
-        };
-        let report = rig.at_desk(|desk, book| Report::make(desk, book, &ask, &NOBODY).expect(by));
-        let sum: u64 = report.rows.iter().map(|row| row.cost.micros()).sum();
-        assert_eq!(sum, 35 * anyrig_fake::PRICE.micros(), "{by}");
-        assert_eq!(report.total.cost.micros(), sum, "{by}");
     }
 }

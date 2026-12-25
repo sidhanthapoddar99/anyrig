@@ -48,6 +48,7 @@ pub(crate) fn bill(
         is_final: bill.is_final,
         tags: match bill.tags {
             Tags::Seen => KeptTags::Seen,
+            Tags::SeenOfServers { fix } => KeptTags::SeenOfServers { fix: words(&fix) },
             Tags::CannotTell => KeptTags::CannotTell,
             Tags::NotSwitchedOn { fix } => KeptTags::NotSwitchedOn { fix: words(&fix) },
         },

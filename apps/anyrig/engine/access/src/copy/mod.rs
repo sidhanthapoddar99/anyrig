@@ -6,8 +6,8 @@
 //! - Nothing is written, read or removed through a link, on either side.
 //! - What a server sends is checked here, entry by entry, before any of it is written.
 
-mod folder;
-mod names;
+pub(crate) mod folder;
+pub(crate) mod names;
 mod pack;
 mod pick;
 pub(crate) mod place;

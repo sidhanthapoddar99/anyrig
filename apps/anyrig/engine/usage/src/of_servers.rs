@@ -217,15 +217,19 @@ impl Reading<'_> {
         runs.filter(|run| run.server == *self.of.id)
     }
 
-    /// The commands and the copies of this server. One whose anyrig died is open until the next look closes it.
-    /// Nobody follows it any more, so it counts as one that ended just now, and not as one that goes on.
+    /// The commands and the copies of this server, also those with a bucket. One whose anyrig died is open until the
+    /// next look closes it. Nobody follows it any more, so it counts as one that ended just now, and not as one that
+    /// goes on.
     fn work(&self, is_meant: fn(&RunView) -> bool) -> Result<Vec<Work>, Refusal> {
         let copies = self.snapshot.copies.iter();
         let copies = copies.filter(|copy| copy.server == *self.of.id);
+        let with_buckets = self.store.server_copies(Some(self.of.id))?;
+        let with_buckets = with_buckets.iter();
         self.runs()
             .filter(|run| is_meant(run))
             .map(|run| (&run.id, run.started_at, run.ended_at))
             .chain(copies.map(|copy| (&copy.id, copy.started_at, copy.ended_at)))
+            .chain(with_buckets.map(|copy| (&copy.id, copy.started_at, copy.ended_at)))
             .map(|(id, from, to)| {
                 let goes_on = to.is_none() && Lock::is_held(&self.home.lock(id.as_str()))?;
                 let to = to.or((!goes_on).then_some(self.snapshot.read_at));

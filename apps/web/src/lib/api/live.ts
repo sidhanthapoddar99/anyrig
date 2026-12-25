@@ -10,10 +10,10 @@ const step = z.object({ says: z.string(), state: z.enum(["to-do", "now", "done",
 
 export const fact = z.object({ name: z.string(), value: z.string() });
 
-/** A start, an extension or an end that a page asked for, in the service's own words. */
+/** Work that a page asked for, such as a start, in the service's own words. */
 export const job = z.object({
   key: z.string(),
-  kind: z.enum(["start", "extend", "end"]),
+  kind: z.enum(["start", "extend", "end", "keep", "delete"]),
   state: z.enum(["running", "stopping", "done", "stopped", "failed"]),
   title: z.string(),
   servers: z.array(z.string()),

@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use crate::{
     Desk, Report,
     report::{
-        Ask, Cell, HoursSeen, IDLE, Lines, cost, days, idle_cells, money, runs, servers, text,
+        Ask, Cell, HoursSeen, IDLE, Lines, cost, days, idle_cells, kept, money, runs, servers, text,
     },
 };
 
@@ -71,13 +71,15 @@ pub enum Rows {
     #[default]
     Groups,
     Servers,
+    /// The buckets, snapshots and images.
+    Kept,
     /// With every command line, which can hold a secret.
     Runs,
     Days,
 }
 
 impl Rows {
-    pub const WORDS: [&str; 4] = ["groups", "servers", "runs", "days"];
+    pub const WORDS: [&str; 5] = ["groups", "servers", "kept", "runs", "days"];
 
     pub const fn word(self) -> &'static str {
         Self::WORDS[self as usize]
@@ -91,6 +93,7 @@ impl FromStr for Rows {
         match text {
             "groups" => Ok(Self::Groups),
             "servers" => Ok(Self::Servers),
+            "kept" => Ok(Self::Kept),
             "runs" => Ok(Self::Runs),
             "days" => Ok(Self::Days),
             _ => Err(format!("use one of: {}", Self::WORDS.join(", "))),
@@ -116,6 +119,7 @@ pub fn export(
             groups(&report)
         }
         Rows::Servers => servers(book, ask, seen)?,
+        Rows::Kept => kept(book, ask, seen)?,
         Rows::Runs => runs(records, book, ask, seen),
         Rows::Days => days(desk, book, ask, seen)?,
     };
@@ -132,10 +136,13 @@ fn groups(report: &Report) -> Lines {
         let mut cells = vec![
             text(&row.name),
             text(row.server.as_ref().map_or("", |id| id.as_str())),
+            text(row.kept_id.as_ref().map_or("", |id| id.as_str())),
             Cell::Number(row.servers.to_string()),
+            Cell::Number(row.kept.to_string()),
             Cell::Number(row.seconds.to_string()),
             amount,
             at_least,
+            money(row.kept_cost.micros()),
             row.before
                 .map_or_else(|| text(""), |before| money(before.micros())),
             text(units.join(" + ")),
@@ -148,10 +155,13 @@ fn groups(report: &Report) -> Lines {
         head: vec![
             "name",
             "server_id",
+            "kept_id",
             "servers",
+            "kept",
             "seconds",
             "cost_usd",
             "cost_is_at_least",
+            "kept_cost_usd",
             "before_usd",
             "units",
             IDLE[0],

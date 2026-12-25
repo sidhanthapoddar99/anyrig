@@ -8,6 +8,7 @@
 //! end needs goes at once. A start is never made again, by no layer, because only a person asks for a second server.
 
 mod market;
+mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -118,10 +119,25 @@ impl Provider for Polite {
         again!(self, self.inner, Look, offers_anew(region))
     }
 
+    async fn offers_with_disk(&self, region: &str, gib: u32) -> Result<Vec<Offer>, Failure> {
+        self.looks_around().await?;
+        again!(self, self.inner, Look, offers_with_disk(region, gib))
+    }
+
     /// A start waits for it, so it does not stand behind those who only look around.
-    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
+    async fn offers_of(
+        &self,
+        region: &str,
+        server_type: &str,
+        disk_gib: Option<u32>,
+    ) -> Result<Vec<Offer>, Failure> {
         let _ = self.looks_around().await;
-        again!(self, self.inner, Change, offers_of(region, server_type))
+        again!(
+            self,
+            self.inner,
+            Change,
+            offers_of(region, server_type, disk_gib)
+        )
     }
 
     /// It goes out once, whichever provider it is and however patient the rest is. Some count each start that they
@@ -262,15 +278,15 @@ impl Provider for Polite {
     }
 
     fn buckets(&self) -> Option<&dyn Buckets> {
-        self.inner.buckets()
+        self.inner.buckets().map(|_| self as &dyn Buckets)
     }
 
     fn images(&self) -> Option<&dyn Images> {
-        self.inner.images()
+        self.inner.images().map(|_| self as &dyn Images)
     }
 
     fn registry(&self) -> Option<&dyn Registry> {
-        self.inner.registry()
+        self.inner.registry().map(|_| self as &dyn Registry)
     }
 
     async fn link(&self, id: &str) -> Result<Option<Box<dyn link::Link>>, Failure> {

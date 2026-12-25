@@ -284,6 +284,31 @@
           "description": "Nobody has confirmed the host key of that own server yet, so nothing is sent to it.",
           "type": "string",
           "const": "not-confirmed"
+        },
+        {
+          "description": "The bucket or the image can be read by others, so nothing goes into it and nothing comes out of it.",
+          "type": "string",
+          "const": "not-private"
+        },
+        {
+          "description": "It cannot be deleted, because something still needs it.",
+          "type": "string",
+          "const": "in-use"
+        },
+        {
+          "description": "There is no such image that is ready, for that account, region and processor.",
+          "type": "string",
+          "const": "no-image"
+        },
+        {
+          "description": "The server has no docker, so no container runs there.",
+          "type": "string",
+          "const": "no-containers"
+        },
+        {
+          "description": "Something is still kept at a provider and bills there.",
+          "type": "string",
+          "const": "things-kept"
         }
       ]
     },
@@ -303,7 +328,7 @@
           ]
         },
         "at_least": {
-          "description": "True when the cost of a server cannot be told, or when a record cannot be read. The count is then the least it\ncan be.",
+          "description": "True when the cost of something cannot be told, or when a record cannot be read. The count is then the least it\ncan be.",
           "type": "boolean"
         },
         "billed": {
@@ -368,6 +393,17 @@
             }
           ]
         },
+        "not_told": {
+          "description": "What it has for storage and traffic without a tag and without an ID. Nobody can tell whose it is, so it is not\nexplained, and it is in no other number here either.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "problem": {
           "description": "Why the last question failed. An older bill still stands here then, with its date.",
           "anyOf": [
@@ -403,14 +439,15 @@
         "says": {
           "type": "string"
         },
-        "servers": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ServerBill"
-          }
-        },
         "state": {
           "$ref": "#/$defs/State"
+        },
+        "things": {
+          "description": "The servers first, and then what is kept.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ThingBill"
+          }
         },
         "whole": {
           "description": "The bill of the whole account.",
@@ -442,7 +479,7 @@
         "counted",
         "at_least",
         "gaps",
-        "servers",
+        "things",
         "is_fresh"
       ]
     },
@@ -485,8 +522,6 @@
             "first-hour",
             "other-price",
             "traffic",
-            "snapshot",
-            "image",
             "storage",
             "tax",
             "credit",
@@ -497,12 +532,22 @@
           ]
         },
         {
+          "description": "What is kept was billed below its count.",
+          "type": "string",
+          "const": "kept-for-less"
+        },
+        {
+          "description": "The bill names something that is kept in no line.",
+          "type": "string",
+          "const": "kept-without-line"
+        },
+        {
           "description": "Billed less by a provider that does not say until when it counted.",
           "type": "string",
           "const": "perhaps-not-yet"
         },
         {
-          "description": "Billed for servers whose records cannot be read.",
+          "description": "Billed for something whose record cannot be read.",
           "type": "string",
           "const": "unread"
         }
@@ -550,44 +595,6 @@
         "fix"
       ]
     },
-    "ServerBill": {
-      "description": "One server in both.",
-      "type": "object",
-      "properties": {
-        "billed": {
-          "description": "What the bill has for it. Nothing when no line is about it, which is not the same as 0.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usd"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "counted": {
-          "description": "anyrig's own count in this month. Nothing when it cannot be told.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usd"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "id": {
-          "$ref": "#/$defs/RecordId"
-        },
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name"
-      ]
-    },
     "State": {
       "description": "How far the bill of one account can be told.",
       "oneOf": [
@@ -616,6 +623,49 @@
           "type": "string",
           "const": "cannot"
         }
+      ]
+    },
+    "ThingBill": {
+      "description": "One server or one kept thing in both.",
+      "type": "object",
+      "properties": {
+        "billed": {
+          "description": "What the bill has for it. Nothing when no line is about it, which is not the same as 0.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counted": {
+          "description": "anyrig's own count in this month. Nothing when it cannot be told.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/RecordId"
+        },
+        "kind": {
+          "description": "Such as `server` or `snapshot`.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name"
       ]
     },
     "Usd": {

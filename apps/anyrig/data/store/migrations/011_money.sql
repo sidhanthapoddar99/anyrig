@@ -15,7 +15,8 @@ CREATE TABLE bill_reads (
     -- Until when the provider counted. NULL is not known.
     counted_until INTEGER,
     is_final      INTEGER NOT NULL CHECK (is_final IN (0, 1)),
-    -- 'seen', 'cannot-tell', or 'not-switched-on', and then what a person has to do.
+    -- 'seen', 'cannot-tell' or 'not-switched-on', and what a person has to do. Beside 'seen' that is for the tag of
+    -- what is kept, because only the one of the servers is on.
     tags          TEXT    NOT NULL CHECK (tags IN ('seen', 'cannot-tell', 'not-switched-on')),
     tags_fix      TEXT
 ) STRICT;

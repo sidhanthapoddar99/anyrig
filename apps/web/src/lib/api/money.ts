@@ -10,8 +10,8 @@ export type Net = z.infer<typeof net>;
 
 export const gap = z.object({ name: z.string(), title: z.string(), amount: net, says: z.string() });
 
-/** Null for `billed` when no line of the bill is about the server, which is not the same as 0. */
-export const serverBill = z.object({ id: z.string(), name: z.string(), counted: maybe(usd), billed: maybe(usd) });
+/** A server or a kept thing. Null for `billed` when no line of the bill is about it, which is not the same as 0. */
+export const thingBill = z.object({ id: z.string(), kind: z.string(), name: z.string(), counted: maybe(usd), billed: maybe(usd) });
 
 export const comparison = z.object({
   account: z.string(),
@@ -28,8 +28,10 @@ export const comparison = z.object({
   difference: maybe(net),
   gaps: z.array(gap),
   not_ours: maybe(usd),
+  /** Storage and traffic that the bill gives to nobody. */
+  not_told: maybe(usd),
   whole: maybe(net),
-  servers: z.array(serverBill),
+  things: z.array(thingBill),
   counted_until: maybe(time),
   read_at: maybe(time),
   question_cost: maybe(usd),
@@ -102,7 +104,9 @@ export const creditChanged = z.object({
 
 export const thing = z.object({
   kind: z.string(),
-  id: z.string(),
+  /** The provider's own ID, and the record of what this computer keeps. */
+  id: maybe(z.string()),
+  record: maybe(z.string()),
   name: maybe(z.string()),
   account: z.string(),
   region: z.string(),
@@ -139,7 +143,10 @@ const unitsUsed = z.object({ unit: z.string(), amount: maybe(z.string()), at_lea
 export const reportRow = z.object({
   name: z.string(),
   server: maybe(z.string()),
+  kept_id: maybe(z.string()),
   servers: z.number(),
+  /** How many buckets, snapshots and images were there. */
+  kept: z.number(),
   seconds: z.number(),
   /** The part of that time in which they did nothing. Null means that nobody knows it, and never that it is 0. */
   idle: maybe(
@@ -154,6 +161,8 @@ export const reportRow = z.object({
     }),
   ),
   cost: usd,
+  /** The part of the cost for what is kept. */
+  kept_cost: usd,
   at_least: z.boolean(),
   before: maybe(usd),
   units: z.array(unitsUsed),

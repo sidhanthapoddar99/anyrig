@@ -15,7 +15,7 @@ impl Lab {
     }
 
     /// Adds the server behind the first of these doors, as a program does it.
-    fn adds(&self, name: &str, servers: &OwnServers) {
+    pub(super) fn adds(&self, name: &str, servers: &OwnServers) {
         let (ssh, login) = (servers.ssh(0), servers.login().display().to_string());
         let key = servers.fingerprint(0);
         let words = [

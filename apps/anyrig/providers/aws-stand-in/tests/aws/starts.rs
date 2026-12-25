@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use anyrig_aws_stand_in::Fault;
 use anyrig_fake::REGION;
-use anyrig_provider_contract::{FailureKind, Order, Provider, Thing};
+use anyrig_provider_contract::{FailureKind, KeptKind, Order, Provider, Thing};
 use anyrig_types::server::Capacity;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use jiff::Unit;
@@ -278,4 +278,36 @@ async fn everything_that_can_cost_money_is_listed_and_nothing_changes() {
     );
     assert_eq!((rig.fake.held().len(), rig.fake.disks()), before);
     assert_eq!(rig.aws.everything("elsewhere-1").await, Ok(Vec::new()));
+}
+
+/// What is kept costs money without a server. A login that may not ask for it gets a line that says so, and never a
+/// list that looks whole.
+#[tokio::test]
+async fn what_is_kept_is_listed_too_and_a_missing_right_is_named() {
+    let rig = Rig::new();
+    rig.fake.switch_account("123456789012");
+    let machine = rig.start().await;
+    let label = rig.label();
+    let images = rig.aws.images().expect("AWS has images");
+    let kept = images.keep(&machine.id, KeptKind::Image, &label).await;
+    let kept = kept.expect("kept");
+    let buckets = Provider::buckets(&rig.aws).expect("AWS has buckets");
+    let made = buckets.make_bucket(REGION, &label).await.expect("made");
+    let seen = rig.aws.everything(REGION).await.expect("a list");
+    for (thing, id) in [(Thing::Image, &kept.id), (Thing::Bucket, &made.id)] {
+        let one = seen.iter().find(|one| one.id == *id).expect("listed");
+        assert_eq!((one.thing, one.tag.as_ref()), (thing, Some(&label.tag)));
+    }
+
+    let no = || Fault::Refuse(403, "UnauthorizedOperation");
+    rig.stand_in.fail("ec2:DescribeImages", no());
+    rig.stand_in.fail("s3:ListAllMyBuckets", no());
+    let seen = rig.aws.everything(REGION).await.expect("the servers");
+    let of = |thing| seen.iter().filter(move |one| one.thing == thing);
+    assert_eq!(of(Thing::Server).count(), 1);
+    for thing in [Thing::Snapshot, Thing::Bucket] {
+        let lines: Vec<_> = of(thing).collect();
+        assert_eq!(lines.len(), 1, "{seen:?}");
+        assert!(lines[0].state.contains("not known"), "{:?}", lines[0]);
+    }
 }

@@ -79,6 +79,11 @@ pub enum Part {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tags {
     Seen,
+    /// Only the tag of the servers. What the bill has for a bucket, a snapshot or an image stands in it without a
+    /// tag, until a person does this.
+    SeenOfServers {
+        fix: String,
+    },
     /// The account has not switched them on for its bill, so "nothing billed" would be wrong.
     NotSwitchedOn {
         fix: String,

@@ -1,22 +1,57 @@
-//! Why one server costs something else on the bill than in anyrig's count.
+//! Why one server or one kept thing costs something else on the bill than in anyrig's count.
 
 use std::collections::BTreeMap;
 
-use anyrig_caps::{Money, sum};
+use anyrig_caps::{KeptMoney, Money, sum};
 use anyrig_provider_contract::{LineKind, Part, Thing};
 use anyrig_store::money::{KeptBill, KeptLine};
 use anyrig_types::{cause::Refusal, money::Usd};
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 
 use super::{
-    Gap, Name, ServerBill,
+    Gap, Name, ThingBill,
     sides::{is_machine, net},
 };
+
+/// A line, and what it is for.
+pub(super) type Read<'a> = (LineKind, Part, &'a KeptLine);
 
 /// One server and its lines on the bill.
 pub(super) struct Its<'a, 'b> {
     pub(super) money: &'a Money<'b>,
-    pub(super) lines: Vec<(LineKind, Part, &'a KeptLine)>,
+    pub(super) lines: Vec<Read<'a>>,
+}
+
+/// The same for a bucket, a snapshot or an image.
+pub(super) struct ItsKept<'a, 'b> {
+    pub(super) money: &'a KeptMoney<'b>,
+    pub(super) lines: Vec<Read<'a>>,
+}
+
+/// What these lines use in the parts and on the days that `which` takes.
+fn used(lines: &[Read<'_>], which: impl Fn(Part, Date) -> bool) -> i128 {
+    lines
+        .iter()
+        .filter(|(kind, part, line)| *kind == LineKind::Use && which(*part, line.day))
+        .map(|(_, _, line)| i128::from(line.amount.micros()))
+        .sum()
+}
+
+/// All that these lines use. Nothing when there is none, which is not the same as 0.
+fn billed(lines: &[Read<'_>]) -> Result<Option<Usd>, Refusal> {
+    let used = lines.iter().filter(|(kind, _, _)| *kind == LineKind::Use);
+    let used = sum(used.map(|(_, _, line)| line.amount))?;
+    Ok((!lines.is_empty()).then_some(used))
+}
+
+/// Each line and the count itself are cut to a millionth.
+fn is_rounding(gap: i128, lines: &[Read<'_>]) -> bool {
+    let many = i128::try_from(lines.len()).unwrap_or(i128::MAX);
+    gap != 0 && gap.abs() <= many.saturating_add(1) && !lines.is_empty()
+}
+
+fn micros(usd: Usd) -> i128 {
+    i128::from(usd.micros())
 }
 
 /// What each name adds to the count to come to the bill, in millionths of a dollar.
@@ -51,11 +86,7 @@ impl Sums {
 impl Its<'_, '_> {
     /// What the bill uses for it in the parts and on the days that `which` takes.
     fn used(&self, which: impl Fn(Part, Date) -> bool) -> i128 {
-        self.lines
-            .iter()
-            .filter(|(kind, part, line)| *kind == LineKind::Use && which(*part, line.day))
-            .map(|(_, _, line)| i128::from(line.amount.micros()))
-            .sum()
+        used(&self.lines, which)
     }
 
     /// What its disks and addresses cost after the day on which it ended. On that day itself, and in a sum over a
@@ -73,15 +104,13 @@ impl Its<'_, '_> {
         self.used(|part, day| day > last && is_left(part))
     }
 
-    pub(super) fn row(&self, (from, to): (Timestamp, Timestamp)) -> Result<ServerBill, Refusal> {
-        let used = self.lines.iter();
-        let used = used.filter(|(kind, _, _)| *kind == LineKind::Use);
-        let billed = sum(used.map(|(_, _, line)| line.amount))?;
-        Ok(ServerBill {
+    pub(super) fn row(&self, (from, to): (Timestamp, Timestamp)) -> Result<ThingBill, Refusal> {
+        Ok(ThingBill {
             id: self.money.record.id.clone(),
+            kind: "server".to_owned(),
             name: self.money.record.name.clone(),
             counted: self.money.cost.map(|cost| cost.between(from, to)),
-            billed: (!self.lines.is_empty()).then_some(billed),
+            billed: billed(&self.lines)?,
         })
     }
 
@@ -92,20 +121,12 @@ impl Its<'_, '_> {
         (zone, (from, to)): (&TimeZone, (Timestamp, Timestamp)),
         sums: &mut Sums,
     ) -> Result<(), Refusal> {
-        for (name, which) in [
-            (Name::Traffic, Part::Traffic),
-            (Name::Snapshot, Part::Of(Thing::Snapshot)),
-            (Name::Image, Part::Of(Thing::Image)),
-            (Name::Storage, Part::Of(Thing::Bucket)),
-        ] {
-            sums.add(name, self.used(|part, _| part == which));
-        }
+        sums.add(Name::Traffic, self.used(|part, _| part == Part::Traffic));
         let stayed = self.stayed(zone);
         sums.add(Name::Storage, stayed);
         let Some(cost) = self.money.cost else {
             return Ok(());
         };
-        let micros = |usd: Usd| i128::from(usd.micros());
         let counted = micros(cost.between(from, to));
         let until = bill.counted_until.unwrap_or(to).clamp(from, to);
         let late = micros(cost.between(until, to));
@@ -126,9 +147,7 @@ impl Its<'_, '_> {
             sums.add(Name::FirstHour, part);
             gap -= part;
         }
-        // Each line and the count itself are cut to a millionth.
-        let lines = i128::try_from(self.lines.len()).unwrap_or(i128::MAX);
-        if gap != 0 && gap.abs() <= lines.saturating_add(1) && !self.lines.is_empty() {
+        if is_rounding(gap, &self.lines) {
             sums.add(Name::Rounding, gap);
             return Ok(());
         }
@@ -141,6 +160,45 @@ impl Its<'_, '_> {
                 sums.add(Name::OtherPrice, gap);
             }
         }
+        Ok(())
+    }
+}
+
+impl ItsKept<'_, '_> {
+    pub(super) fn row(&self, (from, to): (Timestamp, Timestamp)) -> Result<ThingBill, Refusal> {
+        Ok(ThingBill {
+            id: self.money.id().clone(),
+            kind: self.money.kept.what.word().to_owned(),
+            name: self.money.record.name.clone(),
+            counted: Some(self.money.between(from, to)?),
+            billed: billed(&self.lines)?,
+        })
+    }
+
+    /// Adds what this one explains of the difference. What it leaves out ends up as not explained.
+    pub(super) fn explain(
+        &self,
+        bill: &KeptBill,
+        (from, to): (Timestamp, Timestamp),
+        sums: &mut Sums,
+    ) -> Result<(), Refusal> {
+        let traffic = used(&self.lines, |part, _| part == Part::Traffic);
+        sums.add(Name::Traffic, traffic);
+        let until = bill.counted_until.unwrap_or(to).clamp(from, to);
+        let late = micros(self.money.between(until, to)?);
+        sums.add(Name::NotYet, -late);
+        let counted = micros(self.money.between(from, to)?) - late;
+        let gap = used(&self.lines, |part, _| part != Part::Traffic) - counted;
+        if self.lines.is_empty() {
+            sums.add(Name::KeptWithoutLine, gap);
+        } else if is_rounding(gap, &self.lines) {
+            sums.add(Name::Rounding, gap);
+        } else if gap < 0 && bill.counted_until.is_none() && !bill.is_final {
+            sums.add(Name::PerhapsNotYet, gap);
+        } else if gap < 0 {
+            sums.add(Name::KeptForLess, gap);
+        }
+        // The count is the most that its bytes can cost, so nothing explains what is above it, such as many requests.
         Ok(())
     }
 }

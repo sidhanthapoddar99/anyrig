@@ -21,6 +21,8 @@ pub(crate) struct All {
     buckets: BTreeMap<String, Bucket>,
     /// The locks are not shown as closed, whatever was asked for.
     pub(crate) opens: bool,
+    /// A new rule is taken, and only the old ones are shown.
+    pub(crate) has_old_rules: bool,
 }
 
 /// What a request does, by the name of the right for it.
@@ -72,7 +74,9 @@ impl All {
                     "<Bucket><Name>{name}</Name><CreationDate>2026-01-01T00:00:00.000Z</CreationDate></Bucket>"
                 )
             };
-            let all: String = self.buckets.keys().map(one).collect();
+            let region = asked.field("bucket-region");
+            let here = |name: &&String| region.is_none_or(|region| name.contains(region));
+            let all: String = self.buckets.keys().filter(here).map(one).collect();
             return text(format!(
                 "<ListAllMyBucketsResult><Buckets>{all}</Buckets></ListAllMyBucketsResult>"
             ));
@@ -91,7 +95,7 @@ impl All {
             self.buckets.insert(name.to_owned(), bucket);
             return text(String::new());
         }
-        let opens = self.opens;
+        let (opens, has_old_rules) = (self.opens, self.has_old_rules);
         let Some(bucket) = self.buckets.get_mut(name) else {
             return Err(no(404, "NoSuchBucket", "there is none"));
         };
@@ -109,7 +113,9 @@ impl All {
             }
             "GetBucketPublicAccessBlock" => text(bucket.locks.clone()),
             "PutLifecycleConfiguration" => {
-                bucket.life.clone_from(&asked.body);
+                if !has_old_rules {
+                    bucket.life.clone_from(&asked.body);
+                }
                 text(String::new())
             }
             "GetLifecycleConfiguration" if bucket.life.is_empty() => {

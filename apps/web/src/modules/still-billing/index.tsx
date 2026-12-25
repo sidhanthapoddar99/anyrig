@@ -18,13 +18,16 @@ import type { PageProps } from "@/lib/page-props";
 const known = (amount: number | null, at_most: boolean, words: (micros: number) => string) =>
   amount === null ? "not known" : `${at_most ? "at most " : ""}${words(amount)}`;
 
+/** What tells it apart: the provider's own ID, or else that of the record here. */
+const its = (one: Thing) => one.id ?? one.record ?? "ID not known";
+
 const COLUMNS: Column<Thing>[] = [
   {
     head: "Name",
     cell: (one) => (
       <>
-        {one.name ?? one.id}
-        <span className="block text-xs text-fg-2">{one.name === null ? one.kind : `${one.kind}, ${one.id}`}</span>
+        {one.name ?? its(one)}
+        <span className="block text-xs text-fg-2">{one.name === null ? one.kind : `${one.kind}, ${its(one)}`}</span>
       </>
     ),
   },
@@ -43,7 +46,7 @@ const COLUMNS: Column<Thing>[] = [
       </>
     ),
   },
-  { head: "What to do", cell: (one) => one.says },
+  { head: "Who can end it", cell: (one) => one.says },
 ];
 
 /** Disks, snapshots, addresses and other things that cost money although no server runs. Nothing ends here. */
@@ -69,7 +72,7 @@ const Things = ({ said }: { said: Said }) => (
   <>
     <div className="grid gap-3 @lg:grid-cols-3">
       <NumberCard label="Per month" number={spent(said.per_month, said.at_least)}>
-        A month of 31 days
+        What bills by the hour counts with 31 days
       </NumberCard>
       <NumberCard label="Per hour" number={said.at_least ? `at least ${price(said.per_hour)}` : price(said.per_hour)} />
       <NumberCard label="Without a known price" number={String(said.not_priced)}>
@@ -92,7 +95,7 @@ const Things = ({ said }: { said: Said }) => (
         label="Still billing"
         columns={COLUMNS}
         rows={said.things}
-        rowId={(one) => `${one.account} ${one.region} ${one.kind} ${one.id}`}
+        rowId={(one) => `${one.account} ${one.region} ${one.kind} ${its(one)}`}
         needs="much"
       />
     ) : (

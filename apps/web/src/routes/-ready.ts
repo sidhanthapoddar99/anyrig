@@ -27,6 +27,8 @@ import { Service } from "@/modules/service";
 import { CapSettings, GeneralSettings } from "@/modules/settings";
 import { Start } from "@/modules/start";
 import { StillBilling } from "@/modules/still-billing";
+import { Buckets, MachineImages, Snapshots } from "@/modules/storage";
+import { Registries } from "@/modules/storage/registries";
 import { ThisComputer } from "@/modules/this-computer";
 import { Types } from "@/modules/types";
 import { Use } from "@/modules/use";
@@ -41,6 +43,10 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/use": Use,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
+  "storage/buckets": Buckets,
+  "storage/snapshots": Snapshots,
+  "storage/images": MachineImages,
+  "storage/registries": Registries,
   "spending/cost": Cost,
   "spending/limits": Limits,
   "spending/still-billing": StillBilling,

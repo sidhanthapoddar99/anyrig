@@ -1,6 +1,7 @@
 //! An address that reads or writes one object for a while. A server gets it in place of a login.
 
-use anyrig_provider_contract::{Failure, FailureKind, Link, Way};
+use anyrig_provider_contract::{Content, Failure, FailureKind, Link, Way};
+use base64::{Engine, prelude::BASE64_STANDARD};
 use jiff::{SignedDuration, Timestamp};
 
 use super::{Name, object::path};
@@ -11,6 +12,7 @@ use crate::{
 
 /// AWS takes no longer one.
 const LONGEST: SignedDuration = SignedDuration::from_hours(7 * 24);
+const LENGTH: &str = "content-length";
 /// Pieces have these numbers.
 const PIECES: std::ops::RangeInclusive<u32> = 1..=10_000;
 
@@ -23,15 +25,38 @@ fn checked(key: &str) -> Result<&str, Failure> {
     Ok(key)
 }
 
+/// The headers that hold an upload to exactly this content. S3 refuses a request whose signed header is another one
+/// or is missing, and one whose body has another hash than the header says.
+fn held(content: &Content) -> Result<Vec<(&'static str, String)>, Failure> {
+    let mut headers = vec![(LENGTH, content.bytes.to_string())];
+    if let Some(sha256) = &content.sha256 {
+        let pairs = sha256.as_bytes().chunks(2);
+        let bytes = pairs.map(|pair| {
+            let pair = std::str::from_utf8(pair).ok()?;
+            u8::from_str_radix(pair, 16).ok()
+        });
+        let bytes: Option<Vec<u8>> = bytes.collect();
+        let bytes = bytes.filter(|bytes| bytes.len() == 32).ok_or_else(|| {
+            let why = "The hash of the file is no SHA-256";
+            Failure::new(FailureKind::Unsupported, why)
+        })?;
+        headers.push(("x-amz-checksum-sha256", BASE64_STANDARD.encode(bytes)));
+    }
+    Ok(headers)
+}
+
 impl Caller {
     /// It ends no later than the keys that sign it, whatever was asked for, and says so in its end. A file is written
     /// only where there is none, because two copies must never mix. A piece belongs to one copy anyway.
+    ///
+    /// With `content` it takes that and nothing else.
     pub(super) async fn link(
         &self,
         name: Name<'_>,
         key: &str,
         way: Way,
         piece: Option<(&str, u32)>,
+        content: Option<&Content>,
         until: Timestamp,
     ) -> Result<Link, Failure> {
         let path = path(checked(key)?)?;
@@ -52,11 +77,14 @@ impl Caller {
             query.push(("partNumber", number.to_string()));
             query.push(("uploadId", copy.to_owned()));
         }
-        let (method, headers) = match way {
+        let (method, mut headers) = match way {
             Way::Get => ("GET", Vec::new()),
             Way::Put if piece.is_some() => ("PUT", Vec::new()),
             Way::Put => ("PUT", vec![("if-none-match", "*".to_owned())]),
         };
+        if let Some(content) = content {
+            headers.extend(held(content)?);
+        }
         let host = name.host();
         let asked = Asked {
             method,
@@ -66,7 +94,8 @@ impl Caller {
         };
         let scope = (name.region, "s3");
         let query = presigned(&keys, now, scope, &asked, &query, &headers, seconds);
-        let headers = headers.into_iter();
+        // Every sender writes the length itself, and one that is written twice breaks the request.
+        let headers = headers.into_iter().filter(|(name, _)| *name != LENGTH);
         Ok(Link {
             url: format!("https://{host}{path}?{}", query.0),
             headers: headers

@@ -24,6 +24,7 @@ use anyrig_base::{
     home::{Home, Mark},
     lock::Lock,
 };
+use anyrig_provider_contract::names::without_names;
 use anyrig_types::cause::{Cause, Refusal};
 use jiff::{SignedDuration, Timestamp};
 use tokio::{
@@ -327,7 +328,7 @@ impl<P: Page> Watch<P> {
             self.last = Some((now, Instant::now()));
             let (says, is_well) = match &looked {
                 Ok(looked) => (looked.says(), looked.problems().is_empty()),
-                Err(why) => (why.message.clone(), false),
+                Err(why) => (without_names(why).message, false),
             };
             self.troubles = if is_well { 0 } else { self.troubles + 1 };
             if let Ok(looked) = looked {
@@ -359,7 +360,7 @@ impl<P: Page> Watch<P> {
             let now = self.clock.now();
             let (says, is_well) = match &priced {
                 Ok(priced) => (priced.says(), priced.problems.is_empty()),
-                Err(why) => (why.message.clone(), false),
+                Err(why) => (without_names(why).message, false),
             };
             if !is_well {
                 self.log.say(now, &says);

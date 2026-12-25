@@ -6,7 +6,10 @@ use anyrig_inventory::view::{Limit, SettingView, Snapshot, Span};
 use anyrig_types::{cause::Refusal, money::Usd};
 use serde_json::{Value, json};
 
-use super::work::boxes::{Choose, Ending, Longer, Sure};
+use super::work::{
+    boxes::{Choose, Ending, Longer, Sure},
+    kept::KeptBox,
+};
 use crate::pages::settings::{typed, words};
 
 /// A box over the page.
@@ -19,6 +22,8 @@ pub(crate) enum Dialog {
     Sure(Box<Sure>),
     Longer(Box<Longer>),
     Ending(Box<Ending>),
+    /// Keeping something longer, or deleting it.
+    Kept(Box<KeptBox>),
     /// Whether to stop the start with this key.
     Stop {
         key: String,

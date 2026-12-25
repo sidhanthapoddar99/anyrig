@@ -78,10 +78,18 @@ fn what_costs_money_without_a_server_is_there_with_what_nobody_knows() {
     bench.stage.shows("Nothing beside servers was seen");
     let id = bench.fake.keep_snapshot(5_000_000_000);
     bench.a_while_later();
+    bench
+        .fake
+        .make_trouble(Operation::KeptPrice, Trouble::NoPrice);
     bench.keys("r");
     bench.stage.shows("snapshot");
     bench.stage.shows("not known");
     bench.stage.shows("Not priced");
+    // Its price is known the next time: five begun GiB at $0.05 each.
+    bench.a_while_later();
+    bench.keys("r");
+    bench.stage.shows("$0.25");
+    assert!(!bench.stage.text().contains("Not priced"));
     bench.key(Down);
     bench.key(Enter);
     bench.stage.shows(&id);
@@ -92,7 +100,9 @@ fn what_costs_money_without_a_server_is_there_with_what_nobody_knows() {
 #[test]
 fn the_report_adds_up_what_ran_and_asks_no_provider() {
     let bench = Bench::new(SIZE, "spending/reports");
-    bench.stage.shows("Nothing ran this month.");
+    bench
+        .stage
+        .shows("Nothing ran and nothing was kept this month.");
     assert_eq!(bench.asked, [Ask::Reports]);
     assert_eq!(bench.fake.bill_questions(), 0);
 }

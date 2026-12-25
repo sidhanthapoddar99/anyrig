@@ -17,6 +17,8 @@ struct One {
     about: String,
     tags: Vec<(String, String)>,
     made_at: String,
+    /// AWS gave it up.
+    has_failed: bool,
 }
 
 #[derive(Default)]
@@ -30,6 +32,10 @@ pub(crate) struct All {
     pub(crate) hides: bool,
     /// Images bill for a system that costs more than Linux.
     pub(crate) has_fee: bool,
+    /// AWS gives up what it makes from now on.
+    pub(crate) gives_up: bool,
+    /// Every account can use these images and snapshots.
+    pub(crate) open: Vec<String>,
 }
 
 impl All {
@@ -108,6 +114,7 @@ impl State {
             about: String::new(),
             tags,
             made_at: time(anyrig_base::clock::Clock::now(&self.fake)),
+            has_failed: self.kept.gives_up,
         });
         id
     }
@@ -132,10 +139,12 @@ impl State {
         let account = ready(self.fake.account_id())?;
         let ids = asked.list(by);
         let tags = asked.filter("tag:anyrig-kept");
+        let wants_open = asked.list("RestorableBy") == ["all"];
         let is_asked = |one: &&One| {
             let own = one.tags.iter().find(|(key, _)| key == "anyrig-kept");
             let has = |tags: &Vec<&str>| own.is_some_and(|(_, tag)| tags.contains(&tag.as_str()));
             one.id.starts_with(start)
+                && (!wants_open || self.kept.open.contains(&one.id))
                 && (ids.is_empty() || ids.contains(&one.id.as_str()))
                 && tags.as_ref().is_none_or(has)
         };
@@ -149,8 +158,9 @@ impl State {
             let tags = list("tagSet", one.tags.iter().map(tag));
             let (id, at) = (&one.id, &one.made_at);
             let Some(snapshot) = &one.snapshot else {
+                let state = if one.has_failed { "error" } else { "completed" };
                 return format!(
-                    "<snapshotId>{id}</snapshotId><status>completed</status><ownerId>{account}</ownerId>\
+                    "<snapshotId>{id}</snapshotId><status>{state}</status><ownerId>{account}</ownerId>\
                      <volumeSize>30</volumeSize><startTime>{at}</startTime><description>{}</description>{tags}",
                     one.about
                 );
@@ -165,8 +175,15 @@ impl State {
             } else {
                 ("Linux/UNIX", "RunInstances")
             };
+            let state = if one.has_failed {
+                "failed"
+            } else {
+                "available"
+            };
+            let is_open = self.kept.open.contains(id);
             format!(
-                "<imageId>{id}</imageId><imageState>available</imageState><imageOwnerId>{account}</imageOwnerId>\
+                "<imageId>{id}</imageId><imageState>{state}</imageState><imageOwnerId>{account}</imageOwnerId>\
+                 <isPublic>{is_open}</isPublic>\
                  <architecture>x86_64</architecture><rootDeviceName>{ROOT}</rootDeviceName>\
                  <platformDetails>{system}</platformDetails><usageOperation>{operation}</usageOperation>\
                  <creationDate>{at}</creationDate>{}{tags}",

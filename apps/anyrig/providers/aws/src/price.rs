@@ -65,10 +65,10 @@ impl Prices {
     ///
     /// The price of Spot rises and falls while a server runs. What is set aside for one has to be enough, so
     /// it is offered at the price on demand, and its start tells AWS never to take more than that.
-    pub(crate) fn offers(&self) -> Vec<Offer> {
+    pub(crate) fn offers(&self, disk: u64) -> Vec<Offer> {
         let mut offers = Vec::new();
         for (name, price) in &self.types {
-            let Some(price_per_hour) = self.with(price.hour, DISK) else {
+            let Some(price_per_hour) = self.with(price.hour, disk) else {
                 continue;
             };
             let offer = |capacity, now_per_hour| Offer {
@@ -85,7 +85,7 @@ impl Prices {
             };
             offers.push(offer(Capacity::OnDemand, None));
             if let Some(spot) = price.spot {
-                let now = self.with(spot, DISK).filter(|now| *now < price_per_hour);
+                let now = self.with(spot, disk).filter(|now| *now < price_per_hour);
                 offers.push(offer(Capacity::Spot, now));
             }
         }
@@ -319,7 +319,7 @@ mod tests {
             address: 5_000_000_001,
             types: BTreeMap::from([("t3.micro".to_owned(), price)]),
         };
-        let offers = prices.offers();
+        let offers = prices.offers(DISK);
         assert_eq!(offers.len(), 2);
         for offer in &offers {
             assert_eq!(offer.price_per_hour, Usd::from_micros(15_401));

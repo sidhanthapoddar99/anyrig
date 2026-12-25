@@ -74,9 +74,9 @@ fn a_sum_that_does_not_fit_is_no_small_sum() {
 }
 
 #[test]
-fn the_least_of_a_start_and_its_traffic_are_in_the_one_sum() {
+fn the_least_of_a_start_its_traffic_and_its_copies_are_in_the_one_sum() {
     let from = at("2026-12-01T00:00:00Z");
-    let cost = |hours: i64, least: Option<&str>, traffic: Option<&str>| {
+    let cost = |hours: i64, least: Option<&str>, traffic: Option<&str>, copied: &str| {
         let end = from + SignedDuration::from_hours(hours);
         let server = Server {
             state: ServerState::Wanted,
@@ -92,6 +92,8 @@ fn the_least_of_a_start_and_its_traffic_are_in_the_one_sum() {
                 least: least.map(usd),
                 traffic_gib: None,
                 traffic: traffic.map(usd),
+                copied: usd(copied),
+                ..Beside::default()
             },
             reserved_end: end,
             proved_end: None,
@@ -103,11 +105,16 @@ fn the_least_of_a_start_and_its_traffic_are_in_the_one_sum() {
             request: None,
             group: None,
             job: None,
+            from: None,
         };
         cost_with(&server, from, end).expect("a cost")
     };
-    assert_eq!(cost(1, None, None), usd("2"));
-    assert_eq!(cost(1, Some("5"), None), usd("5"));
+    assert_eq!(cost(1, None, None, "0"), usd("2"));
+    assert_eq!(cost(1, Some("5"), None, "0"), usd("5"));
     // The hours use the least up, and the traffic comes on top of either.
-    assert_eq!(cost(4, Some("5"), Some("9")), usd("17"));
+    assert_eq!(cost(4, Some("5"), Some("9"), "0"), usd("17"));
+    // What its copies sent is a part of the traffic that was announced, and only what goes beyond that is new.
+    assert_eq!(cost(4, Some("5"), Some("9"), "9"), usd("17"));
+    assert_eq!(cost(4, Some("5"), Some("9"), "12"), usd("20"));
+    assert_eq!(cost(1, None, None, "3"), usd("5"));
 }

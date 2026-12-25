@@ -120,8 +120,8 @@ impl GoogleCloud {
         let usual = prices
             .usual_disk(&kind)
             .ok_or_else(|| prices.no_price(&kind.name))?;
-        let wished = order.wishes.disk_gib.map_or(usual, u64::from);
-        let disk_gib = wished.max(source.least_gib);
+        let wished = order.wishes.disk_gib.map_or(0, u64::from);
+        let disk_gib = wished.max(usual).max(source.least_gib);
         self.is_agreed(order, &prices, (&kind, usual, disk_gib))?;
         let project = self.caller.login.project().await?;
         let small = room(project, &place, &whole, (&kind, order.capacity), disk_gib);

@@ -23,7 +23,7 @@ use crate::{Desk, Net};
 
 pub use idle::{HoursSeen, Idle};
 pub(crate) use single::{
-    Cell, IDLE, Lines, cost, days, idle as idle_cells, money, runs, servers, text,
+    Cell, IDLE, Lines, cost, days, idle as idle_cells, kept, money, runs, servers, text,
 };
 
 /// What a row stands for.
@@ -170,8 +170,8 @@ pub struct Report {
     pub rows: Vec<ReportRow>,
     /// All rows together, also those that `top` left out.
     pub total: ReportRow,
-    /// True when the cost of some server cannot be told, or when a record cannot be read. The sums are then the least
-    /// it can be.
+    /// True when the cost of something cannot be told, or when a record cannot be read. The sums are then the least it
+    /// can be.
     pub at_least: bool,
 }
 
@@ -180,15 +180,22 @@ pub struct ReportRow {
     pub name: String,
     /// The server that the row is about, when there is one row for each.
     pub server: Option<RecordId>,
+    /// The bucket, the snapshot or the image that it is about, in the same kind of report.
+    pub kept_id: Option<RecordId>,
     pub servers: usize,
+    /// How many buckets, snapshots and images were there in that time.
+    pub kept: usize,
+    /// How long the servers ran.
     pub seconds: u64,
     /// The part of that time in which its servers did nothing. Nothing when nobody knows it, which is not the same as
     /// 0.
     pub idle: Option<Idle>,
     pub cost: Usd,
-    /// True when the cost of a server in this row cannot be told, so `cost` is only the least it can be.
+    /// The part of `cost` for what is kept.
+    pub kept_cost: Usd,
+    /// True when the cost of something in this row cannot be told, so `cost` is only the least it can be.
     pub at_least: bool,
-    /// What it cost in the same length of time right before. Nothing for a day or a month, whose row above
+    /// What all of it cost in the same length of time right before. Nothing for a day or a month, whose row above
     /// says it, and nothing when it cannot be told.
     pub before: Option<Usd>,
     /// What was used of units that are no dollars. The dollars of them are in `cost`, at the rate of the start.
@@ -276,7 +283,6 @@ impl Report {
         rows.truncate(ask.top.unwrap_or(usize::MAX));
         let total = picked.row(
             "All together".to_owned(),
-            None,
             (ask.from, ask.to),
             Some(ask.before(desk.now)),
             desk.now,

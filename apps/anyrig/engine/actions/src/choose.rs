@@ -5,6 +5,7 @@ mod allowance;
 mod credits;
 mod gather;
 mod nearer;
+mod source;
 mod told;
 
 use anyrig_catalog::{
@@ -15,6 +16,7 @@ use anyrig_config::Config;
 use anyrig_lifecycle::{SHORTEST, Size};
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     money::Usd,
     record::Record,
     words::plain,
@@ -50,6 +52,8 @@ pub struct Wish {
     /// How many servers of one kind start together. Without it one starts alone.
     pub size: Option<Size>,
     pub asking: Asking,
+    /// The image or snapshot that it starts from. Only where that lies can the job run.
+    pub from: Option<RecordId>,
     /// What else the start is asked for, as options behind each command that is shown.
     pub more: String,
 }
@@ -94,6 +98,10 @@ pub fn choose(engine: &Engine, providers: Providers, wish: &Wish) -> Result<Chos
     if let Some(server) = gather::holder(engine, wish)? {
         return Ok(server);
     }
+    let from = source::Origin::of(engine, wish)?;
+    let wish = &from
+        .as_ref()
+        .map_or_else(|| wish.clone(), |its| its.limits(wish));
     let start = engine.now();
     let end = start
         .checked_add(time)
@@ -109,17 +117,19 @@ pub fn choose(engine: &Engine, providers: Providers, wish: &Wish) -> Result<Chos
         servers: wish.size.map_or(1, |size| size.count),
         at_least: wish.size.map_or(1, |size| size.at_least),
         traffic_out_gib: wish.traffic_out_gib,
+        from: from.as_ref().map(|from| from.source.clone()),
     };
     if let Some(named) = &job.account {
         let account = config.accounts.get(&named.account);
         let account = account.ok_or_else(|| crate::types::no_account(config, &named.account))?;
         project::may_pay(config, &named.account, account).map_err(|wrong| wrong.refusal)?;
     }
-    let found = gather::gather(engine, providers, wish, &job)?;
+    let found = gather::gather(engine, providers, wish, &job, from.as_ref())?;
     match decide(&job, &found.world) {
         Ok(choice) => {
             let reason = says(&choice, &job, &found.world);
-            Ok(Chosen::of(choice, reason, found, wish, time).beside(config))
+            let option = from.as_ref().map_or("", |from| from.option.as_str());
+            Ok(Chosen::of(choice, reason, found, wish, time, option).beside(config))
         }
         Err(none) => {
             let refusal = none_fits(&none, &job, &found.world);

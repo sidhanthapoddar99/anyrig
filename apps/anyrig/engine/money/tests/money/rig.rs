@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use anyrig_base::{clock::Clock, files, home::Home, node::Node, random};
 use anyrig_caps::Book;
 use anyrig_config::Config;
-use anyrig_fake::{Fake, NAME, PRICE, PRICE_OF_ASKING, REGION, TYPE, UNITS};
+use anyrig_fake::{Fake, KEPT_PRICE, NAME, PRICE, PRICE_OF_ASKING, REGION, TYPE, UNITS};
 use anyrig_money::{
     Account, Comparison, Desk, Month,
     fetch::{Ask, How},
 };
+use anyrig_provider_contract::{Label, Provider};
 use anyrig_store::{
     Store,
     money::{KeptBill, KeptLine, KeptTags, Of},
@@ -17,6 +18,7 @@ use anyrig_store::{
 use anyrig_types::{
     cause::Refusal,
     id::RecordId,
+    kept::{Kept, KeptState, Size, UseFor, What},
     money::Usd,
     own::OwnServer,
     record::{Body, RECORD_VERSION, Record, Reservation},
@@ -52,7 +54,34 @@ fn wanted(end: Timestamp) -> Server {
         request: None,
         group: None,
         job: None,
+        from: None,
     }
+}
+
+/// One that is ready, and whose size somebody has read.
+fn kept(what: What, its: String, now: Timestamp, gib: u64) -> Body {
+    let bytes = gib << 30;
+    Body::Kept(Kept {
+        what,
+        state: KeptState::Ready,
+        provider_id: Some(its),
+        parts: Vec::new(),
+        region: REGION.to_owned(),
+        of: None,
+        use_for: (what == What::Bucket).then_some(UseFor::Files),
+        delete_on: now + SignedDuration::from_hours(90 * 24),
+        most_bytes: bytes,
+        size: Some(Size { at: now, bytes }),
+        coming: 0,
+        size_is_most: what != What::Bucket,
+        per_gib_month: KEPT_PRICE,
+        arch: None,
+        disk_gib: None,
+        built: None,
+        made_at: Some(now),
+        gone_at: None,
+        files_go: None,
+    })
 }
 
 pub(crate) struct Rig {
@@ -133,6 +162,32 @@ impl Rig {
 
     pub(crate) fn now(&self) -> Timestamp {
         self.fake.now()
+    }
+
+    /// A bucket that anyrig made here, with a file of so many GiB.
+    pub(crate) async fn keeps(&self, name: &str, gib: u64) -> RecordId {
+        let now = self.fake.now();
+        let tag = random::record_id(now).expect("an ID");
+        let label = Label {
+            tag: tag.clone(),
+            name: name.to_owned(),
+            project: Some("loom".to_owned()),
+            until: None,
+        };
+        let buckets = self.fake.buckets().expect("it has buckets");
+        let its = buckets.make_bucket(REGION, &label).await.expect("made").id;
+        self.fake.put_large_by_hand(&its, "file", gib << 30);
+        self.write(name, tag.clone(), now, kept(What::Bucket, its, now, gib));
+        tag
+    }
+
+    /// A snapshot of so many GiB that anyrig knows only by the provider's own ID, because the bill shows no tag of it.
+    pub(crate) fn keeps_a_snapshot(&self, name: &str, gib: u64) -> RecordId {
+        let now = self.fake.now();
+        let id = random::record_id(now).expect("an ID");
+        let its = self.fake.keep_snapshot(gib << 30);
+        self.write(name, id.clone(), now, kept(What::Snapshot, its, now, gib));
+        id
     }
 
     /// An own server, as adding one writes it down.

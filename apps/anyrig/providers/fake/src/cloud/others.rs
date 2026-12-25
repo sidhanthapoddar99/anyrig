@@ -3,7 +3,7 @@
 use anyrig_provider_contract::{Seen, Thing};
 use anyrig_types::id::RecordId;
 
-use super::{Cloud, Server};
+use super::{Cloud, DISK_BYTES, Server};
 use crate::DISK_PRICE;
 
 impl Cloud {
@@ -29,6 +29,7 @@ impl Cloud {
             planned_end: old.planned_end,
             is_linked: false,
             is_stopped: false,
+            disk_gib: None,
         });
         id
     }
@@ -55,17 +56,12 @@ impl Cloud {
             planned_end: None,
             is_linked: false,
             is_stopped: false,
+            disk_gib: None,
         });
         id
     }
 
-    pub(crate) fn keep_snapshot(&mut self, bytes: u64) -> String {
-        let id = self.new_id("snapshot");
-        self.purse.snapshots.push((id.clone(), bytes));
-        id
-    }
-
-    /// The servers that run, the disks that no server holds, and the snapshots.
+    /// The servers that run, the disks that no server holds, and what is kept.
     pub(crate) fn everything(&self) -> Vec<Seen> {
         let servers = self.visible().map(|server| Seen {
             thing: Thing::Server,
@@ -83,7 +79,7 @@ impl Cloud {
             .to_owned(),
             started_at: Some(server.started_at),
             planned_end: server.planned_end,
-            bytes: None,
+            bytes: Some(self.disk_bytes()),
             price_per_hour: None,
         });
         let is_held = |disk: &String| {
@@ -106,24 +102,10 @@ impl Cloud {
                 state: "available".to_owned(),
                 started_at: its.map(|its| its.started_at),
                 planned_end: its.and_then(|its| its.planned_end),
-                bytes: None,
+                bytes: Some(DISK_BYTES),
                 price_per_hour: Some(DISK_PRICE),
             }
         });
-        let snapshots = self.purse.snapshots.iter().map(|(id, bytes)| Seen {
-            thing: Thing::Snapshot,
-            id: id.clone(),
-            tag: None,
-            pending: false,
-            name: None,
-            project: None,
-            server_type: None,
-            state: "kept".to_owned(),
-            started_at: None,
-            planned_end: None,
-            bytes: Some(*bytes),
-            price_per_hour: None,
-        });
-        servers.chain(disks).chain(snapshots).collect()
+        servers.chain(disks).chain(self.kept_everything()).collect()
     }
 }

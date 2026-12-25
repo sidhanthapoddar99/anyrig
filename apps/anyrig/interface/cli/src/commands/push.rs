@@ -1,14 +1,9 @@
 //! `anyrig push`: files of this computer to a server.
 
-use std::{
-    ffi::OsString,
-    io::{self, IsTerminal},
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
 use anyrig_access::{LeftOut, Picked, Progress, Pushed, Target, WouldPush};
-use anyrig_actions::{Engine, Login, find, given, strangers};
+use anyrig_actions::{Engine, Login, find, given};
 use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
     cause::Refusal,
@@ -21,7 +16,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{
-    ask::Consent,
+    ask::ask_for_strangers,
     commands::PROVIDERS,
     copying::{follow, left_out, size},
     output::{Answer, Output},
@@ -111,14 +106,12 @@ pub(crate) fn run(push: &Push, output: Output) -> Result<(), Refusal> {
     if !push.yes
         && let Some(question) = engine.before_copy(login, &push.local)?
     {
-        let is_answered = !output.json && io::stdin().is_terminal() && io::stdout().is_terminal();
-        if !is_answered {
-            let folder = push.local.display();
-            let command = format!("anyrig push {} {folder}", clean(&push.server));
-            return Err(strangers::nobody_agreed("nothing was sent", &command));
-        }
-        Consent::Ask.ask(&question.text, "nothing was sent")?;
-        engine.agreed(&question)?;
+        let command = format!(
+            "anyrig push {} {}",
+            clean(&push.server),
+            push.local.display()
+        );
+        ask_for_strangers(&engine, &question, "nothing was sent", &command, output)?;
     }
     let (progress, asked) = (Arc::new(Progress::default()), Arc::new(Asked::default()));
     let copy = host.push(&picked, target, &progress, &asked);

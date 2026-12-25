@@ -23,12 +23,14 @@ pub fn cost_of(price: Usd, from: Timestamp, to: Timestamp) -> Result<Usd, Refusa
 
 /// What this server costs from `from` to `to`, with what it costs beside its hours. It is the one sum behind what
 /// is set aside for a server, what it shows while it runs, and what is written down when it is gone. Nobody counts
-/// what it did send, so all the traffic that money was set aside for counts as sent.
+/// what it did send, so all the traffic that money was set aside for counts as sent, and what its copies into
+/// buckets sent counts where that is more.
 pub fn cost_with(server: &Server, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
     let hours = cost_of(server.price_per_hour, from, to)?;
     hours
         .max(server.beside.least.unwrap_or_default())
         .checked_add(server.beside.traffic.unwrap_or_default())
+        .and_then(|sum| sum.checked_add(server.beside.copied_beyond()))
         .ok_or_else(too_large)
 }
 

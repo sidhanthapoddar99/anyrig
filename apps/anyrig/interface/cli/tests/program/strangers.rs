@@ -86,6 +86,37 @@ fn a_program_sends_no_folder_that_nobody_agreed_to() {
     computer.refused(&["push", "demo", "src"], Cause::NotOptedIn);
 }
 
+/// A bucket is no way around the question. Its files are the person's too.
+#[test]
+fn files_of_a_bucket_go_to_a_stranger_only_when_somebody_agreed() {
+    let computer = with_src();
+    let cloud = computer.cloud();
+    let _links = cloud.answer_links();
+    computer.result(&["bucket", "make", "one"]);
+    computer.result(&["bucket", "copy", "src", "bucket:one/src"]);
+    computer.up("demo", &[]);
+    let copy = ["bucket", "copy", "bucket:one/src", "server:demo:in"];
+    let (code, answer) = computer.json(&copy);
+    assert_eq!(code, i32::from(Cause::NotOptedIn.exit_code()), "{answer}");
+    let why = answer["error"]["message"].as_str().expect("words");
+    assert!(why.contains("nothing was copied"), "{why}");
+    let sent = computer.result(&[&copy[..], &["--yes"]].concat());
+    assert_eq!(sent["files"], 1);
+    // Back into the bucket and to this computer there is nothing to agree to.
+    computer.result(&["bucket", "copy", "server:demo:in", "bucket:one/back"]);
+    computer.result(&["bucket", "copy", "bucket:one/back", "back"]);
+
+    let copy = ["bucket", "copy", "bucket:one/src", "server:demo:again"];
+    let mut pty = at_a_terminal(&computer, &copy);
+    pty.wait_for(WHOSE, 0);
+    pty.wait_for(ASKS, 0);
+    pty.write("y\r");
+    assert!(pty.ended().success(), "{}", pty.text());
+    // The yes is kept for this bucket, and for no other one.
+    let copy = ["bucket", "copy", "bucket:one/src", "server:demo:third"];
+    computer.result(&copy);
+}
+
 #[test]
 fn a_person_is_asked_once_for_a_folder_and_before_anything_starts() {
     let computer = with_src();

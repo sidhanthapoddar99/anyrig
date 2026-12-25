@@ -11,7 +11,7 @@ export const ACCOUNT_SAYS: Record<Checked["state"], { word: string; tone: Tone }
 };
 
 export const WHOSE_SAYS: Record<Held["whose"], { word: string; means: string; tone: Tone }> = {
-  ours: { word: "this computer", means: "This computer started it. End it under Servers, Running.", tone: "good" },
+  ours: { word: "this computer", means: "This computer started it. End a server under Servers, Running, and delete what is kept under Storage. A disk or an address that a server left goes only in the provider's own console.", tone: "good" },
   "other-anyrig": { word: "another anyrig", means: "Another computer with anyrig started it. End it there.", tone: "info" },
   "copied-tag": {
     word: "a copied tag",

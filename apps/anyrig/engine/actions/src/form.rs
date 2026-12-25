@@ -4,6 +4,7 @@
 use anyrig_config::Config;
 use anyrig_types::{
     cause::{Cause, Refusal},
+    id::RecordId,
     server::Capacity,
 };
 use schemars::JsonSchema;
@@ -141,6 +142,9 @@ pub struct Form {
     pub labels: String,
     /// The most it may cost, in dollars.
     pub max_usd: String,
+    /// The image or snapshot that it starts from, by its ID. Nobody types it: the quote puts the project's image here,
+    /// so that the start takes the one that was seen and not a newer one.
+    pub image: Option<RecordId>,
 }
 
 impl Wrong {
@@ -260,6 +264,7 @@ impl Form {
             project: read(Field::Project, &self.project, given::word)?,
             labels: labels.collect::<Result<_, _>>()?,
             size,
+            from: self.image.clone(),
         })
     }
 }

@@ -8,6 +8,7 @@ import { asServiceError, reportFile } from "@/lib/api";
 const ROWS = [
   { value: "groups", label: "the table above" },
   { value: "servers", label: "every server" },
+  { value: "kept", label: "everything that is kept" },
   { value: "runs", label: "every command" },
   { value: "days", label: "every day" },
 ];

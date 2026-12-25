@@ -5,6 +5,7 @@ use std::{thread, time::Duration};
 use anyrig_actions::{Engine, Open, Providers, Settled, Settling, run, types};
 use anyrig_base::home::Home;
 use anyrig_config::Config;
+use anyrig_provider_contract::names::without_names;
 use anyrig_types::{cause::Refusal, words::count};
 use tokio::sync::oneshot;
 
@@ -62,8 +63,8 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
         });
     };
     let problems = listing.asked.iter().filter_map(|one| {
-        let why = one.problem.as_ref().map(|why| why.message.as_str());
-        let why = why.or(one.old.as_deref())?;
+        let why = one.problem.as_ref().map(|why| without_names(why).message);
+        let why = why.or_else(|| one.old.clone())?;
         Some(format!("{}: {}", one.account, why.trim_end_matches('.')))
     });
     let problems: Vec<_> = problems.collect();
@@ -78,7 +79,7 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
 const fn is_over(outcome: Settling) -> bool {
     matches!(
         outcome,
-        Settling::Ended | Settling::HadEnded | Settling::WentEarly
+        Settling::Ended | Settling::HadEnded | Settling::WentEarly | Settling::PastItsDate
     )
 }
 
@@ -95,7 +96,7 @@ impl Looked {
 
     fn of(&self, which: fn(Settling) -> bool) -> Vec<String> {
         let its = self.settled.iter().filter(|one| which(one.outcome));
-        its.map(|one| sentence(&one.text())).collect()
+        its.map(|one| sentence(&one.to_keep().text())).collect()
     }
 
     pub(crate) fn says(&self) -> String {

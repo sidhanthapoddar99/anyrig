@@ -1,6 +1,6 @@
 //! What each provider bills, beside anyrig's own count, with a name for every difference.
 
-use anyrig_money::{Bills, Comparison, Net, State};
+use anyrig_money::{Bills, Comparison, NOT_TOLD, Net, State};
 use anyrig_types::{
     money::Usd,
     words::{clean, cost},
@@ -119,6 +119,10 @@ pub(in crate::pages) fn details(wanted: &str, cx: &Cx<'_>) -> Option<Details> {
     items.extend(one.billed.map(|its| fact("The bill", its.text())));
     items.extend(one.difference.map(|its| fact("Difference", its.signed())));
     items.extend(one.not_ours.map(|its| fact("Not anyrig's", cost(its))));
+    if let Some(other) = one.not_told.filter(|other| *other > Usd::ZERO) {
+        items.push(fact("Not explained, no tag", cost(other)));
+        items.push(Item::Words(NOT_TOLD.to_owned(), Role::Dim));
+    }
     items.extend(one.whole.map(|its| fact("Whole account", its.text())));
     let time = |at| cx.times.when(at, cx.now);
     items.extend(one.counted_until.map(|at| fact("Counted until", time(at))));
@@ -146,16 +150,17 @@ pub(in crate::pages) fn details(wanted: &str, cx: &Cx<'_>) -> Option<Details> {
         let gaps = gaps.collect();
         blocks.push(Block::Boxed(Boxed::new("Where the difference is", gaps)));
     }
-    blocks.push(Block::Table(servers(one)));
+    blocks.push(Block::Table(things(one)));
     Some(Details {
         title: clean(&one.account),
         blocks,
     })
 }
 
-fn servers(one: &Comparison) -> Table {
+fn things(one: &Comparison) -> Table {
     let columns = vec![
-        Column::new("Server", 10, 30, 0),
+        Column::new("Name", 10, 30, 0),
+        Column::new("What", 6, 10, 1),
         Column::new("Counted", 9, 12, 0).right(),
         Column::new("Billed", 9, 12, 0).right(),
     ];
@@ -163,16 +168,21 @@ fn servers(one: &Comparison) -> Table {
         Some(its) => Cell::number(cost(its), its.micros(), Role::Text),
         None => Cell::missing(none),
     };
-    let entries = one.servers.iter().map(|its| Entry {
+    let entries = one.things.iter().map(|its| Entry {
         id: its.id.to_string(),
         cells: vec![
             Cell::words(&its.name, Role::Accent),
+            Cell::words(&its.kind, Role::Dim),
             amount(its.counted, "not known"),
             amount(its.billed, "no line"),
         ],
         also: Vec::new(),
     });
-    Table::new("By server", columns, "No server ran there this month.")
-        .entries(entries.collect())
-        .still()
+    Table::new(
+        "Each one",
+        columns,
+        "Nothing ran and nothing was kept there this month.",
+    )
+    .entries(entries.collect())
+    .still()
 }

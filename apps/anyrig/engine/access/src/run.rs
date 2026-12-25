@@ -24,7 +24,7 @@ use anyrig_types::{
 use jiff::{SignedDuration, Timestamp};
 
 use crate::{
-    Access, Host,
+    Access, Container, Host,
     copy::{Stands, from_the_last, place},
     run::watch::{NOT_SAID, Seen, Stopped, watch},
     samples::{Samples, Sampling},
@@ -39,6 +39,7 @@ const NAME: usize = 60;
 const ENDING: Duration = Duration::from_secs(5);
 
 /// What to run.
+#[derive(Clone, Copy)]
 pub struct Wanted<'w> {
     /// The program and its arguments. They arrive byte for byte.
     pub command: &'w [OsString],
@@ -50,6 +51,8 @@ pub struct Wanted<'w> {
     pub samples: bool,
     /// The server ends the command after this time, by its own clock, also when this computer is gone.
     pub limit: Option<Duration>,
+    /// The container that it runs in. `Host::run_in` puts it here.
+    pub container: Option<&'w Container>,
 }
 
 /// The caller's own ends of the three streams. What the command prints is kept here with and without them.
@@ -250,6 +253,10 @@ impl Host<'_> {
         id: &RecordId,
     ) -> Result<(Session, Option<OsString>), Refusal> {
         let mut has_waited_in_vain = false;
+        let inside = wanted
+            .container
+            .map(|container| container.words(wanted.command));
+        let command = inside.as_deref().unwrap_or(wanted.command);
         loop {
             let last = self.last_folder()?;
             let mut makes = None;
@@ -285,7 +292,7 @@ impl Host<'_> {
                 wait: self.limits.stop,
                 samples: wanted.samples,
             };
-            let script = script::run(&secret, id, wanted.command, around)?;
+            let script = script::run(&secret, id, command, around)?;
             match access.begin(&secret, &script, true).await {
                 Ok(session) => return Ok((session, folder)),
                 Err(Failed::Moving) => {}
@@ -319,6 +326,10 @@ impl Host<'_> {
                 "Give it behind two dashes, such as: anyrig exec demo -- uname -a",
             ));
         }
+        let command = match wanted.container {
+            Some(container) => container.text(command),
+            None => command,
+        };
         let now = self.clock.now();
         Ok(Record {
             version: RECORD_VERSION,

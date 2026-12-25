@@ -36,6 +36,7 @@ async fn words_arrive_exactly_as_given() {
         folder: None,
         samples: false,
         limit: None,
+        container: None,
     };
     let ran = rig
         .host()

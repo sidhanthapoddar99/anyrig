@@ -54,6 +54,8 @@ pub struct Wanted {
     pub labels: Vec<(String, String)>,
     /// Several of them together. Nothing for one server alone.
     pub size: Option<Size>,
+    /// The image or snapshot that it starts from.
+    pub from: Option<RecordId>,
 }
 
 /// How far a start is, for a person who waits.
@@ -254,6 +256,7 @@ impl Wanted {
             key: self.key.clone(),
             job: None,
             room: None,
+            from: self.from.clone(),
         };
         Ok((name, request))
     }

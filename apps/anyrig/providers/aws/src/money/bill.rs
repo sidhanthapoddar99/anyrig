@@ -11,15 +11,16 @@ use crate::{
     call::Caller,
     refused::{Refused, unreadable},
     server::SERVER,
+    tags::KEPT,
 };
 
 /// All pages of one bill together. One with more is not read further, because each page costs a cent.
 const PAGES: u64 = 9;
-/// Each page, and one question about the tag.
+/// Each page, and one question about the tags.
 pub(super) const MOST: Usd = Usd::from_micros((PAGES + 1) * 10_000);
 const PLACE: (&str, &str) = ("us-east-1", "ce");
 const RIGHT: &str = "ce:GetCostAndUsage";
-/// What is asked for apart, because it belongs to no server.
+/// What is asked for apart, because it belongs to nothing that anyrig makes.
 const APART: [&str; 3] = ["Credit", "Refund", "Tax"];
 
 /// What the questions for one bill have in common.
@@ -33,6 +34,10 @@ impl Caller {
     /// By day and by the tag of the record, so that a difference from the estimate can be found. The second group is
     /// AWS's word for what was used, because that tells a disk from traffic, which the name of the service does not.
     ///
+    /// AWS sums by one tag at a time, and what is kept has another one than a server. So once a person has switched that
+    /// one on, what was used comes in two parts: all without it by the tag of the servers, and all with it by that tag
+    /// itself. Each sum is in exactly one of them.
+    ///
     /// A bill that cannot be read whole is no bill: a sum with a page missing would look like a small one.
     pub(super) async fn bill(&self, from: Date, until: Date) -> Result<Bill, Failure> {
         if from >= until {
@@ -41,24 +46,35 @@ impl Caller {
         }
         let apart = json!({ "Dimensions": { "Key": "RECORD_TYPE", "Values": APART } });
         let used = json!({ "Not": &apart });
-        let tag = json!({ "Type": "TAG", "Key": SERVER });
+        // In an organization only the main account may ask this, and the bill of the others is right without it. One
+        // question after another, so that a login without the right pays for no more than two.
+        let tags = self.tags().await.unwrap_or(Tags::CannotTell);
+        let parts = if tags == Tags::Seen {
+            let without = json!({ "Tags": { "Key": KEPT, "MatchOptions": ["ABSENT"] } });
+            let with = json!({ "Not": &without });
+            vec![
+                (SERVER, json!({ "And": [&used, without] })),
+                (KEPT, json!({ "And": [&used, with] })),
+            ]
+        } else {
+            vec![(SERVER, used)]
+        };
         let by = |key: &str| json!({ "Type": "DIMENSION", "Key": key });
-        // One after another, so that a login without the right pays for one question only.
         let mut reading = Reading {
             pages: PAGES,
             is_final: true,
         };
         let span = (from, until);
-        let use_ = self.sums(span, &used, [tag, by("USAGE_TYPE")], &mut reading);
-        let use_ = use_.await?;
+        let mut lines = Vec::new();
+        for (key, filter) in parts {
+            let tag = json!({ "Type": "TAG", "Key": key });
+            let sums = self.sums(span, &filter, [tag, by("USAGE_TYPE")], &mut reading);
+            for sum in sums.await? {
+                lines.extend(used_line(key, sum).map_err(broken)?);
+            }
+        }
         let groups = [by("RECORD_TYPE"), by("SERVICE")];
         let others = self.sums(span, &apart, groups, &mut reading).await?;
-        // In an organization only the main account may ask this, and the bill of the others is right without it.
-        let tags = self.is_tag_on().await.unwrap_or(Tags::CannotTell);
-        let mut lines = Vec::new();
-        for sum in use_ {
-            lines.extend(used_line(sum).map_err(broken)?);
-        }
         for sum in others {
             lines.extend(other_line(sum).map_err(broken)?);
         }
@@ -72,24 +88,34 @@ impl Caller {
         })
     }
 
-    /// Whether AWS sums by the tag. A person has to switch it on, and it works only from then on.
-    async fn is_tag_on(&self) -> Result<Tags, Refused> {
-        let asked = json!({ "TagKeys": [SERVER] });
+    /// Whether AWS sums by the two tags. A person has to switch each on, and it works only from then on.
+    async fn tags(&self) -> Result<Tags, Refused> {
+        let asked = json!({ "TagKeys": [SERVER, KEPT] });
         let target = "AWSInsightsIndexService.ListCostAllocationTags";
         let answer = self.json(PLACE, target, &asked).await?;
         let tags = answer.get("CostAllocationTags").and_then(Value::as_array);
         let right = "ce:ListCostAllocationTags";
         let tags = tags.ok_or_else(|| unreadable(right, "it has no list of tags"))?;
-        let own = tags.iter().find(|tag| tag["TagKey"] == SERVER);
-        Ok(match own.map(|tag| tag["Status"].as_str()) {
-            Some(Some("Active")) => Tags::Seen,
-            Some(Some("Inactive")) | None => Tags::NotSwitchedOn {
+        let state = |key: &str| {
+            let own = tags.iter().find(|tag| tag["TagKey"] == key);
+            own.map(|tag| tag["Status"].as_str().unwrap_or_default())
+        };
+        let console = "In AWS's Billing console open Cost allocation tags";
+        Ok(match (state(SERVER), state(KEPT)) {
+            (Some("Active"), Some("Active")) => Tags::Seen,
+            (Some("Active"), _) => Tags::SeenOfServers {
                 fix: format!(
-                    "In AWS's Billing console open Cost allocation tags, tick {SERVER} and choose Activate. AWS \
-                     shows a tag there up to a day after the first server with it"
+                    "{console}, tick {KEPT} and choose Activate, so that the bill names what is kept too. AWS shows a \
+                     tag there up to a day after the first bucket, snapshot or image with it"
                 ),
             },
-            Some(_) => Tags::CannotTell,
+            (Some("Inactive") | None, _) => Tags::NotSwitchedOn {
+                fix: format!(
+                    "{console}, tick {SERVER} and {KEPT}, and choose Activate. AWS shows a tag there up to a day after \
+                     the first server, or the first kept thing, with it"
+                ),
+            },
+            (Some(_), _) => Tags::CannotTell,
         })
     }
 

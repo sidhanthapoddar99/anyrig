@@ -36,6 +36,7 @@ use anyrig_provider_contract::{Failure, FailureKind};
 use jiff::{SignedDuration, Timestamp};
 
 pub use logins::PROFILE;
+pub use money::KEPT_TAG;
 pub use through::Through;
 use wire::{Answer, Asked};
 
@@ -82,6 +83,8 @@ struct State {
     kept: images::All,
     buckets: s3::All,
     has_endless_bill: bool,
+    /// Somebody has switched the tag of what is kept on for the bill.
+    has_kept_tag: bool,
     /// How many entries fit on a page.
     page: usize,
 }
@@ -118,6 +121,7 @@ impl StandIn {
             kept: images::All::default(),
             buckets: s3::All::default(),
             has_endless_bill: false,
+            has_kept_tag: true,
             page: 1,
         }));
         let is_open = Arc::new(AtomicBool::new(true));
@@ -207,6 +211,16 @@ impl StandIn {
         self.state().kept.hides = true;
     }
 
+    /// AWS gives up every image and snapshot that is made from now on.
+    pub fn gives_up_images(&self) {
+        self.state().kept.gives_up = true;
+    }
+
+    /// Somebody lets every account use this image or snapshot. It goes by AWS's own ID.
+    pub fn opens_to_all(&self, id: &str) {
+        self.state().kept.open.push(id.to_owned());
+    }
+
     /// Images bill for a system that costs more than plain Linux.
     pub fn images_have_a_fee(&self) {
         self.state().kept.has_fee = true;
@@ -217,6 +231,21 @@ impl StandIn {
         self.state().buckets.rules(bucket).clone()
     }
 
+    /// Somebody writes one more, in AWS's own words.
+    pub fn adds_rule(&self, bucket: &str, rule: &str) {
+        let mut state = self.state();
+        let rules = state.buckets.rules(bucket);
+        *rules = rules.replace(
+            "</LifecycleConfiguration>",
+            &format!("{rule}</LifecycleConfiguration>"),
+        );
+    }
+
+    /// New rules are taken, and the old ones are shown.
+    pub fn keeps_its_rules(&self) {
+        self.state().buckets.has_old_rules = true;
+    }
+
     /// As when the program that made this bucket was killed before it wrote them.
     pub fn has_no_rules(&self, bucket: &str) {
         self.state().buckets.rules(bucket).clear();
@@ -225,6 +254,11 @@ impl StandIn {
     /// Each page of the bill says that there is one more.
     pub fn has_endless_bill(&self) {
         self.state().has_endless_bill = true;
+    }
+
+    /// Nobody has switched the tag of what is kept on for the bill.
+    pub fn has_no_kept_tag(&self) {
+        self.state().has_kept_tag = false;
     }
 
     /// Somebody changes this server, so that its disk stays when it ends.
@@ -344,7 +378,7 @@ impl State {
             "sts" => self.who(),
             "ssm" => others::image(asked),
             "api.pricing" => self.products(asked),
-            "ce" => money::cost(asked, self.has_endless_bill),
+            "ce" => money::cost(asked, self.has_endless_bill, self.has_kept_tag),
             "billing" => money::credits(asked),
             bucket if bucket == "s3" || bucket.ends_with(".s3") => self.buckets.answer(asked),
             other => Err(no(404, "UnknownService", other)),

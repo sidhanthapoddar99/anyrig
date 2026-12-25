@@ -12,10 +12,10 @@ use std::{
 };
 
 use anyrig_access::{Ends, Ran, Wanted};
-use anyrig_actions::{Engine, find, given};
+use anyrig_actions::{Engine, container, find, given};
 use anyrig_base::{home::Home, stop::Asked};
 use anyrig_types::{
-    cause::Refusal,
+    cause::{Cause, Refusal},
     id::RecordId,
     own::Checked,
     record::Body,
@@ -54,6 +54,10 @@ pub(crate) struct Exec {
     /// by its own clock, also when this computer is off by then
     #[arg(long, value_name = "TIME", value_parser = given::time)]
     limit: Option<SignedDuration>,
+    /// Run it in this container image, such as ubuntu:24.04. The server needs docker. For an image in the registry
+    /// of the server's own account anyrig gets a login that ends by itself, and leaves none on the server
+    #[arg(long = "in", value_name = "IMAGE", value_parser = given::word)]
+    image: Option<String>,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
     /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
     #[arg(last = true, required = true, value_name = "COMMAND")]
@@ -122,8 +126,31 @@ pub(crate) fn run(exec: &Exec, output: Output) -> Result<u8, Refusal> {
             limit: exec
                 .limit
                 .map(|limit| Duration::try_from(limit).unwrap_or(Duration::MAX)),
+            container: None,
         };
-        let ran = alongside(&engine, &record.id, host.run(&wanted, ends, &asked)).await?;
+        let container = match &exec.image {
+            Some(image) => {
+                if has_a_reader {
+                    output.note(&format!("fetching image {}", clean(image)));
+                }
+                Some(tokio::select! {
+                    fetched = container::fetch(&engine, &record, &host, image) => fetched?,
+                    () = asked.reaches(1) => return Err(Refusal::new(
+                        Cause::Stopped,
+                        "It was told to stop while the image was fetched, and nothing ran",
+                        "Ask again when you need it",
+                    )),
+                })
+            }
+            None => None,
+        };
+        let work = async {
+            match &container {
+                Some(container) => host.run_in(container, &wanted, ends, &asked).await,
+                None => host.run(&wanted, ends, &asked).await,
+            }
+        };
+        let ran = alongside(&engine, &record.id, work).await?;
         let took = ran.ended_at.duration_since(ran.record.created_at);
         let used = after(&engine, &record.id, &ran.record.id, took).await;
         Ok::<_, Refusal>((ran, used))

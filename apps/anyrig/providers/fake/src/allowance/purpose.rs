@@ -17,7 +17,19 @@ impl Operation {
             | Self::Balances
             | Self::Regions
             | Self::Prices => Purpose::Look,
-            Self::Start | Self::MayStart => Purpose::Change,
+            // What is kept bills by the month, so none of it is as urgent as the end of a server.
+            Self::Start
+            | Self::MayStart
+            | Self::Keep
+            | Self::LookKept
+            | Self::DeleteKept
+            | Self::KeptIsGone
+            | Self::KeptPrice
+            | Self::IsPrivate
+            | Self::DeleteObject
+            | Self::DeleteAfter
+            | Self::FileLink
+            | Self::Registry => Purpose::Change,
             // An end asks first which account the login opens.
             Self::Account
             | Self::Find
@@ -59,6 +71,16 @@ impl Operation {
             Self::Link => "link",
             Self::LinkRead => "link-read",
             Self::MayStillCome => "may-still-come",
+            Self::Keep => "keep",
+            Self::LookKept => "look-kept",
+            Self::DeleteKept => "delete-kept",
+            Self::KeptIsGone => "kept-is-gone",
+            Self::KeptPrice => "kept-price",
+            Self::IsPrivate => "is-private",
+            Self::DeleteObject => "delete-object",
+            Self::DeleteAfter => "delete-after",
+            Self::FileLink => "file-link",
+            Self::Registry => "registry",
             Self::Bill => "bill",
             Self::Balances => "balances",
             Self::Regions => "regions",

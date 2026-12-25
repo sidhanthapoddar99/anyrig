@@ -54,6 +54,7 @@ async fn a_limit_ends_a_command_whose_link_broke() {
         command: &command,
         folder: None,
         samples: false,
+        container: None,
         limit: Some(Duration::from_secs(4)),
     };
     let host = rig.host();

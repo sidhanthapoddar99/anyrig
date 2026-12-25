@@ -50,7 +50,8 @@ const home = (servers: Server[]) =>
     open_servers: servers.length,
     runs: [],
     copies: [],
-    spending: { days: [], by_account: [], by_project: [], today: 0, month: 0, per_hour: 0, still_reserved: 0 },
+    kept: [],
+    spending: { days: [], by_account: [], by_project: [], today: 0, month: 0, per_hour: 0, still_reserved: 0, kept_month: 0, kept_per_month: 0, kept_at_least: false },
     limits: [{ account: null, project: null, span: "day", cap: 10_000_000, used: 0, reserved: 0, left: 10_000_000 }],
     providers: [],
     accounts: [{ name: "work", region: "nowhere-1", default: true }],
@@ -93,8 +94,8 @@ const buttons = (html: string) =>
 
 test("only a server that this computer asked for can run longer or end here", () => {
   const ours = draw(<ServerPage id="a" />, home([server("a", {})]));
-  expect(buttons(ours)).toEqual(["Run longer", "End it", "Look now"]);
-  // A look would keep a machine awake that only its provider reaches, so nobody offers one.
+  expect(buttons(ours)).toEqual(["Run longer", "Keep its disk", "End it", "Look now"]);
+  // A look would keep a machine awake that only its provider reaches, so nobody offers one. It has no disk to keep.
   expect(buttons(draw(<ServerPage id="a" />, home([server("a", { has_ssh: false })])))).toEqual(["Run longer", "End it"]);
   const others = draw(<ServerPage id="a" />, home([server("a", { mine: false })]));
   expect(buttons(others)).toEqual([]);

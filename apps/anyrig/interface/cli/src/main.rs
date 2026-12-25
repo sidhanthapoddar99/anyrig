@@ -105,6 +105,10 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Prices(prices)) => told(commands::prices::run(&prices, output), output),
         Some(Command::Quotas(of)) => told(commands::quotas::run(&of, output), output),
         Some(Command::Reserved(of)) => told(commands::reserved::run(&of, output), output),
+        Some(Command::Bucket(bucket)) => told(commands::bucket::run(&bucket, output), output),
+        Some(Command::Snapshot(its)) => told(commands::snapshot::run(&its, output), output),
+        Some(Command::Image(image)) => told(commands::image::run(&image, output), output),
+        Some(Command::Registry(its)) => told(commands::registry::run(&its, output), output),
         Some(Command::Credits(credits)) => told(commands::credits::run(&credits, output), output),
         Some(Command::Report(report)) => told(commands::report::run(&report, output), output),
         Some(Command::Config {

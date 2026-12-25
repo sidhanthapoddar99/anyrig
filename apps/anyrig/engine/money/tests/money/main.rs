@@ -3,4 +3,5 @@
 mod bills;
 mod credits;
 mod idle;
+mod kept;
 mod rig;

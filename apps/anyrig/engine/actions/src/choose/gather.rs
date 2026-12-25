@@ -20,6 +20,7 @@ use jiff::SignedDuration;
 use super::{
     Chosen, Machine, Wish, allowance, credits,
     nearer::{Nearer, nearer},
+    source::Origin,
 };
 use crate::{
     Engine, Providers,
@@ -68,6 +69,7 @@ pub(super) fn holder(engine: &Engine, wish: &Wish) -> Result<Option<Chosen>, Ref
         && same(wish.region.as_ref(), &server.region)
         && same(wish.server_type.as_ref(), &server.server_type)
         && wish.capacity.takes(server.capacity)
+        && wish.from == server.from
         && fits_still(engine, wish, record)?;
     if !is_same {
         return Ok(None);
@@ -124,7 +126,7 @@ pub(super) fn forget(engine: &Engine, machine: &Machine, why: &Refusal) -> Resul
     Ok(())
 }
 
-fn closed(named: &Named, out: Out, why: &Refusal) -> Closed {
+pub(super) fn closed(named: &Named, out: Out, why: &Refusal) -> Closed {
     Closed {
         account: named.0.clone(),
         out,
@@ -136,11 +138,17 @@ fn closed(named: &Named, out: Out, why: &Refusal) -> Closed {
 /// that is closed: the project does not allow it, this version cannot rent there, it has the machines of strangers or
 /// gives sessions and nobody named it, or it lets no server more be started. For the others it says whether they give
 /// sessions.
-fn open(engine: &Engine, providers: Providers, named: &Named, job: &Job) -> Result<bool, Closed> {
+fn open(
+    engine: &Engine,
+    providers: Providers,
+    named: &Named,
+    (job, from): (&Job, Option<&Origin>),
+) -> Result<bool, Closed> {
     let (name, account) = named;
     if let Err(wrong) = project::may_pay(&engine.config, name, account) {
         return Err(closed(named, Out::ProjectForbids, &wrong.refusal));
     }
+    from.map_or(Ok(()), |from| from.may_lie_at(named))?;
     let provider = providers.of(account, &engine.home).map_err(|why| {
         let out = if (providers.is_built)(&account.provider) {
             Out::NoAnswer
@@ -149,6 +157,7 @@ fn open(engine: &Engine, providers: Providers, named: &Named, job: &Job) -> Resu
         };
         closed(named, out, &why)
     })?;
+    from.map_or(Ok(()), |from| from.lies_at(named, &*provider))?;
     let title = (providers.title)(&account.provider);
     let (abilities, is_session) = (
         provider.abilities(),
@@ -293,7 +302,7 @@ fn whom(
     engine: &Engine,
     providers: Providers,
     wish: &Wish,
-    job: &Job,
+    (job, from): (&Job, Option<&Origin>),
     world: &mut World,
 ) -> Result<Whom, Refusal> {
     let config = &engine.config;
@@ -301,7 +310,7 @@ fn whom(
     let mut sessions = Vec::new();
     let mut asked = Vec::new();
     for named in accounts {
-        match open(engine, providers, &named, job) {
+        match open(engine, providers, &named, (job, from)) {
             Ok(is_session) => {
                 if is_session {
                     sessions.push(named.0.clone());
@@ -340,6 +349,7 @@ pub(super) fn gather(
     providers: Providers,
     wish: &Wish,
     job: &Job,
+    from: Option<&Origin>,
 ) -> Result<Found, Refusal> {
     let config = &engine.config;
     let around = Around {
@@ -352,7 +362,7 @@ pub(super) fn gather(
         limit: types::LIMIT,
     };
     let mut world = World::default();
-    let Whom { asked, sessions } = whom(engine, providers, wish, job, &mut world)?;
+    let Whom { asked, sessions } = whom(engine, providers, wish, (job, from), &mut world)?;
     let regions: Vec<_> = wish.region.iter().cloned().collect();
     let near = wish.near.as_deref();
     // When somebody named the account, the others only show what it would be without that. For them the kept lists
@@ -412,10 +422,25 @@ pub(super) fn gather(
         }
         let is_session = sessions.contains(&got.account);
         let offers = got.list.map(|list| list.offers).unwrap_or_default();
-        world.candidates.extend(offers.into_iter().map(|row| {
-            let km = far.km(&got.provider, &row.region);
-            candidate(named, is_session, row, km, got.is_fresh)
-        }));
+        let priced = match from {
+            None => offers.into_iter().map(|row| (row, None)).collect(),
+            Some(from) => match from.with_disk(engine, named, offers) {
+                Ok(priced) => priced,
+                Err(why) => {
+                    notes.push(format!("{}: {}", got.account, why.message));
+                    world.closed.push(closed(named, Out::NoAnswer, &why));
+                    continue;
+                }
+            },
+        };
+        world
+            .candidates
+            .extend(priced.into_iter().map(|(row, barred)| {
+                let km = far.km(&got.provider, &row.region);
+                let mut one = candidate(named, is_session, row, km, got.is_fresh);
+                one.barred = barred.or(one.barred);
+                one
+            }));
     }
     // Who was not named is only shown beside it, so nobody waits for what those have.
     let first = asked
@@ -439,7 +464,11 @@ pub(super) fn gather(
     if job.traffic_out_gib.is_none() {
         notes.push("What it sends to the internet is not counted.".to_owned());
     }
-    let nearer = Some(nearer(&around, wish, job, &asked)?);
+    // What starts from an image runs only where that lies.
+    let nearer = match from {
+        None => Some(nearer(&around, wish, job, &asked)?),
+        Some(_) => None,
+    };
     Ok(Found {
         world,
         notes,

@@ -128,12 +128,15 @@ impl Prices {
     ///
     /// The price of Spot moves while a server runs, and what is set aside for one has to be enough. So it is
     /// offered at the price on demand, with the price of now beside it.
-    pub(crate) fn offers(&self) -> Vec<Offer> {
+    ///
+    /// Each one has at least a disk of `least_gib`, and the usual one of its type where that is larger.
+    pub(crate) fn offers(&self, least_gib: u64) -> Vec<Offer> {
         let mut offers = Vec::new();
         for (name, kind) in &self.types {
             let Some(disk) = self.usual_disk(kind) else {
                 continue;
             };
+            let disk = disk.max(least_gib);
             let Some(most) = self.hour(kind, Capacity::OnDemand, disk) else {
                 continue;
             };
@@ -292,5 +295,22 @@ mod tests {
         assert_eq!(hour(&two), Some(Usd::from_micros(67_012)));
         assert_eq!(prices.hour(&two, Capacity::Spot, 0), None);
         assert_eq!(hour(&kind("n2-standard-2", 2, 8192)), None);
+    }
+
+    /// What is shown for a larger disk is what its start is held to, and a smaller one gets the usual disk.
+    #[test]
+    fn an_offer_with_a_larger_disk_costs_what_its_start_does() {
+        let mut prices = prices();
+        prices.disk = Some(100_000_000_000);
+        prices.address.demand = Some(1);
+        let two = kind("e2-standard-2", 2, 8192);
+        prices.types.insert("e2-standard-2".to_owned(), two.clone());
+        let shown = |gib| {
+            let offers = prices.offers(gib);
+            offers.first().map(|offer| offer.price_per_hour)
+        };
+        assert_eq!(shown(500), prices.hour(&two, Capacity::OnDemand, 500));
+        assert!(shown(500) > shown(DISK));
+        assert_eq!(shown(0), shown(DISK));
     }
 }

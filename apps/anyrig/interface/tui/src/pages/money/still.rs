@@ -14,7 +14,10 @@ const STILL: &str = "still:";
 fn id(one: &Thing) -> String {
     format!(
         "{STILL}{}/{}/{}/{}",
-        one.account, one.region, one.kind, one.id
+        one.account,
+        one.region,
+        one.kind,
+        one.key()
     )
 }
 
@@ -28,7 +31,7 @@ pub(in crate::pages) fn still(cx: &Cx<'_>) -> View {
     items.push(Item::Fact(
         "All together",
         format!(
-            "{at_least}{} an hour, {} a month of 31 days",
+            "{at_least}{} an hour, {} a month",
             all.per_hour,
             sum(all.per_month, all.at_least)
         ),
@@ -88,7 +91,7 @@ fn entry(one: &Thing, cx: &Cx<'_>) -> Entry {
         id: id(one),
         cells: vec![
             Cell::words(&one.kind, Role::Text),
-            Cell::words(one.name.as_ref().unwrap_or(&one.id), Role::Accent),
+            Cell::words(one.title(), Role::Accent),
             known(
                 one.per_month.map(|its| (cost(its), its.micros())),
                 one.at_most,
@@ -113,7 +116,7 @@ fn entry(one: &Thing, cx: &Cx<'_>) -> Entry {
             Cell::words(&one.account, Role::Dim),
             Cell::words(&one.region, Role::Dim),
         ],
-        also: vec![("provider's ID", one.id.clone())],
+        also: vec![("provider's ID", one.key().to_owned())],
     }
 }
 
@@ -134,8 +137,13 @@ pub(in crate::pages) fn details(wanted: &str, cx: &Cx<'_>) -> Option<Details> {
         fact("State", &one.state),
         fact("Account", &one.account),
         fact("Region", &one.region),
-        fact("Provider's ID", &one.id),
     ];
+    let mut ids = vec![("Provider's ID", one.id.as_deref())];
+    ids.push(("Record", one.record.as_ref().map(|id| id.as_str())));
+    items.extend(
+        ids.into_iter()
+            .filter_map(|(name, id)| Some(fact(name, id?))),
+    );
     items.extend(one.size.iter().map(|size| fact("Size", size)));
     items.extend(one.project.iter().map(|its| fact("Project", its)));
     items.extend(
@@ -144,10 +152,10 @@ pub(in crate::pages) fn details(wanted: &str, cx: &Cx<'_>) -> Option<Details> {
     );
     let says = vec![Item::Words(clean(&one.says), Role::Text)];
     Some(Details {
-        title: clean(one.name.as_ref().unwrap_or(&one.id)),
+        title: clean(one.title()),
         blocks: vec![
             Block::Boxed(Boxed::new("On the account", items)),
-            Block::Boxed(Boxed::new("What to do", says)),
+            Block::Boxed(Boxed::new("Who can end it", says)),
         ],
     })
 }

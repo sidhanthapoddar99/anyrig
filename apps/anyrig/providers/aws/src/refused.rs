@@ -334,4 +334,28 @@ mod tests {
             assert!(!text.contains(name), "{name}: {text}");
         }
     }
+
+    /// The name of a bucket has the number of the account in it.
+    #[test]
+    fn a_kept_refusal_of_a_bucket_names_no_account() {
+        let bucket = "anyrig-0abc-123456789012-eu-central-1-an";
+        let body = format!(
+            "<?xml version=\"1.0\"?><Error><Code>AccessDenied</Code><Message>User: \
+             arn:aws:iam::123456789012:user/ada is not authorized to perform: s3:PutObject on resource: \
+             \"arn:aws:s3:::{bucket}/one\"</Message><BucketName>{bucket}</BucketName></Error>"
+        );
+        let failure = refused("s3:PutObject", &answer(403, &body)).failure;
+        let there = Refusal::new(
+            anyrig_types::cause::Cause::InTheWay,
+            format!("The bucket {bucket} is not empty, so it stays"),
+            format!("Look at https://{bucket}.s3.eu-central-1.amazonaws.com/one"),
+        );
+        for why in [Refusal::from(failure), there] {
+            let kept = without_names(&why);
+            let text = format!("{} {}", kept.message, kept.fix);
+            for name in ["123456789012", "ada", "0abc"] {
+                assert!(!text.contains(name), "{name}: {text}");
+            }
+        }
+    }
 }

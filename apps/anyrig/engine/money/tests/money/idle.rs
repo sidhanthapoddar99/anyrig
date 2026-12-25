@@ -217,7 +217,7 @@ fn a_file_holds_the_idle_time_of_each_server_and_each_day() {
     let day = days.lines().nth(1).expect("a day");
     assert_eq!(
         day,
-        "2026-01-01,2,14400,1.440000,false,3600,true,0.360000,,USD"
+        "2026-01-01,2,0,14400,1.440000,false,0.000000,3600,true,0.360000,,USD"
     );
     assert_eq!(from.to_zoned_datetime(TimeZone::UTC).hour(), 0);
 }

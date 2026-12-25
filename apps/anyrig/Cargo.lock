@@ -131,6 +131,7 @@ dependencies = [
  "anyrig-lifecycle",
  "anyrig-money",
  "anyrig-provider-contract",
+ "anyrig-storage",
  "anyrig-store",
  "anyrig-types",
  "jiff",
@@ -281,6 +282,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
 ]
 
@@ -528,17 +530,16 @@ dependencies = [
 name = "anyrig-storage"
 version = "0.0.0"
 dependencies = [
+ "anyrig-access",
  "anyrig-base",
+ "anyrig-caps",
  "anyrig-config",
- "anyrig-fake",
+ "anyrig-lifecycle",
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
  "jiff",
- "rusqlite",
- "schemars",
- "serde",
- "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
 ]
@@ -646,6 +647,7 @@ dependencies = [
  "anyrig-actions",
  "anyrig-base",
  "anyrig-config",
+ "anyrig-provider-contract",
  "anyrig-types",
  "anyrig-usage",
  "jiff",

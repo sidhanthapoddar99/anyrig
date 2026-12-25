@@ -8,7 +8,12 @@ mod reason;
 
 use std::collections::BTreeMap;
 
-use anyrig_types::{cause::Refusal, money::Usd, server::Capacity, specs::Specs};
+use anyrig_types::{
+    cause::Refusal,
+    money::Usd,
+    server::Capacity,
+    specs::{Arch, Specs},
+};
 use jiff::{SignedDuration, Timestamp};
 
 pub use order::choose;
@@ -35,6 +40,37 @@ pub struct Job {
     pub at_least: u32,
     /// How much each server sends to the internet, when somebody said it.
     pub traffic_out_gib: Option<u64>,
+    /// What the servers start from. Nothing for the provider's plain system.
+    pub from: Option<Source>,
+}
+
+impl Job {
+    /// Whether something like this certainly has what the job needs. A type that a person named may leave its
+    /// processor unsaid, because the start itself finds out whether the image runs there.
+    fn fits(&self, one: &Candidate) -> bool {
+        let needs = self.from.as_ref().and_then(|from| from.arch);
+        let has_arch = match (needs, one.specs.arch) {
+            (None, _) => true,
+            (Some(needs), Some(has)) => needs == has,
+            (Some(_), None) => self.server_type.is_some(),
+        };
+        has_arch && self.need.fits(&one.specs, one.price_per_hour)
+    }
+}
+
+/// The image or snapshot that the servers of a job start from. It lies in one region of one account, and nothing
+/// anywhere else can start from it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Source {
+    /// Such as `image ml-base`.
+    pub called: String,
+    /// Whose it is, such as `account work`.
+    pub owner: String,
+    pub region: String,
+    /// The one processor that it runs on, where that is known.
+    pub arch: Option<Arch>,
+    /// The least disk that a server needs for it.
+    pub disk_gib: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,10 +177,14 @@ pub enum Out {
     Strangers,
     /// It gives sessions and no servers, and nobody named it.
     Session,
+    /// The image that the job starts from lies in another account.
+    ImageElsewhere,
     /// The account has not turned the region on.
     RegionOff,
     /// It is not certain to have what the job needs.
     DoesNotFit,
+    /// It is not sold with a disk of so many GiB, which the image of the job needs.
+    NoSuchDisk(u32),
     /// The provider gave no answer, and nothing is kept from before.
     NoAnswer,
     /// Its price is old, because the provider did not answer.
@@ -174,8 +214,10 @@ impl Out {
             Self::NotBuilt => "not-built",
             Self::Strangers => "strangers",
             Self::Session => "session",
+            Self::ImageElsewhere => "image-elsewhere",
             Self::RegionOff => "region-off",
             Self::DoesNotFit => "does-not-fit",
+            Self::NoSuchDisk(_) => "no-such-disk",
             Self::NoAnswer => "no-answer",
             Self::TooOld => "too-old",
             Self::NoPrice => "no-price",
@@ -192,18 +234,19 @@ impl Out {
     /// more room under a cap is easier to give than another machine.
     pub(crate) const fn closeness(&self) -> u8 {
         match self {
-            Self::ProjectForbids => 0,
-            Self::NotBuilt => 1,
-            Self::RegionOff => 2,
-            Self::Strangers | Self::Session => 3,
-            Self::DoesNotFit => 4,
-            Self::NoAnswer | Self::TooOld => 5,
-            Self::NoPrice => 6,
-            Self::EndsTooSoon | Self::OnlySoMany(_) => 7,
-            Self::QuotaFull(_) => 8,
-            Self::Refused => 9,
-            Self::NoCap => 10,
-            Self::Cap { .. } => 11,
+            Self::ImageElsewhere => 0,
+            Self::ProjectForbids => 1,
+            Self::NotBuilt => 2,
+            Self::RegionOff => 3,
+            Self::Strangers | Self::Session => 4,
+            Self::DoesNotFit | Self::NoSuchDisk(_) => 5,
+            Self::NoAnswer | Self::TooOld => 6,
+            Self::NoPrice => 7,
+            Self::EndsTooSoon | Self::OnlySoMany(_) => 8,
+            Self::QuotaFull(_) => 9,
+            Self::Refused => 10,
+            Self::NoCap => 11,
+            Self::Cap { .. } => 12,
         }
     }
 
@@ -212,9 +255,9 @@ impl Out {
         match self {
             Self::ProjectForbids => 0,
             Self::NotBuilt => 1,
-            Self::Strangers | Self::Session => 2,
+            Self::ImageElsewhere | Self::Strangers | Self::Session => 2,
             Self::RegionOff => 3,
-            Self::DoesNotFit => 4,
+            Self::DoesNotFit | Self::NoSuchDisk(_) => 4,
             Self::NoAnswer | Self::TooOld => 5,
             Self::NoPrice => 6,
             Self::EndsTooSoon => 7,
@@ -293,9 +336,8 @@ impl Candidate {
         self.barred.is_none()
             && job.capacity.takes(self.place.capacity)
             && job.server_type.as_ref().is_none_or(is_its)
-            && self
-                .price_per_hour
-                .is_some_and(|price| job.need.fits(&self.specs, price))
+            && self.price_per_hour.is_some()
+            && job.fits(self)
     }
 
     /// What is paid for already, when all servers of the job get a place in it.

@@ -23,7 +23,12 @@ pub(crate) fn open_servers(damaged: &[Damaged]) -> impl Iterator<Item = &Damaged
         .filter(|one| one.open && one.may_be_a_server())
 }
 
-/// Each open one, and together those past servers whose cost is missing since `from`. What was set aside for a
+/// Buckets, snapshots and images that may still cost money.
+pub(crate) fn open_kept(damaged: &[Damaged]) -> impl Iterator<Item = &Damaged> {
+    damaged.iter().filter(|one| one.open && one.is_kept())
+}
+
+/// Each open one, and together those past servers and kept things whose cost is missing since `from`. What was set aside for a
 /// server is of no use once that is gone, so `is_missed` says whether an open server misses it.
 pub(crate) fn problems(
     damaged: &[Damaged],
@@ -69,6 +74,18 @@ fn still_open(one: &Damaged) -> Refusal {
                 "No rented server hangs on it. Look what still runs there: anyrig exec {name} -- ps -ef"
             ),
         )
+    } else if one.is_kept() {
+        (
+            format!(
+                "The record {id} of a bucket, snapshot or image at {provider} cannot be read: {why}. It may still \
+                 cost money"
+            ),
+            // Any of the three commands takes the ID, because the proof says what it is.
+            format!(
+                "Delete it: anyrig snapshot rm {id}. If that fails, look for the tag {id} in the provider's own \
+                 console"
+            ),
+        )
     } else if one.may_be_a_server() {
         (
             format!(
@@ -92,10 +109,18 @@ fn still_open(one: &Damaged) -> Refusal {
 /// One problem for all of them, because an older anyrig may not be able to read any past record.
 fn unknown_costs(records: &[&Hidden<'_>]) -> Option<Refusal> {
     let first = records.first()?;
+    let (one, many) = match (
+        records.iter().any(|one| !one.is_kept),
+        records.iter().any(|one| one.is_kept),
+    ) {
+        (true, false) => ("server", "servers"),
+        (false, _) => ("bucket, snapshot or image", "buckets, snapshots or images"),
+        (true, true) => ("server or kept thing", "servers and kept things"),
+    };
     let what = match records.len() {
-        1 => "A record of a past server cannot be read, so what it cost is not known".to_owned(),
-        many => {
-            format!("{many} records of past servers cannot be read, so what they cost is not known")
+        1 => format!("A record of a past {one} cannot be read, so what it cost is not known"),
+        count => {
+            format!("{count} records of past {many} cannot be read, so what they cost is not known")
         }
     };
     let message = format!("{what}: {}", first.why);

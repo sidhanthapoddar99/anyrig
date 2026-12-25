@@ -193,6 +193,10 @@ impl App {
                 ending.typed.push_str(text);
                 ending.refusal = None;
             }
+            Dialog::Kept(its) => {
+                its.typed.push_str(text);
+                return Some(its.changed(number));
+            }
             _ => return None,
         }
         Some(Vec::new())

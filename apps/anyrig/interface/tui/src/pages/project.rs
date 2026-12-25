@@ -51,6 +51,10 @@ fn in_force(project: &Project) -> Boxed {
         .region
         .as_ref()
         .map(|region| format!("only {region}"));
+    let image = project
+        .image
+        .as_ref()
+        .map(|image| format!("the newest {image} of your own"));
     let day = project
         .day
         .map(|day| format!("at most {day} in 24 hours, for this project"));
@@ -67,6 +71,7 @@ fn in_force(project: &Project) -> Boxed {
         fact("Project", project.name.clone()),
         fact("Providers", providers),
         fact("Region", none(region, "any")),
+        fact("Image", none(image, "a plain system")),
         fact("Dollars a day", none(day, "only your own caps")),
         fact("End", none(hours, "only your own longest time")),
         fact("Labels", none(labels, "none")),

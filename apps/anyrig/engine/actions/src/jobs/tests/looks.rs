@@ -338,7 +338,12 @@ fn still_billing_looks_where_a_server_ever_was_and_says_where() {
     assert_eq!(still.looked_in, ["nowhere-1 of work"]);
     assert_eq!(still.not_seen, ["nowhere-2 of work"]);
     assert!(still.at_least);
-    assert!(still.things.iter().any(|one| one.id == snapshot));
+    assert!(
+        still
+            .things
+            .iter()
+            .any(|one| one.id.as_ref() == Some(&snapshot))
+    );
 }
 
 #[test]

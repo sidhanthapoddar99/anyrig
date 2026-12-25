@@ -34,7 +34,7 @@ test("work and its steps have the program's words", () => {
 test("accounts, owners and the project file have the program's words", () => {
   expect(Object.entries(ACCOUNT_SAYS).map(([is, { word }]) => ({ is, word }))).toEqual(words.accounts);
   expect(Object.entries(WHOSE_SAYS).map(([is, { word, means }]) => ({ is, means, word }))).toEqual(words.whose);
-  expect(projectText({ ...words.project.file, labels: {} })).toBe(words.project.says);
+  expect(projectText({ ...words.project.file, image: null, labels: {} })).toBe(words.project.says);
   expect(Object.entries(OWN_SAYS).map(([is, { word }]) => ({ is, word }))).toEqual(words.own_servers);
   expect(NEED).toBe(words.need);
   expect([isNeed(NEED), isNeed("t3.small")]).toEqual([true, false]);

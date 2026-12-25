@@ -6,6 +6,7 @@ pub(crate) mod boxes;
 mod doing;
 mod filling;
 pub(crate) mod form;
+pub(crate) mod kept;
 pub(crate) mod look;
 
 use std::collections::BTreeSet;
@@ -15,7 +16,11 @@ use anyrig_actions::{
     choose::Chosen,
     everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{Asking, EndQuote, ExtendQuote, Fact, Job, JobSearch, PriceSearch, Search, StartQuote},
+    jobs::{
+        Asking, EndQuote, ExtendQuote, Fact, Job, JobSearch, KeptAct, KeptQuote, KeptSeen,
+        PriceSearch, Search, StartQuote,
+    },
+    kept::registry::Registry,
     own::check::Trouble,
     prices::Prices,
     quota::Limits,
@@ -62,6 +67,13 @@ pub(crate) enum Ask {
         ids: Vec<RecordId>,
         typed: String,
     },
+    QuoteKept(KeptAct),
+    Kept {
+        key: String,
+        act: KeptAct,
+        seen: KeptSeen,
+        typed: String,
+    },
     Stop(String),
     Forget(String),
     /// Everything below changes nothing. `again` means that the kept lists are not good enough.
@@ -90,6 +102,7 @@ pub(crate) enum Ask {
     },
     /// What the newest runs used.
     Runs,
+    Registries,
 }
 
 /// What it says to that.
@@ -117,6 +130,8 @@ pub(crate) enum Answer {
     Reports(Result<Vec<Report>, Refusal>),
     Usage(Result<ServersUse, Refusal>),
     Runs(Result<Vec<RunReport>, Refusal>),
+    KeptQuote(Result<KeptQuote, Refusal>),
+    Registries(Result<Vec<Registry>, Refusal>),
 }
 
 /// What a start or an extension would do and cost.
