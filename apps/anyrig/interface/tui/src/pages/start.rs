@@ -2,7 +2,7 @@
 //! person types.
 
 use anyrig_actions::{
-    covers,
+    ANY, covers,
     form::{Field, Wrong, paid},
 };
 use anyrig_inventory::view::Limit;
@@ -94,6 +94,7 @@ fn left_out(field: Field, cx: &Cx<'_>) -> String {
         Field::Region if let Some((project, region)) = narrowed(cx) => {
             format!("{region}, the only one in {project}")
         }
+        Field::Region if cx.desk.form.form.account == ANY => "each account's own region".to_owned(),
         Field::Region => {
             let name = &cx.desk.form.form.account;
             let mut accounts = accounts.iter();
@@ -230,6 +231,9 @@ fn says(cx: &Cx<'_>) -> (String, Role) {
     }
     if let Some(note) = filling.ready().and_then(|quote| quote.note.clone()) {
         return (format!("▲ {note}"), Role::Warn);
+    }
+    if let Some(why) = filling.ready().and_then(|quote| quote.why.clone()) {
+        return (clean(&why), Role::Text);
     }
     let field = Field::ALL
         .into_iter()

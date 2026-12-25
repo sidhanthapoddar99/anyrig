@@ -19,8 +19,8 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Mutex};
 use anyrig_base::{clock::Clock, manners::Manners};
 use anyrig_http::{Client, Place};
 use anyrig_provider_contract::{
-    Abilities, Address, Billing, Buckets, Ends, Failure, Images, Machine, Market, NoticeCheck,
-    Offer, Order, OwnEnd, Provider, Registry, Seen, WhyGone,
+    Abilities, Address, Billing, Buckets, Ends, Failure, Images, MOMENT, Machine, Market,
+    NoticeCheck, Offer, Order, OwnEnd, Provider, Registry, Seen, WhyGone,
 };
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -144,6 +144,20 @@ impl Provider for Azure {
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
         Ok(self.caller.prices(region).await?.offers())
+    }
+
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        let prices = self
+            .caller
+            .prices_anew(region, SignedDuration::ZERO)
+            .await?;
+        Ok(prices.offers())
+    }
+
+    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
+        let mut offers = self.caller.prices_anew(region, MOMENT).await?.offers();
+        offers.retain(|offer| offer.server_type == server_type);
+        Ok(offers)
     }
 
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {

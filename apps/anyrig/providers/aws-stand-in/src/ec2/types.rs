@@ -36,7 +36,11 @@ impl State {
         if !matches!(size, Some(Ok(5..=100))) {
             return Err(no(400, "InvalidParameterValue", "no such page"));
         }
-        let all = all.iter().map(describe).collect();
+        let only = asked.filter("instance-type");
+        let all = all
+            .iter()
+            .filter(|kind| only.as_ref().is_none_or(|names| names.contains(&kind.0)));
+        let all = all.map(describe).collect();
         Ok(self.page(asked, "instanceTypeSet", all))
     }
 }

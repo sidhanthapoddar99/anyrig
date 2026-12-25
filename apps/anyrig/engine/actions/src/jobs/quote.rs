@@ -15,19 +15,24 @@ use serde::Serialize;
 
 use super::{Fact, Jobs, Search, Shared};
 use crate::{
-    CapLeft, Engine, beforehand, end,
+    ANY, Asking, CapLeft, Engine, beforehand,
+    choose::Chosen,
+    end,
     extend::{Extended, later},
     find,
     form::{Field, Form, Wrong, read},
-    given, run,
-    share::Heard,
+    given, project, run,
     start::Rental,
-    types::{self, Offered, sort},
+    types::{self, Filter, Offered},
 };
 
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct StartQuote {
     pub plan: Rental,
+    /// Where it should run and why, when the form left that to anyrig.
+    pub chosen: Option<Chosen>,
+    /// The form with that place in it. The start has to carry this one, so that nothing is chosen again.
+    pub form: Option<Form>,
     /// The price, the end and what is left of each cap, in words.
     pub facts: Vec<Fact>,
     /// The question whether to start it.
@@ -98,6 +103,7 @@ impl Shared {
 impl Jobs {
     /// What the start of this form would do. A refusal says which field is the reason.
     pub fn quote_start(&self, form: &Form) -> Result<StartQuote, Wrong> {
+        let (form, chosen) = self.0.filled(form)?;
         let config = self.0.config()?;
         let wanted = form.wanted(&config)?;
         let ((account, mut request), size) = (wanted.request(&config)?, wanted.size);
@@ -115,19 +121,22 @@ impl Jobs {
                     unlimited.max_usd = None;
                     let is_a_cap =
                         life.quote_group(&unlimited, size).await.err().as_ref() == Some(&why);
-                    let mut wrong = told(why, size);
+                    let mut wrong = told(engine.with_leftovers(why), size);
                     if !is_a_cap {
                         wrong.field = Some(Field::MaxUsd);
                     }
                     return Err(wrong);
                 }
-                Err(why) => return Err(told(why, size)),
+                Err(why) => return Err(told(engine.with_leftovers(why), size)),
             };
             let most = quote
                 .most
                 .ok_or_else(|| Refusal::internal("Nobody can tell what this start costs"))?;
             let plan = Rental::planned(quote, said, size, &account, &engine)?;
+            let plan = plan.because(chosen.as_ref());
             Ok(StartQuote {
+                form: chosen.is_some().then_some(form),
+                chosen,
                 facts: Fact::all(plan.numbers(CapLeft::short)),
                 asks: plan.asks(),
                 all: Fact::all(plan.all(CapLeft::short)),
@@ -140,36 +149,48 @@ impl Jobs {
     }
 
     /// The types that a start from here could have with this account and region, cheapest first. What nobody knows
-    /// of a type never fits a need.
+    /// of a type never fits a need. An account that has to answer now and does not gives its older list with its age.
     pub fn offers(&self, search: &Search) -> Result<Vec<Offered>, Wrong> {
-        let need = search.filter()?.need;
+        let filter = search.filter()?;
         let config = self.0.config()?;
+        let (providers, home) = (self.0.providers, &self.0.home);
+        if search.account.trim() == ANY {
+            // Every account that may pay here. The one that does is chosen once the type is known.
+            let all = Filter {
+                account: None,
+                ..filter
+            };
+            let mut all = types::list(providers, home, &config, &all, types::LIMIT)?;
+            all.types.retain(|one| {
+                let account = config.accounts.get(&one.account);
+                account.is_some_and(|its| project::may_pay(&config, &one.account, its).is_ok())
+            });
+            return Ok(all.types);
+        }
         let named = Form {
-            // The type is what this helps to find, so an empty one is no mistake here.
-            server_type: "any".to_owned(),
             account: search.account.clone(),
             region: search.region.clone(),
+            // The type is what this helps to find, so an empty one is no mistake here.
+            server_type: "any".to_owned(),
             ..Form::default()
         };
-        let (account, request) = named.wanted(&config)?.request(&config)?;
-        let login = &config.accounts[&account];
-        let (providers, whose) = (self.0.providers, (&self.0.home, &config));
-        let heard = types::offers(providers, whose, login, &request.region, types::LIMIT);
-        let Heard { answer, old } = heard.map_err(Wrong::told)?;
-        if let Some(why) = old {
-            // There is no place here to say how old it is, and a price stands beside each type.
-            let fix = "Wait a minute, then look again, or type the type yourself";
-            return Err(Wrong::told(Refusal::new(Cause::RateLimited, why, fix)));
-        }
-        let its = answer.into_iter();
-        let its = its.map(|offer| Offered::of(&account, &login.provider, offer));
-        let fits = |one: &Offered| {
-            let need = need.as_ref();
-            need.is_none_or(|need| need.fits(&one.specs, one.price_per_hour))
+        let (account, region) = named.wanted(&config)?.place(&config)?;
+        let one = Filter {
+            account: Some(account),
+            regions: vec![region],
+            asking: match filter.asking {
+                // The price stands beside a form that somebody is about to send.
+                Asking::WhenOld => Asking::Now,
+                other => other,
+            },
+            ..filter
         };
-        let mut offers: Vec<_> = its.filter(fits).collect();
-        sort(&mut offers);
-        Ok(offers)
+        let all = types::list(providers, home, &config, &one, types::LIMIT)?;
+        let mut problems = all.asked.into_iter().filter(|one| one.as_of.is_none());
+        match problems.find_map(|one| one.problem) {
+            Some(why) => Err(Wrong::told(why)),
+            None => Ok(all.types),
+        }
     }
 
     /// What this much more time would do. `time` is as somebody typed it, such as `1h`.

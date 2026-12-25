@@ -202,6 +202,15 @@ impl Prices {
 impl GoogleCloud {
     /// The prices of a region: from the file while they are fresh, and from Google otherwise.
     pub(crate) async fn prices(&self, region: &str) -> Result<Prices, Refused> {
+        self.prices_within(region, KEPT).await
+    }
+
+    /// The same, where the file only counts while it is younger than this.
+    pub(crate) async fn prices_within(
+        &self,
+        region: &str,
+        moment: SignedDuration,
+    ) -> Result<Prices, Refused> {
         // The region becomes a part of the file's name, and this refuses everything else.
         let place = self.caller.place(region);
         if !is_name(region) {
@@ -216,7 +225,7 @@ impl GoogleCloud {
             && kept.version == VERSION
             && kept.region == region
             && kept.at <= now
-            && now < kept.at + KEPT
+            && now < kept.at + moment
         {
             return Ok(kept);
         }

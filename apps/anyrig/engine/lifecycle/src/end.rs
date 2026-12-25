@@ -4,7 +4,7 @@ use anyrig_base::{
     proof::{Found, Made, Proof, unreadable},
     steps,
 };
-use anyrig_caps::{cost_of, sum};
+use anyrig_caps::{cost_of, cost_with, sum};
 use anyrig_provider_contract::OwnEnd;
 use anyrig_store::{Damaged, Row};
 use anyrig_types::{
@@ -356,7 +356,7 @@ impl Lifecycle<'_> {
         let spent = match (spent, server.started_at) {
             (Some(spent), _) => spent,
             (None, Some(started_at)) => {
-                let ran = cost_of(server.price_per_hour, started_at, gone_at)?;
+                let ran = cost_with(server, started_at, gone_at)?;
                 // What stayed of it has billed on until this moment.
                 let stayed = server.after_end_per_hour.filter(|_| now > gone_at);
                 let stayed = stayed.map(|hour| cost_of(hour, gone_at, now)).transpose()?;

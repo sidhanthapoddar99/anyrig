@@ -9,7 +9,9 @@ use std::{
     time::Duration,
 };
 
-use anyrig_actions::jobs::{BillSearch, CreditSearch, Job, Jobs, ReportSearch, Search};
+use anyrig_actions::jobs::{
+    BillSearch, CreditSearch, Job, Jobs, RegionSearch, ReportSearch, Search,
+};
 use anyrig_inventory::{Inventory, samples::DRAWN, view::Snapshot};
 use anyrig_money::Report;
 use anyrig_types::cause::Refusal;
@@ -59,10 +61,14 @@ impl Source for Own {
 
 pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
     match ask {
-        Ask::QuoteStart(form) => Answer::Quote(jobs.quote_start(&form).map(Quote::from)),
+        Ask::QuoteStart(form) => {
+            let quote = jobs.quote_start(&form).map(Quote::from);
+            Answer::Quote(quote.map(Box::new))
+        }
         Ask::Offers(search) => Answer::Offers(jobs.offers(&search)),
         Ask::QuoteLonger { id, time } => {
-            Answer::Quote(jobs.quote_extension(&id, &time).map(Quote::from))
+            let quote = jobs.quote_extension(&id, &time).map(Quote::from);
+            Answer::Quote(quote.map(Box::new))
         }
         Ask::QuoteEnd(ids) => Answer::EndQuote(jobs.quote_end(&ids)),
         Ask::Start {
@@ -75,9 +81,21 @@ pub(crate) fn ask_of(inventory: &Inventory, jobs: &Jobs, ask: Ask) -> Answer {
         Ask::End { key, ids, typed } => begun(jobs.end(&key, &ids, &typed)),
         Ask::Stop(key) => Answer::Told(jobs.stop(&key).map(drop)),
         Ask::Forget(key) => Answer::Told(jobs.forget(&key)),
-        Ask::Types => Answer::Types(jobs.types(&Search::default())),
+        Ask::Types { again } => Answer::Types(jobs.types(&Search {
+            refresh: again,
+            ..Search::default()
+        })),
         Ask::Quotas => Answer::Quotas(jobs.quotas()),
         Ask::Reserved => Answer::Reserved(jobs.reserved()),
+        Ask::Regions { again } => Answer::Regions(jobs.regions(&RegionSearch {
+            refresh: again,
+            ..RegionSearch::default()
+        })),
+        Ask::Prices(search) => Answer::Prices(jobs.prices(&search)),
+        Ask::Choose(search) => {
+            let chosen = jobs.choose(&search).map(Box::new);
+            Answer::Chosen(chosen.map_err(|wrong| wrong.refusal))
+        }
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::OwnServers => Answer::OwnServers(jobs.own_servers()),
         Ask::Everything => Answer::Everything(jobs.everything()),

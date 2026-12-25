@@ -1,6 +1,7 @@
 //! The form of a new server while a person fills it in.
 
 use anyrig_actions::{
+    ANY,
     form::{Field, paid},
     jobs::Search,
 };
@@ -50,6 +51,7 @@ impl App {
                     region: now.region,
                     // Each key narrows the list that is here already.
                     need: String::new(),
+                    ..Search::default()
                 });
                 return vec![Effect::Ask {
                     number,
@@ -75,9 +77,14 @@ impl App {
                 .into(),
             _ => {
                 let accounts = self.snapshot.iter().flat_map(|it| &it.accounts);
-                accounts
-                    .map(|account| Choice::of(&account.name, format!("  {}", account.provider)))
-                    .collect()
+                let accounts = accounts
+                    .map(|account| Choice::of(&account.name, format!("  {}", account.provider)));
+                let mut all: Vec<_> = accounts.collect();
+                if !all.is_empty() {
+                    let best = Choice::of(ANY, "  let anyrig choose the account".to_owned());
+                    all.insert(0, best);
+                }
+                all
             }
         }
     }

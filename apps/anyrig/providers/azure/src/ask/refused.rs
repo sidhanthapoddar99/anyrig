@@ -248,6 +248,8 @@ fn fix(code: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
     use serde_json::json;
 
     use super::*;
@@ -295,5 +297,19 @@ mod tests {
         let body = json!({ "error": { "code": "ResourceGroupNotFound", "message": "" } });
         assert!(Refused::read("look", &answer(404, &body)).is_missing(&["ResourceGroupNotFound"]));
         assert!(!Refused::read("look", &answer(403, &body)).is_missing(&["ResourceGroupNotFound"]));
+    }
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let message = "The client 'ada@example.com' with object id '9b2e4a70-1c3d-4e5f-8a9b-0c1d2e3f4a5b' may not do \
+                       it over scope '/subscriptions/9b2e4a70-1c3d-4e5f-8a9b-0c1d2e3f4a5b/resourceGroups/loomgroup'";
+        let body = json!({ "error": { "code": "AuthorizationFailed", "message": message } });
+        let failure = Refused::read("list the sizes", &answer(403, &body)).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["ada@", "loomgroup", "9b2e4a70"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
     }
 }

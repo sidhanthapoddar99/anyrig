@@ -42,8 +42,10 @@ pub(crate) fn start() -> Quote {
         all: facts(&[&about[..], &numbers].concat()),
         most: usd("0.72"),
         project: None,
+        form: None,
         end: None,
         asks: "Start this server?".to_owned(),
+        why: None,
         note: None,
     }
 }
@@ -62,8 +64,10 @@ pub(crate) fn longer() -> Quote {
         all,
         most: usd("8.22"),
         project: None,
+        form: None,
         end: Some(now()),
         asks: String::new(),
+        why: None,
         note: None,
     }
 }

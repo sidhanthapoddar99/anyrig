@@ -12,10 +12,14 @@ use anyrig_types::{
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{Outcome, Rented, one::after_end};
+use super::{
+    Outcome, Rented,
+    one::{after_end, why_there},
+};
 use crate::{
     CapLeft, Settled,
     beforehand::Beforehand,
+    choose::Chosen,
     room::{Line, Say, caps},
 };
 
@@ -52,6 +56,8 @@ pub struct RentedGroup {
     pub beforehand: Beforehand,
     /// What earlier programs had left halfway. A plan settles nothing.
     pub settled: Vec<Settled>,
+    /// Why they run there, when anyrig chose the place. Nothing when a person named everything.
+    pub chosen: Option<Chosen>,
 }
 
 /// A server of the group that did not come up.
@@ -98,11 +104,13 @@ impl RentedGroup {
             caps: Vec::new(),
             beforehand: Beforehand::default(),
             settled: Vec::new(),
+            chosen: None,
         })
     }
 
     pub(super) fn all(&self, say: Say) -> Vec<Line> {
-        let mut lines = vec![("Servers", self.names())];
+        let mut lines = why_there(self.chosen.as_ref());
+        lines.push(("Servers", self.names()));
         lines.extend(self.servers.first().into_iter().flat_map(Rented::about));
         lines.extend(self.numbers(say));
         lines.extend(self.beforehand.lines());
@@ -139,6 +147,13 @@ impl RentedGroup {
                 most.unwrap_or_else(|| "not known".to_owned()),
             ),
         ];
+        // Each of them has the same, and the most above is for all.
+        let each = self.servers.first().map(Rented::parts).unwrap_or_default();
+        let is_one = self.servers.len() == 1;
+        lines.extend(each.into_iter().map(|(name, what)| {
+            let what = if is_one { what } else { format!("each {what}") };
+            (name, what)
+        }));
         lines.extend(caps(&self.caps, say));
         lines
     }

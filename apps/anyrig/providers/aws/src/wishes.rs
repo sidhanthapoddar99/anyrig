@@ -54,7 +54,7 @@ impl Aws {
             return Ok((disk, None));
         }
         let region = order.region.as_str();
-        let prices = self.caller.prices(&self.prices, region).await?;
+        let prices = self.caller.prices_of(region, &order.server_type).await?;
         let whole = prices.whole(&order.server_type, disk);
         let whole = whole.ok_or_else(|| no_price(&order.server_type, region))?;
         // Spot is never paid higher than on demand, so a higher bid is that price.

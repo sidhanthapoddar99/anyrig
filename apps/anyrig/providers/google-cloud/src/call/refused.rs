@@ -201,3 +201,33 @@ pub(crate) fn nothing_started(refused: impl Into<Failure>) -> Failure {
     }
     failure
 }
+
+#[cfg(test)]
+mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
+    use serde_json::json;
+
+    use super::*;
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let message = "Compute Engine API has not been used in project loomworks before. ada@example.com has no \
+                       right on projects/loomworks/zones/a, project number 123456789012";
+        let body = json!({ "error": { "code": 403, "message": message,
+            "errors": [{ "reason": "accessNotConfigured" }] } });
+        let answer = |body: &Value| Answer {
+            status: 403,
+            date: None,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+        let failure = refused("compute.zones.list", "loomworks", &answer(&body)).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["loomworks", "ada@", "123456789012"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
+    }
+}

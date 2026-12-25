@@ -14,7 +14,9 @@ impl Operation {
             | Self::Quotas
             | Self::Reservations
             | Self::Bill
-            | Self::Balances => Purpose::Look,
+            | Self::Balances
+            | Self::Regions
+            | Self::Prices => Purpose::Look,
             Self::Start | Self::MayStart => Purpose::Change,
             // An end asks first which account the login opens.
             Self::Account
@@ -59,6 +61,8 @@ impl Operation {
             Self::MayStillCome => "may-still-come",
             Self::Bill => "bill",
             Self::Balances => "balances",
+            Self::Regions => "regions",
+            Self::Prices => "prices",
         }
     }
 }

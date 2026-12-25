@@ -95,6 +95,10 @@ impl Engine {
         })
     }
 
+    pub(crate) fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
+
     pub fn now(&self) -> Timestamp {
         self.clock.now()
     }

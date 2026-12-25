@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 anyrig-actions.workspace = true
+anyrig-catalog.workspace = true
 anyrig-config.workspace = true
 anyrig-inventory.workspace = true
 anyrig-money.workspace = true

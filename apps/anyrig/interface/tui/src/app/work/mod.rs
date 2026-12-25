@@ -12,11 +12,14 @@ use std::collections::BTreeSet;
 
 use anyrig_actions::{
     accounts::Checked,
+    choose::Chosen,
     everything::Holding,
     form::{Field, Form, Wrong},
-    jobs::{Asking, EndQuote, ExtendQuote, Fact, Job, Search, StartQuote},
+    jobs::{Asking, EndQuote, ExtendQuote, Fact, Job, JobSearch, PriceSearch, Search, StartQuote},
     own::check::Trouble,
+    prices::Prices,
     quota::Limits,
+    regions::Regions,
     reserved,
     types::{Listing, Offered},
 };
@@ -61,10 +64,17 @@ pub(crate) enum Ask {
     },
     Stop(String),
     Forget(String),
-    /// All that follow change nothing.
-    Types,
+    /// Everything below changes nothing. `again` means that the kept lists are not good enough.
+    Types {
+        again: bool,
+    },
     Quotas,
     Reserved,
+    Regions {
+        again: bool,
+    },
+    Prices(PriceSearch),
+    Choose(JobSearch),
     Accounts,
     OwnServers,
     Everything,
@@ -85,7 +95,7 @@ pub(crate) enum Ask {
 /// What it says to that.
 #[derive(Debug)]
 pub(crate) enum Answer {
-    Quote(Result<Quote, Wrong>),
+    Quote(Result<Box<Quote>, Wrong>),
     Offers(Result<Vec<Offered>, Wrong>),
     EndQuote(Result<EndQuote, Refusal>),
     /// The work has begun, or why it did not.
@@ -94,6 +104,9 @@ pub(crate) enum Answer {
     Types(Result<Listing, Refusal>),
     Quotas(Result<Limits, Refusal>),
     Reserved(Result<reserved::Listing, Refusal>),
+    Regions(Result<Regions, Refusal>),
+    Prices(Result<Prices, Refusal>),
+    Chosen(Result<Box<Chosen>, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
     OwnServers(Result<Vec<Trouble>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
@@ -116,10 +129,14 @@ pub(crate) struct Quote {
     pub(crate) most: Usd,
     /// The project file that is in force for a start. The start sends it back, so that it is the same one.
     pub(crate) project: Option<Project>,
+    /// The form with the place that anyrig chose, when the form left it open. The start sends this one.
+    pub(crate) form: Option<Form>,
     /// The new end of an extension.
     pub(crate) end: Option<Timestamp>,
     /// The question before a start.
     pub(crate) asks: String,
+    /// Why it runs there, when anyrig chose the place.
+    pub(crate) why: Option<String>,
     /// What to know besides.
     pub(crate) note: Option<String>,
 }
@@ -131,8 +148,10 @@ impl From<StartQuote> for Quote {
             all: quote.all,
             most: quote.most,
             project: quote.project,
+            form: quote.form,
             end: None,
             asks: quote.asks,
+            why: quote.chosen.map(|chosen| chosen.reason),
             note: quote.note,
         }
     }
@@ -145,8 +164,10 @@ impl From<ExtendQuote> for Quote {
             facts: quote.facts,
             most: quote.most,
             project: None,
+            form: None,
             end: Some(quote.end),
             asks: String::new(),
+            why: None,
             note: None,
         }
     }

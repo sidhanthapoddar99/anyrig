@@ -11,10 +11,14 @@ Rules for the crates in this folder, beside those of the root brief. Those under
 - A question about a bill goes out once where the provider charges for it (`price_of_asking`), because each try may cost what a person said yes to once. That price is the most it can cost. A provider without a bill or a balance answers `Unsupported` with what a person can do instead, and never with an empty list.
 - A provider that takes a failed start back says with `Failure::has_run` whether something of it ran, because that time was billed although nothing is left.
 
+## What a refusal may say
+
+- `contract/src/names.rs` takes account numbers, ARNs, project names, subscriptions and mail addresses out of a refusal before it is kept or stands beside a price list, because it can be shown in a place that others see. Each crate has a test with the words of its own provider. The person's own name for the account stays.
+
 ## Quotas and reservations
 
 - `Quota` names the types that it counts exactly as `offers` names them. Without a type it counts nothing that anyrig starts. A number that is no limit is left out, such as the 0 that Google shows for Spot until a project has a quota for it.
-- `Reservation::gets` says whether a new server takes such a place. It is `Surely` only when the provider promises it to a server that names no reservation. AWS, Azure and Google Cloud choose the zone or tie it to one, so theirs are `Perhaps`, and `Never` when it has to be named or is for another system. `up --need` takes a free `Surely` before a cheaper type.
+- `Reservation::gets` says whether a new server takes such a place. It is `Surely` only when the provider promises it to a server that names no reservation. AWS, Azure and Google Cloud choose the zone or tie it to one, so theirs are `Perhaps`, and `Never` when it has to be named or is for another system. A choice takes a free `Surely` before a cheaper type.
 - `Reservation::holds_machines` says that the provider counts its machines as used already, so a server that gets one needs no more room in a quota.
 - No code and no right in a policy buys, changes or gives back any of it.
 

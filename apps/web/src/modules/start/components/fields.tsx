@@ -2,7 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { ServiceError } from "@/lib/api";
 import { useSnapshot } from "@/lib/hooks/use-snapshot";
-import { CAPACITIES, type Capacity, type FieldName, type StartForm, type TextField } from "@/lib/start-fields";
+import { ANY, CAPACITIES, type Capacity, type FieldName, type StartForm, type TextField } from "@/lib/start-fields";
 import { changeForm } from "@/lib/stores/start-form";
 import { leftOut } from "../functions/left-out";
 import { Field, idsOf } from "./field";
@@ -51,6 +51,7 @@ export function Fields({ form, wrong }: Props) {
       {typed("count")}
       {typed("at_least")}
       {typed("time")}
+      {typed("traffic_out")}
       {typed("name")}
       {typed("project")}
       {typed("labels")}
@@ -65,12 +66,13 @@ function Account({ form }: { form: StartForm }) {
   const usual = accounts.find((account) => account.default);
   const others = accounts.flatMap((account) => (account.default ? [] : [account.name]));
   // One that was taken out of config.toml since it was chosen.
-  if (form.account && !others.includes(form.account)) others.push(form.account);
+  if (form.account && form.account !== ANY && !others.includes(form.account)) others.push(form.account);
   const none = accounts.length === 0 ? "you have none yet" : "you choose";
   return (
     <Select
       value={form.account || DEFAULT}
       options={[
+        ...(accounts.length > 0 ? [{ value: ANY, label: "Let anyrig choose" }] : []),
         { value: DEFAULT, label: usual ? `${usual.name}, your default` : none },
         ...others.map((name) => ({ value: name, label: name })),
       ]}

@@ -76,6 +76,21 @@ impl Group {
     pub const LABEL: &str = "group";
 }
 
+/// What a server costs beside its hours. Nothing where the provider or the request did not say it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Beside {
+    /// The least that its start costs, however short it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub least: Option<Usd>,
+    /// How much somebody said that it sends to the internet, in GiB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic_gib: Option<u64>,
+    /// What all of that costs. It counts whole from the first moment, because nobody measures what was sent. Nothing
+    /// where nobody knows the price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<Usd>,
+}
+
 /// The server part of a record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Server {
@@ -97,6 +112,8 @@ pub struct Server {
     /// does or when nobody knows it. Then the whole time counts at the full price.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_end_per_hour: Option<Usd>,
+    #[serde(flatten)]
+    pub beside: Beside,
     /// The latest end that money is reserved for.
     #[schemars(with = "String")]
     pub reserved_end: Timestamp,

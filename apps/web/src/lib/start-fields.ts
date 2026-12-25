@@ -2,8 +2,11 @@
 // the same words, and a test holds these to the program's own.
 
 export const FIELDS = {
-  account: { title: "Account", help: "The account that pays." },
-  server_type: { title: "Type", help: "The provider's own word for the machine, such as t3.small." },
+  account: { title: "Account", help: "The account that pays. The word any lets anyrig choose among all." },
+  server_type: {
+    title: "Type",
+    help: "The provider's own word for the machine, such as t3.small, or what it needs, such as cpus=8,mem=32G.",
+  },
   region: { title: "Region", help: "Where it runs. Empty takes the account's region." },
   capacity: {
     title: "How it is paid",
@@ -15,6 +18,10 @@ export const FIELDS = {
     help: "How many of them will do. With fewer, none is started and none is kept. Empty needs all.",
   },
   time: { title: "Time", help: "How long until it ends by itself, such as 2h, 90m or 1h30m." },
+  traffic_out: {
+    title: "Traffic out",
+    help: "How much each server sends to the internet, such as 100G. All of its price is set aside from the start.",
+  },
   name: { title: "Name", help: "A word to find it by. Empty makes one up from the type." },
   project: { title: "Project", help: "Its cost counts for this project." },
   labels: {
@@ -24,6 +31,9 @@ export const FIELDS = {
   description: { title: "What for", help: "A sentence for whoever sees it later." },
   max_usd: { title: "Most to pay", help: "Refuse the start when it could cost more dollars than this until its end." },
 } as const;
+
+/** Stands for all accounts where one is named. anyrig then chooses the best of them. No account can have this name. */
+export const ANY = "any";
 
 export type FieldName = keyof typeof FIELDS;
 export type TextField = Exclude<FieldName, "capacity">;
@@ -41,6 +51,7 @@ export const EMPTY: StartForm = {
   count: "",
   at_least: "",
   time: "",
+  traffic_out: "",
   name: "",
   project: "",
   labels: "",

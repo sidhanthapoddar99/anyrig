@@ -25,6 +25,8 @@ use crate::{
 };
 
 mod beforehand;
+mod catalog;
+mod choosing;
 mod ends;
 mod first;
 mod groups;

@@ -178,7 +178,11 @@ fn filled(size: (u16, u16)) -> Stage {
     stage.key(Enter);
     stage.key(Enter);
     let asked = stage.keys("render-7");
-    answer(&mut stage, &asked, Answer::Quote(Ok(work::start())));
+    answer(
+        &mut stage,
+        &asked,
+        Answer::Quote(Ok(Box::new(work::start()))),
+    );
     stage
 }
 
@@ -201,7 +205,11 @@ fn a_start_an_extension_and_an_end_look_as_they_were_kept() {
         stage.keys("e");
         check("longer-empty", &stage);
         let asked = stage.keys("1h");
-        answer(&mut stage, &asked, Answer::Quote(Ok(work::longer())));
+        answer(
+            &mut stage,
+            &asked,
+            Answer::Quote(Ok(Box::new(work::longer()))),
+        );
         check("longer", &stage);
         stage.key(Enter);
         check("longer-sure", &stage);

@@ -72,58 +72,13 @@ pub(crate) const CATALOG: Section = Section {
             "Machine types",
             "Which machines can I rent, and at what price?",
         ),
-        Page {
-            id: "regions",
-            title: "Regions",
-            question: "Where can I start a server?",
-            state: State::Planned(Plan {
-                phase: 3,
-                says: &[
-                    "Which regions each account has turned on, and which machines exist there.",
-                ],
-                parts: &[Part::Table {
-                    title: "Regions",
-                    columns: &[
-                        "Region",
-                        "Provider",
-                        "Turned on",
-                        "Machine types",
-                        "Cheapest GPU",
-                    ],
-                }],
-            }),
-        },
-        Page {
-            id: "prices",
-            title: "Price history",
-            question: "Is this a good price?",
-            state: State::Planned(Plan {
-                phase: 3,
-                says: &[
-                    "Prices over time, for Spot above all, so that a job can wait for a better one.",
-                ],
-                parts: &[Part::Table {
-                    title: "Prices",
-                    columns: &["Type", "Region", "Now", "Lowest", "Highest", "Taken back"],
-                }],
-            }),
-        },
-        Page {
-            id: "choose",
-            title: "Where to run",
-            question: "Which machine fits this job best?",
-            state: State::Planned(Plan {
-                phase: 3,
-                says: &[
-                    "Say what the job needs, and anyrig names the machine and the account, with its reason.",
-                    "Your own servers come first, then credits that expire soonest, then the lowest price.",
-                ],
-                parts: &[Part::Table {
-                    title: "Choices",
-                    columns: &["Machine", "Account", "Price", "Reason"],
-                }],
-            }),
-        },
+        ready("regions", "Regions", "Where can I start a server?"),
+        ready("prices", "Price history", "Is this a good price?"),
+        ready(
+            "choose",
+            "Where to run",
+            "Which machine fits this job best?",
+        ),
         ready(
             "quotas",
             "Quotas",

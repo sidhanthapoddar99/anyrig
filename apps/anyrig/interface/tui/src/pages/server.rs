@@ -186,6 +186,12 @@ fn machine(server: &ServerView) -> Block {
     if !server.has_ssh {
         items.push(text("ssh", NO_SSH));
     }
+    items.extend(
+        server
+            .chosen_because
+            .as_deref()
+            .map(|why| text("Why there", why)),
+    );
     if !server.description.is_empty() {
         items.push(text("Description", &server.description));
     }

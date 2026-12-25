@@ -14,6 +14,16 @@ Rules for single crates in this folder, beside those of the root brief. What hol
 - What an idle server costs is a part of what it costs anyway. Where the account pays in units it is said in units and never in dollars alone, because nobody saves dollars there.
 - Every word about a home that is no problem, such as an idle server or a credit that expires, is a `Notice` of `inventory/`. The crates that know such things build on that one, so the program hands their functions in, in one list.
 
+## Choosing a machine
+
+- The credit that is lost soonest comes first, then the lowest expected cost, then the names, so the same facts always give the same machine. One number holds all of the cost: the person's own rate for a unit, the least charge of a start, disk and traffic. A free place in a reservation is paid for already and costs nothing more.
+- A quota that is full, a cap without room, a limit of the provider and a price that nobody knows each take a machine out of the choice, with the reason. The fullness of a quota is asked anew before it does so, because an old answer would hide a machine that is free.
+- An account whose machines belong to strangers (`is_strangers_machine`) and one that lends sessions instead of servers are passed over until the person names the account or the project's file lists it. The answer says so and how to allow it.
+- An account that gave no answer is named in the choice, and an old list can be looked at and never chosen from, because a choice must not look complete when it is not.
+- The person's own servers stand beside a choice, at the person's own price or with none. anyrig cannot start one, and nobody looked whether it is busy.
+- Announced traffic counts whole from the first moment, because nobody can read what was sent, and too high is safer than too low.
+- `up` and `run` settle what an earlier program left halfway before they choose, because its money still counts against the caps. A screen's quote changes nothing, so it names those servers when a cap refuses.
+
 ## What bills on
 
 - What bills on after a server's own end counts at its own price, `after_end_per_hour` in the record. Where nobody knows that price, all of the time counts in full, because too high is safer than too low.

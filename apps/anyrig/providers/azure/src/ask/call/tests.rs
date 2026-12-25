@@ -6,8 +6,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyrig_base::{budget, home::Home, pace::Pace};
+use anyrig_base::{budget, files, home::Home, pace::Pace};
 use anyrig_http::Place;
+use anyrig_provider_contract::Provider;
 use serde_json::json;
 
 use super::*;
@@ -143,6 +144,41 @@ async fn each_request_is_counted_where_azure_counts_it() {
         })
         .collect();
     assert_eq!(used, [("deletes", 3, true), ("reads", 1, false)]);
+}
+
+/// Somebody who looks around gets the list of the day. A start only takes one of a moment ago, and whoever wants a
+/// new one always asks.
+#[tokio::test]
+async fn a_start_never_goes_by_the_prices_of_yesterday() {
+    for (minutes, asks) in [
+        (0, [false, false, true]),
+        (4, [false, false, true]),
+        (6, [false, true, true]),
+        (24 * 60, [true, true, true]),
+    ] {
+        for (which, asks) in asks.into_iter().enumerate() {
+            let folder = tempfile::tempdir().expect("a folder");
+            let (at, asked) = azure(Vec::new());
+            let caller = caller(folder.path(), at);
+            files::private_folder(&caller.prices).expect("a folder");
+            let kept = json!({
+                "version": 1, "subscription": ID, "region": "eastus", "address": null, "disks": {}, "sizes": [],
+                "at": caller.clock.now() - SignedDuration::from_mins(minutes),
+            });
+            let file = caller.prices.join(format!("azure-{ID}-eastus.json"));
+            files::write_private(&file, kept.to_string().as_bytes()).expect("written");
+            let provider = crate::Azure { caller };
+            let said = match which {
+                0 => provider.offers("eastus").await,
+                1 => provider.offers_of("eastus", "Standard_D2s_v5").await,
+                _ => provider.offers_anew("eastus").await,
+            };
+            // Nothing that is said here is a price list, so whoever asks gets none.
+            assert_eq!(said.is_err(), asks, "{minutes} minutes, {which}: {said:?}");
+            let was_asked = !asked.lock().expect("the lines").is_empty();
+            assert_eq!(was_asked, asks, "{minutes} minutes, {which}");
+        }
+    }
 }
 
 #[test]

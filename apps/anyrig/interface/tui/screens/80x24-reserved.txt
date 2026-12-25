@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Reserved  What have I paid for already?
-│ 1     │ ‹ 1  Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│ 1     │ ‹ 1  Regions   Price history   Where to run   Quotas   Reserved
 │       │ ╭───────────────────────────────────────────────────────────────────╮
 │ 2  ●6 │ │ What your accounts pay for already. anyrig only looks at it, and  │
 │ 3     │ │ never buys, changes or ends any. The caps count the full price of │

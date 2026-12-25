@@ -163,7 +163,7 @@ type Used = Option<BTreeMap<(String, bool), u64>>;
 impl Caller {
     pub(crate) async fn quotas(&self, region: &str) -> Result<Vec<Quota>, Refused> {
         let region = known(region)?;
-        let (limits, types) = tokio::try_join!(self.limits(region), self.types(region))?;
+        let (limits, types) = tokio::try_join!(self.limits(region), self.types(region, None))?;
         let used = self.used(region, &types).await?;
         let mut quotas = Vec::new();
         for limit in limits {

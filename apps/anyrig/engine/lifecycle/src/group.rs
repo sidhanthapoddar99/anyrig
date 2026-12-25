@@ -8,7 +8,7 @@
 use std::{cell::RefCell, path::PathBuf, time::Instant};
 
 use anyrig_base::{files, lock::Lock, random, together::together};
-use anyrig_caps::{Room, cost_of, sum};
+use anyrig_caps::{Room, cost_with, sum};
 use anyrig_store::{Records, Row};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -140,7 +140,7 @@ impl Lifecycle<'_> {
         let server = record.server().ok_or_else(|| not_a_server(&record.id))?;
         let (from, end) = (record.created_at, server.reserved_end);
         let end = self.latest_soon(from, end, time);
-        cost_of(server.price_per_hour, from, end)
+        cost_with(server, from, end)
     }
 
     /// Starts several servers side by side, or without a size one alone. It gives those that are ready for use, or
@@ -221,7 +221,7 @@ impl Lifecycle<'_> {
             reservations: Vec::new(),
         };
         for record in wanted {
-            self.check_limits(records, record)?;
+            self.check_limits(records, &record.account, Some(&record.id))?;
             let amount = most(record)?;
             let together = sum([fit.most, amount].into_iter())?;
             let full = request.room.as_ref();

@@ -46,12 +46,12 @@
   "fields": [
     {
       "field": "account",
-      "help": "The account that pays.",
+      "help": "The account that pays. The word any lets anyrig choose among all.",
       "title": "Account"
     },
     {
       "field": "server_type",
-      "help": "The provider's own word for the machine, such as t3.small.",
+      "help": "The provider's own word for the machine, such as t3.small, or what it needs, such as cpus=8,mem=32G.",
       "title": "Type"
     },
     {
@@ -78,6 +78,11 @@
       "field": "time",
       "help": "How long until it ends by itself, such as 2h, 90m or 1h30m.",
       "title": "Time"
+    },
+    {
+      "field": "traffic_out",
+      "help": "How much each server sends to the internet, such as 100G. All of its price is set aside from the start.",
+      "title": "Traffic out"
     },
     {
       "field": "name",

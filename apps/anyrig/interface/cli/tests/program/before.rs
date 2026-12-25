@@ -144,12 +144,107 @@ fn the_types_are_found_by_need_and_an_unknown_one_never_fits() {
     for part in ["not known", "$0.36/h", "x86_64", "nowhere-1", "old"] {
         assert!(words.contains(part), "{part}: {words}");
     }
+}
+
+#[test]
+fn an_old_list_says_that_it_is_one_and_without_any_there_is_a_refusal() {
+    let computer = Computer::ready();
+    computer.result(&["types"]);
     computer.a_while_later();
     computer
         .cloud()
         .make_trouble(Operation::Offers, Trouble::Offline);
-    let (code, answer) = computer.json(&["types"]);
+    // The list is new, so nobody is asked, and the trouble still waits.
+    let kept = computer.result(&["types"]);
+    assert_eq!(kept["asked"][0]["problem"], Value::Null);
+    let mut old = computer.result(&["types", "--refresh"]);
+    assert_eq!(old["asked"][0]["problem"]["cause"], "unreachable");
+    // The same list, and each price in it says that it is one of before.
+    for one in old["types"].as_array_mut().expect("a list") {
+        assert!(one["old"].take().is_string(), "{one}");
+    }
+    assert_eq!(old["types"], kept["types"]);
+
+    // Without any list there is nothing to show.
+    let new = Computer::ready();
+    let error = new.refused(&["types", "--offline"], Cause::NotFound);
+    assert!(error["fix"].as_str().expect("text").contains("--offline"));
+    new.cloud()
+        .make_trouble(Operation::Offers, Trouble::Offline);
+    let (code, answer) = new.json(&["types"]);
     assert_eq!(code, i32::from(Cause::Unreachable.exit_code()), "{answer}");
+}
+
+#[test]
+fn a_choice_says_why_and_starts_nothing_and_up_starts_that_one() {
+    let computer = Computer::ready();
+    let cloud = computer.cloud();
+    cloud.rent_more_types();
+    let job = [
+        "--need",
+        "cpus=32,mem=64G",
+        "--for",
+        "1h",
+        "--account",
+        "any",
+    ];
+    let chosen = computer.result(&[&["choose"], &job[..]].concat());
+    assert_eq!(chosen["machine"]["server_type"], "c7g.8xlarge");
+    assert_eq!(chosen["why"], "cheapest");
+    let next = chosen["next"]["command"].as_str().expect("a command");
+    assert!(next.contains("--type c7a.8xlarge --account work"), "{next}");
+    assert_eq!(cloud.starts(), 0);
+    assert_eq!(computer.result(&["ps"])["servers"], json!([]));
+
+    let started = computer.result(&[&["up"], &job[..]].concat());
+    assert_eq!(started["server_type"], "c7g.8xlarge");
+    assert_eq!(started["chosen"]["reason"], chosen["reason"]);
+    let server = computer.result(&["ps"])["servers"][0].take();
+    assert_eq!(server["chosen_because"], chosen["reason"]);
+    // Whoever names the machine gets no reason, because nothing was chosen.
+    let named = computer.result(&["up", "--type", "t3.small", "--dry-run"]);
+    assert_eq!(named["chosen"], Value::Null);
+    computer.refused(&["up", "--type", "t3.small", "--own-too"], Cause::Usage);
+}
+
+/// What a killed start holds stands in the way of a choice too, so the choice looks after it was settled. A plan
+/// settles nothing, and says what would free the money.
+#[test]
+fn money_that_a_killed_start_still_holds_is_free_again_before_the_choice() {
+    let computer = Computer::ready();
+    let long = ["--for", "20h", "--need", "cpus=2"];
+    let killed = ["up", "--type", "t3.small", "--for", "20h", "--yes"];
+    drop(computer.until("start.pending", &killed));
+    let up = |more: &[&'static str]| [&["up"], &long[..], more].concat();
+    let refused = computer.refused(&up(&["--dry-run"]), Cause::CapReached);
+    let fix = refused["fix"].as_str().expect("text");
+    assert!(fix.contains("anyrig down "), "{refused}");
+    let started = computer.result(&up(&["--yes"]));
+    assert_eq!(started["outcome"], "started", "{started}");
+    assert_eq!(started["settled"].as_array().expect("a list").len(), 1);
+    assert_eq!(computer.result(&["ps"])["open_servers"], 1);
+}
+
+#[test]
+fn a_region_that_is_off_is_named_and_one_that_nobody_looked_into_has_no_zero() {
+    let computer = Computer::ready();
+    let all = computer.result(&["regions"]);
+    let region = |name: &str| {
+        let mut regions = all["regions"].as_array().expect("a list").iter();
+        let found = regions.find(|one| one["name"] == name);
+        found.expect("a region").clone()
+    };
+    assert_eq!(region("nowhere-1")["is_home"], true);
+    assert_eq!(region("elsewhere-1")["types"], Value::Null);
+    assert_eq!(region("elsewhere-1")["types_text"], "not asked yet");
+    assert_eq!(region("far-off-1")["is_on"], false);
+    let off = computer.result(&["types", "--region", "nowhere-1", "--region", "far-off-1"]);
+    let asked = off["asked"].as_array().expect("a list");
+    let why = asked.iter().find(|one| one["region"] == "far-off-1");
+    assert_eq!(
+        why.expect("it is named")["problem"]["cause"],
+        "wrong-region"
+    );
 }
 
 #[test]

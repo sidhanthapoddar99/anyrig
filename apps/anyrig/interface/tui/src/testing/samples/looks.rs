@@ -5,6 +5,7 @@ use anyrig_actions::{
     calls::Called,
     everything::{Held, Holding, Kind, Whose},
     quota::{AskedLimits, Limit, Limits},
+    regions::{AskedRegions, CheapGpu, NOT_ASKED, RegionView, Regions},
     reserved::{self, Reserved},
     types::{Asked, Has, Listing, Offered},
 };
@@ -88,7 +89,7 @@ fn offered(name: &str, hour: &str, specs: Specs) -> Offered {
         region: "us-east-1".to_owned(),
         server_type: name.to_owned(),
         capacity: Capacity::OnDemand,
-        price_per_hour,
+        price_per_hour: Some(price_per_hour),
         price: price(price_per_hour),
         has: Has {
             cpus: specs.cpus_text(),
@@ -98,6 +99,15 @@ fn offered(name: &str, hour: &str, specs: Specs) -> Offered {
             all: specs.text(),
         },
         specs,
+        now_per_hour: None,
+        traffic_out_per_gib: None,
+        least: None,
+        most_servers: None,
+        until: None,
+        host: None,
+        after_end_per_hour: None,
+        distance_km: None,
+        old: None,
     }
 }
 
@@ -140,8 +150,10 @@ pub(crate) fn types() -> Listing {
                 types: 812,
                 as_of: Some(at(-190)),
                 age: Some("3h 10m".to_owned()),
+                is_fresh: true,
                 old: None,
                 problem: None,
+                note: None,
             },
             Asked {
                 account: "lab".to_owned(),
@@ -150,11 +162,55 @@ pub(crate) fn types() -> Listing {
                 types: 0,
                 as_of: None,
                 age: None,
+                is_fresh: false,
                 old: None,
                 problem: Some(expired()),
+                note: None,
             },
         ],
         types: offers,
+    }
+}
+
+pub(crate) fn regions() -> Regions {
+    let region = |name: &str, place: &str, types: Option<usize>, is_on: bool| RegionView {
+        account: "main".to_owned(),
+        provider: "aws".to_owned(),
+        name: name.to_owned(),
+        place: Some(place.to_owned()),
+        country: Some("US".to_owned()),
+        is_on: Some(is_on),
+        on: if is_on { "yes" } else { "no" }.to_owned(),
+        is_home: name == "us-east-1",
+        types,
+        types_text: types.map_or_else(|| NOT_ASKED.to_owned(), |count| count.to_string()),
+        cheapest_gpu: types.map(|_| CheapGpu {
+            server_type: "g5.xlarge".to_owned(),
+            gpus: "1x A10G, 24 GiB".to_owned(),
+            price_per_hour: usd("1.006"),
+            price: price(usd("1.006")),
+        }),
+        cheapest_gpu_text: match types {
+            Some(_) => "1x A10G, 24 GiB, $1.006/h".to_owned(),
+            None => NOT_ASKED.to_owned(),
+        },
+        age: types.map(|_| "3h 10m".to_owned()),
+    };
+    let asked = |account: &str, regions: usize, problem: Option<Refusal>| AskedRegions {
+        account: account.to_owned(),
+        provider: "aws".to_owned(),
+        regions,
+        as_of: problem.is_none().then(|| at(-190)),
+        age: problem.is_none().then(|| "3h 10m".to_owned()),
+        problem,
+    };
+    Regions {
+        regions: vec![
+            region("us-east-1", "N. Virginia", Some(812), true),
+            region("us-west-2", "Oregon", None, true),
+            region("us-gov-west-1", "GovCloud", None, false),
+        ],
+        asked: vec![asked("main", 3, None), asked("lab", 0, Some(expired()))],
     }
 }
 

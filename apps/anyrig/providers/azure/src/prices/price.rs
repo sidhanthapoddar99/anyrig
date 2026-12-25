@@ -130,10 +130,26 @@ impl Caller {
     /// The prices of a region: from the file while they are fresh, and from Azure otherwise.
     pub(crate) async fn prices(&self, place: &str) -> Result<Prices, Refused> {
         let place = region(place)?;
-        if let Some(kept) = self.kept_prices(place) {
+        match self.kept_prices(place) {
+            Some(kept) => Ok(kept),
+            None => self.prices_anew(place, SignedDuration::ZERO).await,
+        }
+    }
+
+    /// The same from Azure itself. Only a file that is younger than this counts.
+    pub(crate) async fn prices_anew(
+        &self,
+        place: &str,
+        moment: SignedDuration,
+    ) -> Result<Prices, Refused> {
+        let place = region(place)?;
+        let now = self.clock.now();
+        if let Some(kept) = self.kept_prices(place)
+            && now.duration_since(kept.at) < moment
+        {
             return Ok(kept);
         }
-        let prices = self.ask_for_prices(place, self.clock.now()).await?;
+        let prices = self.ask_for_prices(place, now).await?;
         // Without a file the next command asks again, and nothing else is lost. A region without a single
         // offer is not kept, because that may be a mistake of the moment.
         if !prices.offers().is_empty()

@@ -12,7 +12,7 @@ use anyrig_types::{
     id::RecordId,
     money::Usd,
     record::{Body, RECORD_VERSION, Record, Reservation, Run, Said, Statement},
-    server::{Account, Capacity, Server, ServerState},
+    server::{Account, Beside, Capacity, Server, ServerState},
 };
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
@@ -143,6 +143,7 @@ fn old_server(rig: &Rig, dice: &mut Dice, now: Timestamp) {
             price_per_hour: price,
             own_price: None,
             after_end_per_hour: None,
+            beside: Beside::default(),
             reserved_end: end,
             proved_end: (state == ServerState::Proved).then_some(end),
             started_at: (!is_unseen).then_some(started),

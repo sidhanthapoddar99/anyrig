@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyrig_provider_contract::{Failure, FailureKind, Machine, Order};
-use anyrig_types::id::RecordId;
+use anyrig_types::{id::RecordId, money::Usd};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +81,8 @@ pub(crate) struct Cloud {
     pub(crate) starts: usize,
     /// An hour costs twice as much as before.
     pub(crate) is_dearer: bool,
+    /// It keeps a list of its own, which still has the prices from before they rose.
+    pub(crate) has_an_old_list: bool,
     /// After its own end a server leaves its disk, which goes on billing.
     pub(crate) disks_stay: bool,
     next: u32,
@@ -140,6 +142,12 @@ pub(crate) struct Cloud {
     /// What is left of what it pays with, and what it was asked about that.
     #[serde(default)]
     pub(crate) purse: Purse,
+    /// It also has Spot prices, single hosts and a second region.
+    #[serde(default)]
+    pub(crate) is_wide: bool,
+    /// The least that a start costs, and what a GiB to the internet does.
+    #[serde(default)]
+    pub(crate) beside: Option<(Usd, Usd)>,
 }
 
 impl Cloud {
@@ -150,6 +158,7 @@ impl Cloud {
             troubles: Vec::new(),
             starts: 0,
             is_dearer: false,
+            has_an_old_list: false,
             disks_stay: false,
             next: 0,
             servers: Vec::new(),
@@ -173,6 +182,8 @@ impl Cloud {
             market: None,
             allowance: Allowance::default(),
             purse: Purse::default(),
+            is_wide: false,
+            beside: None,
         }
     }
 

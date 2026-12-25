@@ -168,7 +168,7 @@ async fn at(renting: &Renting, agreed: Agreed, work: &Work, output: Output) -> R
         return Err(Refusal::internal("A job has one server"));
     };
     let (id, name) = (record.id.clone(), clean(&record.name));
-    let rental = Rental::done(started, None, &renting.account, agreed.settled, engine)?;
+    let rental = renting.done(started, agreed)?;
     let has_a_reader = !output.json && std::io::stderr().is_terminal();
     let line = Line::default();
     let hears = |stage: Stage<'_>| {

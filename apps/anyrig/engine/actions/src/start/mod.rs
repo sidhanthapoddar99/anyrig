@@ -24,6 +24,7 @@ pub use several::{Missing, RentedGroup};
 
 use crate::{
     beforehand,
+    choose::quoted,
     form::{Field, Wrong},
     given,
     own::is_no_account,
@@ -42,6 +43,8 @@ pub struct Wanted {
     pub region: Option<String>,
     pub capacity: Capacity,
     pub time: Option<SignedDuration>,
+    /// How much each server sends to the internet, so that money is set aside for that too.
+    pub traffic_out_gib: Option<u64>,
     /// Refuse when it could cost more than this until its end.
     pub max_usd: Option<Usd>,
     pub key: Option<String>,
@@ -145,7 +148,7 @@ pub async fn unseen(
 }
 
 /// The person saw that the key has a server, and it ended before the start looked for it.
-fn ended_meanwhile(why: Refusal) -> Refusal {
+pub(crate) fn ended_meanwhile(why: Refusal) -> Refusal {
     if why.cause != Cause::CapReached {
         return why;
     }
@@ -229,10 +232,6 @@ impl Wanted {
                  --need cpus=8,mem=32G",
             )
         })?;
-        let hours = config.project.as_ref().and_then(|project| project.hours);
-        let hours = hours.map_or(config.defaults.hours, |most| {
-            most.min(config.defaults.hours)
-        });
         let labels = given::labels(&self.labels).map_err(|refusal| Wrong {
             field: Some(Field::Labels),
             refusal,
@@ -249,15 +248,40 @@ impl Wanted {
             server_type,
             region,
             capacity: self.capacity,
-            time: self
-                .time
-                .unwrap_or(SignedDuration::from_hours(hours.into())),
+            time: self.time.unwrap_or_else(|| usual_time(config)),
+            traffic_out_gib: self.traffic_out_gib,
             max_usd: self.max_usd,
             key: self.key.clone(),
             job: None,
             room: None,
         };
         Ok((name, request))
+    }
+
+    /// What it is called and found by, as options for a command that a person copies.
+    pub fn options(&self) -> String {
+        let one = |option: &str, value: &Option<String>| {
+            let value = value.as_ref();
+            value.map(|its| format!(" --{option} {}", quoted(its)))
+        };
+        let words = [
+            one("key", &self.key),
+            one("name", &self.name),
+            one("description", &self.description),
+            one("project", &self.project),
+        ];
+        let labels = self.labels.iter();
+        let labels = labels.map(|(name, value)| {
+            let label = format!("{name}={value}");
+            format!(" --label {}", quoted(&label))
+        });
+        let size = self.size.map(|size| {
+            let least = Some(size.at_least).filter(|least| *least != size.count);
+            let least = least.map(|least| format!(" --at-least {least}"));
+            format!(" --count {}{}", size.count, least.unwrap_or_default())
+        });
+        let words = words.into_iter().flatten();
+        words.chain(labels).chain(size).collect()
     }
 
     /// The name of the account that pays, and the region where it runs.
@@ -311,6 +335,15 @@ pub(crate) fn account<'c>(
         )
     })?;
     Ok((name.clone(), account))
+}
+
+/// How long a server runs when nobody says. A project can only make it shorter.
+pub(crate) fn usual_time(config: &Config) -> SignedDuration {
+    let hours = config.project.as_ref().and_then(|project| project.hours);
+    let hours = hours.map_or(config.defaults.hours, |most| {
+        most.min(config.defaults.hours)
+    });
+    SignedDuration::from_hours(hours.into())
 }
 
 /// Such as "t3.small-k7qm". Random letters, because two programs may start at the same moment.

@@ -26,7 +26,10 @@ impl App {
                 sure.stage = Stage::Sent;
                 let ask = Ask::Start {
                     key: sure.key.clone(),
-                    form: self.desk.form.form.clone(),
+                    form: match &sure.quote.form {
+                        Some(filled) => filled.clone(),
+                        None => self.desk.form.form.clone(),
+                    },
                     most: sure.quote.most,
                     project: sure.quote.project.clone(),
                 };
@@ -144,13 +147,13 @@ impl App {
                 longer.waits_for = None;
                 match quote {
                     Ok(quote) => {
-                        longer.quote = Some(quote);
+                        longer.quote = Some(*quote);
                         longer.wrong = None;
                     }
                     Err(wrong) => longer.wrong = Some(wrong),
                 }
             }
-            (Answer::Quote(quote), _) => self.desk.form.heard(number, quote),
+            (Answer::Quote(quote), _) => self.desk.form.heard(number, quote.map(|quote| *quote)),
             (Answer::Offers(offers), Some(Dialog::Choose(choose)))
                 if choose.waits_for == Some(number) =>
             {

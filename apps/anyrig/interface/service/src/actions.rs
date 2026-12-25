@@ -150,6 +150,7 @@ pub(crate) fn routes() -> Router<Arc<App>> {
         )
         .merge(looks())
         .merge(crate::money::routes())
+        .merge(crate::catalog::routes())
 }
 
 /// What asks the providers and changes nothing. It is a POST too, because it makes this computer log in there.

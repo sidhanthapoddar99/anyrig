@@ -1,7 +1,10 @@
 //! Which machine would have done for a run, and what it would have saved. It is a sentence and nothing more: it
 //! changes no default, no project file and no running server.
 
-use anyrig_actions::{need::Need, types::own_price};
+use anyrig_catalog::{
+    lists::{known_price, own_price, row},
+    need::Need,
+};
 use anyrig_provider_contract::Offer;
 use anyrig_types::{
     money::Usd,
@@ -279,6 +282,8 @@ impl Says<'_> {
             .iter()
             .filter(is_there)
             .filter(|offer| !is_its_type(offer))
+            // A price that nobody knows is no lower one.
+            .filter(|offer| known_price(&row((*offer).clone())).is_some())
             .filter(|offer| need.fits(&offer.specs, offer.price_per_hour))
             .filter(|offer| is_worth(offer.price_per_hour))
             .min_by(|a, b| {

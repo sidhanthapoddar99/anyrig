@@ -18,6 +18,18 @@ pub async fn offers(
     Ok(offers)
 }
 
+/// What this one type costs this person now, at the provider itself. A start and its quote go by nothing else.
+pub(crate) async fn offers_of(
+    provider: &dyn Provider,
+    region: &str,
+    server_type: &str,
+    config: &Config,
+) -> Result<Vec<Offer>, Failure> {
+    let mut offers = provider.offers_of(region, server_type).await?;
+    at_own_rates(&mut offers, config);
+    Ok(offers)
+}
+
 /// Where the account pays in units and the person has said what one is worth to them, the dollars of an hour go by
 /// that rate. Every list, every quote and every start comes through here, so that no screen shows another price than
 /// the one that a start sets aside.

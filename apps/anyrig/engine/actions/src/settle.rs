@@ -187,6 +187,28 @@ impl Engine {
         Ok(open)
     }
 
+    /// The same refusal, and when a cap is the reason, the servers that were left halfway beside it. Money is still set
+    /// aside for those, so without a word about them nobody would know where it went.
+    pub fn with_leftovers(&self, why: Refusal) -> Refusal {
+        if why.cause != Cause::CapReached {
+            return why;
+        }
+        let open = self.still_open().unwrap_or_default();
+        let left = open.iter().filter(|one| one.is_left(&self.home));
+        let left: Vec<_> = left.map(|one| one.id.as_str()).collect();
+        if left.is_empty() {
+            return why;
+        }
+        Refusal {
+            fix: format!(
+                "Money is still set aside for what was left halfway, so end that first: anyrig down {}. {}",
+                left.join(" "),
+                why.fix
+            ),
+            ..why
+        }
+    }
+
     /// What came of each login, all of them at once. What has to end is settled at every login first. Only then is
     /// anything looked at, so an end that is due never stands behind the look at another login.
     async fn settle_each(

@@ -24,6 +24,7 @@ const draft = z.object({
     count: text,
     at_least: text,
     time: text,
+    traffic_out: text,
     name: text,
     project: text,
     labels: text,

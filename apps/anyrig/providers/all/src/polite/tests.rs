@@ -88,6 +88,12 @@ impl Provider for Recorder {
     async fn offers(&self, _: &str) -> Result<Vec<Offer>, Failure> {
         self.heard("offers")
     }
+    async fn offers_anew(&self, _: &str) -> Result<Vec<Offer>, Failure> {
+        self.heard("offers_anew")
+    }
+    async fn offers_of(&self, _: &str, _: &str) -> Result<Vec<Offer>, Failure> {
+        self.heard("offers_of")
+    }
     async fn start(&self, _: &Order) -> Result<Machine, Failure> {
         self.heard("start")
     }
@@ -249,6 +255,7 @@ async fn every_call_says_what_it_is_made_for() {
 
     let _ = its.start(&order()).await;
     let _ = its.may_start(&order()).await;
+    let _ = its.offers_of("", "").await;
     let _ = its.blocked().await;
     let sign = link::Blocked {
         since: None,
@@ -258,10 +265,11 @@ async fn every_call_says_what_it_is_made_for() {
     };
     let _ = its.unblock(&sign).await;
     let changes = std::mem::take(&mut *recorder.0.lock().expect("the list"));
-    let wanted = ["start", "may_start", "blocked", "unblock"];
+    let wanted = ["start", "may_start", "offers_of", "blocked", "unblock"];
     assert_eq!(changes, wanted.map(|call| (call, Purpose::Change)));
 
     let _ = its.offers("").await;
+    let _ = its.offers_anew("").await;
     let _ = its.everything("").await;
     let _ = its.why_gone("").await;
     let _ = its.look_many("", &[]).await;
@@ -276,7 +284,10 @@ async fn every_call_says_what_it_is_made_for() {
     let _ = billing.balances().await;
     let _ = billing.bill(Date::ZERO, Date::ZERO).await;
     let looks = recorder.0.lock().expect("the list").clone();
-    assert_eq!(looks.len(), 12);
+    assert_eq!(looks.len(), 13);
+    // Each one arrives as what it is, because a kept list in place of a new one would show nothing of the difference.
+    let first_two = looks.iter().take(2).map(|(call, _)| *call);
+    assert!(first_two.eq(["offers", "offers_anew"]), "{looks:?}");
     assert!(
         looks.iter().all(|(_, why)| *why == Purpose::Look),
         "{looks:?}"
@@ -292,7 +303,7 @@ async fn every_call_says_what_it_is_made_for() {
         .count();
     assert_eq!(
         calls,
-        15 + 4 + 4,
+        15 + 5 + 5,
         "each call that takes time is sorted above"
     );
 }

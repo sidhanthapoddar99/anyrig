@@ -9,7 +9,7 @@
 │       │ │ How many          one                                             │
 │ 5     │ │ At least          all of them                                     │
 │ 6     │ │ Time              4 hours, your default                           │
-│       │  ↓ 8 lines below
+│       │  ↓ 9 lines below
 │       │ ╭ What it costs ────────────────────────────────────────────────────╮
 │ 7     │ │ Price             —                                               │
 │ 8   ↑ │ │ Ends by itself    —                                               │
@@ -17,7 +17,7 @@
 │       │ │ Left after it     —                                               │
 │       │ │                   —                                               │
 │ 0     │ │                   —                                               │
-│ H  ▲1 │ │ The account that pays.                                            │
+│ H  ▲1 │ │ The account that pays. The word any lets anyrig choose among all. │
 │ ?     │ │                                                                   │
 ╰───────╯ ╰───────────────────────────────────────────────────────────────────╯
 

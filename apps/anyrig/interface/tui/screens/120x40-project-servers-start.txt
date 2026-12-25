@@ -9,18 +9,18 @@
 │                      │ │ How many          one                                                                      │
 │ Money                │ │ At least          all of them                                                              │
 │ Spending           5 │ │ Time              4 hours, your default                                                    │
-│ Catalog            6 │ │ Name              made up from the type                                                    │
-│                      │ │ Project           loom, from the project file                                              │
-│ Connect              │ │ Labels            team=red, from the project file                                          │
-│ Accounts           7 │ │ What for          none                                                                     │
-│ Nodes            ↑ 8 │ │ Most to pay       only your caps                                                           │
-│ Integrations       9 │ │                                                                                            │
-│                      │ │ Project file    /home/sample/code/loom/anyrig.toml: only aws, only us-east-1, at most      │
-│ anyrig               │ │                 $5.00 in 24 hours, an end within 4 hours                                   │
-│ Settings           0 │ │                                                                                            │
-│ Health          ▲1 H │ │ Start it                                                               choose a type first │
-│ Help               ? │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│                      │
+│ Catalog            6 │ │ Traffic out       none                                                                     │
+│                      │ │ Name              made up from the type                                                    │
+│ Connect              │ │ Project           loom, from the project file                                              │
+│ Accounts           7 │ │ Labels            team=red, from the project file                                          │
+│ Nodes            ↑ 8 │ │ What for          none                                                                     │
+│ Integrations       9 │ │ Most to pay       only your caps                                                           │
+│                      │ │                                                                                            │
+│ anyrig               │ │ Project file    /home/sample/code/loom/anyrig.toml: only aws, only us-east-1, at most      │
+│ Settings           0 │ │                 $5.00 in 24 hours, an end within 4 hours                                   │
+│ Health          ▲1 H │ │                                                                                            │
+│ Help               ? │ │ Start it                                                               choose a type first │
+│                      │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │                      │
 │                      │
 │                      │
@@ -33,7 +33,7 @@
 │            of $40.00 │ │                   —                                                                        │
 │ Month       ≥ $61.14 │ │                   —                                                                        │
 │ ━━━╸╍─────────────── │ │                   —                                                                        │
-│     spent of $400.00 │ │ The account that pays.                                                                     │
+│     spent of $400.00 │ │ The account that pays. The word any lets anyrig choose among all.                          │
 │ Now       $4.95032/h │ │                                                                                            │
 ╰──────────────────────╯ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 

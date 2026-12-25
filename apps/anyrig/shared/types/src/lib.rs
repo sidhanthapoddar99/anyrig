@@ -3,6 +3,7 @@
 
 pub mod answer;
 pub mod cause;
+pub mod gpu;
 pub mod id;
 pub mod look;
 pub mod money;

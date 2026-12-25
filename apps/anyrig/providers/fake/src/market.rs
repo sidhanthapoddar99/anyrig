@@ -1,16 +1,93 @@
-//! What the account may have at the fake cloud, and what it has paid for already.
+//! What the fake cloud offers where, what that cost over the last month, what the account may have and what it has paid
+//! for already.
 
 use anyrig_provider_contract::{
-    Failure, FailureKind, Market, Notice, PricePoint, Provider, Quota, Region, Reservation,
+    Failure, FailureKind, Market, More, Notice, Offer, PricePoint, Provider, Quota, Region,
+    Reservation,
 };
+use anyrig_types::{money::Usd, server::Capacity};
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
-use crate::{Fake, Operation, REGION};
+use crate::{ELSEWHERE, Fake, OFF, Operation, REGION, cloud::Cloud, types};
 
-/// There is only the one region.
+/// How many times a day the Spot price changes.
+const CHANGES: i64 = 4;
+
+/// This much of a price, in percent.
+const fn share(price: Usd, percent: u64) -> Usd {
+    Usd::from_micros(price.micros() / 100 * percent)
+}
+
+/// A Spot price at this time: from 40 to 52 percent of the fixed one, the same for everybody who asks.
+fn spot(price: Usd, at: Timestamp) -> Usd {
+    let change = at.as_second().div_euclid(86_400 / CHANGES);
+    let step = u64::try_from(change.rem_euclid(5)).unwrap_or(0);
+    share(price, 40 + 3 * step)
+}
+
+/// Everything that can be rented in this region now.
+pub(crate) fn offers(cloud: &Cloud, region: &str, is_dearer: bool) -> Vec<Offer> {
+    let has_it = region == REGION || region == ELSEWHERE && cloud.is_wide;
+    if !has_it {
+        return Vec::new();
+    }
+    let times = if is_dearer { 2 } else { 1 };
+    let mut all = Vec::new();
+    let all_types = types::all(cloud.rents_more).into_iter();
+    for kind in all_types.filter(|kind| !cloud.is_taken(kind.name)) {
+        let price = Usd::from_micros(kind.price.micros() * times);
+        let on_demand = Offer {
+            server_type: kind.name.to_owned(),
+            region: region.to_owned(),
+            capacity: Capacity::OnDemand,
+            price_per_hour: price,
+            specs: kind.specs,
+            as_of: cloud.now,
+            more: cloud.more(price.micros()),
+        };
+        if cloud.is_wide {
+            let its = &on_demand;
+            // The fixed price is the most that a Spot server can cost here, as it is at a real provider.
+            all.push(Offer {
+                capacity: Capacity::Spot,
+                more: More {
+                    now_per_hour: Some(spot(price, cloud.now)),
+                    ..its.more.clone()
+                },
+                ..its.clone()
+            });
+            if its.specs.gpus.as_ref().is_some_and(|gpus| gpus.count > 0) {
+                all.push(Offer {
+                    server_type: format!("host-7-{}", its.server_type),
+                    price_per_hour: share(price, 70),
+                    more: More {
+                        until: Some(cloud.now + SignedDuration::from_hours(30)),
+                        host: Some("a stranger's machine, 99% reliable".to_owned()),
+                        ..cloud.more(share(price, 70).micros())
+                    },
+                    ..its.clone()
+                });
+            }
+        }
+        all.push(on_demand);
+    }
+    all
+}
+
+fn region(name: &str, place: &str, country: &str, at: (i32, i32)) -> Region {
+    Region {
+        name: name.to_owned(),
+        place: Some(place.to_owned()),
+        country: Some(country.to_owned()),
+        at: Some(at),
+        is_on: Some(name != OFF),
+    }
+}
+
+/// Refuses a region that it does not have.
 fn known(region: &str) -> Result<(), Failure> {
-    if region == REGION {
+    if [REGION, ELSEWHERE].contains(&region) {
         return Ok(());
     }
     let what = format!("fake: there is no region {region}");
@@ -20,13 +97,14 @@ fn known(region: &str) -> Result<(), Failure> {
 #[async_trait]
 impl Market for Fake {
     async fn regions(&self) -> Result<Vec<Region>, Failure> {
-        Ok(vec![Region {
-            name: REGION.to_owned(),
-            place: None,
-            country: None,
-            at: None,
-            is_on: Some(true),
-        }])
+        let all = || {
+            vec![
+                region(REGION, "Oslo", "NO", (59_913, 10_739)),
+                region(ELSEWHERE, "Stockholm", "SE", (59_329, 18_069)),
+                region(OFF, "Sydney", "AU", (-33_869, 151_209)),
+            ]
+        };
+        self.call(Operation::Regions, |_, _| all()).await
     }
 
     async fn quotas(&self, region: &str) -> Result<Vec<Quota>, Failure> {
@@ -43,11 +121,34 @@ impl Market for Fake {
 
     async fn price_history(
         &self,
-        _region: &str,
-        _server_type: &str,
-        _since: Timestamp,
+        region: &str,
+        server_type: &str,
+        since: Timestamp,
     ) -> Result<Vec<PricePoint>, Failure> {
-        Err(self.cannot("say what a server cost before"))
+        if !self.with(|cloud| cloud.is_wide) {
+            return Err(self.cannot("say what a server cost before"));
+        }
+        let past = self.call(Operation::Prices, |cloud, _| {
+            let all = offers(cloud, region, cloud.is_dearer);
+            let mut its = all.iter().filter(|one| one.server_type == server_type);
+            let Some(price) = its.find(|one| one.capacity == Capacity::Spot) else {
+                return Vec::new();
+            };
+            let step = 86_400 / CHANGES;
+            let first = since.as_second().div_euclid(step);
+            let last = cloud.now.as_second().div_euclid(step);
+            let times = (first..=last).filter_map(|at| Timestamp::from_second(at * step).ok());
+            let point = |at: Timestamp| {
+                let lowest = spot(price.price_per_hour, at);
+                PricePoint {
+                    at,
+                    lowest,
+                    highest: share(lowest, 105),
+                }
+            };
+            times.filter(|at| *at >= since).map(point).collect()
+        });
+        past.await
     }
 
     async fn notice(&self, _id: &str) -> Result<Notice, Failure> {

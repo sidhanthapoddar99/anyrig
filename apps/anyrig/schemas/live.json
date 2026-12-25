@@ -556,6 +556,7 @@
         "count",
         "at_least",
         "time",
+        "traffic_out",
         "name",
         "description",
         "project",
@@ -1546,6 +1547,13 @@
         },
         "capacity": {
           "$ref": "#/$defs/Capacity"
+        },
+        "chosen_because": {
+          "description": "Why it ran there, when anyrig chose the place. The prices and the credits of that day are gone later.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "cost": {
           "description": "The same in words, with the units that it used. Nothing when it cannot be told.",

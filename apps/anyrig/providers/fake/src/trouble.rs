@@ -35,6 +35,9 @@ pub enum Operation {
     MayStillCome,
     Bill,
     Balances,
+    Regions,
+    /// The past of a Spot price.
+    Prices,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

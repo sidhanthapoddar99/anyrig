@@ -8,7 +8,7 @@
 │       │ │ How it is paid    ‹ on demand ›                                   │
 │       │ │ How many          one                                             │
 │ 5     │ │ At least          all of them                                     │
-│ 6     │  ↓ 13 lines below
+│ 6     │  ↓ 14 lines below
 │       │ ╭ What it costs ────────────────────────────────────────────────────╮
 │       │ │ Price             —                                               │
 │ 7     │ │ Ends by itself    —                                               │
@@ -17,7 +17,7 @@
 │       │ │                   —                                               │
 │       │ │                   —                                               │
 │ 0     │ │                   —                                               │
-│ H  ▲1 │ │ The account that pays.                                            │
+│ H  ▲1 │ │ The account that pays. The word any lets anyrig choose among all. │
 │ ?     │ │                                                                   │
 ╰───────╯ ╰───────────────────────────────────────────────────────────────────╯
 

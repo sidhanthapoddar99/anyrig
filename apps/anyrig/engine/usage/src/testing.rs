@@ -129,6 +129,7 @@ impl Rig {
             capacity: Capacity::OnDemand,
             price_per_hour: Usd::parse(dollars).expect("an amount"),
             own_price: None,
+            beside: anyrig_types::server::Beside::default(),
             after_end_per_hour: None,
             reserved_end: end,
             proved_end: Some(end),

@@ -6,10 +6,11 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    clean::Clean, cli::Cli, cost::Cost, credits::Credits, down::Down, exec::Exec, extend::Extend,
-    forward::Forward, history::History, login::Login, ps::Ps, pull::Pull, push::Push, quotas::Of,
-    report::Report, run::Run, samples::Samples, server::Server, service::ServiceCommand, ssh::Ssh,
-    status::Status, stop::Stop, types::Types, unblock::Unblock, up::Up, usage::Usage,
+    choose::Choose, clean::Clean, cli::Cli, cost::Cost, credits::Credits, down::Down, exec::Exec,
+    extend::Extend, forward::Forward, history::History, login::Login, prices::Prices, ps::Ps,
+    pull::Pull, push::Push, quotas::Of, regions::Regions, report::Report, run::Run,
+    samples::Samples, server::Server, service::ServiceCommand, ssh::Ssh, status::Status,
+    stop::Stop, types::Types, unblock::Unblock, up::Up, usage::Usage,
 };
 
 #[derive(Debug, Parser)]
@@ -75,6 +76,12 @@ pub(crate) enum Command {
     Unblock(Unblock),
     /// List the types of server your accounts can have, the cheapest first
     Types(Types),
+    /// Say which machine fits a job best, over all accounts, and why. It starts nothing
+    Choose(Box<Choose>),
+    /// List the regions of your accounts, which are turned on, and what is known of the types there
+    Regions(Regions),
+    /// Show what a type of server cost over the last 30 days
+    Prices(Prices),
     /// Run the provider's own command line with an account of yours. It starts no server unless you force it
     Cli(Cli),
     /// Show how many servers each account may have at once, and how many it has

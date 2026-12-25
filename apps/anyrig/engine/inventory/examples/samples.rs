@@ -14,7 +14,7 @@ use anyrig_types::{
     money::Usd,
     own::{Asked, Checked, OWN, OwnServer, Reach},
     record::{Body, Copy, CopyOutcome, Direction, RECORD_VERSION, Record, Reservation, Run},
-    server::{Account, Capacity, Server, ServerState},
+    server::{Account, Beside, Capacity, Server, ServerState},
     specs::{Gpus, Specs},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -350,6 +350,7 @@ impl Samples<'_> {
             price_per_hour: price,
             own_price: None,
             after_end_per_hour: None,
+            beside: Beside::default(),
             reserved_end: at(times.end),
             proved_end: proved.then(|| at(times.end)),
             started_at: Some(at(times.started)),

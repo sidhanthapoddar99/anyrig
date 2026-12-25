@@ -97,6 +97,10 @@ impl State {
                 "these filters mix prices",
             ));
         };
+        let all = match filter("instanceType") {
+            Some(name) => all.into_iter().filter(|one| has_type(one, name)).collect(),
+            None => all,
+        };
         let from: usize = asked.json["NextToken"]
             .as_str()
             .and_then(|from| from.parse().ok())
@@ -108,6 +112,13 @@ impl State {
         }
         Ok(Answer::text(200, answer.to_string()))
     }
+}
+
+fn has_type(product: &Value, name: &str) -> bool {
+    let product = product
+        .as_str()
+        .and_then(|text| serde_json::from_str::<Value>(text).ok());
+    product.is_some_and(|its| its["product"]["attributes"]["instanceType"] == name)
 }
 
 /// An entry of the price list, which is JSON in a text.

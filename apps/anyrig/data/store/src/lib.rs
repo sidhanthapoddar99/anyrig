@@ -2,6 +2,7 @@
 //! UI and the command line can use it at the same time.
 
 mod agreements;
+pub mod catalog;
 mod migrate;
 pub mod money;
 mod rows;

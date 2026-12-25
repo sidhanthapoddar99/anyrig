@@ -121,6 +121,7 @@ impl Inventory {
         let proofs = self.home.proofs()?;
         let store = Store::open(&self.home)?;
         let records = store.list(false)?;
+        let mut reasons = store.choices()?;
         let mut lost = Lost::among(proofs, &records, &self.home);
         let mut problems: Vec<Problem> = Vec::new();
         let mut config =
@@ -166,7 +167,11 @@ impl Inventory {
         let mut costs: Vec<_> = book
             .servers
             .iter()
-            .map(|money| (server_view(money, &node.id), money.cost))
+            .map(|money| {
+                let mut server = server_view(money, &node.id);
+                server.chosen_because = reasons.remove(&server.id);
+                (server, money.cost)
+            })
             .collect();
         costs.sort_by_key(|(server, _)| {
             let soonest = server.open.then_some(server.reserved_end);
@@ -328,6 +333,7 @@ fn server_view(money: &Money<'_>, this: &NodeId) -> ServerView {
         mine: record.requester == *this,
         group: server.group.clone(),
         is_of_a_job: server.job.is_some(),
+        chosen_because: None,
     }
 }
 

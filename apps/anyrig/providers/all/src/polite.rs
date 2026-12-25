@@ -113,6 +113,17 @@ impl Provider for Polite {
         again!(self, self.inner, Look, offers(region))
     }
 
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        self.looks_around().await?;
+        again!(self, self.inner, Look, offers_anew(region))
+    }
+
+    /// A start waits for it, so it does not stand behind those who only look around.
+    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
+        let _ = self.looks_around().await;
+        again!(self, self.inner, Change, offers_of(region, server_type))
+    }
+
     /// It goes out once, whichever provider it is and however patient the rest is. Some count each start that they
     /// refuse too, and asking on and on is what gets an account blocked.
     async fn start(&self, order: &Order) -> Result<Machine, Failure> {

@@ -1,6 +1,6 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Quotas  How much does each provider let me rent?
-│ 1     │ ‹ 1  Regions ◇   Price history ◇   Where to run ◇   Quotas   Reserved
+│ 1     │ ‹ 1  Regions   Price history   Where to run   Quotas   Reserved
 │       │ ╭───────────────────────────────────────────────────────────────────╮
 │ 2  ●6 │ │ What each provider lets an account have at once, in the account's │
 │ 3     │ │ own region. anyrig never asks a provider for more by itself.      │

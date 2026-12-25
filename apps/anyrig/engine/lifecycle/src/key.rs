@@ -124,6 +124,10 @@ fn asked_for(record: &Record) -> Vec<(&'static str, String)> {
         all.push(("type", format!("{:?}", server.server_type)));
         all.push(("region", format!("{:?}", server.region)));
         all.push(("capacity", capacity.to_owned()));
+        // Money is set aside for it, so a repeat with more would send what nobody paid attention to.
+        let traffic = server.beside.traffic_gib;
+        let traffic = traffic.map_or_else(|| "not said".to_owned(), |gib| format!("{gib} GiB"));
+        all.push(("traffic", traffic));
     }
     if let Some(key) = key_of(record) {
         all.push(("time", format!("{:#}", key.time)));

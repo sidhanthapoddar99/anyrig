@@ -9,6 +9,7 @@ use super::{Missing, Outcome, Rented, RentedGroup};
 use crate::{
     CapLeft, Engine, Settled,
     beforehand::Beforehand,
+    choose::Chosen,
     room::{Line, Say},
 };
 
@@ -136,6 +137,26 @@ impl Rental {
             Self::Several(all) => all.most_they_can_cost = most,
         }
         self
+    }
+
+    /// The same with the reason for its place, when anyrig chose it.
+    #[must_use]
+    pub fn because(mut self, chosen: Option<&Chosen>) -> Self {
+        let its = match &mut self {
+            Self::One(one) => &mut one.chosen,
+            Self::Several(all) => &mut all.chosen,
+        };
+        *its = chosen.cloned();
+        self
+    }
+
+    /// The reason for its place in one sentence, when anyrig chose it.
+    pub fn why(&self) -> Option<&str> {
+        let chosen = match self {
+            Self::One(one) => &one.chosen,
+            Self::Several(all) => &all.chosen,
+        };
+        chosen.as_ref().map(|its| its.reason.as_str())
     }
 
     pub const fn outcome(&self) -> Outcome {

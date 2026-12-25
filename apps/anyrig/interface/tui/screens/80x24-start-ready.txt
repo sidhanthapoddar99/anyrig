@@ -1,8 +1,8 @@
  ◆ anyrig 0.1.0  ↑ 0.2.0       read just now · sample-desk · Fri 25 Dec · 14:05
 ╭───────╮ Start a server  Which machine, at what price, until when?
 │ 1     │ Running   Past   Start a server   On the accounts   Groups   Use  3 ›
-│       │ │ Time              2h                                              │
-│▌2  ●6 │ │ Name              render-7                                        │
+│       │ │ Traffic out       render-7                                        │
+│▌2  ●6 │ │ Name              made up from the type                           │
 │ 3     │ │ Project           none                                            │
 │ 4     │ │ Labels            none                                            │
 │       │ │ What for          none                                            │
@@ -10,7 +10,7 @@
 │ 5     │ │                                                                   │
 │ 6     │ │▌Start it                                 Enter shows it once more │
 │       │ ╰───────────────────────────────────────────────────────────────────╯
-│       │  ↑ 7 above
+│       │  ↑ 8 above
 │ 7     │ ╭ What it costs ────────────────────────────────────────────────────╮
 │ 8   ↑ │ │ Price             $0.36/h                                         │
 │ 9     │ │ Ends by itself    Fri 25 Dec 2026, 16:05, in 2h 00m               │

@@ -295,6 +295,7 @@ pub(crate) fn request(server_type: &str) -> Request {
         region: "colab".to_owned(),
         capacity: Capacity::OnDemand,
         time: SignedDuration::from_hours(HOURS),
+        traffic_out_gib: None,
         max_usd: None,
         key: None,
         job: None,

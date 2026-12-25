@@ -56,6 +56,7 @@ impl Rig {
             region: None,
             capacity: Capacity::OnDemand,
             time: None,
+            traffic_out_gib: None,
             max_usd: None,
             key: None,
             name: None,

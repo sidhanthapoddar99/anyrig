@@ -124,6 +124,7 @@ dependencies = [
  "anyrig-access",
  "anyrig-base",
  "anyrig-caps",
+ "anyrig-catalog",
  "anyrig-config",
  "anyrig-fake",
  "anyrig-inventory",
@@ -246,18 +247,12 @@ name = "anyrig-catalog"
 version = "0.0.0"
 dependencies = [
  "anyrig-base",
- "anyrig-config",
- "anyrig-fake",
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
  "jiff",
- "rusqlite",
- "schemars",
- "serde",
  "serde_json",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -566,6 +561,7 @@ version = "0.0.0"
 dependencies = [
  "anyrig-actions",
  "anyrig-base",
+ "anyrig-catalog",
  "anyrig-config",
  "anyrig-fake",
  "anyrig-inventory",
@@ -613,6 +609,7 @@ dependencies = [
  "anyrig-actions",
  "anyrig-base",
  "anyrig-caps",
+ "anyrig-catalog",
  "anyrig-config",
  "anyrig-fake",
  "anyrig-inventory",

@@ -8,6 +8,7 @@
 mod book;
 mod cost;
 mod hidden;
+mod smallest;
 mod taken;
 mod units;
 
@@ -15,7 +16,7 @@ use anyrig_types::{cause::Refusal, money::Usd};
 use jiff::{Timestamp, tz::TimeZone};
 
 pub use book::{Book, Money};
-pub use cost::{Cost, cost_of};
+pub use cost::{Cost, cost_of, cost_with};
 pub use hidden::{Hidden, Stated};
 pub use taken::{Room, Span, Taken, covered};
 pub use units::{UnitsTaken, most_units};

@@ -2,10 +2,7 @@
 
 use std::{thread, time::Duration};
 
-use anyrig_actions::{
-    Engine, Open, Providers, Settled, Settling, run,
-    types::{self, Filter},
-};
+use anyrig_actions::{Engine, Open, Providers, Settled, Settling, run, types};
 use anyrig_base::home::Home;
 use anyrig_config::Config;
 use anyrig_types::{cause::Refusal, words::count};
@@ -24,6 +21,8 @@ pub(crate) struct Looked {
 pub(crate) struct Priced {
     pub(crate) lists: usize,
     pub(crate) problems: Vec<String>,
+    /// The person turned it off.
+    pub(crate) is_off: bool,
 }
 
 /// Does the work on a thread of its own.
@@ -54,13 +53,14 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
     config
         .accounts
         .retain(|_, account| account.region.is_some() && (providers.is_built)(&account.provider));
-    if config.accounts.is_empty() {
+    let is_off = !config.catalog.refresh;
+    let Some(listing) = types::keep_new(providers, home, &config, PRICES)? else {
         return Ok(Priced {
             lists: 0,
             problems: Vec::new(),
+            is_off,
         });
-    }
-    let listing = types::list(providers, home, &config, &Filter::default(), PRICES)?;
+    };
     let problems = listing.asked.iter().filter_map(|one| {
         let why = one.problem.as_ref().map(|why| why.message.as_str());
         let why = why.or(one.old.as_deref())?;
@@ -70,6 +70,7 @@ pub(crate) fn prices(providers: Providers, home: &Home) -> Result<Priced, Refusa
     Ok(Priced {
         lists: listing.asked.len() - problems.len(),
         problems,
+        is_off,
     })
 }
 
@@ -110,6 +111,7 @@ impl Looked {
 impl Priced {
     pub(crate) fn says(&self) -> String {
         match (self.problems.as_slice(), self.lists) {
+            _ if self.is_off => "Turned off by catalog.refresh in config.toml".to_owned(),
             ([], 0) => "No account has a region".to_owned(),
             ([], lists) => format!("{} up to date", count(lists, "list")),
             (problems, _) => sentence(&problems.join(". ")),

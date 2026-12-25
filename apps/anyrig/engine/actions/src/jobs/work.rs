@@ -20,7 +20,9 @@ use super::{
     handle::{Failed, Finished, Handle},
 };
 use crate::{
-    Engine, Login, Settled, beforehand, end,
+    Engine, Login, Settled, beforehand,
+    choose::Chosen,
+    end,
     extend::Extended,
     find::Server,
     form::Wrong,
@@ -42,6 +44,8 @@ pub(super) struct Asked {
     pub(super) request: Request,
     pub(super) size: Option<Size>,
     pub(super) seen: Usd,
+    /// Why it should run there, when anyrig chose the place.
+    pub(super) chosen: Option<Chosen>,
 }
 
 pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Finished, Failed> {
@@ -50,8 +54,11 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
         mut request,
         size,
         seen,
+        chosen,
     } = asked;
+    let chosen = chosen.as_ref();
     handle.at(0);
+    let limit = request.max_usd;
     let home = handle.shared.home.clone();
     let login = &config.accounts[&account];
     let provider = handle.shared.providers.of(login, &home);
@@ -85,11 +92,19 @@ pub(super) fn start(handle: &Handle, config: Config, asked: Asked) -> Result<Fin
         }
         steps::reached("up.agreed");
         let started = start::agreed(&life, request, size, &quote, &handle.stop).await?;
-        Rental::done(started, size, &account, settled, &engine)
+        if let Some(chosen) = chosen
+            && let Some(note) = chosen.keep(&engine, &started.servers, started.is_reused)
+        {
+            handle.change(|job| job.notes.push(note));
+        }
+        Ok(Rental::done(started, size, &account, settled, &engine)?.because(chosen))
     });
     let rented = done.map_err(|why: Refusal| Failed {
         left: left_of_a_start(&engine, handle),
-        wrong: Wrong::told(why),
+        wrong: Wrong::told(match chosen {
+            Some(chosen) => chosen.failed(&engine, why, limit),
+            None => engine.with_leftovers(why),
+        }),
     })?;
     Ok(Finished {
         title: match rented.outcome() {

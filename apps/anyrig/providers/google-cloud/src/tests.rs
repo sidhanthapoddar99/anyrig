@@ -2,6 +2,7 @@
 
 mod ends;
 pub(crate) mod google;
+mod prices;
 
 use anyrig_base::{budget, pace::Pace};
 use anyrig_provider_contract::{FailureKind, Keys, Order, Wishes};

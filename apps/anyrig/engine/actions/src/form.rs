@@ -25,6 +25,7 @@ pub enum Field {
     Count,
     AtLeast,
     Time,
+    TrafficOut,
     Name,
     Description,
     Project,
@@ -34,7 +35,7 @@ pub enum Field {
 
 impl Field {
     /// In the order of the form: what a start needs first, then what only helps to find the server again.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Account,
         Self::ServerType,
         Self::Region,
@@ -42,6 +43,7 @@ impl Field {
         Self::Count,
         Self::AtLeast,
         Self::Time,
+        Self::TrafficOut,
         Self::Name,
         Self::Project,
         Self::Labels,
@@ -59,6 +61,7 @@ impl Field {
             Self::Count => "How many",
             Self::AtLeast => "At least",
             Self::Time => "Time",
+            Self::TrafficOut => "Traffic out",
             Self::Name => "Name",
             Self::Project => "Project",
             Self::Labels => "Labels",
@@ -70,8 +73,10 @@ impl Field {
     /// What it is and how to write it.
     pub const fn help(self) -> &'static str {
         match self {
-            Self::Account => "The account that pays.",
-            Self::ServerType => "The provider's own word for the machine, such as t3.small.",
+            Self::Account => "The account that pays. The word any lets anyrig choose among all.",
+            Self::ServerType => {
+                "The provider's own word for the machine, such as t3.small, or what it needs, such as cpus=8,mem=32G."
+            }
             Self::Region => "Where it runs. Empty takes the account's region.",
             Self::Capacity => {
                 "Spot costs less, and the provider may take the server back at any time."
@@ -83,6 +88,9 @@ impl Field {
                 "How many of them will do. With fewer, none is started and none is kept. Empty needs all."
             }
             Self::Time => "How long until it ends by itself, such as 2h, 90m or 1h30m.",
+            Self::TrafficOut => {
+                "How much each server sends to the internet, such as 100G. All of its price is set aside from the start."
+            }
             Self::Name => "A word to find it by. Empty makes one up from the type.",
             Self::Project => "Its cost counts for this project.",
             Self::Labels => {
@@ -112,7 +120,7 @@ pub struct Wrong {
 }
 
 /// The texts of the fields. An empty one was left out, and the config fills it in.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Form {
     pub account: String,
@@ -124,6 +132,8 @@ pub struct Form {
     pub at_least: String,
     /// Such as `2h` or `90m`.
     pub time: String,
+    /// What each server sends to the internet, such as `100G`.
+    pub traffic_out: String,
     pub name: String,
     pub description: String,
     pub project: String,
@@ -178,6 +188,7 @@ impl Form {
             Field::Count => &mut self.count,
             Field::AtLeast => &mut self.at_least,
             Field::Time => &mut self.time,
+            Field::TrafficOut => &mut self.traffic_out,
             Field::Name => &mut self.name,
             Field::Description => &mut self.description,
             Field::Project => &mut self.project,
@@ -241,6 +252,7 @@ impl Form {
             region,
             capacity: self.capacity.unwrap_or(Capacity::OnDemand),
             time: read(Field::Time, &self.time, given::time)?,
+            traffic_out_gib: read(Field::TrafficOut, &self.traffic_out, given::traffic)?,
             max_usd: read(Field::MaxUsd, &self.max_usd, given::dollars)?,
             key: None,
             name: read(Field::Name, &self.name, given::name)?,
@@ -317,7 +329,7 @@ mod tests {
         assert_eq!(wanted.account.as_deref(), Some("work"));
         assert_eq!((wanted.time, wanted.name), (None, None));
         type Change = fn(&mut Form);
-        let cases: [(Field, Change); 13] = [
+        let cases: [(Field, Change); 14] = [
             (Field::ServerType, |form| form.server_type = " ".to_owned()),
             (Field::Region, |form| form.region = String::new()),
             (Field::Count, |form| form.count = "a few".to_owned()),
@@ -328,6 +340,9 @@ mod tests {
             }),
             (Field::AtLeast, |form| form.at_least = "2".to_owned()),
             (Field::Time, |form| form.time = "2".to_owned()),
+            (Field::TrafficOut, |form| {
+                form.traffic_out = "100".to_owned();
+            }),
             (Field::Name, |form| {
                 form.name = "rec_00000000000000000000000000".to_owned();
             }),

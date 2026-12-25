@@ -7,7 +7,7 @@ use anyrig_provider_contract::{
     Offer, Order, OwnEnd, Provider, Seen, Tool,
     link::{self, Identity, Link, SignIn},
 };
-use anyrig_types::{id::RecordId, money::Usd, server::Capacity};
+use anyrig_types::{id::RecordId, money::Usd};
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
@@ -15,8 +15,8 @@ use crate::{
     Fake, NAME, REGION, TYPE,
     cloud::Cloud,
     container::CALLS,
+    market,
     trouble::{Operation, Trouble, lost_answer},
-    types,
 };
 
 impl Fake {
@@ -83,24 +83,14 @@ impl Provider for Fake {
 
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure> {
         self.call(Operation::Offers, |cloud, _| {
-            let times = if cloud.is_dearer { 2 } else { 1 };
-            if region != REGION {
-                return Vec::new();
-            }
-            let offer = |kind: types::Kind| Offer {
-                server_type: kind.name.to_owned(),
-                region: REGION.to_owned(),
-                capacity: Capacity::OnDemand,
-                price_per_hour: Usd::from_micros(kind.price.micros() * times),
-                specs: kind.specs,
-                as_of: cloud.now,
-                more: cloud.more(kind.price.micros() * times),
-            };
-            types::all(cloud.rents_more)
-                .into_iter()
-                .filter(|kind| !cloud.is_taken(kind.name))
-                .map(offer)
-                .collect()
+            market::offers(cloud, region, cloud.is_dearer && !cloud.has_an_old_list)
+        })
+        .await
+    }
+
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        self.call(Operation::Offers, |cloud, _| {
+            market::offers(cloud, region, cloud.is_dearer)
         })
         .await
     }

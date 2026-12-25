@@ -29,6 +29,8 @@ fn prices() -> Vec<Offer> {
     vec![
         offer("large", 16, Some(64), 680_000, Arch::X86),
         offer("unknown", 16, None, 1000, Arch::X86),
+        // Nobody knows what it costs, and that is not nothing.
+        offer("no-price", 8, Some(32), 0, Arch::X86),
         offer("other-chip", 16, Some(64), 2000, Arch::Arm),
         offer("small", 2, Some(16), 50_000, Arch::X86),
         offer("fits", 4, Some(16), 170_000, Arch::X86),

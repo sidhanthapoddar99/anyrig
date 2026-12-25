@@ -14,11 +14,21 @@ use crate::too_large;
 /// what is set aside must never be less than what is written down in the end.
 pub(crate) const LEAST: SignedDuration = SignedDuration::from_hours(1);
 
-/// What a server of this price costs from `from` to `to`. It is the one sum behind what is set aside for a
-/// server, what it shows while it runs, and what is written down when it is gone.
+/// What a server of this price costs from `from` to `to`.
 pub fn cost_of(price: Usd, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
     price
         .per_hour_for(to.duration_since(from).max(LEAST))
+        .ok_or_else(too_large)
+}
+
+/// What this server costs from `from` to `to`, with what it costs beside its hours. It is the one sum behind what
+/// is set aside for a server, what it shows while it runs, and what is written down when it is gone. Nobody counts
+/// what it did send, so all the traffic that money was set aside for counts as sent.
+pub fn cost_with(server: &Server, from: Timestamp, to: Timestamp) -> Result<Usd, Refusal> {
+    let hours = cost_of(server.price_per_hour, from, to)?;
+    hours
+        .max(server.beside.least.unwrap_or_default())
+        .checked_add(server.beside.traffic.unwrap_or_default())
         .ok_or_else(too_large)
 }
 
@@ -54,7 +64,7 @@ impl Cost {
                 to: from,
             });
         } else {
-            cost_of(server.price_per_hour, from, to).ok()?
+            cost_with(server, from, to).ok()?
         };
         Some(Self { amount, from, to })
     }
@@ -94,9 +104,10 @@ impl Cost {
         self.between(from, Timestamp::MAX)
     }
 
-    /// Whether it took no time at all, and that after `moment`, as [`Self::since`] counts it.
+    /// Whether it took less than a second, which no count of seconds shows, and ended after `moment`, as
+    /// [`Self::since`] counts it.
     pub(crate) fn is_a_moment_since(&self, moment: Timestamp) -> bool {
-        self.from == self.to && self.from > moment
+        self.to.duration_since(self.from) < SignedDuration::from_secs(1) && self.to > moment
     }
 
     pub fn seconds_between(&self, from: Timestamp, to: Timestamp) -> u64 {
@@ -112,4 +123,28 @@ impl Cost {
 /// A negative time counts as none.
 fn nanos(time: SignedDuration) -> u128 {
     u128::try_from(time.as_nanos()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_of_less_than_a_second_is_there_and_counts_once() {
+        let at = |text: &str| text.parse::<Timestamp>().expect("a time");
+        let cost = |from, to| Cost {
+            amount: Usd::ZERO,
+            from: at(from),
+            to: at(to),
+        };
+        let month = at("2026-12-01T00:00:00Z");
+        let short = cost("2026-12-24T00:00:00Z", "2026-12-24T00:00:00.6Z");
+        assert!(short.is_a_moment_since(month));
+        assert!(!short.is_a_moment_since(at("2026-12-25T00:00:00Z")));
+        // Over the edge of a month it is one of the month that it ended in.
+        let over = cost("2026-11-30T23:59:59.7Z", "2026-12-01T00:00:00.1Z");
+        assert!(over.is_a_moment_since(month));
+        let long = cost("2026-12-24T00:00:00Z", "2026-12-24T00:00:01Z");
+        assert!(!long.is_a_moment_since(month));
+    }
 }

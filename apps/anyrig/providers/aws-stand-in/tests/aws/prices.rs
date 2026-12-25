@@ -73,6 +73,10 @@ async fn the_list_is_kept_for_a_day_and_no_longer() {
     rig.fake.pass_time(SignedDuration::from_hours(23));
     assert_eq!(rig.again().offers(REGION).await, Ok(first.clone()));
     assert_eq!(rig.stand_in.asked().len(), asked, "nobody was asked");
+    let anew = rig.again().offers_anew(REGION).await.expect("offers");
+    assert!(rig.stand_in.asked().len() > asked, "somebody wants it anew");
+    assert!(anew.iter().all(|offer| offer.as_of == rig.fake.now()));
+    rig.fake.pass_time(SignedDuration::from_hours(23));
     rig.fake.raise_price();
     rig.fake.pass_time(SignedDuration::from_hours(2));
     let dearer = rig.again().offers(REGION).await.expect("offers");
@@ -87,13 +91,41 @@ async fn the_list_is_kept_for_a_day_and_no_longer() {
         "",
         "{}",
         &whole[..whole.len() / 2],
-        &whole.replace("\"version\":3", "\"version\":1"),
+        &whole.replace("\"version\":4", "\"version\":1"),
     ] {
         let before = rig.times(LIST);
         fs::write(&file, broken).expect("written");
         assert_eq!(rig.again().offers(REGION).await, Ok(dearer.clone()));
         assert!(rig.times(LIST) > before, "{broken:?}");
     }
+}
+
+/// A person says yes to this price, so no file has a part in it, and it takes a handful of calls and not the list.
+#[tokio::test]
+async fn the_price_of_one_type_is_always_that_of_this_moment() {
+    let rig = Rig::new();
+    let list = rig.aws.offers(REGION).await.expect("offers");
+    let of = |name: &str| {
+        let its = list.iter().filter(|offer| offer.server_type == name);
+        its.cloned().collect::<Vec<_>>()
+    };
+    for name in [TYPE, "t4g.small", "g5.xlarge", "x9.new"] {
+        assert_eq!(
+            rig.aws.offers_of(REGION, name).await,
+            Ok(of(name)),
+            "{name}"
+        );
+    }
+    for nothing in ["x1.free", "t9.*"] {
+        let before = rig.times(LIST);
+        assert_eq!(rig.aws.offers_of(REGION, nothing).await, Ok(Vec::new()));
+        // The disk and the address take two pages each here, and the whole list more than five in all.
+        assert!(rig.times(LIST) - before <= 5, "no whole list");
+    }
+    rig.fake.raise_price();
+    assert_eq!(rig.aws.offers(REGION).await, Ok(list.clone()), "the file");
+    let now = rig.aws.offers_of(REGION, TYPE).await.expect("offers");
+    assert!(now[0].price_per_hour > PRICE, "{now:?}");
 }
 
 #[tokio::test]

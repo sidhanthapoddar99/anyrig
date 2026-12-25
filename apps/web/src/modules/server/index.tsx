@@ -123,6 +123,7 @@ function Machine({ server }: { server: Server }) {
         ["Profile", server.profile],
         ["Account ID", server.account_id],
         ["ID at the provider", server.provider_id ?? NOT_KNOWN],
+        ["Why there", server.chosen_because],
         ["Project", server.project ?? "No project"],
         [
           "Labels",

@@ -6,6 +6,7 @@ mod failure;
 /// Its names are taken with the module, because a bucket has links too.
 pub mod link;
 mod market;
+pub mod names;
 mod storage;
 mod tool;
 
@@ -305,6 +306,12 @@ pub struct Seen {
     pub price_per_hour: Option<Usd>,
 }
 
+/// A price list that was asked for so short ago still says what something costs now.
+pub const MOMENT: SignedDuration = SignedDuration::from_mins(5);
+
+/// A person reads a quote and says yes in this time, and no price of an hour ago passes for one of now.
+const _: () = assert!(MOMENT.as_secs() <= 600);
+
 /// One provider, with one account's login.
 ///
 /// Every method reports what the provider said and decides nothing. "There is no such server" is
@@ -327,6 +334,22 @@ pub trait Provider: Send + Sync {
 
     /// The types that can be started, with their prices.
     async fn offers(&self, region: &str) -> Result<Vec<Offer>, Failure>;
+
+    /// The same from the provider itself, for somebody who asks for the prices of this moment. A provider that keeps
+    /// a list of its own passes it by here, and every other one has nothing to add.
+    async fn offers_anew(&self, region: &str) -> Result<Vec<Offer>, Failure> {
+        self.offers(region).await
+    }
+
+    /// What this one type costs now, which is what a person says yes to and what a start sets aside. Empty when it is
+    /// not sold there. A provider that can be asked for one type alone does so. One that has only its whole list may
+    /// take that from its own file while it is no older than [`MOMENT`], so that the start after a quote does not
+    /// fetch all of it twice.
+    async fn offers_of(&self, region: &str, server_type: &str) -> Result<Vec<Offer>, Failure> {
+        let mut offers = self.offers_anew(region).await?;
+        offers.retain(|offer| offer.server_type == server_type);
+        Ok(offers)
+    }
 
     /// Starts one server, tagged and marked as pending. [`Failure::may_have_happened`] says whether a
     /// server may exist after an error.

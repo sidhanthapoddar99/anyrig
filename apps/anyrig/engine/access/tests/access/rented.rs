@@ -56,6 +56,7 @@ pub(crate) fn record(node: &NodeId, id: RecordId, now: Timestamp, machine: Machi
             capacity: Capacity::OnDemand,
             price_per_hour: PRICE,
             own_price: None,
+            beside: anyrig_types::server::Beside::default(),
             after_end_per_hour: None,
             reserved_end: end(now),
             proved_end: Some(end(now)),

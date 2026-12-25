@@ -125,6 +125,9 @@ pub(crate) fn refused(what: &str, right: &str, answer: &Answer) -> Refused {
 
 #[cfg(test)]
 mod tests {
+    use anyrig_provider_contract::names::without_names;
+    use anyrig_types::cause::Refusal;
+
     use super::*;
 
     fn answer(status: u16, body: &str) -> Refused {
@@ -172,5 +175,18 @@ mod tests {
         // An object that is no error in a known form can hold what belongs to the person.
         let other = answer(400, r#"{"email":"a@b.c"}"#).failure.message;
         assert!(!other.contains("a@b.c"), "{other}");
+    }
+
+    /// It is kept beside the price list, and whose account it is has no business there.
+    #[test]
+    fn a_kept_refusal_names_nobody() {
+        let body =
+            r#"{"error":"no_right","msg":"user 987654321 (ada@example.com) may not search"}"#;
+        let failure = answer(403, body).failure;
+        let kept = without_names(&Refusal::from(failure));
+        let text = format!("{} {}", kept.message, kept.fix);
+        for name in ["ada@", "987654321"] {
+            assert!(!text.contains(name), "{name}: {text}");
+        }
     }
 }

@@ -9,15 +9,15 @@
 │                      │ │ How many          one                                                                      │
 │ Money                │ │ At least          all of them                                                              │
 │ Spending           5 │ │ Time              2h                                                                       │
-│ Catalog            6 │ │ Name              render-7                                                                 │
-│                      │ │ Project           none                                                                     │
-│ Connect              │ │ Labels            none                                                                     │
-│ Accounts           7 │ │ What for          none                                                                     │
-│ Nodes            ↑ 8 │ │ Most to pay       only your caps                                                           │
-│ Integrations       9 │ │                                                                                            │
-│                      │ │▌Start it                                                          Enter shows it once more │
-│ anyrig               │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
-│ Settings           0 │
+│ Catalog            6 │ │ Traffic out       render-7                                                                 │
+│                      │ │ Name              made up from the type                                                    │
+│ Connect              │ │ Project           none                                                                     │
+│ Accounts           7 │ │ Labels            none                                                                     │
+│ Nodes            ↑ 8 │ │ What for          none                                                                     │
+│ Integrations       9 │ │ Most to pay       only your caps                                                           │
+│                      │ │                                                                                            │
+│ anyrig               │ │▌Start it                                                          Enter shows it once more │
+│ Settings           0 │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Health          ▲1 H │
 │ Help               ? │
 │                      │

@@ -39,6 +39,10 @@ pub use trouble::{Operation, Trouble};
 
 pub const NAME: &str = "fake";
 pub const REGION: &str = "nowhere-1";
+/// A second region. It rents nothing before [`Fake::go_wide`].
+pub const ELSEWHERE: &str = "elsewhere-1";
+/// A region that is not turned on for the account.
+pub const OFF: &str = "far-off-1";
 /// The one type it rents, and its price for an hour, disk included. It is the type that the help's examples
 /// ask for, so that a test can follow them word for word.
 pub const TYPE: &str = "t3.small";
@@ -310,6 +314,16 @@ impl Fake {
         self.with(|cloud| cloud.rents_more = true);
     }
 
+    /// From now on it also has Spot prices, single hosts that are let for a while, and a second region.
+    pub fn go_wide(&self) {
+        self.with(|cloud| cloud.is_wide = true);
+    }
+
+    /// From now on it says the least that a start costs, and what a GiB to the internet does.
+    pub fn costs_beside(&self, least: Usd, traffic: Usd) {
+        self.with(|cloud| cloud.beside = Some((least, traffic)));
+    }
+
     /// Somebody starts a server of their own, without any tag of anyrig.
     pub fn start_by_hand(&self, name: &str) -> String {
         self.with(|cloud| cloud.start_by_other(name, None))
@@ -323,6 +337,12 @@ impl Fake {
     /// From now on an hour costs twice as much.
     pub fn raise_price(&self) {
         self.with(|cloud| cloud.is_dearer = true);
+    }
+
+    /// From now on it keeps a list of its own, as an adapter does whose provider has hundreds of pages. That list
+    /// never hears of a price that rose.
+    pub fn keep_an_old_list(&self) {
+        self.with(|cloud| cloud.has_an_old_list = true);
     }
 
     /// Somebody attaches a disk of their own to the server.
