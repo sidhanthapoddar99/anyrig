@@ -112,6 +112,16 @@ impl Engine {
         self.clock.now()
     }
 
+    /// Where a cap's month begins.
+    pub const fn zone(&self) -> &TimeZone {
+        &self.zone
+    }
+
+    /// The names that an account in config.toml may use, for reading that file again.
+    pub const fn names(&self) -> &'static [&'static str] {
+        self.providers.names
+    }
+
     /// How this person reads a time.
     pub fn times(&self) -> Times {
         Times {

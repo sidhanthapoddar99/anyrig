@@ -16,6 +16,8 @@ import { Route as AppSectionIndexRouteImport } from './routes/_app/$section.inde
 import { Route as AppSectionPageRouteImport } from './routes/_app/$section.$page'
 import { Route as AppJobKeyRouteImport } from './routes/_app/job.$key'
 import { Route as AppRunIdRouteImport } from './routes/_app/run.$id'
+import { Route as AppFleetIdRouteImport } from './routes/_app/fleet.$id'
+import { Route as AppModelIdRouteImport } from './routes/_app/model.$id'
 import { Route as AppServerIdRouteImport } from './routes/_app/server.$id'
 
 const AppRoute = AppRouteImport.update({
@@ -52,6 +54,16 @@ const AppRunIdRoute = AppRunIdRouteImport.update({
   path: '/run/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFleetIdRoute = AppFleetIdRouteImport.update({
+  id: '/fleet/$id',
+  path: '/fleet/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppModelIdRoute = AppModelIdRouteImport.update({
+  id: '/model/$id',
+  path: '/model/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppServerIdRoute = AppServerIdRouteImport.update({
   id: '/server/$id',
   path: '/server/$id',
@@ -64,6 +76,8 @@ export interface FileRoutesByFullPath {
   '/$section/$page': typeof AppSectionPageRoute
   '/job/$key': typeof AppJobKeyRoute
   '/run/$id': typeof AppRunIdRoute
+  '/fleet/$id': typeof AppFleetIdRoute
+  '/model/$id': typeof AppModelIdRoute
   '/server/$id': typeof AppServerIdRoute
   '/$section/': typeof AppSectionIndexRoute
 }
@@ -73,6 +87,8 @@ export interface FileRoutesByTo {
   '/$section/$page': typeof AppSectionPageRoute
   '/job/$key': typeof AppJobKeyRoute
   '/run/$id': typeof AppRunIdRoute
+  '/fleet/$id': typeof AppFleetIdRoute
+  '/model/$id': typeof AppModelIdRoute
   '/server/$id': typeof AppServerIdRoute
   '/$section': typeof AppSectionIndexRoute
 }
@@ -84,6 +100,8 @@ export interface FileRoutesById {
   '/_app/$section/$page': typeof AppSectionPageRoute
   '/_app/job/$key': typeof AppJobKeyRoute
   '/_app/run/$id': typeof AppRunIdRoute
+  '/_app/fleet/$id': typeof AppFleetIdRoute
+  '/_app/model/$id': typeof AppModelIdRoute
   '/_app/server/$id': typeof AppServerIdRoute
   '/_app/$section/': typeof AppSectionIndexRoute
 }
@@ -95,6 +113,8 @@ export interface FileRouteTypes {
     | '/$section/$page'
     | '/job/$key'
     | '/run/$id'
+    | '/fleet/$id'
+    | '/model/$id'
     | '/server/$id'
     | '/$section/'
   fileRoutesByTo: FileRoutesByTo
@@ -104,6 +124,8 @@ export interface FileRouteTypes {
     | '/$section/$page'
     | '/job/$key'
     | '/run/$id'
+    | '/fleet/$id'
+    | '/model/$id'
     | '/server/$id'
     | '/$section'
   id:
@@ -114,6 +136,8 @@ export interface FileRouteTypes {
     | '/_app/$section/$page'
     | '/_app/job/$key'
     | '/_app/run/$id'
+    | '/_app/fleet/$id'
+    | '/_app/model/$id'
     | '/_app/server/$id'
     | '/_app/$section/'
   fileRoutesById: FileRoutesById
@@ -173,6 +197,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRunIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/fleet/$id': {
+      id: '/_app/fleet/$id'
+      path: '/fleet/$id'
+      fullPath: '/fleet/$id'
+      preLoaderRoute: typeof AppFleetIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/model/$id': {
+      id: '/_app/model/$id'
+      path: '/model/$id'
+      fullPath: '/model/$id'
+      preLoaderRoute: typeof AppModelIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/server/$id': {
       id: '/_app/server/$id'
       path: '/server/$id'
@@ -189,6 +227,8 @@ interface AppRouteChildren {
   AppSectionPageRoute: typeof AppSectionPageRoute
   AppJobKeyRoute: typeof AppJobKeyRoute
   AppRunIdRoute: typeof AppRunIdRoute
+  AppFleetIdRoute: typeof AppFleetIdRoute
+  AppModelIdRoute: typeof AppModelIdRoute
   AppServerIdRoute: typeof AppServerIdRoute
   AppSectionIndexRoute: typeof AppSectionIndexRoute
 }
@@ -199,6 +239,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppSectionPageRoute: AppSectionPageRoute,
   AppJobKeyRoute: AppJobKeyRoute,
   AppRunIdRoute: AppRunIdRoute,
+  AppFleetIdRoute: AppFleetIdRoute,
+  AppModelIdRoute: AppModelIdRoute,
   AppServerIdRoute: AppServerIdRoute,
   AppSectionIndexRoute: AppSectionIndexRoute,
 }

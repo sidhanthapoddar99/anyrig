@@ -12,6 +12,7 @@ mod races;
 mod reach;
 mod rig;
 mod room;
+mod shared;
 mod steps;
 mod stops;
 mod storm;

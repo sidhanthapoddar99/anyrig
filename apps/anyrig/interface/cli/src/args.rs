@@ -6,8 +6,8 @@ use anyrig_types::cause::Cause;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    down::Down, exec::Exec, extend::Extend, history::History, ps::Ps, pull::Pull, push::Push,
-    ssh::Ssh, status::Status, types::Types, up::Up,
+    down::Down, exec::Exec, extend::Extend, fleets::Fleets, history::History, models::Models,
+    pools::Pools, ps::Ps, pull::Pull, push::Push, ssh::Ssh, status::Status, types::Types, up::Up,
 };
 
 #[derive(Debug, Parser)]
@@ -38,6 +38,12 @@ pub(crate) enum Command {
     Extend(Extend),
     /// End a server now, and wait until its provider says that it is gone
     Down(Down),
+    /// Start many servers of one kind as one fleet, spread work over them, and end them together
+    Fleets(Fleets),
+    /// Keep servers ready, so that work begins in seconds. It lists the pools, and turns one on or off
+    Pools(Pools),
+    /// Keep a model answering on a rented GPU, and reach it from this computer only
+    Models(Models),
     /// Copy a folder to a server. No .env file goes, and only a whole copy is used
     Push(Push),
     /// Copy a folder or a file from a server to a new place here

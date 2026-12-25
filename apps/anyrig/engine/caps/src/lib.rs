@@ -7,6 +7,7 @@
 
 mod book;
 mod cost;
+mod shared;
 mod taken;
 
 use anyrig_store::Damaged;
@@ -15,6 +16,7 @@ use jiff::{Timestamp, tz::TimeZone};
 
 pub use book::{Book, Money};
 pub use cost::{Cost, cost_of};
+pub use shared::{Sum, with_keys};
 pub use taken::{Room, Span, Taken, covered};
 
 /// The start of this month in `zone`. Bills and credits run by the month, so a cap does too.

@@ -18,6 +18,7 @@ use anyrig_actions::{
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd};
 use jiff::Timestamp;
 
@@ -59,6 +60,10 @@ pub(crate) enum Ask {
     Types,
     Accounts,
     Everything,
+    /// What this computer keeps, from its own records. No provider hears of it.
+    Fleets,
+    Pools,
+    Models,
 }
 
 /// What it says to that.
@@ -73,6 +78,9 @@ pub(crate) enum Answer {
     Types(Result<Listing, Refusal>),
     Accounts(Result<Vec<Checked>, Refusal>),
     Everything(Result<Vec<Holding>, Refusal>),
+    Fleets(Result<fleet::Listed, Refusal>),
+    Pools(Result<pool::Listed, Refusal>),
+    Models(Result<model::Listed, Refusal>),
 }
 
 /// What a start or an extension would do and cost.

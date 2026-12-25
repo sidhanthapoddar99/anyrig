@@ -264,6 +264,7 @@ version = "0.0.0"
 dependencies = [
  "anyrig-base",
  "anyrig-types",
+ "jiff",
  "schemars",
  "serde",
  "serde_json",
@@ -290,9 +291,13 @@ dependencies = [
 name = "anyrig-fleets"
 version = "0.0.0"
 dependencies = [
+ "anyrig-access",
+ "anyrig-actions",
  "anyrig-base",
+ "anyrig-caps",
  "anyrig-config",
  "anyrig-fake",
+ "anyrig-lifecycle",
  "anyrig-provider-contract",
  "anyrig-store",
  "anyrig-types",
@@ -500,6 +505,7 @@ dependencies = [
  "anyrig-base",
  "anyrig-config",
  "anyrig-fake",
+ "anyrig-fleets",
  "anyrig-inventory",
  "anyrig-pages",
  "anyrig-store",
@@ -555,6 +561,7 @@ dependencies = [
  "anyrig-base",
  "anyrig-config",
  "anyrig-fake",
+ "anyrig-fleets",
  "anyrig-inventory",
  "anyrig-pages",
  "anyrig-types",

@@ -33,6 +33,11 @@ fn all_actions(id: &str) -> Vec<(&'static str, Value)> {
         ("/api/jobs/stop", json!({"key": "k"})),
         ("/api/jobs/forget", json!({"key": "k"})),
         ("/api/settings", json!({"key": "caps.day", "value": 900})),
+        ("/api/fleets/end", json!({"id": id, "typed": "first"})),
+        ("/api/models/end", json!({"id": id, "typed": "first"})),
+        ("/api/pools/quote", json!({"name": "ci"})),
+        ("/api/pools/on", json!({"seen": {}})),
+        ("/api/pools/off", json!({"name": "ci", "typed": "ci"})),
         // These change nothing, but they ask the provider with the person's login.
         ("/api/accounts/check", json!({})),
         ("/api/types", json!({})),

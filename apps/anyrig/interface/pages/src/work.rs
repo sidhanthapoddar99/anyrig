@@ -39,65 +39,9 @@ pub(crate) const SERVERS: Section = Section {
                 }],
             }),
         },
-        Page {
-            id: "fleets",
-            title: "Fleets",
-            question: "How do many servers work as one?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "A fleet is a number of servers of one kind. anyrig starts them, spreads the work over them, replaces one that is lost, and ends them all.",
-                ],
-                parts: &[Part::Table {
-                    title: "Fleets",
-                    columns: &[
-                        "Fleet",
-                        "Wanted",
-                        "Running",
-                        "Work left",
-                        "Cost so far",
-                        "Ends",
-                    ],
-                }],
-            }),
-        },
-        Page {
-            id: "kept-ready",
-            title: "Kept ready",
-            question: "Which servers wait for work?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "Servers that are started ahead, so that work begins in seconds. Each one has an idle limit and an end of its own.",
-                ],
-                parts: &[Part::Table {
-                    title: "Pools",
-                    columns: &["Pool", "Ready", "In use", "Idle limit", "Cost per hour"],
-                }],
-            }),
-        },
-        Page {
-            id: "models",
-            title: "Served models",
-            question: "Which models answer now?",
-            state: State::Planned(Plan {
-                phase: 2,
-                says: &[
-                    "Keep a model running on a rented GPU, with its own address, its own end and its own cap.",
-                ],
-                parts: &[Part::Table {
-                    title: "Models",
-                    columns: &[
-                        "Model",
-                        "Server",
-                        "Address",
-                        "Requests",
-                        "Cost so far",
-                        "Ends",
-                    ],
-                }],
-            }),
-        },
+        ready("fleets", "Fleets", "How do many servers work as one?"),
+        ready("kept-ready", "Kept ready", "Which servers wait for work?"),
+        ready("models", "Served models", "Which models answer now?"),
     ],
 };
 

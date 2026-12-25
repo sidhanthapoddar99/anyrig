@@ -13,6 +13,25 @@ export {
   stopJob,
 } from "./actions";
 export { asServiceError, type Refusal, ServiceError } from "./client";
+export {
+  endFleet,
+  endModel,
+  type Fleet,
+  listFleets,
+  listModels,
+  listPools,
+  type Member,
+  type Model,
+  type Numbers,
+  type Pool,
+  type PoolPlan,
+  quotePool,
+  showFleet,
+  showModel,
+  type Task,
+  turnPoolOff,
+  turnPoolOn,
+} from "./kept";
 export { type Fact, type Job, jobsQuery, type Live, listen, type Step } from "./live";
 export {
   type Asked,

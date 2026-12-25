@@ -96,6 +96,8 @@ pub enum Outcome {
     Started,
     /// The request key had this server already, and it still runs. Nothing was started.
     Reused,
+    /// It waited in a pool, ssh works on it, and it is given out now. Nothing was started.
+    Taken,
 }
 
 /// How far a start is, for a person who waits.
@@ -282,6 +284,14 @@ impl Rented {
         })
     }
 
+    /// A server that waited in a pool.
+    pub fn taken(record: Record, account: String, engine: &Engine) -> Result<Self, Refusal> {
+        Ok(Self {
+            outcome: Outcome::Taken,
+            ..Self::of(record, account, engine)?
+        })
+    }
+
     fn of(record: Record, account: String, engine: &Engine) -> Result<Self, Refusal> {
         let Body::Server(server) = record.body else {
             let what = format!("Record {} is no server", record.id);
@@ -409,6 +419,9 @@ impl Rented {
             }
             Outcome::Reused => format!(
                 "{name} still runs, and nothing new was started. It proved that it ends by itself: {end}."
+            ),
+            Outcome::Taken => format!(
+                "{name} was ready, and it is yours now. It proved that it ends by itself: {end}."
             ),
         }
     }

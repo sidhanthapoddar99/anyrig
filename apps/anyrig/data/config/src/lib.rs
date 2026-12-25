@@ -7,6 +7,7 @@
 mod edit;
 mod fields;
 mod place;
+mod pools;
 mod project;
 mod secret;
 
@@ -21,6 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub use fields::{CLOCKS, FIELDS, Field, Kind, THEMES};
+pub use pools::Pool;
 pub use project::{Place, Project};
 
 /// The hours a server gets when nobody names a number, and the most it may ever get at once.
@@ -37,6 +39,8 @@ pub struct Config {
     pub tui: Tui,
     pub accounts: BTreeMap<String, Account>,
     pub servers: BTreeMap<String, OwnServer>,
+    /// Servers that are kept ready. None is ever started before somebody turned its pool on.
+    pub pools: BTreeMap<String, Pool>,
     /// The project file in force. It is no part of this file, and whoever reads both puts it here.
     #[serde(skip)]
     pub project: Option<Project>,
@@ -343,6 +347,11 @@ impl Config {
                 what,
                 "Lower it, or raise caps.hours".to_owned(),
             );
+        }
+        for (name, pool) in &self.pools {
+            if let Err((field, what, fix)) = pool.check(self) {
+                return wrong(&format!("pools.{name}.{field}"), what, fix);
+            }
         }
         Ok(())
     }

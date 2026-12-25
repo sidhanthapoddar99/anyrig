@@ -2,7 +2,7 @@
 
 use anyrig_base::steps;
 use anyrig_caps::{Room, cost_of};
-use anyrig_store::{Records, Row};
+use anyrig_store::{Records, Row, Shared};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -36,11 +36,14 @@ impl Lifecycle<'_> {
     pub fn quote_extension(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
         let (record, _) = self.in_use(id, end)?;
         let proofs = self.home.proofs()?;
-        self.longer(record, end, proofs, &self.store.list(false)?)
+        let shared = self.store.shared_by(&record)?;
+        let records = self.store.list(false)?;
+        self.longer(record, end, proofs, &records, shared.as_ref())
     }
 
     /// Gives a running server a later end. The money for the longer time is reserved first, and the record's
-    /// proved end changes only when the server was read back to hold the new one.
+    /// proved end changes only when the server was read back to hold the new one. A server of a fleet or a pool
+    /// stays under the limit that it was started under, whoever asks.
     pub async fn extend(&self, id: &RecordId, end: Timestamp) -> Result<Longer, Refusal> {
         let _lock = self.lock(id.as_str())?;
         let (record, provider_id) = self.in_use(id, end)?;
@@ -155,7 +158,9 @@ impl Lifecycle<'_> {
     fn reserve_until(&self, record: Record, end: Timestamp) -> Result<Longer, Refusal> {
         self.store.write(|write| {
             let records = write.list(false)?;
-            let longer = self.longer(record, end, self.home.proofs()?, &records)?;
+            let shared = write.shared_by(&record)?;
+            let proofs = self.home.proofs()?;
+            let longer = self.longer(record, end, proofs, &records, shared.as_ref())?;
             let id = &longer.record.id;
             let mut reservation =
                 reservation_of(records.sound, id).ok_or_else(|| not_a_server(id))?;
@@ -176,6 +181,7 @@ impl Lifecycle<'_> {
         end: Timestamp,
         proofs: Vec<RecordId>,
         records: &Records,
+        shared: Option<&Shared>,
     ) -> Result<Longer, Refusal> {
         let now = self.clock.now();
         let server = server_mut(&mut record)?;
@@ -188,6 +194,7 @@ impl Lifecycle<'_> {
         let rooms = self.room(proofs, records, &record, |book| {
             let money = book.server(&record.id);
             adds = money.ok_or_else(|| not_a_server(&record.id))?.adds(most);
+            shared.map_or(Ok(()), |shared| book.check_shared(shared, adds))?;
             Ok(adds)
         })?;
         Ok(Longer {

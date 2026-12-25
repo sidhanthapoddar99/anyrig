@@ -2,6 +2,7 @@
 //! only on this computer.
 
 mod actions;
+mod kept;
 mod live;
 mod page;
 mod sign_in;
@@ -146,6 +147,7 @@ pub async fn run(
 fn router(app: Arc<App>) -> Router {
     let actions = actions::routes()
         .route("/api/settings", post(change))
+        .merge(kept::changes())
         .layer(middleware::from_fn_with_state(
             app.clone(),
             actions::of_this_version,
@@ -153,6 +155,7 @@ fn router(app: Arc<App>) -> Router {
     let signed_in = Router::new()
         .route("/api/snapshot", get(snapshot))
         .route("/api/live", get(live::live))
+        .merge(kept::looks())
         .merge(actions)
         .layer(middleware::from_fn_with_state(app.clone(), signed_in));
     Router::new()

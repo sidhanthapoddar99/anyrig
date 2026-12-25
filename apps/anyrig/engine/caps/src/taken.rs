@@ -16,7 +16,7 @@ use crate::{Book, Money, may_count, sum};
 
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
-const DAY: SignedDuration = SignedDuration::from_hours(24);
+pub(crate) const DAY: SignedDuration = SignedDuration::from_hours(24);
 
 /// The person's own file, as every refusal calls it.
 const CONFIG: &str = "config.toml";

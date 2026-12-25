@@ -318,7 +318,7 @@ pub fn cut_off(ids: &[RecordId]) -> Refusal {
 }
 
 /// Runs them side by side, and gives each result in its place.
-async fn together<F: Future>(work: Vec<F>) -> Vec<F::Output> {
+pub async fn together<F: Future>(work: Vec<F>) -> Vec<F::Output> {
     let mut work: Vec<_> = work.into_iter().map(Box::pin).map(Doing::Work).collect();
     poll_fn(|cx| {
         let mut is_done = true;

@@ -4,9 +4,12 @@ import type { PageProps } from "@/lib/page-props";
 import { CloudAccounts } from "@/modules/cloud-accounts";
 import { CopiesPage } from "@/modules/copies";
 import { Cost } from "@/modules/cost";
+import { Fleets } from "@/modules/fleets";
 import { Help } from "@/modules/help";
 import { InForce } from "@/modules/in-force";
+import { KeptReady } from "@/modules/kept-ready";
 import { Limits } from "@/modules/limits";
+import { Models } from "@/modules/models";
 import { OnTheAccounts } from "@/modules/on-the-accounts";
 import { Overview } from "@/modules/overview";
 import { OwnServers } from "@/modules/own-servers";
@@ -25,6 +28,9 @@ export const READY: Record<string, ComponentType<PageProps>> = {
   "servers/past": PastServersPage,
   "servers/start": Start,
   "servers/all": OnTheAccounts,
+  "servers/fleets": Fleets,
+  "servers/kept-ready": KeptReady,
+  "servers/models": Models,
   "runs/commands": Commands,
   "runs/copies": CopiesPage,
   "spending/cost": Cost,

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anyrig-actions.workspace = true
 anyrig-config.workspace = true
+anyrig-fleets.workspace = true
 anyrig-inventory.workspace = true
 anyrig-pages.workspace = true
 anyrig-types.workspace = true

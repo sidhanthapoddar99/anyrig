@@ -18,6 +18,7 @@ use anyrig_actions::{
     types::{Listing, Offered},
 };
 use anyrig_config::Project;
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_inventory::view::{Snapshot, Span};
 use anyrig_service::{Entered, Live, PAGES, Pages};
 use anyrig_types::{
@@ -45,7 +46,7 @@ use crate::commands::{
 #[test]
 fn the_schema_files_match_the_answers() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
-    let all: [(&str, Schema); 27] = [
+    let all: [(&str, Schema); 35] = [
         ("version", schema_for!(Envelope<Version>)),
         ("up", schema_for!(Envelope<Rented>)),
         ("ps", schema_for!(Envelope<Listed>)),
@@ -73,6 +74,14 @@ fn the_schema_files_match_the_answers() {
         ("offers", schema_for!(Envelope<Vec<Offered>>)),
         ("extend-quote", schema_for!(Envelope<ExtendQuote>)),
         ("end-quote", schema_for!(Envelope<EndQuote>)),
+        ("fleets", schema_for!(Envelope<fleet::Listed>)),
+        ("fleet", schema_for!(Envelope<fleet::Shown>)),
+        ("fleet-plan", schema_for!(Envelope<fleet::PlanView>)),
+        ("pools", schema_for!(Envelope<pool::Listed>)),
+        ("pool-plan", schema_for!(Envelope<pool::PlanView>)),
+        ("models", schema_for!(Envelope<model::Listed>)),
+        ("model", schema_for!(Envelope<model::Shown>)),
+        ("model-plan", schema_for!(Envelope<model::PlanView>)),
     ];
     for (name, schema) in &all {
         compare(&folder.join(format!("{name}.json")), schema);

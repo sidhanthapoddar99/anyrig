@@ -5,6 +5,7 @@ use std::time::Instant;
 use anyrig_base::{files, proof::Proof, random, steps};
 use anyrig_caps::Room;
 use anyrig_provider_contract::{Keys, Machine, Order, OwnEnd};
+use anyrig_store::Shared;
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -47,6 +48,17 @@ impl Lifecycle<'_> {
 
     /// The same, until somebody asks it to stop. What was started by then is ended before this returns.
     pub async fn start_until(&self, request: &Request, stop: &Stop) -> Result<Started, Refusal> {
+        self.start_within(request, stop, None).await
+    }
+
+    /// The same, for one of several servers that share a limit, such as the members of a fleet. Their limit is
+    /// asked in the same change that sets the money aside, like every cap.
+    pub async fn start_within(
+        &self,
+        request: &Request,
+        stop: &Stop,
+        shared: Option<&Shared>,
+    ) -> Result<Started, Refusal> {
         let began = Instant::now();
         loop {
             let price = self.price(request).await?;
@@ -57,7 +69,7 @@ impl Lifecycle<'_> {
             let first = if stop.is_asked() {
                 Err(nothing_started())
             } else {
-                match self.reserve(&record, request.max_usd) {
+                match self.reserve(&record, request.max_usd, shared) {
                     Ok(Reserved::New(rooms)) => {
                         stop.is_for(&record.id);
                         let record = self.run(record, stop).await?;
@@ -158,7 +170,12 @@ impl Lifecycle<'_> {
     /// change that writes it down, so another start sees either both or none. The same holds for the
     /// request key: when it has a server already, this returns that server and writes nothing. That comes
     /// before every limit, because a repeat starts nothing and takes no money.
-    fn reserve(&self, record: &Record, max_usd: Option<Usd>) -> Result<Reserved, Refusal> {
+    fn reserve(
+        &self,
+        record: &Record,
+        max_usd: Option<Usd>,
+        shared: Option<&Shared>,
+    ) -> Result<Reserved, Refusal> {
         let amount = most(record)?;
         let reservation = Record {
             id: random::record_id(record.created_at)?,
@@ -176,7 +193,10 @@ impl Lifecycle<'_> {
                 return Ok(Reserved::Before(first.id.clone()));
             }
             within(record, max_usd)?;
-            let rooms = self.room(self.home.proofs()?, &records, record, |_| Ok(amount))?;
+            let rooms = self.room(self.home.proofs()?, &records, record, |book| {
+                shared.map_or(Ok(()), |shared| book.check_shared(shared, amount))?;
+                Ok(amount)
+            })?;
             write.put(record)?;
             write.put(&reservation)?;
             Ok(Reserved::New(rooms))

@@ -73,7 +73,7 @@ struct Seen {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Stopped {
+pub(crate) enum Stopped {
     /// The server says that nothing of it is left.
     AllGone,
     /// These are left, or nobody knows.
@@ -377,7 +377,7 @@ async fn watch(access: &Access, mut session: Session, run: &RecordId, asked: &As
 }
 
 impl Access {
-    async fn stop(&self, process: u32, run: &RecordId) -> Stopped {
+    pub(crate) async fn stop(&self, process: u32, run: &RecordId) -> Stopped {
         let mut command = self.ssh();
         Self::remote(&mut command, &script::stop(process, run, self.limits.stop));
         // The script counts in whole seconds, and takes a few more when it has to kill.

@@ -10,6 +10,7 @@ publish.workspace = true
 anyrig-actions.workspace = true
 anyrig-base.workspace = true
 anyrig-config.workspace = true
+anyrig-fleets.workspace = true
 anyrig-inventory.workspace = true
 anyrig-pages.workspace = true
 anyrig-types.workspace = true

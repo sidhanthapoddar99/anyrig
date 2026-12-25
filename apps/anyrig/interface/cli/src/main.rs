@@ -6,6 +6,7 @@ mod commands;
 mod copying;
 mod filter;
 mod help;
+mod kept_help;
 mod look;
 mod output;
 #[cfg(test)]
@@ -58,6 +59,7 @@ fn run(args: Args, output: Output) -> Result<u8, Refusal> {
     match &args.command {
         Some(Command::Ssh(ssh)) if !args.version => commands::ssh::run(ssh, output),
         Some(Command::Exec(exec)) if !args.version => commands::exec::run(exec, output),
+        Some(Command::Fleets(fleets)) if !args.version => commands::fleets::run(fleets, output),
         _ => run_here(args, output).map(|()| 0),
     }
 }
@@ -80,6 +82,8 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         Some(Command::Ps(ps)) => told(commands::ps::run(&ps, output), output),
         Some(Command::Extend(extend)) => told(commands::extend::run(&extend, output), output),
         Some(Command::Down(down)) => told(commands::down::run(&down, output), output),
+        Some(Command::Models(models)) => told(commands::models::run(&models, output), output),
+        Some(Command::Pools(pools)) => told(commands::pools::run(&pools, output), output),
         Some(Command::Push(push)) => told(commands::push::run(&push, output), output),
         Some(Command::Pull(pull)) => told(commands::pull::run(&pull, output), output),
         Some(Command::History(history)) => told(commands::history::run(&history, output), output),
@@ -94,7 +98,7 @@ fn run_here(args: Args, output: Output) -> Result<(), Refusal> {
         }
         Some(Command::Uninstall { purge }) => commands::uninstall::run(purge, output),
         Some(Command::Look) => look::now(),
-        Some(Command::Ssh(_) | Command::Exec(_)) => Err(Refusal::internal(
+        Some(Command::Ssh(_) | Command::Exec(_) | Command::Fleets(_)) => Err(Refusal::internal(
             "This command has an exit code of its own",
         )),
     }

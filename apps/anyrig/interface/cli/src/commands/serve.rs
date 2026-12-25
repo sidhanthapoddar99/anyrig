@@ -86,7 +86,12 @@ pub(crate) fn run(port: u16, page: Option<&str>, output: Output) -> Result<(), R
         port,
     };
     let runtime = tokio::runtime::Runtime::new().map_err(failed)?;
+    let keeping = super::keeping::Keeping::begin(home.clone(), output);
     let ended = runtime.block_on(serve(&listener, app, &program, output, &ready));
+    if keeping.is_at_work() {
+        output.note("ending what a fleet or a pool was just starting");
+    }
+    keeping.end();
     // Whatever still holds a connection open does not hold up the end.
     runtime.shutdown_background();
     match ended? {

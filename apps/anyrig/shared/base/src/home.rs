@@ -156,6 +156,24 @@ impl Home {
         self.run(run).join("stderr")
     }
 
+    fn fleets(&self) -> PathBuf {
+        self.root.join("fleets")
+    }
+
+    /// The folder with what the tasks of one fleet printed. It is made when there is something to keep.
+    pub fn fleet(&self, fleet: &RecordId) -> PathBuf {
+        self.fleets().join(fleet.as_str())
+    }
+
+    fn models(&self) -> PathBuf {
+        self.root.join("models")
+    }
+
+    /// The folder with the key of one served model, while it is open, and with what it printed.
+    pub fn model(&self, model: &RecordId) -> PathBuf {
+        self.models().join(model.as_str())
+    }
+
     /// The sign-in that a running service leaves for the program that takes its place in the same process.
     /// It is there only for that moment.
     pub fn web_sign_in(&self, process: u32) -> PathBuf {
@@ -215,7 +233,7 @@ impl Home {
                 }
             }
         }
-        for folder in [self.all_keys(), self.runs()] {
+        for folder in [self.all_keys(), self.runs(), self.fleets(), self.models()] {
             for path in inside(&folder)? {
                 let name = path.file_name().and_then(|name| name.to_str());
                 if name.is_some_and(|name| name.parse::<RecordId>().is_ok()) {
@@ -223,7 +241,14 @@ impl Home {
                 }
             }
         }
-        for folder in self.folders().into_iter().chain([self.root.clone()]) {
+        let made_later = [self.fleets(), self.models()].into_iter();
+        let made_later = made_later.filter(|folder| folder.exists());
+        for folder in self
+            .folders()
+            .into_iter()
+            .chain(made_later)
+            .chain([self.root.clone()])
+        {
             if inside(&folder)?.is_empty() {
                 gone(&folder, fs::remove_dir)?;
             }

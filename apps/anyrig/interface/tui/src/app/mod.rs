@@ -161,7 +161,11 @@ impl App {
                 Some(effects) => effects,
                 None => return Vec::new(),
             },
-            Msg::Read(read) => self.read(read),
+            Msg::Read(read) => {
+                let mut effects = self.read(read);
+                effects.extend(self.look_at_own());
+                effects
+            }
             Msg::Changed(result) => self.finish(result),
             Msg::Jobs(jobs) => {
                 self.desk.jobs = jobs;

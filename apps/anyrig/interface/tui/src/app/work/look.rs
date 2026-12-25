@@ -2,6 +2,7 @@
 //! asks again.
 
 use anyrig_actions::{accounts::Checked, everything::Holding, types::Listing};
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_types::cause::Refusal;
 use jiff::Timestamp;
 
@@ -22,6 +23,9 @@ pub(crate) struct Looks {
     pub(crate) types: Look<Listing>,
     pub(crate) accounts: Look<Vec<Checked>>,
     pub(crate) everything: Look<Vec<Holding>>,
+    pub(crate) fleets: Look<fleet::Listed>,
+    pub(crate) pools: Look<pool::Listed>,
+    pub(crate) models: Look<model::Listed>,
 }
 
 impl<T> Default for Look<T> {
@@ -80,6 +84,9 @@ impl App {
             ("catalog", "types") => (looks.types.begins(again, number), Ask::Types),
             ("accounts", "cloud") => (looks.accounts.begins(again, number), Ask::Accounts),
             ("servers", "all") => (looks.everything.begins(again, number), Ask::Everything),
+            ("servers", "fleets") => (looks.fleets.begins(again, number), Ask::Fleets),
+            ("servers", "kept-ready") => (looks.pools.begins(again, number), Ask::Pools),
+            ("servers", "models") => (looks.models.begins(again, number), Ask::Models),
             _ => return Vec::new(),
         };
         let effect = begins.then(|| Effect::Ask {
@@ -89,6 +96,13 @@ impl App {
         effect.into_iter().collect()
     }
 
+    /// Reads the open page again with every new snapshot, when it comes from this computer's own records. Those
+    /// change while a fleet works, and no provider is asked for them.
+    pub(in crate::app) fn look_at_own(&mut self) -> Vec<Effect> {
+        let is_own = ["fleets", "kept-ready", "models"].contains(&self.page().id);
+        if is_own { self.look(true) } else { Vec::new() }
+    }
+
     /// Takes an answer to one of these questions, and gives back any other one.
     pub(super) fn seen(&mut self, number: u64, answer: Answer) -> Option<Answer> {
         let (looks, now) = (&mut self.desk.looks, self.now);
@@ -96,6 +110,9 @@ impl App {
             Answer::Types(said) => looks.types.heard(number, said, now),
             Answer::Accounts(said) => looks.accounts.heard(number, said, now),
             Answer::Everything(said) => looks.everything.heard(number, said, now),
+            Answer::Fleets(said) => looks.fleets.heard(number, said, now),
+            Answer::Pools(said) => looks.pools.heard(number, said, now),
+            Answer::Models(said) => looks.models.heard(number, said, now),
             other => return Some(other),
         }
         None

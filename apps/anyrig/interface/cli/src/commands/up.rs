@@ -32,52 +32,55 @@ use crate::{
     table::facts,
 };
 
-#[derive(Debug, clap::Args)]
+#[derive(Clone, Debug, clap::Args)]
 pub(crate) struct Up {
+    /// Take a server that waits in this pool. When none is ready, an ordinary one of the same kind is started
+    #[arg(long, value_name = "NAME", value_parser = given::word, conflicts_with_all = ["dry_run", "max_usd"])]
+    pub(crate) pool: Option<String>,
     /// The provider's own word for the size of the server, such as t3.small
     #[arg(long = "type", value_name = "TYPE", value_parser = given::word)]
-    server_type: Option<String>,
+    pub(crate) server_type: Option<String>,
     /// What it needs instead of a type: cpus=32,mem=64G. It takes the cheapest type that certainly has all of
     /// it. See what fits: anyrig types --need cpus=32,mem=64G
     #[arg(long, conflicts_with = "server_type")]
-    need: Option<Need>,
+    pub(crate) need: Option<Need>,
     /// The account in config.toml that pays. The default is defaults.account
     #[arg(long, value_name = "NAME", value_parser = given::word)]
-    account: Option<String>,
+    pub(crate) account: Option<String>,
     /// Where it runs. The default is the region of the account in config.toml
     #[arg(long, value_parser = given::word)]
-    region: Option<String>,
+    pub(crate) region: Option<String>,
     /// How it is paid for. A spot server is cheaper, and the provider may take it back at any time
     #[arg(long, value_enum, value_name = "HOW", default_value = "on-demand")]
-    capacity: How,
+    pub(crate) capacity: How,
     /// When it ends by itself, counted from now: 2h, or 90m. An hour at least. The default is
     /// defaults.hours in config.toml
     #[arg(long = "for", value_name = "TIME", value_parser = given::time)]
-    time: Option<SignedDuration>,
+    pub(crate) time: Option<SignedDuration>,
     /// Refuse when it could cost more than this until its end
     #[arg(long, value_name = "DOLLARS", value_parser = given::dollars)]
     max_usd: Option<Usd>,
     /// A key for this request. Asking again with it gives the same server back and starts no second one
     #[arg(long, value_parser = given::word)]
-    key: Option<String>,
+    pub(crate) key: Option<String>,
     /// What to call it. The default is its type and four random letters
     #[arg(long, value_parser = given::name)]
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     /// What it is for, in your own words
     #[arg(long, value_name = "TEXT", value_parser = given::word)]
-    description: Option<String>,
+    pub(crate) description: Option<String>,
     /// The project it belongs to
     #[arg(long, value_name = "NAME", value_parser = given::word)]
-    project: Option<String>,
+    pub(crate) project: Option<String>,
     /// A label to find it by. Give the option again for another one
     #[arg(long = "label", value_name = "NAME=VALUE", value_parser = given::label)]
-    labels: Vec<(String, String)>,
+    pub(crate) labels: Vec<(String, String)>,
     /// Show what it would start and what that costs, and start nothing
     #[arg(long)]
     dry_run: bool,
     /// Start it without a question
     #[arg(long, conflicts_with = "dry_run")]
-    yes: bool,
+    pub(crate) yes: bool,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -96,6 +99,17 @@ impl How {
 }
 
 pub(crate) fn run(up: &Up, output: Output) -> Result<(), Refusal> {
+    let filled;
+    let up = match &up.pool {
+        None => up,
+        Some(pool) => match super::pooled::take(up, pool, output)? {
+            Some(ordinary) => {
+                filled = ordinary;
+                &filled
+            }
+            None => return Ok(()),
+        },
+    };
     let home = Home::open()?;
     let config = super::config(&home)?;
     opted_in(&config, output)?;
@@ -176,7 +190,7 @@ fn interrupted(stop: &Stop, output: Output) -> Option<Refusal> {
 
 /// A program may only start a server where somebody has said so in the project itself. A person at a terminal
 /// needs nobody's leave but their own config.
-fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
+pub(crate) fn opted_in(config: &Config, output: Output) -> Result<(), Refusal> {
     let is_program = output.json || !io::stdin().is_terminal();
     if !is_program || config.project.is_some() {
         return Ok(());
@@ -221,7 +235,7 @@ impl Up {
         Ok(request.map_err(|wrong| wrong.refusal)?.1)
     }
 
-    fn wanted(&self) -> Wanted {
+    pub(crate) fn wanted(&self) -> Wanted {
         Wanted {
             account: self.account.clone(),
             server_type: self.server_type.clone(),
@@ -251,7 +265,9 @@ impl Answer for Rented {
                 "\n{says}\nIts ID is {id}.\nOpen a shell on it: anyrig ssh {id}\nEnd it sooner: anyrig down \
                  {id}\n"
             ),
-            Outcome::Reused => format!("\n{says}\nEnd it sooner: anyrig down {id}\n"),
+            Outcome::Reused | Outcome::Taken => {
+                format!("\n{says}\nEnd it sooner: anyrig down {id}\n")
+            }
         }
     }
 }

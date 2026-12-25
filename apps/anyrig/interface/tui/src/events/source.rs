@@ -10,6 +10,7 @@ use std::{
 };
 
 use anyrig_actions::jobs::{Job, Jobs, Search};
+use anyrig_fleets::{fleet, model, pool};
 use anyrig_inventory::{Inventory, view::Snapshot};
 use anyrig_types::cause::Refusal;
 use serde_json::Value;
@@ -76,6 +77,15 @@ pub(crate) fn ask_of(jobs: &Jobs, ask: Ask) -> Answer {
         Ask::Types => Answer::Types(jobs.types(&Search::default())),
         Ask::Accounts => Answer::Accounts(jobs.accounts()),
         Ask::Everything => Answer::Everything(jobs.everything()),
+        Ask::Fleets => Answer::Fleets(
+            jobs.to_look()
+                .and_then(|engine| fleet::listed(&engine, false)),
+        ),
+        Ask::Pools => Answer::Pools(jobs.to_look().and_then(|engine| pool::listed(&engine))),
+        Ask::Models => Answer::Models(
+            jobs.to_look()
+                .and_then(|engine| model::listed(&engine, false)),
+        ),
     }
 }
 

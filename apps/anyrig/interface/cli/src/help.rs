@@ -10,7 +10,7 @@ use crate::args::Args;
 type Example = (&'static str, &'static str);
 
 /// What a person wants to do, and the commands for it.
-const GROUPS: [(&str, &[Example]); 5] = [
+const GROUPS: [(&str, &[Example]); 6] = [
     (
         "See if you are ready, and what you can start",
         &[
@@ -24,6 +24,20 @@ const GROUPS: [(&str, &[Example]); 5] = [
             ("up", "anyrig up --type t3.small --for 2h --name demo"),
             ("extend", "anyrig extend demo --for 1h"),
             ("down", "anyrig down demo"),
+        ],
+    ),
+    (
+        "Keep servers without looking after them",
+        &[
+            (
+                "fleets",
+                "anyrig fleets start bench --count 10 --type t3.small --max-usd 5 --each -- ./bench.sh",
+            ),
+            ("pools", "anyrig pools on ci"),
+            (
+                "models",
+                "anyrig models start chat --vllm Qwen/Qwen3-8B --need gpus=1,gpu-mem=24G --for 4h --idle 1h",
+            ),
         ],
     ),
     (
@@ -160,6 +174,9 @@ pub(crate) fn command() -> Command {
                 "push" => format!("\n\n{PUSH}"),
                 "pull" => format!("\n\n{PULL}"),
                 "exec" => format!("\n\n{CODES}"),
+                "fleets" => format!("\n\n{}", crate::kept_help::FLEETS),
+                "pools" => format!("\n\n{}", crate::kept_help::POOLS),
+                "models" => format!("\n\n{}", crate::kept_help::MODELS),
                 _ => String::new(),
             };
             command = command.mut_subcommand(name, |its| {

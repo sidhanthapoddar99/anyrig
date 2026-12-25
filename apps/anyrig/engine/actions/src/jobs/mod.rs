@@ -32,7 +32,7 @@ pub use quote::{EndQuote, EndRow, ExtendQuote, StartQuote};
 
 use self::handle::{Failed, Finished, Handle};
 use crate::{
-    Providers, end, extend,
+    Engine, Providers, end, extend,
     form::{Form, Wrong},
     project::is_as_seen,
     start,
@@ -126,6 +126,16 @@ impl Jobs {
             changed: Box::new(changed),
             all: Mutex::default(),
         }))
+    }
+
+    /// The records and the person's config as they stand now, for what a screen shows beside the servers.
+    pub fn to_look(&self) -> Result<Engine, Refusal> {
+        Engine::to_look(self.0.providers, self.0.home.clone())
+    }
+
+    /// The same with the project file that is in force, for what may start something.
+    pub fn to_start(&self) -> Result<Engine, Refusal> {
+        Engine::open(self.0.providers, self.0.home.clone(), self.0.config()?)
     }
 
     /// Every piece that is at work or was finished lately, newest first.
