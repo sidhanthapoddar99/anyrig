@@ -12,12 +12,16 @@ use tokio::time::sleep;
 
 use crate::{Access, keys::KNOWN_HOSTS};
 
-/// `make` prints the public half of a new key, which lies beside the one in use. `use` puts it in its place.
+/// `make` prints the public half of a new key, which lies beside the one in use. `use` puts it in its place, and
+/// has sshd read it. A container has no systemd, so there the sshd whose number stands in its file is told. It is
+/// told only where no systemd runs, because that file can name another sshd on a whole machine.
 const SCRIPT: &str = "k=/etc/ssh/ssh_host_ed25519_key
 case $1 in
   make) rm -f \"$k.new\" \"$k.new.pub\" && ssh-keygen -q -t ed25519 -N '' -C '' -f \"$k.new\" && cat \"$k.new.pub\" ;;
   use) mv -f \"$k.new\" \"$k\" && mv -f \"$k.new.pub\" \"$k.pub\" && sync &&
-    { systemctl reload ssh || systemctl reload sshd; } ;;
+    { systemctl reload ssh || systemctl reload sshd ||
+      { [ ! -d /run/systemd/system ] && p=$(cat /run/sshd.pid) && [ \"$p\" -gt 0 ] &&
+        grep -q sshd \"/proc/$p/cmdline\" && kill -s HUP \"$p\"; }; } ;;
 esac";
 /// Between two tries to see the new key. The server's sshd starts anew with it, and is away for a moment.
 const PAUSE: Duration = Duration::from_millis(100);
