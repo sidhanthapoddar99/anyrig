@@ -63,6 +63,7 @@ test:
     recipes: [web]
 custom:
   production:
+    wrap: []  # cargo tree only reads dependency metadata
     type: check
     root: apps/anyrig
     run:

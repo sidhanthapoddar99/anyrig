@@ -10,6 +10,7 @@ test:
     reads: [assets/**, apps/anyrig/schemas/**]
 custom:
   build:
+    wrap: []  # only checks the file made by the guarded recipe
     type: check
     recipes: [web]
     run: [test, -s, apps/web/dist/index.html]
