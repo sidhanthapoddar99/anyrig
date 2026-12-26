@@ -7,7 +7,7 @@ use anyrig_actions::{
     oneshot::{self, Finished, OneShot, STOPPING, Stage, Work},
     start::{Rental, Rented, cut_off},
 };
-use anyrig_base::stop::Asked;
+use anyrig_base::{secrets, stop::Asked};
 use anyrig_lifecycle::Stop;
 use anyrig_types::{
     cause::Refusal,
@@ -230,9 +230,9 @@ fn work_text(work: &Work) -> String {
     let words: Vec<_> = work
         .command
         .iter()
-        .map(|one| one.to_string_lossy())
+        .map(|one| one.to_string_lossy().into_owned())
         .collect();
-    let mut text = format!("\nIt runs: {}\n", clean(&words.join(" ")));
+    let mut text = format!("\nIt runs: {}\n", clean(&secrets::hide(&words).join(" ")));
     if let Some(picked) = &work.push {
         let (files, bytes) = picked.size();
         let from = clean(&picked.from().to_string_lossy());

@@ -12,7 +12,7 @@ These bind every agent on every change.
 
 - Never start, extend or end anything on a real cloud account without Sid's yes for that run, because it spends real money. Tests use the fake provider and the stand-ins for AWS and Google Colab on 127.0.0.1, and never read a login of this computer.
 - Every test sets `ANYRIG_HOME` to a temporary folder, because the real `~/.anyrig` holds a person's servers and keys. `ctl dev` uses `data/dev-home/` for the same reason.
-- A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds.
+- A login or key of a provider never lives in anyrig: not in its config, its database, its logs or this repo. A profile only names the login that the provider's own config holds. Commands are kept through `secrets::hide`.
 - When the code cannot be sure of an answer, it returns an error or "cannot tell", because a wrong answer that looks right hides a running server.
 - Only a server that has its proof in the home's `servers/` folder is ever ended or changed, and only while the provider shows what the proof says, because a tag or a name can be copied. The proof is written before the provider is asked, and removed once the provider says that exactly this server is gone. The server's key in the home's `keys/` folder lives exactly as long, because without it nobody gets into a server that still runs.
 - A start gives a server back only when ssh works on it with the host key that anyrig gave it, or, where no ssh reaches it, when it carries the mark with its record's ID, and when it has proved its end. Otherwise the server is ended again, because one that nobody can reach only costs money.

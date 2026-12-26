@@ -557,7 +557,7 @@
       "type": "object",
       "properties": {
         "command": {
-          "description": "The program and its arguments. What is no text is written with a sign in its place.",
+          "description": "The program and its arguments. What is no text is written with a sign in its place, and a secret as `[secret]`.",
           "type": "array",
           "items": {
             "type": "string"

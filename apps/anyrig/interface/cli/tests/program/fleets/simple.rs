@@ -201,3 +201,40 @@ fn a_start_is_refused_before_anything_runs() {
         json!([])
     );
 }
+
+/// A task that waits needs it. Once all are through it is nowhere, and until then nobody is shown it.
+#[test]
+fn a_secret_of_a_task_is_never_shown_and_goes_with_the_last_task() {
+    const SECRET: &str = "nobody may/read this";
+    let many = Many::new();
+    let (list, got) = (many.list(3), many.file("got"));
+    let script = format!(
+        "printf '%s\\n' \"$2\" >>'{}'; {}",
+        got.display(),
+        many.script()
+    );
+    let more = ["--max-usd", "3", "--tasks", &list];
+    let words = [
+        &Many::words("1", &more, &script)[..],
+        &["--password", SECRET],
+    ]
+    .concat();
+    let started = many.computer.result_of(&words);
+    assert!(!started.to_string().contains(SECRET), "{started}");
+    many.ends_with(0);
+    let (code, fleet) = many.waits();
+    assert_eq!((code, &fleet["tasks"]["done"]), (0, &json!(3)), "{fleet}");
+    let first = &fleet["task_list"][0]["words"];
+    assert_eq!(
+        (&first[5], &first[6]),
+        (&json!("[secret]"), &json!("t1")),
+        "{first}"
+    );
+    let got = fs::read_to_string(got).expect("they ran");
+    assert_eq!(got.lines().collect::<Vec<_>>(), [SECRET; 3]);
+    many.is_over("the end");
+    assert_eq!(
+        many.computer.files_with(SECRET),
+        Vec::<std::path::PathBuf>::new()
+    );
+}

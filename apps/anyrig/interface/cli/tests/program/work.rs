@@ -341,3 +341,45 @@ fn a_reader_that_has_enough_ends_the_command() {
     let status = wait("its end", || process.try_wait().expect("asked"));
     assert_eq!(status.code(), Some(141));
 }
+
+/// Longer than one word and with signs of a shell, so that a part of it left anywhere is found.
+const SECRET: &str = "nobody's may/read \"$this\"";
+
+/// The command gets it as it was typed, and nothing that is written down or shown has it.
+#[test]
+fn a_secret_in_a_command_reaches_the_server_and_is_kept_nowhere() {
+    let (computer, _) = with_server();
+    let got = computer.dir.path().join("got");
+    let writes = format!("printf %s \"$2\" >'{}'", got.display());
+    let words = ["sh", "-c", &writes, "it", "--password", SECRET, "last"];
+    let output =
+        computer.run(&[&["--json", "exec", "demo", "--sample", "--"], &words[..]].concat());
+    let (code, answer) = answer(&output);
+    assert_eq!(code, Some(0), "{answer}");
+    assert_eq!(fs::read_to_string(&got).expect("it ran"), SECRET);
+    let shown = json!(["sh", "-c", &writes, "it", "--password", "[secret]", "last"]);
+    assert_eq!(answer["result"]["command"], shown);
+    assert_eq!(the_runs(&computer)[0]["command"], shown);
+
+    // The shell of the person has put the value there already.
+    let words = ["exec", "demo", "--", "sh", "-c", &writes, "it", "x", SECRET];
+    let output = computer.command(&words).env("DB_PASSWORD", SECRET).output();
+    assert!(output.expect("it starts").status.success());
+    assert_eq!(fs::read_to_string(&got).expect("it ran"), SECRET);
+    for words in [
+        &["history"][..],
+        &["history", "--json"],
+        &["ps"],
+        &["cost", "--rows", "runs", "--csv"],
+    ] {
+        let said = computer.run(words);
+        assert!(
+            !text(&said.stdout).contains("may/read"),
+            "{words:?}: {said:?}"
+        );
+    }
+    assert_eq!(
+        computer.files_with("may/read"),
+        Vec::<std::path::PathBuf>::new()
+    );
+}

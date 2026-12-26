@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 
 use anyrig_access::{Launch, inside_the_folder};
-use anyrig_base::random;
+use anyrig_base::{random, secrets};
 use anyrig_types::{
     cause::{Cause, Refusal},
     id::RecordId,
@@ -91,7 +91,8 @@ impl Jobs<'_> {
             },
             owner: self.engine.node.clone(),
             name: {
-                let name = begin.name.clone().unwrap_or_else(|| command.join(" "));
+                let name = begin.name.clone();
+                let name = name.unwrap_or_else(|| secrets::hide(&command).join(" "));
                 clean(&name).chars().take(NAME).collect()
             },
             project: record.project.clone(),

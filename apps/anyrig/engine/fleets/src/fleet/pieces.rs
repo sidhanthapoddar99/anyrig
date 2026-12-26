@@ -4,6 +4,9 @@
 //! Each task is a background job on one member. Its job's ID is written into the table before the job begins, in the
 //! same change that takes the task. So a task never has two jobs at once, whoever looks and wherever a program stops.
 
+use std::borrow::Cow;
+
+use anyrig_base::secrets;
 use anyrig_jobs::{Came, Job, JobState};
 use anyrig_store::{Change, Store, refused};
 use anyrig_types::{cause::Refusal, id::RecordId};
@@ -261,7 +264,14 @@ pub(crate) fn tasks(store: &Store, fleet: &RecordId) -> Result<Vec<Task>, Refusa
 
 /// Writes one task, new or changed.
 pub(crate) fn put(change: &Change<'_>, fleet: &RecordId, task: &Task) -> Result<(), Refusal> {
-    let words = serde_json::to_string(&task.words)
+    // As they were typed only while the task may still begin.
+    let is_through = task.state.is_over() && task.fetched;
+    let words = if is_through {
+        Cow::Owned(secrets::hide(&task.words))
+    } else {
+        Cow::Borrowed(&task.words)
+    };
+    let words = serde_json::to_string(&words)
         .map_err(|e| Refusal::internal(format!("A task is no JSON: {e}")))?;
     change
         .tables()

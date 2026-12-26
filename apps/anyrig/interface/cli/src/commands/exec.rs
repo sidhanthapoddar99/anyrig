@@ -69,7 +69,9 @@ pub(crate) struct Exec {
     #[command(flatten)]
     leave: Leave,
     /// The program and its arguments, behind two dashes. They arrive exactly as given, and no shell reads
-    /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'
+    /// them. For a pipe or a variable of the server, run one: -- sh -c 'ls | wc -l'. What is kept of it here has
+    /// [secret] in the place of each password that anyrig knows by its name or its look. A word alone gives
+    /// nothing away, so pipe such a password in
     #[arg(last = true, required = true, value_name = "COMMAND")]
     command: Vec<OsString>,
 }
@@ -81,7 +83,7 @@ pub(crate) struct Executed {
     pub(crate) id: RecordId,
     pub(crate) server: RecordId,
     pub(crate) server_name: String,
-    /// The program and its arguments. What is no text is written with a sign in its place.
+    /// The program and its arguments. What is no text is written with a sign in its place, and a secret as `[secret]`.
     pub(crate) command: Vec<String>,
     /// The folder on the server that it ran in. Nothing for the user's home there.
     pub(crate) folder: Option<String>,

@@ -222,6 +222,13 @@ impl Computer {
         self.command_of(command, words)
     }
 
+    /// The files of anyrig itself in which this text stands. The servers of the fake provider lie among them.
+    pub(crate) fn files_with(&self, text: &str) -> Vec<PathBuf> {
+        let mut found = holds(&self.home(), text);
+        found.retain(|path| !path.starts_with(self.home().join("fake-doors")));
+        found
+    }
+
     pub(crate) fn home(&self) -> PathBuf {
         self.dir.path().join("home")
     }
@@ -337,6 +344,24 @@ impl Drop for Computer {
             thread::sleep(Duration::from_millis(2));
         }
     }
+}
+
+/// Every file below this folder in which the text stands.
+pub(crate) fn holds(folder: &Path, text: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for one in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let (path, kind) = (one.path(), one.file_type().expect("a kind"));
+        if kind.is_dir() {
+            found.extend(holds(&path, text));
+        } else if kind.is_file() {
+            let bytes = fs::read(&path).unwrap_or_default();
+            let mut parts = bytes.windows(text.len());
+            if parts.any(|part| part == text.as_bytes()) {
+                found.push(path);
+            }
+        }
+    }
+    found
 }
 
 pub(crate) fn text(bytes: &[u8]) -> &str {

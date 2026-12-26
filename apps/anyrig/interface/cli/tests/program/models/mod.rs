@@ -23,7 +23,7 @@ use jiff::SignedDuration;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
-use crate::computer::{CONFIG, Computer, PROJECT, text, wait, watched, write_config};
+use crate::computer::{CONFIG, Computer, PROJECT, holds, text, wait, watched, write_config};
 
 const MINUTE: SignedDuration = SignedDuration::from_mins(1);
 const QUIET: &str = "\

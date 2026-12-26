@@ -202,3 +202,73 @@ fn a_hostile_command_moves_no_cursor_and_forges_no_line() {
         );
     }
 }
+
+const SECRET: &str = "nobody may/read this";
+
+/// A script that writes down which secret it got, and then does as the others.
+fn takes_one(alone: &Alone) -> String {
+    let got = alone.file("got");
+    format!(
+        "printf '%s\\n' \"$2\" >>'{}'; {}",
+        got.display(),
+        alone.script()
+    )
+}
+
+fn got(alone: &Alone) -> Vec<String> {
+    let text = fs::read_to_string(alone.file("got")).expect("it ran");
+    text.lines().map(str::to_owned).collect()
+}
+
+/// From the moment that it runs, nobody needs the secret here any more.
+#[test]
+fn a_secret_of_a_job_is_kept_no_longer_than_until_it_runs() {
+    let alone = Alone::new();
+    let script = takes_one(&alone);
+    let words = [
+        &Alone::words(&["--end"], &script)[..],
+        &["it", "--password", SECRET],
+    ]
+    .concat();
+    let started = alone.computer.result_of(&words);
+    alone.begins();
+    assert_eq!(got(&alone), [SECRET]);
+    assert!(!started.to_string().contains(SECRET), "{started}");
+    assert_eq!(started["job"]["job"]["command"][5], "[secret]");
+    assert_eq!(
+        alone.computer.files_with(SECRET),
+        Vec::<std::path::PathBuf>::new()
+    );
+    alone.lets_it_end();
+    assert_eq!(alone.waits(&alone.only()).0, 3);
+    alone.is_over();
+}
+
+/// The next server needs it too. Until then it is kept, and it is shown to nobody.
+#[test]
+fn a_job_that_goes_on_has_its_secret_on_the_next_server_and_then_nowhere() {
+    let alone = Alone::new();
+    let script = takes_one(&alone);
+    let more = [&super::GOES_ON[..], &["--end"]].concat();
+    let words = [
+        &Alone::words(&more, &script)[..],
+        &["it", "--password", SECRET],
+    ]
+    .concat();
+    alone.computer.result_of(&words);
+    alone.begins();
+    let id = alone.only();
+    alone.takes_back();
+    alone.computer.a_while_later();
+    let shown = alone.show(&id);
+    assert!(!shown.to_string().contains(SECRET), "{shown}");
+    alone.begins_again(2);
+    assert_eq!(got(&alone), [SECRET, SECRET]);
+    alone.lets_it_end();
+    assert_eq!(alone.waits(&id).0, 3);
+    alone.is_over();
+    assert_eq!(
+        alone.computer.files_with(SECRET),
+        Vec::<std::path::PathBuf>::new()
+    );
+}

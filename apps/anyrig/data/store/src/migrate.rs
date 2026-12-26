@@ -68,6 +68,8 @@ pub(crate) fn run(connection: &Connection, home: &Home, steps: &[&str]) -> Resul
             apply(connection, index + 1, step)?;
         }
     }
+    // What a change takes away is gone from the file too, such as the command of a job once it cannot begin again.
+    set("secure_delete", "ON")?;
     // A record must have reached the disk before the provider is asked for a server.
     set("synchronous", "FULL")
 }

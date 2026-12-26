@@ -6,7 +6,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
 };
 
-use anyrig_base::{files, stop::Asked};
+use anyrig_base::{files, secrets, stop::Asked};
 use anyrig_store::Records;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, server::EndedHow, words::clean};
 use jiff::{SignedDuration, Timestamp};
@@ -71,6 +71,7 @@ pub struct JobLine {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct JobShown {
     pub line: JobLine,
+    /// With a mark in the place of each secret of its command.
     pub job: Job,
     pub saves: Vec<Save>,
     /// Its two streams on each of its servers, in files here.
@@ -159,7 +160,10 @@ impl Jobs<'_> {
             output: files
                 .map(|both| both.map(|file| file.display().to_string()))
                 .collect(),
-            job,
+            job: Job {
+                command: secrets::hide(&job.command),
+                ..job
+            },
         })
     }
 

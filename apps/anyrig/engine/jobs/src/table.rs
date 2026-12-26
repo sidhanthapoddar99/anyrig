@@ -1,7 +1,10 @@
 //! The jobs and their saves in the database. A row that cannot be read is named and never skipped, because it
 //! may be a job that runs.
 
+use std::borrow::Cow;
+
 use anyrig_access::SaveSeen;
+use anyrig_base::secrets;
 use anyrig_store::{Change, Store, refused};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -12,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::job::{Job, VERSION};
+use crate::job::{Job, JobState, VERSION};
 
 /// The jobs of a list, those that cannot be read apart.
 #[derive(Clone, Debug, Default)]
@@ -130,8 +133,20 @@ pub(crate) fn put(store: &Store, job: &Job) -> Result<(), Refusal> {
     store.write(|change| put_in(change, job))
 }
 
+/// The job as it is written down. Its command is kept as it was typed only while the job may have to begin again: after
+/// a crash of its beginning, or on another server. From then on no secret of it stands here.
+fn as_kept(job: &Job) -> Cow<'_, Job> {
+    let may_begin = job.is_open() && (job.state == JobState::Starting || job.again.is_some());
+    if may_begin {
+        return Cow::Borrowed(job);
+    }
+    let mut kept = job.clone();
+    kept.command = secrets::hide(&job.command);
+    Cow::Owned(kept)
+}
+
 pub(crate) fn put_in(change: &Change<'_>, job: &Job) -> Result<(), Refusal> {
-    let body = serde_json::to_string(job)
+    let body = serde_json::to_string(&as_kept(job))
         .map_err(|e| Refusal::internal(format!("A job is no JSON: {e}")))?;
     let row = params![
         job.id.as_str(),

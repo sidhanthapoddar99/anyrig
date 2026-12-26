@@ -4,11 +4,11 @@
 
 <h1 align="center">anyrig</h1>
 
-Compute from anywhere, in one tool. anyrig starts machines on AWS, Google Cloud, Azure, Akash, Vast.ai, Google Colab and your own servers over ssh. It runs work on them, moves files to and from them, tracks what they cost, and makes sure nothing bills past its limit.
+Compute from anywhere, in one tool. anyrig is made to start machines on AWS, Google Cloud, Azure, Akash, Vast.ai and Google Colab, and to use your own servers over ssh. It runs work on them, moves files to and from them, tracks what they cost, and ends each rented machine before it bills past its limit.
 
 It is one Rust program with a terminal UI, installed once per computer. Other tools build on it through its command line and JSON output; fastgate's remote CI is the first.
 
-Status: planning. Nothing to install yet.
+**Status: in development, and not tried on a real cloud yet.** No version is released. No part of it has started, used or ended a machine on a real cloud account, so do not trust it with your money yet. Its tests use a fake provider, local stand-ins for AWS and Google Colab, and an ssh server on the same computer. A normal build therefore leaves every cloud provider out. Each one stays out until a run on a real account has proved it.
 
 ## Build it from source
 

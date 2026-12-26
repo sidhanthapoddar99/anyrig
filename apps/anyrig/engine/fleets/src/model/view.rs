@@ -145,7 +145,7 @@ fn view(engine: &Engine, model: &Model) -> Result<ModelView, Refusal> {
             .map(|record| record.account.provider.clone()),
         region: server.map(|server| server.region.clone()),
         server_type: server.map(|server| server.server_type.clone()),
-        runs: model.runs.clone(),
+        runs: model.runs.hidden(),
         address: here.map(|port| format!("http://127.0.0.1:{port}/v1")),
         is_reachable: here.is_some_and(door::answers),
         key_file: is_key_there.then(|| key::path(engine, model)),

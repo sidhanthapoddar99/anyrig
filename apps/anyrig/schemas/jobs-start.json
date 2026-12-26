@@ -1302,6 +1302,7 @@
           ]
         },
         "job": {
+          "description": "With a mark in the place of each secret of its command.",
           "$ref": "#/$defs/Job"
         },
         "line": {

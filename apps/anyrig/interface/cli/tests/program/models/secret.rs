@@ -2,31 +2,6 @@ use super::*;
 
 const SECRET: &str = "hf_nobody.may/read*this$1";
 
-/// The files of anyrig itself. The servers of the fake provider lie among them.
-fn here(served: &Served) -> Vec<PathBuf> {
-    let mut found = holds(&served.computer.home(), SECRET);
-    found.retain(|path| !path.starts_with(served.computer.home().join("fake-doors")));
-    found
-}
-
-/// Every file below this folder in which the text stands.
-fn holds(folder: &Path, text: &str) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for one in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let (path, kind) = (one.path(), one.file_type().expect("a kind"));
-        if kind.is_dir() {
-            found.extend(holds(&path, text));
-        } else if kind.is_file() {
-            let bytes = fs::read(&path).unwrap_or_default();
-            let mut parts = bytes.windows(text.len());
-            if parts.any(|part| part == text.as_bytes()) {
-                found.push(path);
-            }
-        }
-    }
-    found
-}
-
 #[test]
 fn a_secret_lies_on_the_server_and_nowhere_else() {
     let served = Served::new();
@@ -47,7 +22,7 @@ fn a_secret_lies_on_the_server_and_nowhere_else() {
         .filter(|line| line.contains(SECRET))
         .collect();
     assert_eq!(seen, [""; 0], "a list of processes shows it");
-    assert_eq!(here(&served), Vec::<PathBuf>::new());
+    assert_eq!(served.computer.files_with(SECRET), Vec::<PathBuf>::new());
     let server = served.computer.cloud().server_folder(&served.server());
     let found = holds(&server.expect("a folder"), SECRET);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -63,7 +38,7 @@ fn a_secret_lies_on_the_server_and_nowhere_else() {
         text(&said.stdout).contains("loading with [secret]"),
         "{said:?}"
     );
-    assert_eq!(here(&served), Vec::<PathBuf>::new());
+    assert_eq!(served.computer.files_with(SECRET), Vec::<PathBuf>::new());
     served.is_over("ended");
 }
 
@@ -82,4 +57,22 @@ fn a_secret_that_is_not_set_starts_nothing() {
         assert!(said.contains(says) && !said.contains("abc"), "{said}");
     }
     assert_eq!(served.computer.cloud().starts(), 0);
+}
+
+/// One that somebody types into the command has to be kept for a restart, and goes with the model.
+#[test]
+fn a_secret_in_the_command_is_never_shown_and_goes_with_the_model() {
+    // Another one than above, because that test looks at every process of this computer.
+    const TYPED: &str = "nobody may/read this one";
+    let served = Served::new();
+    let script = served.script();
+    let mut words = served.words(&[], &script);
+    words.extend(["--password", TYPED]);
+    let shown = served.computer.result_of(&words);
+    assert!(!shown.to_string().contains(TYPED), "{shown}");
+    let shown = served.show();
+    assert_eq!(shown["runs"]["words"][3], "[secret]", "{shown}");
+    served.computer.result(&["models", "end", "chat", "--yes"]);
+    served.is_over("ended");
+    assert_eq!(served.computer.files_with(TYPED), Vec::<PathBuf>::new());
 }

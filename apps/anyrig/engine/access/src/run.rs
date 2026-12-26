@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use anyrig_base::{files, home::Home, lock::Lock, random, steps, stop::Asked};
+use anyrig_base::{files, home::Home, lock::Lock, random, secrets, steps, stop::Asked};
 use anyrig_store::{Row, Store};
 use anyrig_types::{
     cause::{Cause, Refusal},
@@ -338,6 +338,8 @@ impl Host<'_> {
             Some(container) => container.text(command),
             None => command,
         };
+        // Only what is written down. The server gets the words of `wanted`.
+        let command = secrets::hide(&command);
         let now = self.clock.now();
         Ok(Record {
             version: RECORD_VERSION,

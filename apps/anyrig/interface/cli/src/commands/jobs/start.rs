@@ -15,7 +15,7 @@ use anyrig_actions::{
     given, oneshot,
     start::{Rental, STOPPING, cut_off},
 };
-use anyrig_base::random;
+use anyrig_base::{random, secrets};
 use anyrig_jobs::{Again, Begin, Jobs, no_job_there};
 use anyrig_lifecycle::Stop;
 use anyrig_provider_contract::link::Identity;
@@ -195,9 +195,9 @@ impl Start {
         let words: Vec<_> = begin
             .command
             .iter()
-            .map(|one| one.to_string_lossy())
+            .map(|one| one.to_string_lossy().into_owned())
             .collect();
-        let mut lines = vec![("The job runs", words.join(" "))];
+        let mut lines = vec![("The job runs", secrets::hide(&words).join(" "))];
         if let Some(picked) = picked {
             let (files, bytes) = picked.size();
             let from = picked.from();

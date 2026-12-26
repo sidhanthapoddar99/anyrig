@@ -100,6 +100,8 @@ pub(super) async fn finish(engine: &Engine, model: &mut Model) -> Result<(), Ref
     key::forget(engine, model)?;
     model.not_ended = None;
     model.state = ModelState::Gone;
+    // Nothing starts it again.
+    model.runs = model.runs.hidden();
     model.save(engine)?;
     steps::reached("model.gone");
     // Its server is gone, so its job is over too, and this look writes that down.

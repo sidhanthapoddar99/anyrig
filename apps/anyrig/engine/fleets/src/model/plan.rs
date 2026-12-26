@@ -2,7 +2,7 @@
 
 use anyrig_access::free_port;
 use anyrig_actions::{Engine, find, start::Rental};
-use anyrig_base::{random, steps};
+use anyrig_base::{random, secrets, steps};
 use anyrig_types::{
     cause::{Cause, Refusal},
     money::Usd,
@@ -376,7 +376,7 @@ impl PlanView {
         Self {
             planned: true,
             name: model.name.clone(),
-            runs: model.runs.clone(),
+            runs: model.runs.hidden(),
             port: model.port,
             on: model.on.as_ref().map(ToString::to_string),
             server: plan.server.clone(),
@@ -429,6 +429,14 @@ impl PlanView {
 }
 
 impl Runs {
+    /// The same with a mark in the place of each secret, for whoever looks and for a model that is gone.
+    pub(super) fn hidden(&self) -> Self {
+        let mut its = self.clone();
+        let (Self::Image { words, .. } | Self::Command { words }) = &mut its;
+        *words = secrets::hide(words);
+        its
+    }
+
     /// The program, for people.
     pub fn text(&self) -> String {
         let (first, words) = match self {

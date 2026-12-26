@@ -1,6 +1,7 @@
 //! What there is to see of a fleet. Both screens and the command line show exactly this.
 
 use anyrig_actions::{Engine, start::How};
+use anyrig_base::secrets;
 use anyrig_types::{cause::Refusal, id::RecordId, money::Usd, server::ServerState};
 use jiff::Timestamp;
 use schemars::JsonSchema;
@@ -241,7 +242,7 @@ fn view(engine: &Engine, fleet: &Fleet) -> Result<FleetView, Refusal> {
             .iter()
             .map(|task| TaskView {
                 number: task.number,
-                words: task.words.clone(),
+                words: secrets::hide(&task.words),
                 state: task.state,
                 server: task.server.clone(),
                 job: task.job.clone(),
