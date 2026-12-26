@@ -7,4 +7,5 @@ test:
     request: { TEST_HOME: folder }
     features: [anyrig-providers/aws, anyrig-providers/google-colab]
     reads: [apps/anyrig/shared/**, apps/anyrig/providers/contract/**, apps/anyrig/providers/aws/**,
-            apps/anyrig/providers/google-colab/**]
+            apps/anyrig/providers/google-colab/**, apps/anyrig/providers/fake/**,
+            apps/anyrig/providers/google-colab-stand-in/**]
