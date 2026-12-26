@@ -5,7 +5,6 @@ root: apps/anyrig
 lint:
   features: [anyrig/aws, anyrig/google-colab, anyrig-providers/aws, anyrig-providers/google-colab]
 typecheck:
-  features: [anyrig/aws, anyrig/google-colab, anyrig-providers/aws, anyrig-providers/google-colab]
   recipes: [web]
 test:
   cli:
