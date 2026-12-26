@@ -185,9 +185,10 @@ impl Served {
 /// Check all IPv4 addresses because a port free on loopback may be taken on another interface.
 fn free_port() -> u16 {
     static NEXT: AtomicU16 = AtomicU16::new(0);
-    let first = u16::try_from(std::process::id() % 100).unwrap_or(0) * 100;
+    // Many test processes run at once, so two of them should rarely begin at the same one.
+    let first = u16::try_from(std::process::id() % 1200).unwrap_or(0) * 10;
     loop {
-        let port = 20_000 + first + NEXT.fetch_add(1, Ordering::Relaxed) % 100;
+        let port = 20_000 + (first + NEXT.fetch_add(1, Ordering::Relaxed) % 1000) % 12_000;
         if TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok() {
             return port;
         }

@@ -98,7 +98,7 @@ impl Book<'_> {
         if its.day.is_none() {
             return Ok(());
         }
-        let used = money.counted.map(|cost| cost.since(self.now - DAY));
+        let used = money.counted.map(|cost| cost.after(self.now - DAY));
         let adds = used
             .zip(money.still_reserved)
             .and_then(|(used, reserved)| used.checked_add(reserved));

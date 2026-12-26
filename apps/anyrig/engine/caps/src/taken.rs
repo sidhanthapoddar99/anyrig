@@ -9,7 +9,7 @@ use anyrig_types::{
 };
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{Ahead, Book, doubt::Doubt, sum};
+use crate::{Ahead, Book, Cost, doubt::Doubt, sum};
 
 /// A day of a cap is the last 24 hours and no calendar day. With a new start at midnight, somebody could
 /// spend two days' money within ten minutes.
@@ -259,11 +259,16 @@ impl Book<'_> {
         let kept_cost = kept().map(|one| one.since(from));
         let kept_cost = kept_cost.collect::<Result<Vec<_>, _>>()?;
         let ahead = sum(kept().map(|one| one.ahead().under(span)))?;
+        // A month begins at a moment of its own, and the last 24 hours go on with the clock.
+        let since = |cost: Cost, from| match span {
+            Span::Day => cost.after(from),
+            Span::Month => cost.since(from),
+        };
         Ok(Tally {
             used: sum(its()
                 .filter_map(|one| one.counted)
-                .map(|cost| cost.since(its_from))
-                .chain(said.map(|cost| cost.since(from)))
+                .map(|cost| since(cost, its_from))
+                .chain(said.map(|cost| since(cost, from)))
                 .chain(kept_cost))?,
             reserved: sum(its().filter_map(|one| one.still_reserved).chain([ahead]))?,
             kept: ahead,

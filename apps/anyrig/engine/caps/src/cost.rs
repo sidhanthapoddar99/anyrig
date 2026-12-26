@@ -145,6 +145,15 @@ impl Cost {
         self.between(from, Timestamp::MAX)
     }
 
+    /// The same for a time that goes on with the clock, such as the last 24 hours. What ended when it begins is over.
+    pub(crate) fn after(&self, from: Timestamp) -> Usd {
+        if self.to > from {
+            self.since(from)
+        } else {
+            Usd::ZERO
+        }
+    }
+
     /// Whether it took less than a second, which no count of seconds shows, and ended after `moment`, as
     /// [`Self::since`] counts it.
     pub(crate) fn is_a_moment_since(&self, moment: Timestamp) -> bool {
@@ -178,7 +187,7 @@ mod tests {
         let edge = at("2026-12-01T00:00:00Z");
         let amount = Usd::from_micros(360_000);
         let cost = Cost::at(edge, amount);
-        assert_eq!(cost.since(edge), amount);
+        assert_eq!((cost.since(edge), cost.after(edge)), (amount, Usd::ZERO));
         assert!(cost.is_a_moment_since(edge));
         assert_eq!(cost.between(at("2026-11-01T00:00:00Z"), edge), Usd::ZERO);
         assert_eq!(cost.between(edge, at("2027-01-01T00:00:00Z")), amount);
