@@ -1,9 +1,29 @@
-paths: [apps/anyrig/interface/cli/**]
-uses: [rust, providers]
+# These are the two consumers of the web build. Their test binary enables
+# AWS and Colab. The other providers stay in the plain workspace group.
+paths: [apps/anyrig/interface/cli/**, apps/anyrig/interface/service/**, apps/web/dist/**]
+uses: [cargo, providers, lifecycle]
+reads:
+  - apps/anyrig/**/Cargo.toml
+  - apps/anyrig/shared/**
+  - apps/anyrig/data/**
+  - apps/anyrig/engine/**
+  - apps/anyrig/interface/pages/**
+  - apps/anyrig/interface/tui/**
+  - apps/anyrig/providers/contract/**
+  - apps/anyrig/providers/fake/**
+  - apps/anyrig/providers/aws/**
+  - apps/anyrig/providers/google-colab*/**
 language: rust
 root: apps/anyrig
+typecheck:
+  recipes: [web]
 test:
+  service:
+    packages: [anyrig-service]
+    request: { TEST_HOME: folder }
+    recipes: [web]
   unit:
+    packages: [anyrig]
     request: { TEST_HOME: folder }
     # Crashing at every step of a fleet start took 84 seconds.
     case-limit: 2m
