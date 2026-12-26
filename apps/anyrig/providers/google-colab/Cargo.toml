@@ -27,6 +27,7 @@ tokio.workspace = true
 tokio-tungstenite.workspace = true
 
 [dev-dependencies]
+anyrig-http = { workspace = true, features = ["only-here"] }
 tempfile.workspace = true
 
 [lints]

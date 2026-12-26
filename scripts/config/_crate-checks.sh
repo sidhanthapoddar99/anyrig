@@ -80,6 +80,26 @@ crate_is_placeholder() {
   (( code == 0 ))
 }
 
+# Ask Cargo about one package at a time. Another test in the workspace can
+# otherwise enable only-here and hide an unsafe standalone test build.
+check_http_tests() {
+  local pkg=$1 tree
+  tree=$(cd "$CRATE_WORKSPACE" && cargo tree --offline --locked -p "$pkg" \
+    -e normal,dev --prefix none --format '{lib}|{f}') \
+    || { could_not_run "cargo tree failed for $pkg, so its test HTTP settings are unknown"; return; }
+  if ! awk -F '[|, ]' '
+    $1 == "anyrig_http" {
+      found = 1
+      safe = 0
+      for (i = 2; i <= NF; i++) if ($i == "only-here") safe = 1
+      if (!safe) unsafe = 1
+    }
+    END { exit (!found || unsafe) }
+  ' <<< "$tree"; then
+    fail "$pkg: tests run alone must enable anyrig-http/only-here through their dev-dependencies"
+  fi
+}
+
 # check_crate_edges <metadata json> — every edge between workspace packages, of every kind and on every
 # platform, is in the allowed-edges file, the file lists each package below every package it may
 # depend on, every workspace package has a line there, and no package depends on a placeholder crate,
@@ -87,7 +107,7 @@ crate_is_placeholder() {
 # so a registry crate with a member's name is not taken for the member.
 check_crate_edges() {
   local metadata=$1 pkg dir dep kind target what members edges status last_key=''
-  local -A allowed=() line_of=() member=() placeholder=()
+  local -A allowed=() line_of=() member=() placeholder=() http_users=()
   [[ -f $CRATE_EDGES_FILE ]] || { fail "$CRATE_EDGES_FILE is missing — it lists the dependency edges each workspace package may have"; return; }
   members=$(jq -r '.packages[] | [.name, (.manifest_path | sub("/Cargo.toml$"; ""))] | @tsv' <<< "$metadata") \
     || { could_not_run "could not read the workspace packages from cargo metadata with jq — the crate dependency check did not run"; return; }
@@ -115,6 +135,7 @@ check_crate_edges() {
   done
   while IFS=$'\t' read -r pkg dep kind target; do
     [[ -n $pkg && $dep != "$pkg" ]] || continue
+    if [[ $dep == anyrig-http ]]; then http_users[$pkg]=1; fi
     what=$kind; [[ -n $target ]] && what+=", $target"
     if [[ -v placeholder[$dep] ]]; then
       fail "$pkg depends on $dep ($what), a placeholder crate whose src/ holds only a lib.rs with no code — remove the dependency until $dep holds code"
@@ -126,6 +147,7 @@ check_crate_edges() {
     fi
     fail "$pkg depends on $dep ($what), an edge $CRATE_EDGES_FILE does not allow — remove the dependency, or add it to $pkg's line if the layering allows it"
   done <<< "$edges"
+  for pkg in "${!http_users[@]}"; do check_http_tests "$pkg"; done
 }
 
 # The re-export scanner, an awk program run over a crate's source files with `names` set to the

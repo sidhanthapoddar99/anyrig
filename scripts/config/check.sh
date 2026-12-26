@@ -36,7 +36,8 @@ Rules
   fastgate  .fastgate/fastgate.yaml is set up, and its min-version is 0.9.2 or newer
   crates    every dependency between two crates of apps/anyrig is listed in its dependencies.toml ·
             every crate has a line there, below each crate it may use · no crate re-exports another
-            crate's items · no crate depends on one that holds no code yet
+            crate's items · no crate depends on one that holds no code yet · each direct user of
+            anyrig-http enables only-here when tested alone
   lint      every app ships its lint config with the complexity floor: [tool.ruff] in pyproject.toml,
             .oxlintrc.json beside package.json, clippy.toml beside Cargo.toml, .golangci.yml beside go.mod —
             a linter run without its config reports only its defaults, and ruff's default has no complexity rule

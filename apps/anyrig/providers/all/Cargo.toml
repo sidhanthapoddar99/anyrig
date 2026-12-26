@@ -39,6 +39,9 @@ jiff.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+anyrig-aws = { workspace = true, features = ["only-here"] }
+anyrig-google-colab = { workspace = true, features = ["only-here"] }
+anyrig-http = { workspace = true, features = ["only-here"] }
 tempfile.workspace = true
 
 [lints]
