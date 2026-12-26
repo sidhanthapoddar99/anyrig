@@ -1,9 +1,12 @@
-paths: [apps/web/src/**, apps/web/public/**, apps/web/*, assets/**, apps/anyrig/schemas/**]
+paths: [apps/web/src/**, apps/web/public/**, apps/web/index.html,
+        apps/web/package.json, apps/web/bun.lock, apps/web/.oxlintrc.json, apps/web/tsconfig.json, apps/web/vite.config.ts,
+        assets/**, apps/anyrig/schemas/**]
 uses: [shared]
 language: typescript
 root: apps/web
 test:
   unit:
+    request: { TEST_HOME: folder }
     reads: [assets/**, apps/anyrig/schemas/**]
 custom:
   build:

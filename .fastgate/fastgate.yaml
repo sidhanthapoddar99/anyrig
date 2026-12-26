@@ -5,6 +5,7 @@ merge:
 checks:
   variables:
     mode: strict
+    remove: [CODEX_TOOL_CALL_ID]
     keep: [CARGO_HOME, RUSTUP_HOME, MISE_TRUSTED_CONFIG_PATHS]
   # Tests start in different package directories. Resolve the guard in this checkout.
   wrap: [sh, -ec, 'exec "$(git rev-parse --show-toplevel)/.fastgate/scripts/guard" "$@"', guard]

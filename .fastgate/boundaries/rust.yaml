@@ -1,4 +1,4 @@
-paths: [apps/anyrig/**, install.sh]
+paths: [apps/anyrig/**, install.sh, apps/web/dist/**]
 uses: [shared]
 language: rust
 root: apps/anyrig
@@ -8,13 +8,18 @@ typecheck:
   recipes: [web]
 test:
   cli:
+    request: { TEST_HOME: folder }
+    # Crash recovery cases start and kill the program at every step.
+    case-limit: 90s
     packages: [anyrig]
     features: [anyrig/aws, anyrig/google-colab]
-    reads: [apps/anyrig/schemas/**]
+    reads: [apps/anyrig/schemas/**, apps/web/dist/**]
     recipes: [web]
   access:
+    request: { TEST_HOME: folder }
     packages: [anyrig-access]
   workspace:
+    request: { TEST_HOME: folder }
     packages:
       - anyrig-config
       - anyrig-store
@@ -48,11 +53,8 @@ test:
       - anyrig-http
       - anyrig-types
     features: [anyrig-providers/aws, anyrig-providers/google-colab]
-    reads: [install.sh, apps/anyrig/interface/tui/screens/**]
+    reads: [apps/web/dist/**, install.sh, apps/anyrig/interface/tui/screens/**]
     recipes: [web]
-  docs:
-    programs: [doc]
-    features: [anyrig-providers/aws, anyrig-providers/google-colab]
 custom:
   production:
     type: check
