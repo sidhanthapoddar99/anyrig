@@ -138,7 +138,17 @@ fn a_fleet_without_work_is_ended_by_its_name() {
         2,
         "one fleet and one list: {said}"
     );
-    assert!(!said.contains("Ends in") && !said.contains("1h"), "{said}");
+    assert!(!said.contains("Ends in"), "{said}");
+    // A random server ID can itself contain a duration such as "1h".
+    for name in ["bench-1", "bench-2"] {
+        let row = said
+            .lines()
+            .find(|line| line.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("missing {name} in {said}"));
+        let cells: Vec<_> = row.split_whitespace().collect();
+        assert_eq!(cells.len(), 5, "{row}");
+        assert_eq!(cells[3], "-", "{row}");
+    }
     assert!(
         text(&again.stderr).contains("it was gone already"),
         "{again:?}"
