@@ -33,8 +33,8 @@ $ENV_STEPS
   5. install and activate declared mise tools; install dependencies under apps
      (at most 12 levels, excluding dependency, cache and build directories)
   6. install hooks when lefthook.yml is present
-  7. say whether fastgate is installed and new enough for fastgate.toml. It installs nothing here,
-     because one fastgate serves every project of this user
+  7. say whether fastgate is installed and new enough for .fastgate/fastgate.yaml. It installs
+     nothing here, because one fastgate serves every project of this user
 
 Requires Bash, standard Unix shell utilities, and openssl for generated credentials.
 Exit 0 only when every required tool and dependency step succeeds."; }
@@ -91,5 +91,5 @@ if [[ -f lefthook.yml && -e .git ]]; then
   lefthook install || die "lefthook install failed"
 fi
 step "fastgate"
-fastgate_state || true   # nothing here needs it yet; the tests are plain cargo test and bun run test
+fastgate_state || true   # the app runs without it; only the tests and checks need it
 say "next: ctl dev"

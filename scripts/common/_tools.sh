@@ -85,15 +85,21 @@ require_tools() {
 
 FASTGATE_INSTALL='curl -fsSL https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/main/install.sh | sh'
 
-# The template ships fastgate.toml as comments only: the steps to set fastgate up. A file with no
-# table has never been set up, so fastgate has nothing to run until someone follows them.
-FASTGATE_NOT_SET_UP="fastgate.toml is not set up yet: follow the steps in its comments"
-fastgate_set_up() { grep -qE '^[[:space:]]*\[' "$CTL_ROOT/fastgate.toml" 2>/dev/null; }
+# The template ships .fastgate/fastgate.yaml as comments only: the steps to set fastgate up. A file
+# with no non-comment line has never been set up, so fastgate has nothing to run until someone follows
+# them.
+FASTGATE_CONFIG=".fastgate/fastgate.yaml"
+FASTGATE_NOT_SET_UP="$FASTGATE_CONFIG is not set up yet: follow the steps in its comments"
+fastgate_set_up() { grep -qE '^[[:space:]]*[^[:space:]#]' "$CTL_ROOT/$FASTGATE_CONFIG" 2>/dev/null; }
+fastgate_min_version() {
+  sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" \
+    "${1:-$CTL_ROOT/$FASTGATE_CONFIG}" 2>/dev/null | head -1
+}
 
-# fastgate_state — say whether fastgate is installed and as new as min-version in fastgate.toml; 1 when
-# not. It only names the command to run, because one fastgate serves every project of this user, and
-# an update under another project's running tests is that user's call. A fastgate.toml not set up yet
-# is a warning, not a failure, because setup is how a new repo starts.
+# fastgate_state — say whether fastgate is installed and as new as min-version in .fastgate/fastgate.yaml;
+# 1 when not. It only names the command to run, because one fastgate serves every project of this user,
+# and an update under another project's running tests is that user's call. A .fastgate/fastgate.yaml not
+# set up yet is a warning, not a failure, because setup is how a new repo starts.
 fastgate_state() {
   local need have
   if ! have=$(fastgate --version 2>/dev/null); then
@@ -101,9 +107,9 @@ fastgate_state() {
   fi
   have=${have##* }
   if ! fastgate_set_up; then ok "fastgate $have"; warn "$FASTGATE_NOT_SET_UP"; return 0; fi
-  need=$(sed -nE 's/^min-version[[:space:]]*=[[:space:]]*"([0-9.]+)".*/\1/p' "$CTL_ROOT/fastgate.toml" | head -1)
+  need=$(fastgate_min_version)
   if [[ -n $need && $(printf '%s\n' "$need" "${have%%-*}" | sort -V | tail -1) != "${have%%-*}" ]]; then
-    warn "fastgate $have is older than $need, which fastgate.toml needs. Update it: fastgate update"; return 1
+    warn "fastgate $have is older than $need, which $FASTGATE_CONFIG needs. Update it: fastgate update"; return 1
   fi
   ok "fastgate $have"
 }

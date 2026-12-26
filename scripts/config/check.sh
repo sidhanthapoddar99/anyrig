@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # config/check.sh — `ctl check`. Conformance floor: the rules the layout and env contract impose.
-# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a target too.
+# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a custom check too.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../worktree/_git.sh"
@@ -33,8 +33,7 @@ Rules
             200 lines, all of them together at most 32 KiB, and none holds a date (YYYY-MM-DD)
   template  every shared helper in scripts/common/ matches scripts/common/template-core.sha256 outside
             its [ADAPT] blocks, unless AGENTS.md records 'template-core <path>' as an exception
-  fastgate  fastgate.toml is set up, and its min-version is 0.7.0 or newer. While AGENTS.md records
-            'fastgate-later' as an exception, a file not set up yet is a warning
+  fastgate  .fastgate/fastgate.yaml is set up, and its min-version is 0.9.2 or newer
   crates    every dependency between two crates of apps/anyrig is listed in its dependencies.toml ·
             every crate has a line there, below each crate it may use · no crate re-exports another
             crate's items · no crate depends on one that holds no code yet

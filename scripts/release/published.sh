@@ -25,13 +25,15 @@ kind=$1 name=$2 version=$3
 require_tools curl jq
 
 UA="project-setup-release-check"   # crates.io refuses a request without a User-Agent
-headers=$(mktemp); trap 'rm -f "$headers"' EXIT
+headers=$(mktemp) body=$(mktemp); trap 'rm -f "$headers" "$body"' EXIT
 
 # status <url> [curl args…] — the HTTP status of a GET, its headers kept in $headers. 000 means no
-# answer at all. curl retries a timeout or a 5xx answer three times before it reports one.
+# answer at all. curl retries a timeout, a 429 or a 5xx answer three times before it reports one. The body
+# goes to a file, never to /dev/null: curl empties the output before a retry, and curl 8.5.0, the one on
+# Ubuntu 24.04 and its GitHub runner, cannot empty /dev/null, so it stops there and reports no status.
 status() {
   local url=$1; shift
-  curl -sS -o /dev/null -D "$headers" -w '%{http_code}' --retry 3 --max-time 30 -A "$UA" "$@" "$url" 2>/dev/null || true
+  curl -sS -o "$body" -D "$headers" -w '%{http_code}' --retry 3 --max-time 30 -A "$UA" "$@" "$url" 2>/dev/null || true
 }
 # answer <status> <what> — print the verdict for 200 and 404, stop on anything else.
 answer() {
@@ -51,7 +53,6 @@ case $kind in
       answer "$(status "$registry/$encoded/$version" ${auth[@]+"${auth[@]}"})" "$registry"
     else
       # Other registries, GitHub Packages among them, serve the package document only.
-      body=$(mktemp); trap 'rm -f "$headers" "$body"' EXIT
       code=$(curl -sS -o "$body" -w '%{http_code}' --retry 3 --max-time 60 -A "$UA" ${auth[@]+"${auth[@]}"} "$registry/$encoded" 2>/dev/null || true)
       case $code in
         200) # jq -e: 0 the version is there, 1 it is not, anything else the answer is no package document.
