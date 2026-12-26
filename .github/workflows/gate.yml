@@ -83,6 +83,7 @@ jobs:
           (cd apps/anyrig && cargo fetch --locked)
 
       - name: Run the gate
+        if: runner.os != 'macOS'
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -95,6 +96,18 @@ jobs:
             exec fastgate gate --delta "$BEFORE"
           fi
           exec fastgate gate --all
+
+      # `fastgate gate` cannot run on a Mac, because it needs a soft memory limit that only Linux holds. So the
+      # Mac runs the gate's parts one by one. It always checks everything, and a red part never hides the next.
+      - name: Run the checks on the Mac
+        if: runner.os == 'macOS'
+        run: |
+          first=$(git rev-list --max-parents=0 HEAD | tail -1)
+          red=""
+          fastgate lint --changed "$first" || red+=" lint"
+          fastgate typecheck --changed "$first" || red+=" typecheck"
+          fastgate run --all || red+=" tests"   # with the repo's own checks
+          [[ -z $red ]] || { echo "::error::not green on the Mac:$red"; exit 1; }
 
       - name: No test used the real home
         if: always()
