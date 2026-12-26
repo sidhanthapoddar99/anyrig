@@ -1,0 +1,10 @@
+paths: [apps/anyrig/providers/all/**]
+uses: [cargo]
+language: rust
+root: apps/anyrig
+test:
+  unit:
+    request: { TEST_HOME: folder }
+    features: [anyrig-providers/aws, anyrig-providers/google-colab]
+    reads: [apps/anyrig/shared/**, apps/anyrig/providers/contract/**, apps/anyrig/providers/aws/**,
+            apps/anyrig/providers/google-colab/**]

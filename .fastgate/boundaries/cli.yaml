@@ -1,0 +1,27 @@
+paths: [apps/anyrig/interface/cli/**]
+uses: [rust, providers]
+language: rust
+root: apps/anyrig
+test:
+  unit:
+    request: { TEST_HOME: folder }
+    # Crashing at every step of a fleet start took 84 seconds.
+    case-limit: 2m
+    features: [anyrig/aws, anyrig/google-colab]
+    reads: [apps/anyrig/schemas/**]
+    recipes: [web]
+custom:
+  production:
+    wrap: []  # cargo tree only reads dependency metadata
+    type: check
+    root: apps/anyrig
+    run:
+      - bash
+      - -ec
+      - |
+        crates=$(cargo tree --locked -p anyrig -e normal,build --prefix none)
+        if grep -q '^anyrig-fake ' <<<"$crates"; then
+          echo "The anyrig program is built with the fake provider" >&2
+          exit 1
+        fi
+    reads: []

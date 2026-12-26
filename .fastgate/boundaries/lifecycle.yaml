@@ -1,0 +1,13 @@
+paths: [apps/anyrig/engine/lifecycle/**]
+uses: [cargo]
+language: rust
+root: apps/anyrig
+test:
+  unit:
+    packages: [anyrig-lifecycle]
+    request: { TEST_HOME: folder }
+    # The storm tests run 120 rounds of concurrent starts and ends. AWS took 137 seconds locally.
+    case-limit: 5m
+    reads: [apps/anyrig/shared/**, apps/anyrig/data/**, apps/anyrig/engine/access/**,
+            apps/anyrig/engine/caps/**, apps/anyrig/engine/inventory/**, apps/anyrig/providers/contract/**,
+            apps/anyrig/providers/fake/**, apps/anyrig/providers/aws*/**, apps/anyrig/providers/google-colab*/**]

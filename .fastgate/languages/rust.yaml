@@ -1,4 +1,5 @@
-# Each worktree owns its Cargo output.
-share-builds: false
+# Fastgate leases build directories to one checkout at a time.
 profile:
   incremental: true
+lint:
+  features: [anyrig/aws, anyrig/google-colab, anyrig-providers/aws, anyrig-providers/google-colab]

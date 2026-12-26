@@ -1,78 +1,18 @@
-paths: [apps/anyrig/**, install.sh, apps/web/dist/**]
-uses: [shared]
+# Every crate joins automatically except the three with their own test settings.
+paths:
+  - apps/anyrig/**
+  - "!apps/anyrig/interface/cli/**"
+  - "!apps/anyrig/providers/all/**"
+  - "!apps/anyrig/engine/lifecycle/**"
+  - install.sh
+  - apps/web/dist/**
+uses: [cargo, lifecycle]
 language: rust
 root: apps/anyrig
-lint:
-  features: [anyrig/aws, anyrig/google-colab, anyrig-providers/aws, anyrig-providers/google-colab]
 typecheck:
   recipes: [web]
 test:
-  # Finish Vitest before Cargo writes test binaries into the checkout.
-  cli:
-    after: [web.unit]
+  unit:
     request: { TEST_HOME: folder }
-    # Crash recovery cases start and kill the program at every step.
-    case-limit: 2m
-    packages: [anyrig]
-    features: [anyrig/aws, anyrig/google-colab]
-    reads: [apps/anyrig/schemas/**, apps/web/dist/**]
+    reads: [install.sh, apps/anyrig/interface/tui/screens/**]
     recipes: [web]
-  access:
-    after: [web.unit]
-    request: { TEST_HOME: folder }
-    packages: [anyrig-access]
-  workspace:
-    # Concurrent lifecycle and billing tests also run many real processes.
-    case-limit: 2m
-    after: [web.unit]
-    request: { TEST_HOME: folder }
-    packages:
-      - anyrig-config
-      - anyrig-store
-      - anyrig-actions
-      - anyrig-caps
-      - anyrig-catalog
-      - anyrig-fleets
-      - anyrig-inventory
-      - anyrig-jobs
-      - anyrig-lifecycle
-      - anyrig-money
-      - anyrig-storage
-      - anyrig-update
-      - anyrig-usage
-      - anyrig-watch
-      - anyrig-pages
-      - anyrig-service
-      - anyrig-tui
-      - anyrig-akash
-      - anyrig-providers
-      - anyrig-aws-stand-in
-      - anyrig-aws
-      - anyrig-azure
-      - anyrig-provider-contract
-      - anyrig-fake
-      - anyrig-google-cloud
-      - anyrig-google-colab-stand-in
-      - anyrig-google-colab
-      - anyrig-vast-ai
-      - anyrig-base
-      - anyrig-http
-      - anyrig-types
-    features: [anyrig-providers/aws, anyrig-providers/google-colab]
-    reads: [apps/web/dist/**, install.sh, apps/anyrig/interface/tui/screens/**]
-    recipes: [web]
-custom:
-  production:
-    wrap: []  # cargo tree only reads dependency metadata
-    type: check
-    root: apps/anyrig
-    run:
-      - bash
-      - -ec
-      - |
-        crates=$(cargo tree --locked -p anyrig -e normal,build --prefix none)
-        if grep -q '^anyrig-fake ' <<<"$crates"; then
-          echo "The anyrig program is built with the fake provider" >&2
-          exit 1
-        fi
-    reads: []

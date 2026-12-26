@@ -3,8 +3,10 @@ merge:
   into: main
 
 checks:
+  fail-fast: false  # Still check Rust when a web test fails, and vice versa.
   variables:
     mode: strict
+    # Each shell call has a new ID. No check uses it, and it invalidates the next pass.
     remove: [CODEX_TOOL_CALL_ID]
     keep: [CARGO_HOME, RUSTUP_HOME, MISE_TRUSTED_CONFIG_PATHS]
   # Tests start in different package directories. Resolve the guard in this checkout.
