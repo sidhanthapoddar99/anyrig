@@ -21,6 +21,7 @@ env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}   # the repo's .mise.toml has an [env] block
   WORKTREE_ONLY: "0"                                   # a CI clone is a main tree with no slots
   FASTGATE_GUARD: "off"                                # a runner has no user systemd for fastgate's memory guard
+  FASTGATE_CASE_LIMIT: 5m                              # a runner is slow; a boundary's own limit still wins
 
 jobs:
   gate:
@@ -30,7 +31,7 @@ jobs:
         runner: [ubuntu-24.04, macos-15]
     name: gate on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -73,7 +74,7 @@ jobs:
         run: |
           version=$(sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" .fastgate/fastgate.yaml 2>/dev/null | head -1)
           [[ -n $version ]] || { echo "::error::.fastgate/fastgate.yaml sets no min-version; set it up by the steps in its comments (the fastgate skill)"; exit 1; }
-          curl -fsSL "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes
+          curl -fsSL --retry 5 "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # Keep both lockfiles frozen while preparing a clean runner.
       - name: Set up the repo
@@ -87,14 +88,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          BEFORE: ${{ github.event.before }}
         run: |
-          # A pull request is checked against its target branch, a push against the commit the branch
-          # held before it. A base CI cannot find, such as a new branch or a force push, checks all.
+          # A pull request is checked against its target branch. A push checks everything, so a red push is
+          # never followed by a green one that did not look at the same tests.
           if [[ $EVENT == pull_request ]]; then exec fastgate gate --delta "origin/$BASE_REF"; fi
-          if [[ $EVENT == push && ! $BEFORE =~ ^0+$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            exec fastgate gate --delta "$BEFORE"
-          fi
           exec fastgate gate --all
 
       # `fastgate gate` cannot run on a Mac, because it needs a soft memory limit that only Linux holds. So the
