@@ -124,8 +124,8 @@ impl Cost {
         let all = nanos(self.to.duration_since(self.from));
         let part = nanos(moment.duration_since(self.from));
         if part >= all {
-            // All of it, also when it took no time at all.
-            return if moment > self.from || (all == 0 && moment >= self.from) {
+            // All of it, also when it took no time at all. At the edge of a month that is of the month that begins.
+            return if moment > self.from {
                 self.amount
             } else {
                 Usd::ZERO
@@ -148,7 +148,8 @@ impl Cost {
     /// Whether it took less than a second, which no count of seconds shows, and ended after `moment`, as
     /// [`Self::since`] counts it.
     pub(crate) fn is_a_moment_since(&self, moment: Timestamp) -> bool {
-        self.to.duration_since(self.from) < SignedDuration::from_secs(1) && self.to > moment
+        self.to.duration_since(self.from) < SignedDuration::from_secs(1)
+            && (self.to > moment || self.from >= moment)
     }
 
     pub fn seconds_between(&self, from: Timestamp, to: Timestamp) -> u64 {
@@ -169,6 +170,20 @@ fn nanos(time: SignedDuration) -> u128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It counts for an hour, and that hour has to be in one month, or no cap knows of it.
+    #[test]
+    fn what_took_no_time_at_the_edge_of_a_month_counts_in_the_one_that_begins() {
+        let at = |text: &str| text.parse::<Timestamp>().expect("a time");
+        let edge = at("2026-12-01T00:00:00Z");
+        let amount = Usd::from_micros(360_000);
+        let cost = Cost::at(edge, amount);
+        assert_eq!(cost.since(edge), amount);
+        assert!(cost.is_a_moment_since(edge));
+        assert_eq!(cost.between(at("2026-11-01T00:00:00Z"), edge), Usd::ZERO);
+        assert_eq!(cost.between(edge, at("2027-01-01T00:00:00Z")), amount);
+        assert_eq!(cost.since(at("2026-12-01T00:00:01Z")), Usd::ZERO);
+    }
 
     #[test]
     fn a_server_of_less_than_a_second_is_there_and_counts_once() {
