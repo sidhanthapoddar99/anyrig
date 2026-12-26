@@ -39,7 +39,7 @@ These bind every agent on every change.
 
 ### Code
 
-- `ctl` is the way to run, build and check this repo. Until fastgate is set up, the tests are plain `cargo test` in `apps/anyrig/` and `bun run test` in `apps/web/`, with no other test framework.
+- Use `ctl` to run and build. Run tests through `fastgate run --changed main` so the guard gives them empty homes and blocks provider commands. Use `fastgate gate --delta main` for all checks on the branch and `fastgate gate --all` for the whole repo.
 - The crates sit in groups directly under `apps/anyrig/`: `shared/`, `data/`, `providers/`, `engine/` and `interface/`. A group is a plain folder, never a crate, because a `providers` crate would pull every cloud library into the engine.
 - `apps/anyrig/dependencies.toml` lists which crate may use which, and `ctl check` fails on any other edge. To add an edge, change that file in the same change and say why.
 - Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.
@@ -91,7 +91,7 @@ These bind every agent on every change.
 
 - Work in a worktree, never in the main checkout. Each one lives in a slot, `.worktrees/slot-<n>`, because a slot reuses its warm builds. Pull the default branch in the main checkout first, then run `ctl worktree create <branch>`, which prints the slot's path. Free it with `ctl worktree remove <branch>` after the merge. Never park a placeholder branch in a free slot, and never move or delete a slot.
 - `ctl dev` and `ctl build` refuse in the main checkout. `WORKTREE_ONLY=0` lifts that only for a checkout with no slots, such as CI.
-- Push, merge into the default branch and publish only when Sid says so. Raise the version in `apps/anyrig/VERSION` only in a release commit, when Sid asks for a release.
+- Push, merge into the default branch and publish only when Sid says so. Raise the version in `apps/anyrig/VERSION` only in a release commit, when Sid asks for a release. Land with `fastgate merge <branch>`, which gates the merged tree before moving `main`.
 - Load the `project-setup` skill for where things go, and the `project-release` skill before you touch a workflow, the installer or a release.
 - Keep this file to current facts, each with its reason. Git holds the history and the tracker holds the plans. `ctl check` fails a brief over 200 lines or one that holds a date.
 
@@ -106,10 +106,10 @@ These bind every agent on every change.
 | Database | one SQLite file in the anyrig home; its numbered changes live beside `apps/anyrig/data/store/` |
 | Theme modes | light and dark in both screens; the web app follows the system until a person picks one, the terminal UI follows `tui.theme` |
 | Protection tier | none; nothing here faces the internet |
-| Checks beyond lint, types, tests and `ctl check` | none |
+| Checks beyond lint, types, tests and `ctl check` | rustfmt, web build and exclusion of the fake provider from the program |
 | Optional pieces added | none |
 | Package stage | not a library |
-| CI and releases | the workflows in `.github/workflows/`; the program is released as binaries on GitHub |
+| CI and releases | `gate.yml` on Linux and macOS, then `release-anyrig.yml` for binaries on GitHub |
 
 ## Skeletons
 
@@ -144,7 +144,6 @@ Crossing one obligates the restructure, or a deferral recorded in the tracker.
 
 ## Exceptions to the standard layout
 
-- `fastgate-later`: fastgate is set up after the rest of the first phase. Until then `fastgate.toml` holds only its guide, there is no `.fastgate/` folder, and `ctl check` warns instead of failing. The exception ends when `fastgate.toml` is set up, and then `ctl check` asks for this line's removal.
 - There is no `docker/` and no data core, because anyrig is a program on a person's own computer. The template's `docker/`, `scripts/container/`, `scripts/db/`, `scripts/admin/`, `scripts/test/`, their verbs, and the compose, image and migration rules of `ctl check` are deleted. Leave them out when you sync the template. `scripts/common/` stays whole, because `ctl check` compares it with the template.
 - The crate groups sit directly under `apps/anyrig/`, with no `crates/` folder between, because it only made every path longer.
 - `scripts/config/_crate-checks.sh` is an added rule of `ctl check`, over `apps/anyrig/dependencies.toml`.
