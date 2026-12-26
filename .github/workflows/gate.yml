@@ -1,8 +1,5 @@
 # gate — the checks of this repo on a clean machine, for every pull request and every push to the default
 # branch, on Linux and on a Mac. The release workflow starts only after it passes on the default branch.
-#
-# It runs the plain tools: the web app's own scripts, cargo and `ctl check`. When fastgate is set up here,
-# it takes their place.
 name: gate
 
 on:
@@ -23,6 +20,7 @@ concurrency:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}   # the repo's .mise.toml has an [env] block
   WORKTREE_ONLY: "0"                                   # a CI clone is a main tree with no slots
+  FASTGATE_GUARD: "off"                                # a runner has no user systemd for fastgate's memory guard
 
 jobs:
   gate:
@@ -59,42 +57,46 @@ jobs:
           done
           [[ -z $found ]] || { echo "::error::a cloud login is on this machine:$found"; exit 1; }
 
-      # Every tool .mise.toml pins: Rust, Bun and jq.
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-
-      # The web app comes first, because the program packs what its build writes.
-      - name: The web app
-        working-directory: apps/web
+      # ctl needs Bash with mapfile and GNU utilities on both runners.
+      - name: Install the shell tools for ctl
+        if: runner.os == 'macOS'
         run: |
-          bun install --frozen-lockfile
-          bun run typecheck
-          bun run lint
-          bun run test
-          bun run build
+          brew install bash coreutils findutils gnu-sed grep
+          echo "$(brew --prefix bash)/bin" >> "$GITHUB_PATH"
+          for tool in coreutils findutils gnu-sed grep; do
+            echo "$(brew --prefix "$tool")/libexec/gnubin" >> "$GITHUB_PATH"
+          done
 
-      - name: The program's format and lint
-        working-directory: apps/anyrig
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      # The version .fastgate/fastgate.yaml was written for, so a new fastgate release never changes a run.
+      - name: Install fastgate
         run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: The program's tests
-        working-directory: apps/anyrig
-        run: |
-          cargo test --workspace --locked
-          [[ ! -e $HOME/.anyrig ]] || { echo "::error::a test used the real home, $HOME/.anyrig; every test sets ANYRIG_HOME"; exit 1; }
-
-      # The fake provider is for tests. In a program people install it would answer for a real cloud.
-      - name: The fake provider stays out of the program
-        working-directory: apps/anyrig
-        run: |
-          crates=$(cargo tree --locked -p anyrig -e normal,build --prefix none)
-          if grep -q '^anyrig-fake ' <<<"$crates"; then echo "::error::the anyrig program is built with the fake provider"; exit 1; fi
-
-      # The rules about the repo itself are the same on every system, and ctl needs a newer bash than a Mac
-      # ships, so one system checks them.
-      - name: The repo contract
-        if: runner.os == 'Linux'
+          version=$(sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" .fastgate/fastgate.yaml 2>/dev/null | head -1)
+          [[ -n $version ]] || { echo "::error::.fastgate/fastgate.yaml sets no min-version; set it up by the steps in its comments (the fastgate skill)"; exit 1; }
+          curl -fsSL "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # Keep both lockfiles frozen while preparing a clean runner.
+      - name: Set up the repo
         run: |
           ./ctl setup env
-          ./ctl check
+          (cd apps/web && bun install --frozen-lockfile)
+          (cd apps/anyrig && cargo fetch --locked)
+
+      - name: Run the gate
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request is checked against its target branch, a push against the commit the branch
+          # held before it. A base CI cannot find, such as a new branch or a force push, checks all.
+          if [[ $EVENT == pull_request ]]; then exec fastgate gate --delta "origin/$BASE_REF"; fi
+          if [[ $EVENT == push && ! $BEFORE =~ ^0+$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            exec fastgate gate --delta "$BEFORE"
+          fi
+          exec fastgate gate --all
+
+      - name: No test used the real home
+        if: always()
+        run: |
+          [[ ! -e $HOME/.anyrig ]] || { echo "::error::a test used the real home, $HOME/.anyrig; every test sets ANYRIG_HOME"; exit 1; }
