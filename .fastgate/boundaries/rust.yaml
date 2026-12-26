@@ -7,18 +7,24 @@ lint:
 typecheck:
   recipes: [web]
 test:
+  # Finish Vitest before Cargo writes test binaries into the checkout.
   cli:
+    after: [web.unit]
     request: { TEST_HOME: folder }
     # Crash recovery cases start and kill the program at every step.
-    case-limit: 90s
+    case-limit: 2m
     packages: [anyrig]
     features: [anyrig/aws, anyrig/google-colab]
     reads: [apps/anyrig/schemas/**, apps/web/dist/**]
     recipes: [web]
   access:
+    after: [web.unit]
     request: { TEST_HOME: folder }
     packages: [anyrig-access]
   workspace:
+    # Concurrent lifecycle and billing tests also run many real processes.
+    case-limit: 90s
+    after: [web.unit]
     request: { TEST_HOME: folder }
     packages:
       - anyrig-config
