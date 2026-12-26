@@ -1,0 +1,1 @@
+paths: [.mise.toml, .fastgate/scripts/guard, .fastgate/scripts/bin/**]

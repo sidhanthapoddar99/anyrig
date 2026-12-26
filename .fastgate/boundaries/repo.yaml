@@ -1,0 +1,10 @@
+paths: [ctl, scripts/**, .github/**, .env.template, .gitignore, AGENTS.md, CLAUDE.md]
+custom:
+  layout:
+    type: check
+    run: [./ctl, check]
+    # The conflict marker rule scans every tracked file.
+    reads: ["**"]
+    # ctl also looks at local settings and storage.
+    reuse: false
+    wrap: []

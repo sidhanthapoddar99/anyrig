@@ -1,0 +1,3 @@
+tools:
+  typecheck: tsc
+  test: vitest

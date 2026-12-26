@@ -1,0 +1,4 @@
+# Each worktree owns its Cargo output.
+share-builds: false
+profile:
+  incremental: true

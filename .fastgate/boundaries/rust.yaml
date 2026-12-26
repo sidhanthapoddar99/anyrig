@@ -1,0 +1,69 @@
+paths: [apps/anyrig/**, install.sh]
+uses: [shared]
+language: rust
+root: apps/anyrig
+lint:
+  features: [anyrig/aws, anyrig/google-colab, anyrig-providers/aws, anyrig-providers/google-colab]
+typecheck:
+  recipes: [web]
+test:
+  cli:
+    packages: [anyrig]
+    features: [anyrig/aws, anyrig/google-colab]
+    reads: [apps/anyrig/schemas/**]
+    recipes: [web]
+  access:
+    packages: [anyrig-access]
+  workspace:
+    packages:
+      - anyrig-config
+      - anyrig-store
+      - anyrig-actions
+      - anyrig-caps
+      - anyrig-catalog
+      - anyrig-fleets
+      - anyrig-inventory
+      - anyrig-jobs
+      - anyrig-lifecycle
+      - anyrig-money
+      - anyrig-storage
+      - anyrig-update
+      - anyrig-usage
+      - anyrig-watch
+      - anyrig-pages
+      - anyrig-service
+      - anyrig-tui
+      - anyrig-akash
+      - anyrig-providers
+      - anyrig-aws-stand-in
+      - anyrig-aws
+      - anyrig-azure
+      - anyrig-provider-contract
+      - anyrig-fake
+      - anyrig-google-cloud
+      - anyrig-google-colab-stand-in
+      - anyrig-google-colab
+      - anyrig-vast-ai
+      - anyrig-base
+      - anyrig-http
+      - anyrig-types
+    features: [anyrig-providers/aws, anyrig-providers/google-colab]
+    reads: [install.sh, apps/anyrig/interface/tui/screens/**]
+    recipes: [web]
+  docs:
+    programs: [doc]
+    features: [anyrig-providers/aws, anyrig-providers/google-colab]
+custom:
+  production:
+    type: check
+    root: apps/anyrig
+    run:
+      - bash
+      - -ec
+      - |
+        crates=$(cargo tree --locked -p anyrig -e normal,build --prefix none)
+        if grep -q '^anyrig-fake ' <<<"$crates"; then
+          echo "The anyrig program is built with the fake provider" >&2
+          exit 1
+        fi
+    reads: []

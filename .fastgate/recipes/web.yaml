@@ -1,0 +1,5 @@
+root: apps/web
+run: [bun, run, build]
+reads: [.mise.toml, apps/web/src/**, apps/web/public/**, apps/web/index.html, apps/web/package.json, apps/web/bun.lock,
+        apps/web/tsconfig.json, apps/web/vite.config.ts, assets/**]
+writes: [apps/web/dist/**]

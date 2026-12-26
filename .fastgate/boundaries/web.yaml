@@ -1,0 +1,13 @@
+paths: [apps/web/src/**, apps/web/public/**, apps/web/*, assets/**, apps/anyrig/schemas/**]
+uses: [shared]
+language: typescript
+root: apps/web
+test:
+  unit:
+    reads: [assets/**, apps/anyrig/schemas/**]
+custom:
+  build:
+    type: check
+    recipes: [web]
+    run: [test, -s, apps/web/dist/index.html]
+    reads: []

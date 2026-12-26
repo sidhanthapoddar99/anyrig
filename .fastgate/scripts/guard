@@ -1,0 +1,15 @@
+#!/bin/sh
+# Keep the installed compiler and dependencies, but give each command a fresh home.
+set -eu
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+# The tool probe runs before fastgate allocates scratch space. Nothing can
+# read credentials from or create files under a non-directory.
+home=/dev/null
+if [ -n "${FASTGATE_RUN_DIR:-}" ]; then
+    home=$(mktemp -d "$FASTGATE_RUN_DIR/home.XXXXXXXX")
+fi
+export HOME="$home" XDG_CONFIG_HOME="$home/.config" ANYRIG_HOME="$home/anyrig"
+export AWS_CONFIG_FILE="$home/none" AWS_SHARED_CREDENTIALS_FILE="$home/none"
+export AWS_EC2_METADATA_DISABLED=true CLOUDSDK_CONFIG="$home/gcloud" AZURE_CONFIG_DIR="$home/azure"
+export PATH="${0%/*}/bin:$PATH"
+exec "$@"
