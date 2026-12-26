@@ -23,7 +23,7 @@ test:
     packages: [anyrig-access]
   workspace:
     # Concurrent lifecycle and billing tests also run many real processes.
-    case-limit: 90s
+    case-limit: 2m
     after: [web.unit]
     request: { TEST_HOME: folder }
     packages:
