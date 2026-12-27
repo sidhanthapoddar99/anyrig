@@ -15,8 +15,8 @@ use anyrig_types::{
     id::RecordId,
 };
 
-use self::ending::start_watcher;
 pub(crate) use self::ending::{ALL_GONE, GROUP_GONE, KILLING, RESTARTED, UNKNOWN, What, stop};
+use self::ending::{COUNT, start_watcher};
 use crate::{counters::SHELL, samples::there};
 
 /// The most that one request can carry. Linux takes no longer word than 128 KiB for a program.
@@ -85,6 +85,10 @@ pub(crate) fn run(
     command: &[OsString],
     around: Around<'_>,
 ) -> Result<String, Refusal> {
+    in_one_piece(&script_of(secret, run, command, around))
+}
+
+fn script_of(secret: &str, run: &RecordId, command: &[OsString], around: Around<'_>) -> Vec<u8> {
     let mut script = opening(secret, around);
     let mut add = |text: &str| script.extend_from_slice(text.as_bytes());
     add("b=$(born $$); m \"born $b\"\n");
@@ -96,7 +100,10 @@ pub(crate) fn run(
         add(&start_watcher(run, limit, around.wait));
     }
     add(WAIT);
-    in_one_piece(&add_run(script, secret, run, command, around))
+    if around.limit.is_some() {
+        add(COUNT);
+    }
+    add_run(script, secret, run, command, around)
 }
 
 /// The script that leaves a command running on the server and ends itself. `body` starts it, and finds its words
@@ -214,7 +221,7 @@ fn add_run(
 }
 
 /// The script with samples, without the way to a server and without a word to wait for.
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) fn plain(secret: &str, run: &RecordId, command: &[OsString]) -> OsString {
     use std::os::unix::ffi::OsStringExt;
     let around = Around {
@@ -419,6 +426,41 @@ mod tests {
                 "{input:?}: {said:?}"
             );
             assert_eq!(file.exists(), runs, "{input:?}");
+        }
+    }
+
+    /// The word can take longer than the limit, and the command longer to begin. Neither takes its time away, and
+    /// neither leaves it without a limit.
+    #[test]
+    fn a_limit_counts_from_the_word_and_holds_for_a_command_that_begins_late() {
+        let around = Around {
+            limit: Some(Duration::from_secs(1)),
+            ..Around::default()
+        };
+        // What runs, how long the word takes and the start after it, and whether the limit ends it.
+        let cases = [
+            ("true", 2, 0, false),
+            ("sleep 60", 2, 0, true),
+            ("sleep 60", 0, 3, true),
+        ];
+        let ran = cases.map(|(command, word, start, is_late)| {
+            let command: Vec<_> = command.split(' ').map(OsString::from).collect();
+            let script = script_of("abc", &a_run(), &command, around);
+            let script = String::from_utf8(script).expect("text");
+            let slow = script.replace(COUNT, &format!("{COUNT}sleep {start}\n"));
+            assert_ne!(script, slow);
+            let mut shell = Command::new("sh");
+            shell.args(["-c", "(sleep \"$1\"; echo go) | sh -c \"$2\"", "sh"]);
+            shell.args([&word.to_string(), &slow]);
+            shell.stdout(Stdio::null()).stderr(Stdio::piped());
+            (shell.spawn().expect("sh starts"), is_late)
+        });
+        for (shell, is_late) in ran {
+            let said = shell.wait_with_output().expect("it ends").stderr;
+            let said = String::from_utf8_lossy(&said).into_owned();
+            assert_eq!(said.contains("\0abc late\0"), is_late, "{said:?}");
+            assert_eq!(said.ends_with("\0abc code 0\0"), !is_late, "{said:?}");
+            assert!(said.contains("\0abc code "), "{said:?}");
         }
     }
 

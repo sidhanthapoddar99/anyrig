@@ -98,7 +98,13 @@ done"#
     )
 }
 
+/// Tells the watcher that the command begins now. Its limit counts from here on.
+pub(super) const COUNT: &str = "kill -s USR1 \"${up#up }\"\n";
+
 /// Starts what ends the command after its limit, and says so when that cannot start. Then nothing runs.
+///
+/// It stands ready before the command may begin, and counts only from [`COUNT`] on: the word to begin can take longer
+/// than a short limit. It stays until the script is gone, because a command that begins late would have no limit.
 ///
 /// It is a small loop beside the command, because that needs no root, works on every system, and is gone with the
 /// command when the server starts again. It has a session of its own, or it would end itself, and holds none of
@@ -107,12 +113,20 @@ pub(super) fn start_watcher(run: &RecordId, limit: Duration, wait: Duration) -> 
     let watcher = format!(
         r#"{PROC}cd /; p=$1; was=$2; it=1; now=x
 {BORN}{left}
-end=$(($(date +%s)+{seconds})) || exit 1
+go=; trap go=1 USR1; kill -s USR1 $$; [ -n "$go" ] || exit 1
+go=
 [ -n "$was" ] && [ "$(born "$p")" = "$was" ] || exit 1
 if [ ! -r "$proc/self/stat" ]; then
   g=$(ps -o pgid= -p $$ | tr -d ' '); [ -n "$g" ] && [ "$g" != "$p" ] || exit 1
 fi
-echo up; exec >/dev/null 2>&1
+end=$(($(date +%s)+{seconds})) || exit 1
+echo "up $$"; exec >/dev/null 2>&1
+while [ -z "$go" ]; do
+  [ "$(born "$p")" = "$was" ] || exit 0
+  # Not once the word has come, because that second may be a later one.
+  next=$(($(date +%s)+{seconds})); [ -n "$go" ] || end=$next
+  sleep 0.1 2>/dev/null || sleep 1
+done
 while :; do
   now=$(born "$p"); [ "$now" = "$was" ] || it=
   [ -n "$it" ] || [ -n "$(left)" ] || exit 0
@@ -122,7 +136,11 @@ while :; do
   sleep "$t"
 done
 [ -z "$it" ] || kill -s USR1 "$p"
-{phases}"#,
+while :; do
+{phases}
+now=$(born "$p"); [ "$now" = "$was" ] || exit 0
+sleep 0.1 2>/dev/null || sleep 1
+done"#,
         left = left_of(run),
         seconds = limit.as_secs().max(1),
         phases = phases(wait),
@@ -133,7 +151,7 @@ done
          if command -v setsid >/dev/null; then \
          up=$(setsid sh -c \"$w\" anyrig-limit $$ \"$b\" </dev/null 2>/dev/null 3>&- &)\n\
          else up=$(set -m; sh -c \"$w\" anyrig-limit $$ \"$b\" </dev/null 2>/dev/null 3>&- &); fi\n\
-         [ \"$up\" = up ] || {{ m no-limit; exit 1; }}\n"
+         case $up in \"up \"*) ;; *) m no-limit; exit 1;; esac\n"
     )
 }
 
