@@ -1,7 +1,11 @@
 //! The real program, started as a person or a script starts it. Each test has a home, a user folder and
 //! an empty folder of releases of its own, so none reaches the real ones or the network.
+//!
+//! A test plays its servers on the computer that it runs on. A Mac has no `/proc` and no `setsid`, so it cannot play one
+//! where work goes on alone or where somebody looks who can reach a port. Those tests run on Linux only.
 
 mod allowed;
+#[cfg(target_os = "linux")]
 mod alone;
 mod before;
 #[cfg(all(feature = "google-colab", target_os = "linux"))]
@@ -11,12 +15,14 @@ mod copies;
 mod cost;
 mod ends;
 mod faces;
+#[cfg(target_os = "linux")]
 mod fleets;
 mod groups;
 mod jobs;
 mod kept;
 mod life;
 mod lost;
+#[cfg(target_os = "linux")]
 mod models;
 mod money;
 #[cfg(target_os = "linux")]

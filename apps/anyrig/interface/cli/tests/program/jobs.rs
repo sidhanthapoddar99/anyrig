@@ -188,6 +188,8 @@ fn hears_it_stop(paused: &mut Paused) {
 
 /// The system says that a terminal closed, and so does the shell in it. That is no second Ctrl+C, which
 /// would leave the server behind.
+/// Only Linux can find what still runs on the played server then, and end it.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_terminal_that_closes_twice_still_ends_the_server() {
     let computer = computer();
@@ -201,6 +203,8 @@ fn a_terminal_that_closes_twice_still_ends_the_server() {
     is_over(&computer);
 }
 
+/// Only Linux can find what still runs on the played server then, and end it.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_second_ctrl_c_stops_at_once_and_the_next_start_ends_the_server() {
     let computer = computer();
@@ -332,6 +336,8 @@ fn a_push_that_fails_runs_nothing_and_ends_the_server() {
 }
 
 /// Nobody knows how the command went, and the server is ended all the same.
+/// Only Linux can find what still runs on the played server then, and end it.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_connection_that_breaks_ends_the_server_too() {
     let computer = computer();
@@ -368,6 +374,8 @@ fn an_end_that_fails_is_said_and_tried_again_by_the_next_start() {
 }
 
 /// Somebody ends the server while its command runs.
+/// Only Linux can find what still runs on the played server then, and end it.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_server_that_is_ended_by_hand_ends_its_job() {
     let computer = computer();

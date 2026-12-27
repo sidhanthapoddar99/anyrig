@@ -232,10 +232,13 @@ impl Pty {
     /// Checks that everything is as it was, and gives what was written after the screen was left.
     #[track_caller]
     pub(crate) fn given_back(&self) -> String {
-        let (now, before) = (self.modes(), &self.before);
-        assert_eq!(now.local_modes, before.local_modes);
-        assert_eq!(now.input_modes, before.input_modes);
-        assert_eq!(now.output_modes, before.output_modes);
+        // A Mac takes the terminal away from everybody once its program has ended, and nobody can ask for its modes.
+        if cfg!(target_os = "linux") {
+            let (now, before) = (self.modes(), &self.before);
+            assert_eq!(now.local_modes, before.local_modes);
+            assert_eq!(now.input_modes, before.input_modes);
+            assert_eq!(now.output_modes, before.output_modes);
+        }
         // What the program wrote may still be on its way through the reader.
         let left = self.wait_for("\x1b[?1049l", 0);
         self.wait_for("\x1b[?25h", left);

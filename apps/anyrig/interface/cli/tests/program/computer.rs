@@ -35,6 +35,14 @@ day = 10
 /// The project in the folder where every command runs. Without it no program could start a server.
 pub(crate) const PROJECT: &str = "name = \"weave\"\nproviders = [\"fake\"]\n";
 
+/// Does what `env --default-signal=INT,HUP` and `env --ignore-signal=HUP` do on Linux, and becomes the program.
+const TOLD: &str = "import os, signal, sys
+how, names = sys.argv[1].split('=')
+how = signal.SIG_DFL if how == '--default-signal' else signal.SIG_IGN
+for name in names.split(','):
+    signal.signal(getattr(signal, 'SIG' + name), how)
+os.execv(sys.argv[2], sys.argv[2:])";
+
 /// The most servers that run at once in a test.
 const DOORS: usize = 6;
 
@@ -93,7 +101,30 @@ impl Computer {
         watched(Self::ready)
     }
 
-    /// The process IDs of its services, also of one that only starts another. Only Linux tells them here.
+    /// The process IDs of its services, also of one that only starts another.
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn services(&self) -> Vec<u32> {
+        let mut ps = Command::new("ps");
+        let all = ps.args(["-A", "-ww", "-o", "pid=,stat=,command="]).output();
+        let all = String::from_utf8_lossy(&all.expect("ps starts").stdout).into_owned();
+        // The system may name the folder of the test by its whole path.
+        let whole = self.program.canonicalize().ok();
+        let ours: Vec<_> = [Some(self.program.clone()), whole]
+            .into_iter()
+            .flatten()
+            .map(|program| format!("{} service run", program.display()))
+            .collect();
+        let of_line = |line: &str| {
+            let (id, rest) = line.trim_start().split_once(' ')?;
+            let (state, words) = rest.trim_start().split_once(' ')?;
+            let is_ours = ours.iter().any(|its| words.trim_start().starts_with(its));
+            (is_ours && !state.starts_with('Z')).then(|| id.parse().ok())?
+        };
+        all.lines().filter_map(of_line).collect()
+    }
+
+    /// The process IDs of its services, also of one that only starts another.
+    #[cfg(target_os = "linux")]
     pub(crate) fn services(&self) -> Vec<u32> {
         let mut found = Vec::new();
         for one in fs::read_dir("/proc").into_iter().flatten().flatten() {
@@ -211,13 +242,17 @@ impl Computer {
 
     /// The program, told about its signals by the one that starts it.
     pub(crate) fn command_told(&self, signals: &str, words: &[&str]) -> Command {
-        // Only the `env` of Linux can tell it, and it becomes the program.
+        // Only the `env` of Linux can tell it, and it becomes the program. Elsewhere Python does the same.
         let command = if cfg!(target_os = "linux") {
             let mut env = Command::new("env");
             env.arg(signals).arg(&self.program);
             env
         } else {
-            Command::new(&self.program)
+            let mut python = Command::new("python3");
+            python
+                .args(["-I", "-S", "-c", TOLD, signals])
+                .arg(&self.program);
+            python
         };
         self.command_of(command, words)
     }
@@ -428,6 +463,7 @@ impl Drop for Paused {
 
 /// Does the same with each of these, four at a time, because a test that kills a program at each of its steps spends
 /// nearly all of its time waiting.
+#[cfg(target_os = "linux")]
 pub(crate) fn with_each<T: Sync>(all: &[T], work: impl Fn(&T) + Sync) {
     for some in all.chunks(4) {
         thread::scope(|scope| {

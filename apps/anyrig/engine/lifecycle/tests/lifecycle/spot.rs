@@ -1,7 +1,6 @@
 //! Servers that the provider may take back: what they count, which one starts, and how their end reads.
 
-use anyrig_base::lock::Lock;
-use anyrig_fake::{Market, Operation, Trouble};
+use anyrig_fake::{Operation, Trouble};
 use anyrig_lifecycle::{Both, Outcome, Request, Stop};
 use anyrig_types::{
     cause::Cause,
@@ -150,11 +149,12 @@ async fn an_end_by_hand_of_one_that_was_taken_back_keeps_the_true_reason() {
 
 /// Where a server that is taken back only stands still, its disk bills on and its own end never comes. So somebody has
 /// to look, and that is the background service.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn where_a_taken_one_only_stands_still_none_starts_that_nobody_watches() {
     let rig = Rig::new();
     rig.fake.rent_spot();
-    rig.fake.be_a_market(Market::default());
+    rig.fake.be_a_market(anyrig_fake::Market::default());
     let refused = rig.life().start(&spot()).await;
     let refused = refused.expect_err("nobody watches");
     assert_eq!(refused.cause, Cause::Unsupported);
@@ -165,13 +165,16 @@ async fn where_a_taken_one_only_stands_still_none_starts_that_nobody_watches() {
     ends(&rig, &id).await;
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_rental_that_was_taken_back_and_stands_still_is_ended_by_the_next_look() {
     let rig = Rig::new();
     rig.fake.rent_spot();
-    rig.fake.be_a_market(Market::default());
+    rig.fake.be_a_market(anyrig_fake::Market::default());
     std::fs::create_dir_all(rig.home.service_lock().parent().unwrap()).unwrap();
-    let _service = Lock::try_take(&rig.home.service_lock()).unwrap().unwrap();
+    let _service = anyrig_base::lock::Lock::try_take(&rig.home.service_lock())
+        .unwrap()
+        .unwrap();
     let id = rig.start(&spot()).await;
     assert!(rig.server(&id).taking.stands_still);
     rig.fake.take_back(&rig.server(&id).provider_id.unwrap());

@@ -91,7 +91,6 @@ fn the_other_ways_to_stop_a_program_do_the_same() {
 }
 
 /// As under `nohup`, where a person wants the work to go on.
-#[cfg(target_os = "linux")]
 #[test]
 fn a_closed_terminal_that_is_to_be_ignored_stops_nothing() {
     let computer = Computer::ready();
