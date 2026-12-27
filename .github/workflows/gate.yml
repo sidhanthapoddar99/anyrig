@@ -28,8 +28,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15]
-    name: gate on ${{ matrix.runner }}
+        include:
+          - { runner: ubuntu-24.04, part: all }
+          # Two halves that take about as long as Linux does.
+          - { runner: macos-15, part: lifecycle }
+          - { runner: macos-15, part: the rest }
+    name: gate on ${{ matrix.runner }} (${{ matrix.part }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -94,27 +98,42 @@ jobs:
           if [[ $EVENT == pull_request ]]; then exec fastgate gate --delta "origin/$BASE_REF"; fi
           exec fastgate gate --all
 
-      # `fastgate gate` cannot run on a Mac, because it needs a soft memory limit that only Linux holds. So the
-      # Mac runs the gate's parts one by one. It always checks everything, and a red part never hides the next.
+      # `fastgate gate` cannot run on a Mac, because it needs a soft memory limit that only Linux holds, and a long
+      # `fastgate run` of the Rust tests ends there with an error of its own (FG8011). So cargo runs those itself, with
+      # the packages and features that .fastgate/boundaries/ names, and fastgate runs all else one by one. A new check
+      # there that is no Rust test has to be named here too. A red part never hides the next.
       - name: Run the checks on the Mac
         if: runner.os == 'macOS'
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          first=$(git rev-list --max-parents=0 HEAD | tail -1)
           red=""
-          fastgate lint --changed "$first" || red+=" lint"
-          fastgate typecheck --changed "$first" || red+=" typecheck"
-          fastgate run --all || red+=" tests"   # with the repo's own checks
-          [[ -z $red ]] || { echo "::error::not green on the Mac:$red"; exit 1; }
+          part() { echo "::group::$1"; "${@:2}" || red+=" $1,"; echo "::endgroup::"; }
+          rust() { (cd apps/anyrig && TEST_HOME=$(mktemp -d) cargo test --locked --no-fail-fast "$@"); }
+          if [[ $PART == lifecycle ]]; then
+            part lifecycle rust -p anyrig-lifecycle
+          else
+            first=$(git rev-list --max-parents=0 HEAD | tail -1)
+            part lint fastgate lint --changed "$first"
+            part typecheck fastgate typecheck --changed "$first"
+            # The first one also builds the web app, which the program's own tests need.
+            part checks fastgate run --no-fail-fast web.build web.unit cli.production repo.layout
+            part rust rust --workspace --exclude anyrig --exclude anyrig-providers --exclude anyrig-lifecycle
+            part program rust -p anyrig --features anyrig/aws,anyrig/google-colab
+            part providers rust -p anyrig-providers --features anyrig-providers/aws,anyrig-providers/google-colab
+          fi
+          [[ -z $red ]] || { echo "::error::not green on the Mac:${red%,}"; exit 1; }
 
       # A run that fastgate gives up on names no failed test in this log, and the runner is gone afterwards.
       - name: Keep fastgate's reports of a red run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fastgate-${{ matrix.runner }}
+          name: fastgate-${{ matrix.runner }}-${{ matrix.part }}
           path: ~/.fastgate/logs
           include-hidden-files: true
           retention-days: 7
+          if-no-files-found: ignore
 
       - name: No test used the real home
         if: always()
