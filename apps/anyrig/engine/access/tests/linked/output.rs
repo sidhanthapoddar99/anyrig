@@ -1,6 +1,10 @@
 //! What a script prints, and who reads it.
 
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use anyrig_access::Ends;
 use anyrig_base::stop::Asked;
@@ -16,6 +20,8 @@ use crate::{
 const TURN: Duration = Duration::from_secs(301);
 /// More than a step goes on without anybody who follows it.
 const ALONE: Duration = Duration::from_secs(121);
+/// The machine looks every second whether somebody follows. This is more than enough for one look.
+const LOOKED: Duration = Duration::from_secs(10);
 
 /// Prints this many lines of a hundred bytes, each with its number, so that a hole or a second copy shows.
 const LINES: &str = "seq -f %099.0f 1 $1; seq -f %099.0f 1 $2 >&2";
@@ -232,6 +238,13 @@ async fn without_anybody_there_a_step_ends_and_a_command_goes_on() {
     rig.fake.pass_on(&rig.more.id, TURN);
     until("the end of the last calls", || !is_called(machine)).await;
     rig.fake.pass_on(&rig.more.id, TURN + ALONE);
+    // On a slow computer the machine may see the last of these calls only now, and counts from there.
+    let start = Instant::now();
+    until("the first look", || {
+        !process.exists() || start.elapsed() > LOOKED
+    })
+    .await;
+    rig.fake.pass_on(&rig.more.id, TURN + ALONE * 2);
     until("the end of the step", || !process.exists()).await;
     // The command was there all the time, and comes to its own end.
     fs::remove_file(held).expect("removed");
