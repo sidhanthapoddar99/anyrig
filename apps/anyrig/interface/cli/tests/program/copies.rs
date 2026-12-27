@@ -62,10 +62,7 @@ impl Project {
     }
 
     fn app(&self) -> String {
-        // As anyrig names it: on a Mac the folder of the test stands behind a link.
-        let app = self.here("app");
-        let app = app.canonicalize().unwrap_or(app);
-        app.to_str().expect("text").to_owned()
+        self.here("app").to_str().expect("text").to_owned()
     }
 
     fn push(&self) -> Value {

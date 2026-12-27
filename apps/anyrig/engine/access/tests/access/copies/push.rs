@@ -30,7 +30,7 @@ fn over(folder: &str) -> Target<'_> {
 #[tokio::test]
 async fn files_arrive_byte_for_byte() {
     let copies = Copies::new().await;
-    let odd = [
+    let mut odd = vec![
         OsString::from("two words"),
         "it's \"quoted\" `echo no` $(echo no) $HOME \\n %s * ?".into(),
         "line\nbreak".into(),
@@ -41,9 +41,12 @@ async fn files_arrive_byte_for_byte() {
         "東京".into(),
         "~".into(),
         "\\".into(),
-        OsString::from_vec(vec![0xff, 0xfe, b'\t', 1, 0x80]),
         "x".repeat(255).into(),
     ];
+    // A Mac takes only names that are text.
+    if cfg!(target_os = "linux") {
+        odd.push(OsString::from_vec(vec![0xff, 0xfe, b'\t', 1, 0x80]));
+    }
     let app = copies.here("app");
     for name in &odd {
         let folder = app.join("folder").join(name).join(name);

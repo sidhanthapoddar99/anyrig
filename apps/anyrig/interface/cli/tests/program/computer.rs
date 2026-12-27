@@ -76,7 +76,7 @@ pub(crate) struct Computer {
 
 impl Computer {
     pub(crate) fn new() -> Self {
-        let dir = tempfile::tempdir().expect("a folder");
+        let dir = tempfile::tempdir_in(anyrig_fake::temporary()).expect("a folder");
         for folder in ["user", "releases", "bin", "work"] {
             fs::create_dir(dir.path().join(folder)).expect("made");
         }

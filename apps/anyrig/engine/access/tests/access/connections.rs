@@ -118,6 +118,10 @@ async fn a_server_that_never_says_a_word_is_given_up() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 async fn a_connection_cut_in_the_middle_is_no_end_of_the_command() {
     let rig = Rig::new().await;
     let out = Heard::default();
@@ -149,6 +153,10 @@ async fn a_connection_cut_in_the_middle_is_no_end_of_the_command() {
 /// Nobody reads the output any more, so the command's own code cannot come either. That is still no reason
 /// to take the code of a broken connection for it.
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 async fn a_connection_cut_after_the_reader_left_is_no_end_either() {
     let rig = Rig::new().await;
     let (mut from, to) = pipe().expect("a pipe");

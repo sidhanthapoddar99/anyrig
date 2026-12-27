@@ -25,7 +25,7 @@ impl Rig {
     /// The clock is that of the fake here too.
     pub(crate) async fn with(trouble: Option<Trouble>) -> Self {
         without_an_agent();
-        let dir = tempfile::tempdir().expect("a folder");
+        let dir = tempfile::tempdir_in(anyrig_fake::temporary()).expect("a folder");
         let home = Home::at(&dir.path().join("home")).expect("a home");
         let fake = Fake::at(home.root());
         // The second one stands in between, for the tests that go through it.

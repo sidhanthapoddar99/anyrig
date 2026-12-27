@@ -223,6 +223,10 @@ async fn a_session_that_is_gone_is_not_waited_for() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the machine tells a dead kernel by /proc, and real ones run Linux"
+)]
 async fn kernels_of_a_killed_anyrig_are_removed_and_no_others() {
     let rig = Rig::new();
     let (id, killed) = rig.session().await;

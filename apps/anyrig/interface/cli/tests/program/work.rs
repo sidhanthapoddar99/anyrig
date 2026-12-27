@@ -218,7 +218,13 @@ fn ctrl_c_ends_the_command_on_the_server() {
         err.read_to_string(&mut said).expect("read");
         let code = process.wait().expect("ended").code();
         assert_eq!(code, Some(Cause::Stopped.exit_code().into()), "{said}");
-        assert!(said.contains("with everything it had started"), "{said}");
+        // A server that is a Mac cannot say that nothing is left.
+        let says = if cfg!(target_os = "linux") {
+            "with everything it had started"
+        } else {
+            "its group of processes has ended"
+        };
+        assert!(said.contains(says), "{said}");
         assert!(!runs(&sleep));
     }
 }
@@ -252,6 +258,10 @@ pub(crate) fn a_run_whose_anyrig_was_killed_is_closed_by_the_next_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 fn the_end_of_a_server_ends_what_runs_there() {
     let (computer, _) = with_server();
     let mut process = at_work(&computer, "echo up; sleep 100");

@@ -371,7 +371,10 @@ fn numbers(script: &[u8]) -> String {
 mod tests {
     use std::{
         fs,
+        io::Write,
+        os::unix::process::CommandExt,
         process::{Command, Stdio},
+        thread,
     };
 
     use anyrig_base::random;
@@ -450,10 +453,17 @@ mod tests {
             let slow = script.replace(COUNT, &format!("{COUNT}sleep {start}\n"));
             assert_ne!(script, slow);
             let mut shell = Command::new("sh");
-            shell.args(["-c", "(sleep \"$1\"; echo go) | sh -c \"$2\"", "sh"]);
-            shell.args([&word.to_string(), &slow]);
+            shell.args(["-c", &slow]).stdin(Stdio::piped());
+            // As after a login. Where only the group of a command is known, such as on a Mac, that is all of it.
+            shell.process_group(0);
             shell.stdout(Stdio::null()).stderr(Stdio::piped());
-            (shell.spawn().expect("sh starts"), is_late)
+            let mut shell = shell.spawn().expect("sh starts");
+            let mut input = shell.stdin.take().expect("piped");
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(word));
+                input.write_all(b"go\n")
+            });
+            (shell, is_late)
         });
         for (shell, is_late) in ran {
             let said = shell.wait_with_output().expect("it ends").stderr;

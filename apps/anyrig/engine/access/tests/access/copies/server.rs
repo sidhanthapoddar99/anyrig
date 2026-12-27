@@ -80,6 +80,10 @@ async fn a_pull_cut_anywhere_leaves_nothing() {
 
 /// The connection breaks while the server still waits for more.
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 async fn a_connection_that_breaks_leaves_the_last_copy() {
     let mut copies = Copies::with_a_copy().await;
     copies.rig.limits.lost = SOON;

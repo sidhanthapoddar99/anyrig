@@ -31,7 +31,7 @@ impl Rig {
     }
 
     async fn make(trouble: Option<Trouble>, is_timed: bool) -> Self {
-        let dir = tempfile::tempdir().expect("a folder");
+        let dir = tempfile::tempdir_in(anyrig_fake::temporary()).expect("a folder");
         let home = Home::at(&dir.path().join("home")).expect("a home");
         let fake = Fake::at(home.root());
         let doors = fake.answer_ssh(1);

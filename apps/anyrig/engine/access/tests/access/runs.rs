@@ -83,7 +83,7 @@ async fn a_million_lines_arrive_whole_and_in_order() {
         out: out.end(),
         err: err.end(),
     };
-    let script = "seq 1 1000000 & seq 1000001 2000000 >&2; wait";
+    let script = "seq -f %.0f 1 1000000 & seq -f %.0f 1000001 2000000 >&2; wait";
     let words = ["sh", "-c", script];
     let ran = rig.run_with(&words, None, ends, &Asked::default()).await;
     let ran = ran.expect("it ran");

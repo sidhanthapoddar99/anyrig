@@ -110,6 +110,10 @@ fn a_panic_of_another_thread_ends_the_screen_and_its_message_can_be_read() {
 
 /// The write to such a terminal never comes back, so the screen's thread cannot end by itself.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Mac ends no leader of a session before its terminal took everything"
+)]
 fn it_ends_even_when_the_terminal_takes_no_output() {
     let mut pty = start("steady", false);
     // Enough pages to fill everything between the program and the window.

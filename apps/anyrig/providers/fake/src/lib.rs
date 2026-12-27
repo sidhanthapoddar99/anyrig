@@ -107,6 +107,13 @@ pub struct Held {
     pub address: Option<Address>,
 }
 
+/// The folder for the folders of tests, by its whole path. On a Mac it stands behind a link, and a played server
+/// names what it holds by the whole one.
+pub fn temporary() -> PathBuf {
+    let folder = std::env::temp_dir();
+    folder.canonicalize().unwrap_or(folder)
+}
+
 impl Fake {
     /// Whether a cloud was made in the folder `folder`.
     pub fn is_at(folder: &Path) -> bool {

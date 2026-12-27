@@ -93,12 +93,18 @@ async fn a_command_gets_the_time_to_say_its_last_words() {
     });
     assert_eq!(ran.await.expect_err("stopped").cause, Cause::Stopped);
     let (record, run) = rig.runs().remove(0);
-    assert_eq!(run.exit_code, Some(4));
+    // An own server that is a Mac cannot say that nothing is left, so such a run stays open and has no code.
+    let is_known = cfg!(target_os = "linux") || !crate::IS_OWN;
+    assert_eq!(run.exit_code, is_known.then_some(4));
     let kept = fs::read_to_string(rig.home.stdout(&record.id));
     assert_eq!(kept.expect("kept"), "up\nbye\n");
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 async fn the_second_word_gives_up_at_once_and_says_what_may_run() {
     let rig = Rig::new().await;
     let asked = Asked::default();
@@ -120,6 +126,10 @@ async fn the_second_word_gives_up_at_once_and_says_what_may_run() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 async fn a_server_that_does_not_answer_is_not_said_to_have_ended_it() {
     let mut rig = Rig::new().await;
     // Its connection stands before the limits get short, and is the only one that the command needs.

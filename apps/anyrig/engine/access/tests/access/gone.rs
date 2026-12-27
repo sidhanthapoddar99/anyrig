@@ -48,6 +48,10 @@ async fn another_server_at_the_address_is_never_used() {
 
 /// The server's own end is another story than a broken cable.
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux can end what still runs on the played server"
+)]
 async fn a_command_that_its_server_took_along_says_so() {
     let rig = Rig::new().await;
     let words = ["sh", "-c", "echo before; sleep 100; echo after"];

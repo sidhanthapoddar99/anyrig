@@ -75,13 +75,9 @@ fn ssh_goes_by_the_servers_own_config_alone() {
         .join(id.as_str().expect("an ID"));
     let calls = fs::read_to_string(&said).expect("it was called");
     assert!(calls.lines().count() >= 3, "{calls}");
-    // The shell names the folder as it was entered, or by its whole path on a Mac.
     let begin = format!("{} -F ssh-config ", keys.display());
-    let whole = keys.canonicalize().expect("a folder");
-    let whole = format!("{} -F ssh-config ", whole.display());
     for call in calls.lines() {
-        let is_ours = call.starts_with(&begin) || call.starts_with(&whole);
-        assert!(is_ours, "{call}");
+        assert!(call.starts_with(&begin), "{call}");
         // The socket of an open connection holds 8 KiB on a Mac, and `ssh` fails with a longer command.
         assert!(call.len() < 6000, "{} bytes: {call}", call.len());
     }
@@ -106,10 +102,8 @@ fn ssh_goes_by_the_servers_own_config_alone() {
     ] {
         assert!(all.lines().any(|its| its == line), "{line}\n{all}");
     }
-    assert!(
-        !all.contains("proxycommand") && !all.contains(".ssh"),
-        "{all}"
-    );
+    let has_proxy = all.lines().any(|its| its.starts_with("proxycommand "));
+    assert!(!has_proxy && !all.contains(".ssh"), "{all}");
 }
 
 /// The person's own `~/.ssh` sends every connection elsewhere, and none of its files can be read without
