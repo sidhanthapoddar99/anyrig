@@ -1,6 +1,12 @@
 //! Being told to stop: Ctrl+C, the signal that a service manager sends, and a terminal that closes.
 
-use std::{fs, future::poll_fn, io, process, task::Poll};
+use std::{
+    fs,
+    future::poll_fn,
+    io,
+    process::{self, Command, Stdio},
+    task::Poll,
+};
 
 use anyrig_types::cause::Refusal;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -88,9 +94,45 @@ pub(crate) fn watch(
     Ok(())
 }
 
-/// The signals that whoever started this program told it to ignore, one bit for each. Only Linux says it.
+/// The signals that whoever started this program told it to ignore, one bit for each. Linux has a file that says it,
+/// and elsewhere, such as on a Mac, `ps` does.
 fn ignored() -> Option<u64> {
+    by_the_kernel().or_else(by_ps)
+}
+
+fn by_the_kernel() -> Option<u64> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
     let line = status.lines().find_map(|line| line.strip_prefix("SigIgn:"));
     u64::from_str_radix(line?.trim(), 16).ok()
+}
+
+fn by_ps() -> Option<u64> {
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-o", "ignored=", "-p", &process::id().to_string()]);
+    let said = ps
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let said = String::from_utf8(said.stdout).ok()?;
+    u64::from_str_radix(said.trim(), 16).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Both ways to ask have to agree where there are both.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn ps_names_the_same_ignored_signals_as_the_kernel() {
+        assert!(by_the_kernel().is_some());
+        assert_eq!(by_ps(), by_the_kernel());
+    }
+
+    /// Without an answer a terminal that closes would end the program at once, and leave its server up.
+    #[test]
+    fn this_system_says_which_signals_are_ignored() {
+        assert!(ignored().is_some());
+    }
 }
