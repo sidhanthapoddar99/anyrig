@@ -4,6 +4,7 @@ use std::{
     fs,
     future::poll_fn,
     io,
+    os::unix::process::CommandExt,
     process::{self, Command, Stdio},
     task::Poll,
 };
@@ -94,10 +95,10 @@ pub(crate) fn watch(
     Ok(())
 }
 
-/// The signals that whoever started this program told it to ignore, one bit for each. Linux has a file that says it,
-/// and elsewhere, such as on a Mac, `ps` does.
+/// The signals that whoever started this program told it to ignore, one bit for each. Linux has a file that says it.
+/// Elsewhere, such as on a Mac, a program that inherits them has to show it.
 fn ignored() -> Option<u64> {
-    by_the_kernel().or_else(by_ps)
+    by_the_kernel().or_else(by_a_trial)
 }
 
 fn by_the_kernel() -> Option<u64> {
@@ -106,33 +107,39 @@ fn by_the_kernel() -> Option<u64> {
     u64::from_str_radix(line?.trim(), 16).ok()
 }
 
-fn by_ps() -> Option<u64> {
-    let mut ps = Command::new("/bin/ps");
-    ps.args(["-o", "ignored=", "-p", &process::id().to_string()]);
-    let said = ps
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let said = String::from_utf8(said.stdout).ok()?;
-    u64::from_str_radix(said.trim(), 16).ok()
+/// Sends each of the signals that count here to a shell of its own. One that ignores it lives on and says so. This has
+/// to come before the program listens for any of them, because what it listens for is not inherited.
+fn by_a_trial() -> Option<u64> {
+    const TRIAL: &str = "for s in 1 15 2; do sh -c 'kill -$1 $$; echo $1' sh $s; done; echo done";
+    let mut shell = Command::new("/bin/sh");
+    // In a group of its own, so that a Ctrl+C at this moment reaches only the program itself.
+    shell.args(["-c", TRIAL]).process_group(0);
+    shell.stdin(Stdio::null()).stderr(Stdio::null());
+    let said = String::from_utf8(shell.output().ok()?.stdout).ok()?;
+    let mut signals = said.strip_suffix("done\n")?.lines();
+    signals.try_fold(0, |all, one| {
+        let one = one.parse::<u32>().ok()?.checked_sub(1)?;
+        Some(all | 1_u64.checked_shl(one)?)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Both ways to ask have to agree where there are both.
+    /// A test may run where some of them are ignored, such as in the background of a shell.
     #[cfg(target_os = "linux")]
     #[test]
-    fn ps_names_the_same_ignored_signals_as_the_kernel() {
-        assert!(by_the_kernel().is_some());
-        assert_eq!(by_ps(), by_the_kernel());
+    fn a_trial_shows_the_same_ignored_signals_as_the_kernel() {
+        let counts = [1, 2, 15].map(|signal| 1_u64 << (signal - 1));
+        let counts = counts.iter().sum::<u64>();
+        let kernel = by_the_kernel().expect("Linux says it");
+        assert_eq!(by_a_trial(), Some(kernel & counts));
     }
 
     /// Without an answer a terminal that closes would end the program at once, and leave its server up.
     #[test]
-    fn this_system_says_which_signals_are_ignored() {
+    fn this_system_shows_which_signals_are_ignored() {
         assert!(ignored().is_some());
     }
 }

@@ -49,7 +49,7 @@ impl Copies {
     pub(crate) async fn new() -> Self {
         Self {
             rig: Rig::new().await,
-            here: tempfile::tempdir().expect("a folder"),
+            here: tempfile::tempdir_in(anyrig_fake::temporary()).expect("a folder"),
         }
     }
 
