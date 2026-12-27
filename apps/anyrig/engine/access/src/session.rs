@@ -28,6 +28,12 @@ use crate::{
     tools::{SSH, not_started},
 };
 
+/// The longest script that goes on the command line of `ssh`. The open connection takes a command through a socket, and
+/// on a Mac that one holds 8 KiB: `ssh` then ends with "send fds failed". A longer one goes over the input, and one line
+/// of the shell there waits for it.
+const SHORT: usize = 4 * 1024;
+const READS_IT: &str = "exec sh -c 'IFS= read -r line; eval \"$line\"'";
+
 /// How long a writer waits that cannot take more at the moment.
 const BUSY: Duration = Duration::from_millis(1);
 
@@ -199,7 +205,8 @@ impl Access {
         if over == Over::TheOpenOne {
             command.args(["-o", "ProxyCommand=false"]);
         }
-        Self::remote(&mut command, script);
+        let is_short = script.len() <= SHORT;
+        Self::remote(&mut command, if is_short { script } else { READS_IT });
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -216,6 +223,14 @@ impl Access {
                 "The streams of ssh cannot be read: {e}"
             )))
         })?;
+        if !is_short {
+            let to = streams.input.try_clone();
+            let mut to = to.map_err(|e| Failed::ForGood(not_started(SSH, &e)))?;
+            let line = format!("{script}\n");
+            // On a thread of its own, because a pipe may not hold all of it. The word to begin only follows once the
+            // script has said that it is there, so nothing comes in between.
+            thread::spawn(move || to.write_all(line.as_bytes()));
+        }
         Session::over(streams, Carrier::Ssh(child, log), secret)
             .waits(&self.server, most)
             .await

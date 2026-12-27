@@ -159,6 +159,20 @@ done"#,
 mod tests {
     use super::*;
 
+    /// It goes on the command line of `ssh`, and the socket of an open connection holds 8 KiB on a Mac.
+    #[test]
+    fn what_ends_a_command_is_short_enough_for_an_open_connection() {
+        let run = "rec_0000000000000000000000000a".parse().expect("an ID");
+        let born = "Sun Dec 27 11:29:56 2026";
+        let script = stop(
+            u32::MAX,
+            Some(born),
+            &run,
+            What::End(Duration::from_secs(5)),
+        );
+        assert!(script.len() < 7000, "{} bytes", script.len());
+    }
+
     #[test]
     fn whoever_waits_for_the_script_waits_until_its_last_step_is_over() {
         for wait in [0, 400, 1000, 5000].map(Duration::from_millis) {

@@ -55,12 +55,18 @@ fn ssh_goes_by_the_servers_own_config_alone() {
     fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700)).expect("chmod");
     let path = std::env::var("PATH").expect("a path");
     let path = format!("{}:{path}", folder.display());
-    for words in [
-        &["up", "--type", "t3.small", "--name", "demo", "--yes"][..],
-        &["exec", "demo", "--", "true"],
+    let long = "it's ".repeat(4000);
+    for (words, says) in [
+        (
+            &["up", "--type", "t3.small", "--name", "demo", "--yes"][..],
+            "",
+        ),
+        (&["exec", "demo", "--", "printf", "%s", &long], &long),
     ] {
         let output = computer.command(words).env("PATH", &path).output();
-        assert!(output.expect("it starts").status.success());
+        let output = output.expect("it starts");
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        assert!(says.is_empty() || text(&output.stdout) == says);
     }
     let id = computer.result(&["ps"])["servers"][0]["id"].take();
     let keys = computer
@@ -69,9 +75,15 @@ fn ssh_goes_by_the_servers_own_config_alone() {
         .join(id.as_str().expect("an ID"));
     let calls = fs::read_to_string(&said).expect("it was called");
     assert!(calls.lines().count() >= 3, "{calls}");
+    // The shell names the folder as it was entered, or by its whole path on a Mac.
     let begin = format!("{} -F ssh-config ", keys.display());
+    let whole = keys.canonicalize().expect("a folder");
+    let whole = format!("{} -F ssh-config ", whole.display());
     for call in calls.lines() {
-        assert!(call.starts_with(&begin), "{call}");
+        let is_ours = call.starts_with(&begin) || call.starts_with(&whole);
+        assert!(is_ours, "{call}");
+        // The socket of an open connection holds 8 KiB on a Mac, and `ssh` fails with a longer command.
+        assert!(call.len() < 6000, "{} bytes: {call}", call.len());
     }
 
     let mut ask = Command::new("ssh");
