@@ -2,11 +2,9 @@
 
 use std::{cell::RefCell, fs, os::unix::fs::PermissionsExt, path::Path};
 
-use anyrig_access::Access;
 use anyrig_base::{files, home::Home};
-use anyrig_fake::{Doors, Fake, Market, Operation, TYPE, Trouble};
+use anyrig_fake::{Doors, Fake, Operation, TYPE, Trouble};
 use anyrig_lifecycle::Request;
-use anyrig_provider_contract::Address;
 
 use super::*;
 use crate::{
@@ -15,11 +13,16 @@ use crate::{
     testing::{PROVIDERS, slow_down},
 };
 
-/// What a provider without ssh does with a job and with its server.
+/// What a provider without ssh does with a job and with its server. Only Linux can play its machines.
+#[cfg(target_os = "linux")]
 mod linked;
 
 struct Rig {
     // Before the folder, because the doors live in it.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(dead_code, reason = "they stay open for as long as this")
+    )]
     doors: Doors,
     fake: Fake,
     engine: Engine,
@@ -209,19 +212,19 @@ async fn the_server_of_a_dead_job_is_ended_even_while_the_provider_asks_to_slow_
 #[tokio::test]
 async fn each_step_goes_to_the_address_that_the_server_has_now() {
     let rig = Rig::new();
-    rig.fake.be_a_market(Market::default());
+    rig.fake.be_a_market(anyrig_fake::Market::default());
     let hears = |stage: &str| {
         if stage == "end" {
             return;
         }
         let server = &rig.engine.store.list(true).expect("records").sound;
         let server = server.iter().find(|one| one.server().is_some());
-        let access = Access::new(
+        let access = anyrig_access::Access::new(
             &rig.engine.home,
             &server.expect("a server").id,
             anyrig_access::LIMITS,
         );
-        let nobody = Address {
+        let nobody = anyrig_provider_contract::Address {
             host: "127.0.0.1".to_owned(),
             port: 9,
             user: "nobody".to_owned(),

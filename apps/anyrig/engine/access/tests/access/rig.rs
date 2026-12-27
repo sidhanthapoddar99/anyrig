@@ -6,7 +6,7 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
     sync::{Arc, Mutex},
     time::Duration,
@@ -134,6 +134,7 @@ impl Rig {
     }
 
     /// The same, with samples of the server.
+    #[cfg(target_os = "linux")]
     pub(crate) async fn run_sampled(&self, words: &[&str], asked: &Asked) -> Result<Ran, Refusal> {
         let command: Vec<OsString> = words.iter().map(OsString::from).collect();
         let wanted = Wanted {
@@ -183,7 +184,7 @@ pub(crate) fn put_program(path: &Path, text: &str) {
 /// The clock of a server, as the scripts there read it. It goes with that of this computer, and a test can put it
 /// forward, so that a limit comes when the test wants it and not after some seconds.
 #[cfg(target_os = "linux")]
-pub(crate) struct ServerClock(PathBuf);
+pub(crate) struct ServerClock(std::path::PathBuf);
 
 #[cfg(target_os = "linux")]
 impl ServerClock {

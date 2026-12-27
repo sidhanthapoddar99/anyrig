@@ -6,7 +6,7 @@ use anyrig_base::{clock::Clock, random};
 use anyrig_config::Config;
 use anyrig_provider_contract::Provider;
 
-use anyrig_fake::{Market, NAME};
+use anyrig_fake::NAME;
 
 use super::*;
 use crate::Providers;
@@ -281,9 +281,9 @@ fn a_region_that_fails_hides_nothing_in_another_one() {
 #[test]
 fn a_thing_that_every_region_names_is_listed_once_where_it_was_started() {
     let rig = Rig::new(DAY);
-    rig.fake.be_a_market(Market {
+    rig.fake.be_a_market(anyrig_fake::Market {
         has_no_regions: true,
-        ..Market::default()
+        ..anyrig_fake::Market::default()
     });
     let ours = rig.started("demo");
     let theirs = rig.fake.start_by_hand("theirs");

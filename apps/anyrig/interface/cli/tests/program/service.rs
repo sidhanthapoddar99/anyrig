@@ -20,10 +20,7 @@ use jiff::SignedDuration;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
-use crate::{
-    computer::{Computer, replace, text, wait},
-    pty::Pty,
-};
+use crate::computer::{Computer, replace, text, wait};
 
 const UP: [&str; 6] = ["up", "--type", "t3.small", "--name", "demo", "--yes"];
 
@@ -425,7 +422,7 @@ fn a_newer_program_takes_the_place_of_an_older_service_and_never_the_other_way_r
 #[test]
 fn it_belongs_to_no_terminal() {
     let computer = Computer::watched();
-    let mut pty = Pty::start(&computer.command(&["service", "start"]), (120, 40), true);
+    let mut pty = crate::pty::Pty::start(&computer.command(&["service", "start"]), (120, 40), true);
     assert!(pty.ended().success(), "{}", pty.text());
     let id = process(&computer);
     let state = fs::read_to_string(format!("/proc/{id}/stat")).expect("its state");

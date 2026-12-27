@@ -1,9 +1,8 @@
-//! Google Colab through the real program, as a stand-in on this computer answers for it.
+//! Google Colab through the real program, as a stand-in on this computer answers for it. Its sessions look into
+//! `/proc`, so a Mac cannot play one.
 
-#[cfg(target_os = "linux")]
 mod beside;
 mod jobs;
-#[cfg(target_os = "linux")]
 mod kept;
 mod money;
 

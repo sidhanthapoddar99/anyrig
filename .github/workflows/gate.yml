@@ -106,6 +106,16 @@ jobs:
           fastgate run --all || red+=" tests"   # with the repo's own checks
           [[ -z $red ]] || { echo "::error::not green on the Mac:$red"; exit 1; }
 
+      # A run that fastgate gives up on names no failed test in this log, and the runner is gone afterwards.
+      - name: Keep fastgate's reports of a red run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fastgate-${{ matrix.runner }}
+          path: ~/.fastgate/logs/*/logs
+          include-hidden-files: true
+          retention-days: 7
+
       - name: No test used the real home
         if: always()
         run: |

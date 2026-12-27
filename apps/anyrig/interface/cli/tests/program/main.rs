@@ -4,7 +4,7 @@
 mod allowed;
 mod alone;
 mod before;
-#[cfg(feature = "google-colab")]
+#[cfg(all(feature = "google-colab", target_os = "linux"))]
 mod colab;
 mod computer;
 mod copies;
