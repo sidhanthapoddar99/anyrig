@@ -25,7 +25,7 @@ WORKTREE_ONLY=0 ./ctl build      # writes bin/anyrig
 
 ## Tests and landing
 
-Install [fastgate](https://github.com/sidhanthapoddar99/fastgate) 0.9.2 or newer. Run `./ctl setup` in the worktree. Use fastgate for tests so each command gets a temporary home and the provider programs are blocked. The tests use a fake cloud and local stand-ins. They need Python 3 for terminal tests.
+Install [fastgate](https://github.com/sidhanthapoddar99/fastgate) 0.10.11 or newer. Run `./ctl setup` in the worktree. Use fastgate for tests so each command gets a temporary home and the provider programs are blocked. The tests use a fake cloud and local stand-ins. They need Python 3 for terminal tests.
 
 ```sh
 fastgate plan --changed main     # show which tests the branch reaches

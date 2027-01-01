@@ -1,0 +1,15 @@
+# The folders that AGENTS.md names under "Skeletons". `ctl check` holds the edges between the crates, not their places.
+crate-groups:
+  level: fail
+  why: Every crate belongs to one of five groups, so that no provider's library gets into the engine.
+  folder: apps/anyrig/
+  holds-only: [shared/, data/, providers/, engine/, interface/, schemas/, Cargo.toml, Cargo.lock, clippy.toml,
+               dependencies.toml, rust-toolchain.toml, VERSION]
+  instead: Put the crate into the group that its job belongs to.
+
+web-parts:
+  level: fail
+  why: A route picks a layout and mounts one module, and only lib/api calls the service.
+  folder: apps/web/src/
+  holds-only: [routes/, layout/, modules/, components/, lib/, styles/, main.tsx, routeTree.gen.ts]
+  instead: Put a page's own parts into its module, and what several modules share into components or lib.

@@ -1,4 +1,4 @@
-min-version: 0.9.2
+min-version: 0.10.11  # the first one whose gate runs on a Mac; CI installs exactly this one
 merge:
   into: main
 
@@ -6,8 +6,6 @@ checks:
   fail-fast: false  # Still check Rust when a web test fails, and vice versa.
   variables:
     mode: strict
-    # Each shell call has a new ID. No check uses it, and it invalidates the next pass.
-    remove: [CODEX_TOOL_CALL_ID]
     keep: [CARGO_HOME, RUSTUP_HOME, MISE_TRUSTED_CONFIG_PATHS]
   # Tests start in different package directories. Resolve the guard in this checkout.
   wrap: [sh, -ec, 'exec "$(git rev-parse --show-toplevel)/.fastgate/scripts/guard" "$@"', guard]
