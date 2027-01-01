@@ -4,6 +4,8 @@ paths: [apps/web/src/**, apps/web/public/**, apps/web/index.html,
 uses: [shared]
 language: typescript
 root: apps/web
+typecheck:
+  recipes: [web]  # tsc waits for the web build, because a write to dist/ beside it stops it
 test:
   unit:
     request: { TEST_HOME: folder }

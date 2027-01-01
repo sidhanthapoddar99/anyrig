@@ -21,10 +21,12 @@ test:
   service:
     packages: [anyrig-service]
     request: { TEST_HOME: folder }
+    wrap: []  # Cargo starts each test through the guard
     recipes: [web]
   unit:
     packages: [anyrig]
     request: { TEST_HOME: folder }
+    wrap: []  # Cargo starts each test through the guard
     # Crashing at every step of a fleet start took 84 seconds.
     case-limit: 2m
     features: [anyrig/aws, anyrig/google-colab]

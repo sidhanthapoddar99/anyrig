@@ -1,0 +1,4 @@
+# Each test starts through the guard, which gives it an empty home and blocks the providers' programs.
+# This holds for a plain `cargo test` too.
+[target.'cfg(unix)']
+runner = ["../../.fastgate/scripts/runner"]

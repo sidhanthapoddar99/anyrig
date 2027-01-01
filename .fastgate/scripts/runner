@@ -1,0 +1,6 @@
+#!/bin/sh
+# Cargo starts each test, and what `cargo run` built, through this file (apps/anyrig/.cargo/config.toml).
+# A test goes through the guard. A program that somebody runs is no test, so it keeps its home.
+set -eu
+case $1 in */debug/anyrig | */release/anyrig | */debug/examples/* | */release/examples/*) exec "$@" ;; esac
+exec "${0%/*}/guard" "$@"

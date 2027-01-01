@@ -1,6 +1,7 @@
 # Every crate joins automatically except those with their own test settings.
 paths:
   - apps/anyrig/**
+  - "!apps/anyrig/.cargo/**"
   - "!apps/anyrig/interface/cli/**"
   - "!apps/anyrig/providers/all/**"
   - "!apps/anyrig/engine/lifecycle/**"
@@ -12,4 +13,5 @@ root: apps/anyrig
 test:
   unit:
     request: { TEST_HOME: folder }
+    wrap: []  # Cargo starts each test through the guard
     reads: [install.sh, apps/anyrig/interface/tui/screens/**]

@@ -1,2 +1,3 @@
-paths: [apps/anyrig/Cargo.lock, apps/anyrig/Cargo.toml, apps/anyrig/rust-toolchain.toml, apps/anyrig/VERSION]
+paths: [apps/anyrig/.cargo/**, apps/anyrig/Cargo.lock, apps/anyrig/Cargo.toml, apps/anyrig/rust-toolchain.toml,
+        apps/anyrig/VERSION]
 uses: [shared]

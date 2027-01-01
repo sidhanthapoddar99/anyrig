@@ -3,8 +3,8 @@ crate-groups:
   level: fail
   why: Every crate belongs to one of five groups, so that no provider's library gets into the engine.
   folder: apps/anyrig/
-  holds-only: [shared/, data/, providers/, engine/, interface/, schemas/, Cargo.toml, Cargo.lock, clippy.toml,
-               dependencies.toml, rust-toolchain.toml, VERSION]
+  holds-only: [shared/, data/, providers/, engine/, interface/, schemas/, .cargo/, Cargo.toml, Cargo.lock,
+               clippy.toml, dependencies.toml, rust-toolchain.toml, VERSION]
   instead: Put the crate into the group that its job belongs to.
 
 web-parts:

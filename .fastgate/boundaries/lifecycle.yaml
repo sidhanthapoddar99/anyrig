@@ -6,6 +6,7 @@ test:
   unit:
     packages: [anyrig-lifecycle]
     request: { TEST_HOME: folder }
+    wrap: []  # Cargo starts each test through the guard
     # The storm tests run 120 rounds of concurrent starts and ends. AWS took 137 seconds locally.
     case-limit: 5m
     reads: [apps/anyrig/shared/**, apps/anyrig/data/**, apps/anyrig/engine/access/**,

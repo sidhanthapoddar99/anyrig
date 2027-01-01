@@ -7,5 +7,6 @@ checks:
   variables:
     mode: strict
     keep: [CARGO_HOME, RUSTUP_HOME, MISE_TRUSTED_CONFIG_PATHS]
-  # Tests start in different package directories. Resolve the guard in this checkout.
+  # The guard, found in this checkout from any package folder. Rust tests get it from Cargo's runner in
+  # apps/anyrig/.cargo/config.toml instead: behind a wrap, an edit of any file runs all of them again.
   wrap: [sh, -ec, 'exec "$(git rev-parse --show-toplevel)/.fastgate/scripts/guard" "$@"', guard]

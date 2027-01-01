@@ -106,7 +106,7 @@ These bind every agent on every change.
 | Database | one SQLite file in the anyrig home; its numbered changes live beside `apps/anyrig/data/store/` |
 | Theme modes | light and dark in both screens; the web app follows the system until a person picks one, the terminal UI follows `tui.theme` |
 | Protection tier | none; nothing here faces the internet |
-| Checks beyond lint, types, tests and `ctl check` | rustfmt, web build, exclusion of the fake provider from the program, and the folder rules in `.fastgate/rules/`; `fastgate inspect --rules <path>` says which hold for a path |
+| Checks beyond lint, types, tests and `ctl check` | rustfmt, web build, no fake provider in the program, and the folder rules in `.fastgate/rules/` |
 | Optional pieces added | none |
 | Package stage | not a library |
 | CI and releases | `gate.yml` on Linux and macOS, then `release-anyrig.yml` for binaries on GitHub |
