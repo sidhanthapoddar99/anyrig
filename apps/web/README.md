@@ -3,7 +3,7 @@
 One Vite app, served by the `anyrig` program itself. `ctl build` writes `dist/`, and the Rust build packs that folder into the program, so it runs with no Node and no web server.
 
 - Develop it with `ctl dev web`, or `ctl dev` for the service as well. The dev server sends `/api` to the service. The ports are in the root `.env`; this app has no env file of its own.
-- From the repo root, run `fastgate run web.unit` for Vitest. Use `fastgate gate --delta main` to check the branch, including types, lint and the web build when affected.
+- From the repo root, run `fastgate run web.unit` for Vitest. Use `fastgate run --delta main` to check the branch, including types, lint and the web build when affected.
 - `src/routes/-ready.ts` lists the pages that work. Every other page of the menu is drawn by `src/modules/planned/` from its description. A test holds the list to `apps/anyrig/schemas/samples/pages.json`.
 - `src/lib/hooks/use-service.ts` keeps the numbers fresh and signs in. Everything else reads them with `useSnapshot()`.
 - `src/lib/api/` is the only place that calls the service. It checks every answer, so the pages never see a shape they do not know.

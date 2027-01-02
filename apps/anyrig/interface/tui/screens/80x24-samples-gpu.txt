@@ -3,7 +3,7 @@
 │ 1     │ Commands   Copies   Background jobs   Pipelines ◇
 │       │ ╭ Command ──────────────────────────────────────────────────────────╮
 │ 2  ●6 │ │ Result          ? not known                                       │
-│▌3     │ │ Command         fastgate gate                                     │
+│▌3     │ │ Command         fastgate run                                      │
 │ 4     │ │ Server          ci-linux                                          │
 │       │ │ Started         Wed 23 Dec 2026, 10:35                            │
 │       │ │ Ended           Wed 23 Dec 2026, 13:20                            │

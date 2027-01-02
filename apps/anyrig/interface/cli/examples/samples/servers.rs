@@ -85,7 +85,7 @@ const WORK: [(&str, &str, &[&str]); 6] = [
         "atlas",
         &["python", "train.py", "--config", "small.yaml"],
     ),
-    ("ci-linux", "loom", &["fastgate", "gate", "--all"]),
+    ("ci-linux", "loom", &["fastgate", "run"]),
     ("tile-render", "atlas", &["./render", "--tiles", "all"]),
     ("fuzz-night", "loom", &["cargo", "fuzz", "run", "parser"]),
     ("data-pack", "", &["./pack.sh", "2026-11"]),

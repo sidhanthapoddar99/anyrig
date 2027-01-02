@@ -1,4 +1,4 @@
-min-version: 0.10.11  # the first one whose gate runs on a Mac; CI installs exactly this one
+min-version: 0.12.0  # in an older one `fastgate run` takes the tests alone; CI installs exactly this one
 merge:
   into: main
 

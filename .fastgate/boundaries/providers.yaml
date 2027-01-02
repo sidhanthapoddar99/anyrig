@@ -5,7 +5,7 @@ root: apps/anyrig
 test:
   unit:
     request: { TEST_HOME: folder }
-    # This small group keeps the wrap. When no Rust group has one, fastgate 0.10.11 stops each
-    # `fastgate typecheck` in which Clippy compiles something (FG9013, a file in Cargo's build folder).
+    # This small group keeps the wrap. When no Rust group has one, fastgate 0.10.11 stops each type
+    # check by hand in which Clippy compiles something (FG9013, a file in Cargo's build folder).
     features: [anyrig-providers/aws, anyrig-providers/google-colab]
     reads: [apps/anyrig/shared/**, apps/anyrig/providers/**]

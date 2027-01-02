@@ -6,7 +6,7 @@
 │▌3     │ │▌● running    cargo bench --wor…  loom-bench  1h 32m  12:33        │
 │ 4     │ │ ✓ done       ./pack.sh 2026-11   data-pack   3h 54m  10:08        │
 │       │ │ ✗ exit 1     cargo fuzz run pa…  fuzz-night  1h 45m  24 Dec 09:55 │
-│       │ │ ? not known  fastgate gate       ci-linux    2h 45m  23 Dec 10:35 │
+│       │ │ ? not known  fastgate run        ci-linux    2h 45m  23 Dec 10:35 │
 │ 5     │ ╰───────────────────────────────────────────────────────────────────╯
 │ 6     │
 │       │

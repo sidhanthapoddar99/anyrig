@@ -91,8 +91,8 @@ jobs:
         run: |
           # A pull request is checked against its target branch. A push checks everything, so a red push is
           # never followed by a green one that did not look at the same tests.
-          if [[ $EVENT == pull_request ]]; then exec fastgate gate --delta "origin/$BASE_REF"; fi
-          exec fastgate gate --all
+          if [[ $EVENT == pull_request ]]; then exec fastgate run --delta "origin/$BASE_REF"; fi
+          exec fastgate run
 
       # A run that fastgate gives up on names no failed test in this log, and the runner is gone afterwards.
       - name: Keep fastgate's reports of a red run

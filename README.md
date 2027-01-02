@@ -25,18 +25,18 @@ WORKTREE_ONLY=0 ./ctl build      # writes bin/anyrig
 
 ## Tests and landing
 
-Install [fastgate](https://github.com/sidhanthapoddar99/fastgate) 0.10.11 or newer. Run `./ctl setup` in the worktree. Use fastgate for tests so each command gets a temporary home and the provider programs are blocked. The tests use a fake cloud and local stand-ins. They need Python 3 for terminal tests.
+Install [fastgate](https://github.com/sidhanthapoddar99/fastgate) 0.12.0 or newer. Run `./ctl setup` in the worktree. Use fastgate for tests so each command gets a temporary home and the provider programs are blocked. The tests use a fake cloud and local stand-ins. They need Python 3 for terminal tests.
 
 ```sh
-fastgate plan --changed main     # show which tests the branch reaches
-fastgate run --changed main      # run those tests
-fastgate gate --delta main       # check the branch, including uncommitted edits
-fastgate gate --all              # check the whole repo
+fastgate plan --delta main               # show which checks the branch reaches
+fastgate run --delta main --only tests   # run its tests alone
+fastgate run --delta main                # check the branch, including uncommitted edits
+fastgate run                             # check the whole repo
 ```
 
 The gate runs Rust tests and doctests, Clippy, rustfmt, Vitest, TypeScript, Oxlint and the Vite build. It runs `./ctl check` and checks that the program ships without the fake provider. A pass can be reused while its inputs stay the same. Only exit 0 counts as green.
 
-With approval, use `fastgate merge <branch>` to land a committed worktree branch. It checks the merged tree before moving `main`. Pushing is a separate step. A successful gate on a push to `main` lets CI release a new version.
+With approval, use `fastgate merge <branch>` to land a committed worktree branch. It checks the merged tree before moving `main`. Pushing is a separate step. A green run on a push to `main` lets CI release a new version.
 
 ## License
 

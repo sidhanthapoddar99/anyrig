@@ -39,7 +39,7 @@ These bind every agent on every change.
 
 ### Code
 
-- Use `ctl` to run and build. Run tests through `fastgate run --changed main` so the guard gives them empty homes and blocks provider commands. Use `fastgate gate --delta main` for all checks on the branch and `fastgate gate --all` for the whole repo.
+- Use `ctl` to run and build. Run tests through fastgate, so the guard gives them empty homes and blocks provider commands. `fastgate run --delta main` checks the branch, with `--only tests` its tests alone, and `fastgate run` the whole repo.
 - Crates are grouped under `apps/anyrig/`: `shared/`, `data/`, `providers/`, `engine/` and `interface/`. Groups are folders, because a `providers` crate would pull every cloud library into the engine.
 - `apps/anyrig/dependencies.toml` lists which crate may use which, and `ctl check` fails on any other edge. Change it with each new edge and say why. `ctl check` also requires each user of `anyrig-http` to enable `only-here` in standalone tests.
 - Each provider is its own crate. It uses only `providers/contract/` and `shared/`. It never reads the config or the database, and never uses another provider or the engine, because the rules about money live once, above all providers.

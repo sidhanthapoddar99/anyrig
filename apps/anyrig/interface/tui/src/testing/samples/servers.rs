@@ -241,7 +241,7 @@ pub(super) fn runs() -> Vec<RunView> {
             4,
             8,
             "ci-linux",
-            &["fastgate", "gate"],
+            &["fastgate", "run"],
             (-3090, Some(-2925)),
             None,
         ),

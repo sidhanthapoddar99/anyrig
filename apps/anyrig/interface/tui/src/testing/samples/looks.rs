@@ -49,7 +49,7 @@ pub(crate) fn samples(has_gpu: bool) -> RunSamples {
         run: record(104),
         server: record(8),
         server_name: Some("ci-linux".to_owned()),
-        command: vec!["fastgate".to_owned(), "gate".to_owned()],
+        command: vec!["fastgate".to_owned(), "run".to_owned()],
         started_at: from,
         ended_at: Some(at(-2925)),
         ended_by: None,

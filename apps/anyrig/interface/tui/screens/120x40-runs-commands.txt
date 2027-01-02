@@ -6,7 +6,7 @@
 │ Servers         ●6 2 │ │▌● running      cargo bench --workspace    loom-bench    loom        1h 32m    12:33        │
 │▌Runs               3 │ │ ✓ done         ./pack.sh 2026-11          data-pack     loom        3h 54m    10:08        │
 │ Storage            4 │ │ ✗ exit 1       cargo fuzz run parser      fuzz-night    loom        1h 45m    24 Dec 09:55 │
-│                      │ │ ? not known    fastgate gate              ci-linux      loom        2h 45m    23 Dec 10:35 │
+│                      │ │ ? not known    fastgate run               ci-linux      loom        2h 45m    23 Dec 10:35 │
 │ Money                │ ╰────────────────────────────────────────────────────────────────────────────────────────────╯
 │ Spending           5 │
 │ Catalog            6 │
